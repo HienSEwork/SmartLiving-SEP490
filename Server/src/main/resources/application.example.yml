@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: smartliving-server
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  flyway:
+    enabled: true
+
+smartliving:
+  ai:
+    base-url: ${AI_BASE_URL:http://localhost:8000}
+  maps:
+    provider: ${MAP_PROVIDER:google}
+    api-key: ${MAPS_API_KEY}
+  security:
+    jwt-secret: ${JWT_SECRET}
+  storage:
+    bucket: ${OBJECT_STORAGE_BUCKET}

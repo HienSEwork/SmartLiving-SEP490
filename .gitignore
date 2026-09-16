@@ -1,0 +1,28 @@
+# Java / Spring
+Server/target/
+*.class
+
+# Node / React
+node_modules/
+Client/**/dist/
+Client/**/.vite/
+
+# Python
+__pycache__/
+*.py[cod]
+AI_System/.venv/
+AI_System/.pytest_cache/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
