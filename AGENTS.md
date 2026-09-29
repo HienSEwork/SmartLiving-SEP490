@@ -6,6 +6,34 @@ Agent phải thực hiện task với phạm vi nhỏ, có kiểm soát và khô
 ngoài yêu cầu. Mỗi task phải ưu tiên tính đúng đắn, khả năng review và không
 làm ảnh hưởng đến module khác.
 
+## 1.0. Git: agent KHÔNG được commit / push (bắt buộc, toàn project)
+
+Áp dụng cho mọi AI agent / coding assistant (Claude, Codex, Copilot, Cursor, …)
+trên toàn repo, mọi branch, mọi thư mục.
+
+- Agent **không được** chạy `git commit`, `git push`, `git merge`, `git rebase`,
+  `git tag`, `git reset`/`git revert` tạo commit, không tạo/đóng Pull Request,
+  không push qua `gh` hoặc GitHub API.
+- Agent chỉ được: sửa file trong working tree, xem `git status` / `git diff` /
+  `git log`, và **đề xuất** nội dung commit message cho thành viên.
+- Thành viên **tự review diff và tự commit/push thủ công** bằng tài khoản Git
+  của chính mình.
+- Commit message, tên branch, mô tả PR **không được chứa tên agent/AI**:
+  cấm `Co-Authored-By: Claude …`, `Generated with …`, `🤖`, `AI`, `Claude`,
+  `ChatGPT`, `Copilot`, `Codex`, `Cursor`, … Author/committer chỉ là thành viên.
+- Cuối mỗi task agent đưa gợi ý commit theo Conventional Commits:
+
+  ```text
+  <type>(<scope>): <mô tả ngắn, tiếng Anh, thì hiện tại>
+
+  - <ý chính 1>
+  - <ý chính 2>
+  ```
+
+  `type`: feat | fix | refactor | test | docs | chore | build | ci | perf.
+  `scope`: feature/module, ví dụ `auth`, `room`, `billing`, `db`, `gateway`.
+  Ví dụ: `feat(room): add create room API with room code uniqueness check`.
+
 ## 1.1. Bắt buộc khai báo task của thành viên
 
 Trước khi code, mỗi thành viên phải khai báo task trên GitHub Issue/Project
@@ -22,7 +50,7 @@ Status: IN PROGRESS
 ```
 
 Một thành viên chỉ được chỉnh các module/path đã khai báo. Ví dụ Hoài An làm
-`discovery`/GPS thì không được code vào `room`, `utility`, `maintenance` hoặc
+`discovery`/ thì không được code vào `room`, `utility`, `maintenance` hoặc
 feature khác.
 
 Nếu phát hiện cần sửa module ngoài scope:
@@ -49,11 +77,11 @@ Trước khi chỉnh sửa, agent phải xác định:
 Nếu user yêu cầu task `Auth`, scope mặc định chỉ gồm:
 
 ```text
-Server/.../modules/auth/**
-Server/.../config/security/**       # chỉ khi cần
-Server/.../common/security/**        # chỉ khi cần
-Server/.../resources/db/migration/** # chỉ khi schema auth thay đổi
-Server/.../test/**/auth/**           # test liên quan
+Server/src/SmartLiving.Api/Controllers/AuthController.cs
+Server/src/SmartLiving.BLL/{DTOs/Auth,Services/*/*AuthService.cs,Mappings/AuthProfile.cs,Security}/**
+Server/src/SmartLiving.DAL/Repositories/**/{User,AuthOtp,RefreshToken}Repository.cs  # nếu auth persistence đổi
+Server/src/SmartLiving.Api/appsettings*.json          # chỉ khi config cần
+Server/tests/**/Auth/**               # test liên quan
 ```
 
 Không được tự ý chỉnh `utility`, `maintenance`, `room`, `discovery` hoặc
@@ -75,9 +103,18 @@ Không được tạo hàng loạt file placeholder chỉ để làm đẹp stru
 
 ## 4. Quy tắc dependency và boundary
 
-- Feature chỉ được import public API/application port của feature khác.
-- Không import trực tiếp `infrastructure` hoặc persistence entity của feature
-  khác.
+Kiến trúc bắt buộc (chi tiết: [ARCHITECTURE.md](ARCHITECTURE.md)); lệch kiến trúc là lỗi nghiêm trọng:
+
+- Client (admin-web, mobile) **chỉ gọi API Gateway** (`SmartLiving.Gateway`, `:8088`) qua
+  `shared/api/gateway.ts`; không gọi thẳng Core API (`:8080`) hay AI System (`:8000`), không reference code backend.
+- Backend 3 layer, phụ thuộc một chiều `SmartLiving.Api → SmartLiving.BLL → SmartLiving.DAL`:
+  - Api: `Controllers/`, `Middlewares/`, `Extensions/` — controller chỉ inject `I<Feature>Service`.
+  - BLL: `DTOs/`, `Services/Interfaces`, `Services/Implementations`, `Mappings/` (AutoMapper Profile).
+  - DAL: `Models/`, `Context/`, `Configurations/`, `Repositories/`, `Database/`.
+- Cấm: controller dùng `DbContext`/repository/model; BLL trả model ra ngoài; DAL reference BLL/Api;
+  thêm project reference ngược chiều. `LayerDependencyTests` phải pass.
+- Feature chỉ được gọi feature khác qua service interface của BLL.
+- Không import trực tiếp repository/model của feature khác từ controller.
 - Code dùng chung phải thật sự generic mới được đặt vào `common`, `shared` hoặc
   `core`.
 - Không chuyển code sang shared chỉ để né giới hạn scope.
@@ -164,11 +201,12 @@ Ví dụ: nút `Create Mini-House` không hoạt động có thể phải đọc
 admin-web/.../minihouse/pages/CreateMiniHousePage.tsx
 admin-web/.../minihouse/widgets/MiniHouseForm.tsx
 admin-web/.../minihouse/data/repositories/MiniHouseRepository.ts
-admin-web/.../api-client/minihouse.ts
-Server/.../modules/minihouse/api/http/controller/MiniHouseController.java
-Server/.../modules/minihouse/api/http/request/CreateMiniHouseRequest.java
-Server/.../modules/minihouse/application/service/MiniHouseService.java
-Server/.../modules/minihouse/infrastructure/persistence/repository/...
+admin-web/src/shared/api/gateway.ts
+Server/src/SmartLiving.Gateway/appsettings.json                          # route /api/**
+Server/src/SmartLiving.Api/Controllers/MiniHouseController.cs
+Server/src/SmartLiving.BLL/Services/Implementations/MiniHouseService.cs
+Server/src/SmartLiving.BLL/Mappings/MiniHouseProfile.cs
+Server/src/SmartLiving.DAL/Repositories/Implementations/MiniHouseRepository.cs
 ```
 
 Nhưng nếu nguyên nhân là thiếu `onSubmit`, chỉ sửa page/form và test UI; không
@@ -179,11 +217,12 @@ Nhưng nếu nguyên nhân là thiếu `onSubmit`, chỉ sửa page/form và tes
 Cuối task phải báo ngắn gọn:
 
 ```text
-Scope: modules/auth
+Scope: FE-01 Auth (Api/Controllers/AuthController, BLL AuthService, DAL UserRepository)
 Files changed: 5
-Tests: mvn -q -Dtest=AuthServiceTest test
+Tests: dotnet test Server/SmartLiving.sln --filter "FullyQualifiedName~Auth"
 Out of scope: utility, maintenance, client
 Risks: JWT provider chưa tích hợp production
+Suggested commit (thành viên tự commit): fix(auth): reject expired OTP on password reset
 ```
 
 ## 9. Thứ tự ưu tiên khi có xung đột

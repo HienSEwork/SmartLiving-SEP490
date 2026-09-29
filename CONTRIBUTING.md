@@ -19,22 +19,29 @@ Task chỉ được bắt đầu sau khi module owner hoặc team lead xác nh�
 
 ## Quy tắc ownership
 
-| Feature | Allowed area |
-|---|---|
-| Auth | `Server/.../modules/auth`, auth security/config, auth tests |
-| Profile | `Server/.../modules/profile`, profile client feature |
-| Mini-House | `Server/.../modules/minihouse`, minihouse client feature |
-| Room | `Server/.../modules/room`, room client feature |
-| Resident | `Server/.../modules/resident`, resident client feature |
-| Occupancy | `Server/.../modules/occupancy`, occupancy client feature |
-| Utility/Billing | `Server/.../modules/utility`, utility client feature |
-| Maintenance | `Server/.../modules/maintenance`, maintenance client feature |
-| Technician | `Server/.../modules/technician`, technician client feature |
-| Discovery/GPS | `Server/.../modules/discovery`, discovery client feature |
-| Service Provider | `Server/.../modules/serviceprovider`, serviceprovider client feature |
-| Notification | `Server/.../modules/notification`, notification client feature |
-| Administration | `Server/.../modules/administration`, administration client feature |
-| AI | `AI_System/app`, `Server/.../modules/ai`, AI client feature |
+Mỗi feature sở hữu một "lát" ở mỗi layer (xem [ARCHITECTURE.md](ARCHITECTURE.md)):
+`Api/Controllers/<F>Controller.cs`, `BLL/DTOs/<F>/`, `BLL/Services/*/I<F>Service.cs|<F>Service.cs`,
+`BLL/Mappings/<F>Profile.cs`, các model/configuration/repository của nó trong `DAL`, script `DB/migrations/V{n}_*`,
+và `Client/apps/*/src/features/<f>/`.
+
+| Feature | `<F>` (controller / service / profile) | DAL models |
+|---|---|---|
+| Auth | `Auth` + `BLL/Security` | User, Role, AuthOtp, RefreshToken |
+| Profile | `Profile` | UserProfile, IdentityDocument |
+| Mini-House | `MiniHouse` | MiniHouse, MiniHouseDocument |
+| Room | `Room` | Room |
+| Resident | `Resident` | Resident |
+| Occupancy | `Occupancy` | Occupancy |
+| Contract | `Contract` | RentalContract |
+| Utility/Billing | `Utility`, `Billing` | UtilityTariff, MeterReading, Invoice, InvoiceItem |
+| Payment | `Payment` | MonthlyDue, Payment |
+| Maintenance | `Maintenance` | MaintenanceRequest/Attachment/Assignment/Task/Assessment |
+| Technician | `Technician` | Technician |
+| Discovery/GPS | `Discovery` + `BLL/Integrations/Maps` | — |
+| Service Provider | `ServiceProvider`, `LocalService` | ServiceProvider, LocalService, ServiceCategory |
+| Notification | `Notification` + `BLL/Integrations/Push` | AppNotification, NotificationPreference |
+| Administration | `Administration` | AuditLog (+ User read) |
+| AI | `Ai` + `BLL/Integrations/Ai`, `AI_System/app` | AiDiagnosis, AiAnomalyAlert |
 
 Ví dụ: Hoài An đăng ký `Discovery/GPS` thì chỉ được code trong discovery và
 các file integration/config trực tiếp cần cho Google Maps. Không được sửa
@@ -52,6 +59,20 @@ Không tự ý mở rộng scope. Hãy:
 
 Đọc code của module khác để trace flow hoặc review là được; commit thay đổi
 vào module đó thì không được phép nếu chưa được assign.
+
+## Commit và push
+
+- Mỗi thành viên **tự commit và tự push thủ công** bằng tài khoản Git của mình,
+  sau khi đã tự đọc lại `git diff`.
+- AI agent / coding assistant **không được commit, push, merge hay tạo PR hộ**;
+  agent chỉ sửa code và gợi ý commit message (xem [AGENTS.md](AGENTS.md) §1.0).
+- Commit message theo Conventional Commits: `<type>(<scope>): <mô tả>`,
+  ví dụ `fix(auth): reject expired OTP on password reset`.
+- Commit, branch và PR **không được chứa tên agent/AI** (`Co-Authored-By: Claude`,
+  `Generated with …`, `Copilot`, `ChatGPT`, …). PR vi phạm sẽ bị yêu cầu sửa lại
+  lịch sử commit trước khi review.
+- Không push thẳng lên `main`; tạo branch `<type>/<fe-id>-<mô-tả>`, ví dụ
+  `feat/fe-04-room-crud`, rồi mở Pull Request.
 
 ## Pull request
 

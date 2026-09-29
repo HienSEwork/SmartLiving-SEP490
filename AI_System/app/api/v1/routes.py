@@ -1,6 +1,8 @@
 from fastapi import APIRouter, File, UploadFile
 from pydantic import BaseModel, Field
 
+from app.ml.yolo_diagnoser import diagnose
+
 router = APIRouter(tags=["AI"])
 
 
@@ -10,6 +12,7 @@ class DiagnosisResponse(BaseModel):
     severity: str
     guidance: list[str]
     requires_technician: bool
+    engine: str = "fallback"
 
 
 class AnomalyRequest(BaseModel):
@@ -18,19 +21,9 @@ class AnomalyRequest(BaseModel):
 
 
 @router.post("/diagnosis", response_model=DiagnosisResponse)
-async def diagnose(image: UploadFile | None = File(default=None)) -> DiagnosisResponse:
-    """Demo response; replace with a model adapter in infrastructure/ml."""
-    return DiagnosisResponse(
-        issue_type="POSSIBLE_OVERHEATING",
-        confidence=0.78 if image else 0.55,
-        severity="MEDIUM",
-        guidance=[
-            "Turn off the equipment and disconnect power if it is safe to do so.",
-            "Check visible cables and ventilation openings.",
-            "Create a maintenance request if the issue persists.",
-        ],
-        requires_technician=False,
-    )
+async def diagnose_image(image: UploadFile | None = File(default=None)) -> DiagnosisResponse:
+    payload = diagnose(image.filename if image else None, image is not None)
+    return DiagnosisResponse(**payload)
 
 
 @router.post("/anomaly")

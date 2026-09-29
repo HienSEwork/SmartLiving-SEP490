@@ -12,6 +12,7 @@
 - [ ] Changes stay inside declared scope
 - [ ] No unrelated refactor
 - [ ] No secret or credential committed
+- [ ] Committed and pushed manually by me; no agent/AI name in commits or this PR (AGENTS.md §1.0)
 
 ## Verification
 

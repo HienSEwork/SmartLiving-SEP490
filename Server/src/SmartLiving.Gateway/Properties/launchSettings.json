@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "SmartLiving.Gateway": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:8088",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

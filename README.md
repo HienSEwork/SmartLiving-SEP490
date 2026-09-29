@@ -8,7 +8,7 @@ detection.
 The intended production shape is:
 
 ```text
-admin-web + mobile app -> Server Core API -> PostgreSQL / Redis / object storage
+admin-web + mobile app -> ASP.NET Core 8 API -> SQL Server 2022 / Redis / object storage
                                       \-> AI System
                                       \-> Maps, email, payment, push providers
 ```
@@ -19,24 +19,38 @@ package and dependency rules.
 
 ## Demo quick start
 
-### Core API
+### Core API + API Gateway
 
 ```bash
 cd Server
-mvn spring-boot:run
+dotnet run --project src/SmartLiving.Api        # Core API :8080 (reachable only through the gateway)
+dotnet run --project src/SmartLiving.Gateway    # API Gateway :8088 (second terminal) - clients use this
 ```
 
-The demo profile uses an in-memory H2 database. Useful endpoints:
+Architecture: clients → API Gateway → 3-layer Core API (Api → BLL → DAL). See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+The API uses SQL Server 2022. Start the local database with Docker first
+(`docker compose -f infrastructure/docker/docker-compose.yml up -d sqlserver redis`),
+or override `ConnectionStrings:SmartLiving` through environment variables.
+
+On every start the API creates the database if needed and applies the versioned
+scripts in [DB/migrations](DB/migrations) (`V1_Authentication.sql`, `V2_...`),
+then the demo data in [DB/seeds](DB/seeds) when running in Development. See
+[DB/README.md](DB/README.md) before changing the schema. Useful endpoints:
 
 ```text
-GET  http://localhost:8080/api/v1/health
-POST http://localhost:8080/api/v1/auth/login
-GET  http://localhost:8080/api/v1/minihouses
-GET  http://localhost:8080/api/v1/maintenance/summary
-GET  http://localhost:8080/api/v1/ai/status
+GET  http://localhost:8088/health                 # gateway
+POST http://localhost:8088/api/v1/auth/login
+GET  http://localhost:8088/api/v1/minihouses
+GET  http://localhost:8088/api/v1/rooms            # Bearer token, OWNER/ADMIN
+GET  http://localhost:8088/swagger                 # Swagger UI (Development)
 ```
 
-Demo login: `demo@smartliving.local` / `demo123`.
+Calling the Core API directly (`http://localhost:8080/...`) returns `403 GATEWAY_REQUIRED`.
+
+Demo login (every role, password `Demo@123`): `admin@`, `demo@` (owner),
+`resident@`, `technician@`, `provider@` + `smartliving.local`. Full list in
+[DB/README.md](DB/README.md).
 
 ### AI service
 
@@ -58,5 +72,5 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. It loads live Mini-House data from the Core API,
-and falls back to a local demo card when the API is offline.
+Open `http://localhost:5173`. Every request goes to the API Gateway configured in
+`Client/apps/admin-web/.env` (`VITE_API_URL`).

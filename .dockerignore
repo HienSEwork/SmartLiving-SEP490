@@ -1,0 +1,12 @@
+# Used when the build context is the repository root (Server/Dockerfile).
+**/bin/
+**/obj/
+**/TestResults/
+**/node_modules/
+**/dist/
+**/.venv/
+**/__pycache__/
+.git/
+Client/
+AI_System/
+docs/

@@ -1,20 +1,69 @@
+# Only the API Gateway (8088) is published to the host for application traffic.
+# core-api and ai-system are reachable inside the compose network only, so clients cannot bypass the gateway.
+# SQL Server and Redis ports stay published for local tooling (SSMS, redis-cli).
+
+x-gateway-secret: &gateway-secret ${GATEWAY_SHARED_SECRET:-SmartLiving-dev-gateway-secret-change-me}
+
 services:
-  postgres:
-    image: postgres:16-alpine
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
-      POSTGRES_DB: smartliving
-      POSTGRES_USER: smartliving
-      POSTGRES_PASSWORD: smartliving
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: SmartLiving_2022!
     ports:
-      - "5432:5432"
+      - "1433:1433"
     volumes:
-      - smartliving-postgres:/var/lib/postgresql/data
+      - smartliving-sqlserver:/var/opt/mssql
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
 
   ai-system:
     build:
       context: ../../AI_System
+    expose:
+      - "8000"
+
+  core-api:
+    build:
+      context: ../..
+      dockerfile: Server/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      # Versioned scripts in DB/migrations (+ DB/seeds in Development) run on every start.
+      Database__ApplyMigrationsOnStartup: "true"
+      Database__SeedDemoData: "true"
+      ConnectionStrings__SmartLiving: Server=sqlserver,1433;Database=SmartLiving;User Id=sa;Password=SmartLiving_2022!;TrustServerCertificate=True;MultipleActiveResultSets=True
+      ConnectionStrings__Redis: redis:6379
+      Services__Ai: http://ai-system:8000
+      Gateway__RequireGateway: "true"
+      Gateway__SharedSecret: *gateway-secret
+    expose:
+      - "8080"
+    depends_on:
+      - sqlserver
+      - redis
+      - ai-system
+
+  gateway:
+    build:
+      context: ../../Server
+      dockerfile: Dockerfile.gateway
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://0.0.0.0:8088
+      Gateway__SharedSecret: *gateway-secret
+      ReverseProxy__Clusters__core__Destinations__d1__Address: http://core-api:8080/
+      ReverseProxy__Clusters__ai__Destinations__d1__Address: http://ai-system:8000/
     ports:
-      - "8000:8000"
+      - "8088:8088"
+    depends_on:
+      - core-api
+      - ai-system
 
 volumes:
-  smartliving-postgres:
+  smartliving-sqlserver:

@@ -1,6 +1,8 @@
-# Java / Spring
-Server/target/
-*.class
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+*.user
 
 # Node / React
 node_modules/
@@ -12,13 +14,15 @@ __pycache__/
 *.py[cod]
 AI_System/.venv/
 AI_System/.pytest_cache/
+AI_System/models/*
+!AI_System/models/.gitkeep
 
-# Local environment and secrets
-.env
-.env.*
-!.env.example
+# Environment files ARE committed on purpose (private team repo, development values only) so every member can
+# run the project right after cloning. Never put production secrets in them; production values come from the
+# host's environment variables. Private keys and tunnel credentials stay out of Git.
 *.pem
 *.key
+infrastructure/cloudflare/credentials.json
 
 # IDE / OS
 .idea/

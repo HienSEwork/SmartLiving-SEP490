@@ -1,12 +1,16 @@
-FROM maven:3.9.9-eclipse-temurin-21 AS build
-WORKDIR /workspace
-COPY pom.xml .
-RUN mvn -q -DskipTests dependency:go-offline
-COPY src ./src
-RUN mvn -q -DskipTests package
+# Build context is the repository root: the API embeds the versioned SQL scripts from DB/.
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /repo
+COPY DB ./DB
+COPY Server/SmartLiving.sln Server/Directory.Build.props ./Server/
+COPY Server/src ./Server/src
+COPY Server/tests ./Server/tests
+WORKDIR /repo/Server
+RUN dotnet restore SmartLiving.sln
+RUN dotnet publish src/SmartLiving.Api/SmartLiving.Api.csproj -c Release -o /app/publish --no-restore
 
-FROM eclipse-temurin:21-jre
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
 WORKDIR /app
-COPY --from=build /workspace/target/smartliving-server-0.1.0-SNAPSHOT.jar app.jar
+COPY --from=build /app/publish .
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["dotnet", "SmartLiving.Api.dll"]

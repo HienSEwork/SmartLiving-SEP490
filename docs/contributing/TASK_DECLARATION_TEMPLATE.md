@@ -31,7 +31,11 @@ Copy nội dung sau vào GitHub Issue hoặc Project task trước khi code:
 - Client app: mobile
 - Allowed paths:
   - Client/apps/mobile/src/features/discovery/**
-  - Server/src/main/java/com/smartliving/modules/discovery/**
+  - Server/src/SmartLiving.Api/Controllers/DiscoveryController.cs
+  - Server/src/SmartLiving.BLL/DTOs/Discovery/**
+  - Server/src/SmartLiving.BLL/Services/{Interfaces/IDiscoveryService.cs,Implementations/DiscoveryService.cs}
+  - Server/src/SmartLiving.BLL/Mappings/DiscoveryProfile.cs
+  - Server/src/SmartLiving.BLL/Integrations/Maps/**
 - Out of scope:
   - room, utility, maintenance, auth
 - Expected files:
