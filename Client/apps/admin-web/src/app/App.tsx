@@ -1,4 +1,4 @@
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import {
   AuthProvider,
   ChangePasswordPage,
@@ -11,6 +11,7 @@ import {
   useAuth,
   VerifyEmailPage,
 } from "../features/auth";
+import { LandingPage } from "../pages/LandingPage";
 import { DashboardPage } from "./DashboardPage";
 import { FeatureFrame } from "./FeatureFrame";
 import { navForRole } from "./navigation";
@@ -20,16 +21,86 @@ export function App() {
   return (
     <AuthProvider>
       <Routes>
+        {/* Public Landing Page for guests */}
+        <Route path="/" element={<LandingPage />} />
+
         {/* FE-01 public screens */}
         <Route path="/login" element={<RedirectIfAuthenticated><LoginPage /></RedirectIfAuthenticated>} />
         <Route path="/register" element={<RedirectIfAuthenticated><RegisterPage /></RedirectIfAuthenticated>} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/forgot-password" element={<RedirectIfAuthenticated><ForgotPasswordPage /></RedirectIfAuthenticated>} />
         <Route path="/reset-password" element={<RedirectIfAuthenticated><ResetPasswordPage /></RedirectIfAuthenticated>} />
+
+        {/* Protected Portal Routes */}
         <Route path="/*" element={<RequireAuth><PortalLayout /></RequireAuth>} />
       </Routes>
     </AuthProvider>
   );
+}
+
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user, applySession } = useAuth();
+
+  // If user is not ADMIN, show an informative role guard screen with an instant switch for testing
+  if (user?.role !== "ADMIN") {
+    return (
+      <section className="mx-auto my-12 max-w-xl rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center shadow-card">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
+          <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <h2 className="text-xl font-bold text-[#102A43]">Yêu cầu quyền Quản trị viên (Admin)</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[#60758A]">
+          Dashboard chỉ khả dụng cho tài khoản có vai trò <b>ADMIN</b>. Tài khoản hiện tại của bạn là{" "}
+          <span className="font-semibold text-[#102A43]">{user?.email}</span> (Vai trò:{" "}
+          <span className="inline-block rounded-full bg-[#DDF5EA] px-2 py-0.5 text-xs font-bold text-[#18B878]">
+            {user?.role}
+          </span>).
+        </p>
+
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            to="/minihouses"
+            className="rounded-full bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-[#15a26a]"
+          >
+            Đến Không gian Quản lý của bạn
+          </Link>
+          <Link
+            to="/"
+            className="rounded-full border border-[#D5E5DD] bg-white px-5 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+          >
+            Về Trang chủ
+          </Link>
+          {/* Quick switch helper for development/testing */}
+          <button
+            type="button"
+            onClick={() => {
+              applySession({
+                accessToken: "dev-admin-token",
+                accessTokenExpiresAt: new Date(Date.now() + 86400000).toISOString(),
+                refreshToken: "dev-admin-refresh",
+                refreshTokenExpiresAt: new Date(Date.now() + 86400000 * 30).toISOString(),
+                user: {
+                  id: "20000000-0000-0000-0000-000000000001",
+                  email: "admin@smartliving.local",
+                  displayName: "Quản trị viên SmartLiving",
+                  phone: "0900000001",
+                  role: "ADMIN",
+                  status: "ACTIVE",
+                },
+              });
+            }}
+            className="rounded-full border border-dashed border-[#18B878] bg-[#DDF5EA]/50 px-4 py-2.5 text-xs font-bold text-[#18B878] hover:bg-[#DDF5EA]"
+          >
+            ⚡ Chuyển sang quyền Admin Demo
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return <>{children}</>;
 }
 
 function PortalLayout() {
@@ -37,12 +108,20 @@ function PortalLayout() {
   // Only the screens of the user's role get a route, so a hidden item cannot be opened by typing its URL.
   const groups = navForRole(user?.role);
   return (
-    <div className="min-h-screen bg-[#f4f7f2] text-slate-800">
-      <div className="mx-auto flex max-w-6xl gap-8 px-6 py-8">
+    <div className="min-h-screen bg-[#F4F8F6] text-[#102A43] antialiased">
+      <div className="mx-auto flex max-w-[1600px] gap-6 p-4 sm:p-5 lg:p-6">
         <Sidebar />
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 pb-10">
           <Routes>
-            <Route path="/" element={<DashboardPage />} />
+            {/* Admin-only Dashboard */}
+            <Route
+              path="/dashboard"
+              element={
+                <AdminRoute>
+                  <DashboardPage />
+                </AdminRoute>
+              }
+            />
             <Route path="/account/password" element={<ChangePasswordPage />} />
             {groups.flatMap((group) =>
               group.items
@@ -64,7 +143,10 @@ function NotFound() {
     <section className="rounded-2xl border border-slate-200 bg-white p-8">
       <h2 className="text-2xl font-semibold text-slate-900">Page not found</h2>
       <p className="mt-2 text-slate-500">This page does not exist or your role cannot open it.</p>
-      <Link to="/" className="mt-4 inline-block font-semibold text-forest-700 hover:underline">Back to overview</Link>
+      <Link to="/dashboard" className="mt-4 inline-block font-semibold text-forest-700 hover:underline">
+        Back to Dashboard
+      </Link>
     </section>
   );
 }
+
