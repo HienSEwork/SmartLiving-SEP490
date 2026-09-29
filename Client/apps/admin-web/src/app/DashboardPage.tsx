@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../features/auth";
 import { GATEWAY_API_URL } from "../shared/api/gateway";
+import { GroupIcon } from "./GroupIcon";
+import { navForRole } from "./navigation";
 
 type MiniHouse = {
   id: string;
@@ -10,6 +14,8 @@ type MiniHouse = {
 };
 
 export function DashboardPage() {
+  const { user } = useAuth();
+  const groups = navForRole(user?.role);
   const [houses, setHouses] = useState<MiniHouse[]>([]);
   const [status, setStatus] = useState("Loading...");
 
@@ -48,6 +54,34 @@ export function DashboardPage() {
         <Metric label="Total rooms" value={rooms} />
         <Metric label="Occupied rooms" value={occupied} />
         <Metric label="Occupancy rate" value={`${rate}%`} />
+      </section>
+      <section aria-labelledby="modules-title">
+        <h3 id="modules-title" className="mb-3 text-xl font-semibold">Workspaces</h3>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {groups.map((group) => (
+            <article key={group.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5">
+              <div className="flex items-center gap-2 text-forest-700">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-forest-100">
+                  <GroupIcon id={group.id} />
+                </span>
+                <h4 className="font-semibold text-slate-900">{group.title}</h4>
+              </div>
+              <p className="mt-2 text-sm text-slate-500">{group.description}</p>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {group.items.map((item) => (
+                  <li key={item.to}>
+                    <Link
+                      to={item.to}
+                      className="inline-block rounded-full border border-slate-200 px-3 py-1 text-xs text-slate-700 hover:border-forest-700 hover:text-forest-700"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
       </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <h3 className="mb-4 text-xl font-semibold">Mini-Houses</h3>

@@ -13,8 +13,12 @@ if (string.IsNullOrWhiteSpace(gatewaySecret))
     throw new InvalidOperationException("Gateway:SharedSecret is required (same value as the Core API).");
 }
 
+var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
+var isDevelopment = builder.Environment.IsDevelopment();
 builder.Services.AddCors(o => o.AddPolicy("clients", p => p
-    .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
+    // Development: any http://localhost:<port> (Vite moves to 5174, 5175… when 5173 is busy).
+    .SetIsOriginAllowed(origin => allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase)
+                                  || (isDevelopment && Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback))
     .AllowAnyHeader()
     .AllowAnyMethod()));
 

@@ -1,0 +1,98 @@
+import type { Role } from "../features/auth/domain/auth";
+
+// Single source of the portal's information architecture: the sidebar, the routes, the overview cards and the
+// breadcrumbs are all built from NAV_GROUPS. Add a screen here, not in several places.
+
+export type NavGroupId = "account" | "property" | "billing" | "operations" | "external";
+
+export interface NavItem {
+  to: string;
+  label: string;
+  /** Feature code(s) from Report 3. */
+  code: string;
+  /** One-line purpose shown on the overview card and the page header. */
+  summary: string;
+  /** Roles that see the item; omitted = every web-portal role (OWNER, ADMIN). */
+  roles?: readonly Role[];
+  /** The route renders its own page instead of the generic feature frame. */
+  customPage?: boolean;
+}
+
+export interface NavGroup {
+  id: NavGroupId;
+  title: string;
+  description: string;
+  items: NavItem[];
+}
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "account",
+    title: "Account & Users",
+    description: "Your profile, security and notifications; user administration.",
+    items: [
+      { to: "/profile", label: "My profile", code: "FE-02", summary: "Personal information, avatar and identity documents." },
+      { to: "/account/password", label: "Change password", code: "FE-01", summary: "Update the password of your account.", customPage: true },
+      { to: "/notifications", label: "Notifications", code: "FE-19", summary: "Bills, payments, maintenance and announcements." },
+      { to: "/admin", label: "User administration", code: "FE-20", summary: "Accounts, roles, locks and audit log.", roles: ["ADMIN"] },
+    ],
+  },
+  {
+    id: "property",
+    title: "Property Management",
+    description: "Mini-Houses, rooms, residents, occupancy and rental contracts.",
+    items: [
+      { to: "/minihouses", label: "Mini-Houses", code: "FE-03", summary: "Properties, addresses and verification." },
+      { to: "/rooms", label: "Rooms", code: "FE-04", summary: "Room codes, prices, capacity and status." },
+      { to: "/residents", label: "Residents", code: "FE-05", summary: "Resident records and contacts." },
+      { to: "/occupancy", label: "Occupancy", code: "FE-06", summary: "Check-in, check-out, transfer and representatives." },
+      { to: "/contracts", label: "Rental contracts", code: "FE-22", summary: "Contracts, deposits, renewals and termination." },
+    ],
+  },
+  {
+    id: "billing",
+    title: "Utilities & Billing",
+    description: "Electricity and water readings, invoices and monthly payments.",
+    items: [
+      { to: "/utility", label: "Meter readings", code: "FE-07 / FE-08", summary: "Electricity and water indexes per room and period." },
+      { to: "/billing", label: "Invoices", code: "FE-09", summary: "Tariffs and utility bills per room and period." },
+      { to: "/payments", label: "Monthly payments", code: "FE-23", summary: "Rent + utility dues and payment confirmation." },
+    ],
+  },
+  {
+    id: "operations",
+    title: "Maintenance & AI",
+    description: "Repair requests, technicians and AI-assisted diagnosis.",
+    items: [
+      { to: "/maintenance", label: "Maintenance", code: "FE-10 … FE-13", summary: "Requests, assignment, tasks and history." },
+      { to: "/technicians", label: "Technicians", code: "FE-14", summary: "Technician roster, specialty and availability." },
+      { to: "/ai", label: "AI diagnosis", code: "FE-21", summary: "Fault diagnosis and consumption anomaly alerts." },
+    ],
+  },
+  {
+    id: "external",
+    title: "External Services",
+    description: "Nearby places and local service providers around your properties.",
+    items: [
+      { to: "/discovery", label: "Nearby discovery", code: "FE-15 / FE-16", summary: "Places around a Mini-House on the map." },
+      { to: "/providers", label: "Service providers", code: "FE-17", summary: "Local businesses and their verification." },
+      { to: "/local-services", label: "Local services", code: "FE-18", summary: "Published service listings and categories." },
+    ],
+  },
+];
+
+/** Groups with only the items the role may see; empty groups are dropped. */
+export function navForRole(role: Role | undefined): NavGroup[] {
+  return NAV_GROUPS
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.roles || (role !== undefined && item.roles.includes(role))) }))
+    .filter((group) => group.items.length > 0);
+}
+
+/** Group and item of a path, for breadcrumbs. */
+export function findNav(pathname: string): { group: NavGroup; item: NavItem } | undefined {
+  for (const group of NAV_GROUPS) {
+    const item = group.items.find((i) => i.to === pathname);
+    if (item) return { group, item };
+  }
+  return undefined;
+}
