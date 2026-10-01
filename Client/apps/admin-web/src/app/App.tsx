@@ -11,6 +11,22 @@ import {
   useAuth,
   VerifyEmailPage,
 } from "../features/auth";
+import { MiniHouseManagementPage, PropertiesPage } from "../features/minihouse";
+import { RoomManagementPage } from "../features/room";
+import { ResidentManagementPage } from "../features/resident";
+import { OccupancyManagementPage } from "../features/occupancy";
+import { ContractManagementPage } from "../features/contract";
+import { UtilityMeterPage } from "../features/utility";
+import { BillingInvoicesPage } from "../features/billing";
+import { PaymentConfirmationPage } from "../features/payment";
+import { MaintenanceManagementPage } from "../features/maintenance";
+import { TechnicianRosterPage } from "../features/technician";
+import { AiDiagnosisPage } from "../features/ai";
+import { UserProfilePage } from "../features/profile";
+import { NotificationCenterPage } from "../features/notification";
+import { UserAdminPage } from "../features/administration";
+import { NearbyDiscoveryPage } from "../features/discovery";
+import { LocalServicesHubPage } from "../features/serviceprovider";
 import { LandingPage } from "../pages/LandingPage";
 import { DashboardPage } from "./DashboardPage";
 import { FeatureFrame } from "./FeatureFrame";
@@ -23,6 +39,9 @@ export function App() {
       <Routes>
         {/* Public Landing Page for guests */}
         <Route path="/" element={<LandingPage />} />
+
+        {/* Public Property Discovery Catalog */}
+        <Route path="/properties" element={<PropertiesPage />} />
 
         {/* FE-01 public screens */}
         <Route path="/login" element={<RedirectIfAuthenticated><LoginPage /></RedirectIfAuthenticated>} />
@@ -122,6 +141,46 @@ function PortalLayout() {
                 </AdminRoute>
               }
             />
+            {/* FE-03 Mini-Houses & FE-04 Rooms Management */}
+            <Route path="/minihouses" element={<MiniHouseManagementPage />} />
+            <Route path="/rooms" element={<RoomManagementPage />} />
+
+            {/* FE-05 Residents, FE-06 Occupancy & FE-22 Rental Contracts */}
+            <Route path="/residents" element={<ResidentManagementPage />} />
+            <Route path="/occupancy" element={<OccupancyManagementPage />} />
+            <Route path="/contracts" element={<ContractManagementPage />} />
+
+            {/* FE-07/FE-08 Utility, FE-09 Billing & FE-23 Payments */}
+            <Route path="/utility" element={<UtilityMeterPage />} />
+            <Route path="/billing" element={<BillingInvoicesPage />} />
+            <Route path="/payments" element={<PaymentConfirmationPage />} />
+
+            {/* FE-10...13 Maintenance, FE-14 Technicians & FE-21 AI Diagnosis */}
+            <Route path="/maintenance" element={<MaintenanceManagementPage />} />
+            <Route path="/technicians" element={<TechnicianRosterPage />} />
+            <Route path="/ai" element={<AiDiagnosisPage />} />
+
+            {/* FE-02 Profile & FE-19 Notifications */}
+            <Route path="/profile" element={<UserProfilePage />} />
+            <Route path="/notifications" element={<NotificationCenterPage />} />
+
+            {/* FE-20 User Administration (Admin Only) */}
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute>
+                  <UserAdminPage />
+                </AdminRoute>
+              }
+            />
+
+            {/* FE-15 & FE-16 Nearby Discovery */}
+            <Route path="/discovery" element={<NearbyDiscoveryPage />} />
+
+            {/* FE-17 Service Providers & FE-18 Local Services */}
+            <Route path="/providers" element={<LocalServicesHubPage initialTab="providers" />} />
+            <Route path="/local-services" element={<LocalServicesHubPage initialTab="services" />} />
+
             <Route path="/account/password" element={<ChangePasswordPage />} />
             {groups.flatMap((group) =>
               group.items

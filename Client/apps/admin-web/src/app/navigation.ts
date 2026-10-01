@@ -31,10 +31,10 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Account & Users",
     description: "Your profile, security and notifications; user administration.",
     items: [
-      { to: "/profile", label: "My profile", code: "FE-02", summary: "Personal information, avatar and identity documents." },
+      { to: "/profile", label: "My profile", code: "FE-02", summary: "Personal information, avatar and identity documents.", customPage: true },
       { to: "/account/password", label: "Change password", code: "FE-01", summary: "Update the password of your account.", customPage: true },
-      { to: "/notifications", label: "Notifications", code: "FE-19", summary: "Bills, payments, maintenance and announcements." },
-      { to: "/admin", label: "User administration", code: "FE-20", summary: "Accounts, roles, locks and audit log.", roles: ["ADMIN"] },
+      { to: "/notifications", label: "Notifications", code: "FE-19", summary: "Bills, payments, maintenance and announcements.", customPage: true },
+      { to: "/admin", label: "User administration", code: "FE-20", summary: "Accounts, roles, locks and audit log.", roles: ["ADMIN"], customPage: true },
     ],
   },
   {
@@ -42,11 +42,11 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Property Management",
     description: "Mini-Houses, rooms, residents, occupancy and rental contracts.",
     items: [
-      { to: "/minihouses", label: "Mini-Houses", code: "FE-03", summary: "Properties, addresses and verification." },
-      { to: "/rooms", label: "Rooms", code: "FE-04", summary: "Room codes, prices, capacity and status." },
-      { to: "/residents", label: "Residents", code: "FE-05", summary: "Resident records and contacts." },
-      { to: "/occupancy", label: "Occupancy", code: "FE-06", summary: "Check-in, check-out, transfer and representatives." },
-      { to: "/contracts", label: "Rental contracts", code: "FE-22", summary: "Contracts, deposits, renewals and termination." },
+      { to: "/minihouses", label: "Mini-Houses", code: "FE-03", summary: "Properties, addresses and verification.", customPage: true },
+      { to: "/rooms", label: "Rooms", code: "FE-04", summary: "Room codes, prices, capacity and status.", customPage: true },
+      { to: "/residents", label: "Residents", code: "FE-05", summary: "Resident records and contacts.", customPage: true },
+      { to: "/occupancy", label: "Occupancy", code: "FE-06", summary: "Check-in, check-out, transfer and representatives.", customPage: true },
+      { to: "/contracts", label: "Rental contracts", code: "FE-22", summary: "Contracts, deposits, renewals and termination.", customPage: true },
     ],
   },
   {
@@ -54,9 +54,9 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Utilities & Billing",
     description: "Electricity and water readings, invoices and monthly payments.",
     items: [
-      { to: "/utility", label: "Meter readings", code: "FE-07 / FE-08", summary: "Electricity and water indexes per room and period." },
-      { to: "/billing", label: "Invoices", code: "FE-09", summary: "Tariffs and utility bills per room and period." },
-      { to: "/payments", label: "Monthly payments", code: "FE-23", summary: "Rent + utility dues and payment confirmation." },
+      { to: "/utility", label: "Meter readings", code: "FE-07 / FE-08", summary: "Electricity and water indexes per room and period.", customPage: true },
+      { to: "/billing", label: "Invoices", code: "FE-09", summary: "Tariffs and utility bills per room and period.", customPage: true },
+      { to: "/payments", label: "Monthly payments", code: "FE-23", summary: "Rent + utility dues and payment confirmation.", customPage: true },
     ],
   },
   {
@@ -64,9 +64,9 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Maintenance & AI",
     description: "Repair requests, technicians and AI-assisted diagnosis.",
     items: [
-      { to: "/maintenance", label: "Maintenance", code: "FE-10 … FE-13", summary: "Requests, assignment, tasks and history." },
-      { to: "/technicians", label: "Technicians", code: "FE-14", summary: "Technician roster, specialty and availability." },
-      { to: "/ai", label: "AI diagnosis", code: "FE-21", summary: "Fault diagnosis and consumption anomaly alerts." },
+      { to: "/maintenance", label: "Maintenance", code: "FE-10 … FE-13", summary: "Requests, assignment, tasks and history.", customPage: true },
+      { to: "/technicians", label: "Technicians", code: "FE-14", summary: "Technician roster, specialty and availability.", customPage: true },
+      { to: "/ai", label: "AI diagnosis", code: "FE-21", summary: "Fault diagnosis and consumption anomaly alerts.", customPage: true },
     ],
   },
   {
@@ -74,9 +74,9 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "External Services",
     description: "Nearby places and local service providers around your properties.",
     items: [
-      { to: "/discovery", label: "Nearby discovery", code: "FE-15 / FE-16", summary: "Places around a Mini-House on the map." },
-      { to: "/providers", label: "Service providers", code: "FE-17", summary: "Local businesses and their verification." },
-      { to: "/local-services", label: "Local services", code: "FE-18", summary: "Published service listings and categories." },
+      { to: "/discovery", label: "Nearby discovery", code: "FE-15 / FE-16", summary: "Places around a Mini-House on the map.", customPage: true },
+      { to: "/providers", label: "Service providers", code: "FE-17", summary: "Local businesses and their verification.", customPage: true },
+      { to: "/local-services", label: "Local services", code: "FE-18", summary: "Published service listings and categories.", customPage: true },
     ],
   },
 ];

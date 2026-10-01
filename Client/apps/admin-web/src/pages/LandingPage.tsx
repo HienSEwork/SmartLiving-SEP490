@@ -102,9 +102,9 @@ export function LandingPage() {
               Home
               <span className="absolute -bottom-1 left-0 h-[2.5px] w-full bg-[#126B57] rounded-full" />
             </Link>
-            <a href="#properties" className="font-medium text-[#60758A] transition-colors hover:text-[#126B57]">
+            <Link to="/properties" className="font-medium text-[#60758A] transition-colors hover:text-[#126B57]">
               Properties
-            </a>
+            </Link>
             <a href="#lifestyle" className="font-medium text-[#60758A] transition-colors hover:text-[#126B57]">
               About Us
             </a>
@@ -163,155 +163,111 @@ export function LandingPage() {
       </header>
 
       {/* ━━━━━━━━━━━━━━━━━━━━
-          HERO SECTION (100% Full-Width Edge-to-Edge)
+          HERO SECTION (100% Full-Width Edge-to-Edge matching reference design)
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <section className="relative w-full h-[520px] lg:h-[550px] overflow-hidden bg-white">
-        {/* Background Image: Panoramic Modern Residential Apartment Complex with Pool and Greenery */}
-        <div className="absolute inset-0 h-full w-full">
+      <section className="relative w-full overflow-hidden bg-white">
+        <div className="relative w-full aspect-[3072/875] max-h-[640px] select-none">
           <img
             src="/assets/hero-banner.jpg"
-            alt="SmartLiving Eco Living Development"
-            className="h-full w-full object-cover object-right"
+            alt="Better Living Starts Here - SmartLiving"
+            className="w-full h-full object-cover object-center"
           />
+
+          {/* Interactive Search Bar overlay positioned seamlessly over the visual search pill */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              window.location.href = `/properties?location=${encodeURIComponent(searchLocation)}&type=${propertyType}&guests=${guests}`;
+            }}
+            className="absolute left-[11.0%] top-[67.4%] w-[42.4%] h-[16.0%] flex items-center justify-between z-20 cursor-default"
+          >
+            {/* 1. Location Input overlay */}
+            <div className="h-full w-[33%] flex items-center px-1">
+              <input
+                type="text"
+                value={searchLocation}
+                onChange={(e) => setSearchLocation(e.target.value)}
+                placeholder=""
+                aria-label="Search location"
+                className={`w-full h-[65%] px-2 text-[12px] lg:text-[13px] font-semibold text-[#123B35] rounded-full border-0 focus:outline-none focus:ring-1 focus:ring-[#126B57] transition-colors ${
+                  searchLocation ? "bg-white shadow-sm" : "bg-transparent placeholder-transparent"
+                }`}
+              />
+            </div>
+
+            {/* 2. Property Type Select overlay */}
+            <div className="h-full w-[28%] flex items-center px-1">
+              <select
+                value={propertyType}
+                onChange={(e) => setPropertyType(e.target.value)}
+                aria-label="Property type"
+                className={`w-full h-[65%] px-1 text-[11px] lg:text-[12px] font-semibold text-[#123B35] rounded-full border-0 focus:outline-none focus:ring-1 focus:ring-[#126B57] cursor-pointer transition-colors ${
+                  propertyType !== "all" ? "bg-white shadow-sm" : "bg-transparent text-transparent"
+                }`}
+              >
+                <option value="all" className="text-gray-900 bg-white">Mini-house, Room…</option>
+                <option value="minihouse" className="text-gray-900 bg-white">Mini-house</option>
+                <option value="room" className="text-gray-900 bg-white">Room</option>
+                <option value="apartment" className="text-gray-900 bg-white">Apartment</option>
+              </select>
+            </div>
+
+            {/* 3. Guests Select overlay */}
+            <div className="h-full w-[19%] flex items-center px-1">
+              <select
+                value={guests}
+                onChange={(e) => setGuests(e.target.value)}
+                aria-label="Guests"
+                className={`w-full h-[65%] px-1 text-[11px] lg:text-[12px] font-semibold text-[#123B35] rounded-full border-0 focus:outline-none focus:ring-1 focus:ring-[#126B57] cursor-pointer transition-colors ${
+                  guests !== "1" ? "bg-white shadow-sm" : "bg-transparent text-transparent"
+                }`}
+              >
+                <option value="1" className="text-gray-900 bg-white">1 guest…</option>
+                <option value="2" className="text-gray-900 bg-white">2 guests</option>
+                <option value="3" className="text-gray-900 bg-white">3+ guests</option>
+              </select>
+            </div>
+
+            {/* 4. Search Button overlay */}
+            <div className="h-full w-[20%] flex items-center justify-end pr-1">
+              <button
+                type="submit"
+                className="w-[92%] h-[78%] rounded-full bg-[#126B57] hover:bg-[#0E5A49] active:scale-95 text-white font-bold text-[12px] lg:text-[13px] flex items-center justify-center gap-1.5 transition-all shadow-sm"
+              >
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <span>Search</span>
+              </button>
+            </div>
+          </form>
         </div>
 
-        {/* Content Container aligned with main 1360px grid */}
-        <div className="relative z-10 mx-auto flex h-full max-w-[1360px] flex-col justify-center px-6 sm:px-10 lg:px-12">
-          <div className="max-w-xl space-y-3.5">
-            {/* Small script title */}
-            <p
-              className="text-2xl sm:text-3xl text-[#126B57] font-semibold italic"
-              style={{ fontFamily: "'Dancing Script', 'Caveat', cursive, sans-serif" }}
-            >
-              Find Your Perfect Home
-            </p>
-
-            {/* Large editorial serif headline */}
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-[62px] font-bold tracking-tight text-[#123B35] leading-[1.08]">
-              Better Living <br />
-              Starts Here{" "}
-              <svg className="inline-block h-7 w-7 text-[#20B982] align-baseline -mb-1 ml-1" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66l.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.75C6.5 7.5 4.5 9.5 4 12c2.5-1.5 6-1.5 9-1.5z"/>
-              </svg>
-            </h1>
-
-            {/* Supporting description */}
-            <p className="max-w-md text-sm sm:text-[15px] text-[#60758A] leading-relaxed">
-              Discover modern mini-houses, comfortable rooms and quality living spaces. Your next home is just a few clicks away.
-            </p>
-
-            {/* ━━━━━━━━━━━━━━━━━━━━
-                FLOATING PROPERTY SEARCH BAR (Pill shape directly below description)
-                ━━━━━━━━━━━━━━━━━━━━ */}
-            <div className="pt-3">
-              <div className="w-full max-w-[690px] rounded-full border border-slate-100 bg-white p-2 shadow-[0_10px_30px_rgba(0,0,0,0.06)]">
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-1">
-                  {/* 1. Search location */}
-                  <div className="flex items-center gap-2.5 px-3 py-1 w-full sm:w-auto flex-1">
-                    <div className="text-[#126B57] shrink-0">
-                      <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-                        <circle cx="12" cy="10" r="3" />
-                      </svg>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <label className="block text-[11px] font-bold text-[#123B35]">Search location</label>
-                      <input
-                        type="text"
-                        value={searchLocation}
-                        onChange={(e) => setSearchLocation(e.target.value)}
-                        placeholder="e.g. Da Nang, Ho Chi Minh City…"
-                        className="w-full border-0 bg-transparent p-0 text-xs font-medium text-[#123B35] placeholder-[#8F9CA9] focus:outline-none focus:ring-0"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Vertical divider */}
-                  <div className="hidden sm:block h-7 w-[1px] bg-slate-200" />
-
-                  {/* 2. Property type */}
-                  <div className="flex items-center gap-2.5 px-3 py-1 w-full sm:w-auto">
-                    <div className="text-[#126B57] shrink-0">
-                      <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                      </svg>
-                    </div>
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-bold text-[#123B35]">Property type</label>
-                      <select
-                        value={propertyType}
-                        onChange={(e) => setPropertyType(e.target.value)}
-                        className="border-0 bg-transparent p-0 text-xs font-medium text-[#60758A] focus:outline-none focus:ring-0 cursor-pointer pr-4"
-                      >
-                        <option value="all">Mini-house, Room…</option>
-                        <option value="minihouse">Mini-house</option>
-                        <option value="room">Room</option>
-                        <option value="apartment">Apartment</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Vertical divider */}
-                  <div className="hidden sm:block h-7 w-[1px] bg-slate-200" />
-
-                  {/* 3. Guests */}
-                  <div className="flex items-center gap-2.5 px-3 py-1 w-full sm:w-auto">
-                    <div className="text-[#126B57] shrink-0">
-                      <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                      </svg>
-                    </div>
-                    <div className="min-w-0">
-                      <label className="block text-[11px] font-bold text-[#123B35]">Guests</label>
-                      <select
-                        value={guests}
-                        onChange={(e) => setGuests(e.target.value)}
-                        className="border-0 bg-transparent p-0 text-xs font-medium text-[#60758A] focus:outline-none focus:ring-0 cursor-pointer pr-4"
-                      >
-                        <option value="1">1 guest…</option>
-                        <option value="2">2 guests</option>
-                        <option value="3">3+ guests</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* 4. Large Emerald Green Search button */}
-                  <div className="w-full sm:w-auto shrink-0 pl-1">
-                    <button
-                      type="button"
-                      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#126B57] py-2.5 px-6 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#0e5a49] active:scale-[0.98]"
-                    >
-                      <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                        <circle cx="11" cy="11" r="8" />
-                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                      </svg>
-                      <span>Search</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+        {/* Screen reader text for SEO and accessibility */}
+        <div className="sr-only">
+          <h1>Better Living Starts Here</h1>
+          <p>Find Your Perfect Home</p>
+          <p>Discover modern mini-houses, comfortable rooms and quality living spaces. Your next home is just a few clicks away.</p>
         </div>
       </section>
 
       {/* ━━━━━━━━━━━━━━━━━━━━
-          TRUST / BENEFITS STRIP (Full-Width White Strip with Vertical Dividers)
+          TRUST / BENEFITS STRIP (Soft Mint Green Strip matching reference design)
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <section className="w-full border-y border-[#E1E9E6] bg-white py-8">
+      <section className="w-full border-y border-[#D5EAE0] bg-[#EEF7F2] py-8">
         <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          <div className="grid grid-cols-1 divide-y divide-[#E1E9E6] sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
+          <div className="grid grid-cols-1 divide-y divide-[#D5EAE0] sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
             {/* Benefit 1: Verified Properties */}
             <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E5F4EC] text-[#126B57]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
                 </svg>
               </div>
               <div>
                 <h4 className="text-sm font-bold text-[#123B35]">Verified Properties</h4>
-                <p className="text-xs text-[#60758A] mt-0.5 leading-snug">
+                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
                   All listings are verified for your safety and peace of mind.
                 </p>
               </div>
@@ -319,14 +275,14 @@ export function LandingPage() {
 
             {/* Benefit 2: Secure & Reliable */}
             <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E5F4EC] text-[#126B57]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                 </svg>
               </div>
               <div>
                 <h4 className="text-sm font-bold text-[#123B35]">Secure & Reliable</h4>
-                <p className="text-xs text-[#60758A] mt-0.5 leading-snug">
+                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
                   Trusted by thousands of residents and property owners.
                 </p>
               </div>
@@ -334,14 +290,14 @@ export function LandingPage() {
 
             {/* Benefit 3: Eco-Friendly Living */}
             <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E5F4EC] text-[#126B57]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 2C6.5 2 2 6.5 2 12c0 3.5 1.8 6.6 4.6 8.4C6.2 19 6 17.5 6 16c0-4.4 3.6-8 8-8 1.5 0 3 .2 4.4.6C17.6 5.8 14.5 4 12 4z" />
                 </svg>
               </div>
               <div>
                 <h4 className="text-sm font-bold text-[#123B35]">Eco-Friendly Living</h4>
-                <p className="text-xs text-[#60758A] mt-0.5 leading-snug">
+                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
                   Green spaces, sustainable living for a healthier future.
                 </p>
               </div>
@@ -349,7 +305,7 @@ export function LandingPage() {
 
             {/* Benefit 4: 24/7 Support */}
             <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E5F4EC] text-[#126B57]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 18v-6a9 9 0 0118 0v6" />
                   <path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z" />
@@ -357,7 +313,7 @@ export function LandingPage() {
               </div>
               <div>
                 <h4 className="text-sm font-bold text-[#123B35]">24/7 Support</h4>
-                <p className="text-xs text-[#60758A] mt-0.5 leading-snug">
+                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
                   Our team is always here to help you.
                 </p>
               </div>
@@ -369,7 +325,7 @@ export function LandingPage() {
       {/* ━━━━━━━━━━━━━━━━━━━━
           FEATURED PROPERTIES
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <section id="properties" className="w-full py-16 lg:py-20 bg-[#F8FBF9]">
+      <section id="properties" className="w-full py-16 lg:py-20 bg-white">
         <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
           {/* Section Header */}
           <div className="flex items-end justify-between pb-8">
@@ -380,7 +336,7 @@ export function LandingPage() {
               <p className="mt-1.5 text-sm text-[#60758A]">Handpicked properties, just for you.</p>
             </div>
             <Link
-              to="/minihouses"
+              to="/properties"
               className="text-sm font-semibold text-[#126B57] transition-colors hover:text-[#0e5a49] hover:underline"
             >
               View all properties →
@@ -396,8 +352,8 @@ export function LandingPage() {
                   key={property.id}
                   className="group flex flex-col justify-between overflow-hidden rounded-[20px] border border-[#E1E9E6] bg-white shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/30 hover:shadow-card-hover"
                 >
-                  {/* Property Image (Aspect Ratio ~4:3) */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 rounded-t-[20px]">
+                  {/* Property Image (Aspect Ratio 1.96 / 1 matching photo crop) */}
+                  <div className="relative aspect-[558/284] w-full overflow-hidden bg-slate-100 rounded-t-[20px]">
                     <img
                       src={property.image}
                       alt={property.title}
@@ -405,34 +361,26 @@ export function LandingPage() {
                       loading="lazy"
                     />
 
-                    {/* Property type badge */}
-                    <div className="absolute top-3.5 left-3.5">
-                      <span
-                        className={`rounded-full px-3 py-1 text-[11px] font-bold tracking-wide shadow-sm ${
-                          property.type === "Mini-house"
-                            ? "bg-[#126B57] text-white"
-                            : "bg-[#55AEE8] text-white"
-                        }`}
-                      >
-                        {property.type}
-                      </span>
-                    </div>
-
-                    {/* Heart / favorite icon inside translucent white circular button */}
+                    {/* Interactive Heart toggle button placed right over the heart icon in the photo */}
                     <button
                       type="button"
-                      onClick={() => toggleFavorite(property.id)}
-                      className="absolute top-3.5 right-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 backdrop-blur-sm text-slate-400 hover:text-rose-500 transition-colors shadow-sm"
-                      title="Add to favorites"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        toggleFavorite(property.id);
+                      }}
+                      className={`absolute top-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-full transition-all duration-200 ${
+                        isFav
+                          ? "bg-white text-rose-500 shadow-md scale-110"
+                          : "bg-transparent text-transparent hover:bg-white/40"
+                      }`}
+                      title={isFav ? "Remove from favorites" : "Save to favorites"}
                     >
                       <svg
-                        className="h-4 w-4"
+                        className={`h-4 w-4 transition-transform duration-200 ${isFav ? "scale-100" : "scale-0"}`}
                         viewBox="0 0 24 24"
-                        fill={isFav ? "#e11d48" : "none"}
-                        stroke={isFav ? "#e11d48" : "currentColor"}
-                        strokeWidth={2}
+                        fill="currentColor"
                       >
-                        <path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" />
+                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
                       </svg>
                     </button>
                   </div>
@@ -500,214 +448,85 @@ export function LandingPage() {
       </section>
 
       {/* ━━━━━━━━━━━━━━━━━━━━
-          LIFESTYLE SECTION: "Live Better. Live Smarter."
+          ECO-LIVING PROCESS / ORGANIC WAVE SECTION
+          Matching the gentle curved bottom banner in smartliving-home-full.jpg
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <section id="lifestyle" className="w-full py-20 lg:py-24 bg-white border-t border-[#E1E9E6]">
-        <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
-            {/* Left: Large realistic image of green residential garden / mini-house */}
-            <div className="relative overflow-hidden rounded-[28px] shadow-xl lg:col-span-6">
-              <img
-                src="/assets/lifestyle-garden.jpg"
-                alt="Green Residential Lifestyle"
-                className="h-[440px] w-full object-cover"
-                onError={(e) => {
-                  e.currentTarget.src = "/brand-house.jpg";
-                }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#123B35]/40 via-transparent to-transparent" />
-              <div className="absolute bottom-6 left-6 rounded-2xl bg-white/90 px-4 py-2.5 backdrop-blur-md shadow-sm">
-                <p className="text-xs font-bold text-[#126B57]">Eco-Conscious Living</p>
-                <p className="text-[11px] text-[#60758A]">Sustainable homes integrated with nature</p>
-              </div>
-            </div>
-
-            {/* Right: Text & 3 Feature Points */}
-            <div className="space-y-6 lg:col-span-6">
-              <span className="text-xs font-bold tracking-wider uppercase text-[#126B57]">
-                Live Better. Live Smarter.
-              </span>
-              <h2 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-[#123B35]">
-                More than a place to stay.
-              </h2>
-              <p className="text-base text-[#60758A] leading-relaxed">
-                SmartLiving connects residents with comfortable homes, reliable property services and smarter ways to manage everyday living.
-              </p>
-
-              {/* 3 Feature Points with Clean SVG Icons */}
-              <div className="space-y-4 pt-2">
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E5F4EC] text-[#126B57]">
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-[#123B35]">Smart Property Management</h4>
-                    <p className="text-xs text-[#60758A] mt-0.5">Automated utilities, digital contracts, and transparent monthly billing.</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E5F4EC] text-[#126B57]">
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="4" y="3" width="16" height="18" rx="2" />
-                      <circle cx="8" cy="12" r="1" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-[#123B35]">Comfortable Living Spaces</h4>
-                    <p className="text-xs text-[#60758A] mt-0.5">Handpicked rooms and mini-houses designed for tranquility and modern lifestyle.</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E5F4EC] text-[#126B57]">
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                      <circle cx="9" cy="7" r="4" />
-                      <path d="M23 21v-2a4 4 0 00-3-3.87" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-[#123B35]">Connected Community</h4>
-                    <p className="text-xs text-[#60758A] mt-0.5">Discover local neighborhood services, trustworthy maintenance, and AI-assisted care.</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* CTA button */}
-              <div className="pt-2">
-                <Link
-                  to="/register"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#126B57] px-7 py-3.5 text-xs font-bold text-white shadow transition-all hover:bg-[#0e5a49]"
-                >
-                  <span>Explore SmartLiving</span>
-                  <span>→</span>
-                </Link>
-              </div>
-            </div>
-          </div>
+      <section className="relative w-full overflow-hidden bg-gradient-to-b from-white via-[#F4FAF6] to-[#E9F5EF] pt-12 pb-20">
+        {/* Subtle decorative background organic leaf shapes */}
+        <div className="pointer-events-none absolute -bottom-10 -left-10 h-72 w-72 opacity-25">
+          <svg viewBox="0 0 200 200" fill="none" className="h-full w-full text-[#20B982]">
+            <path d="M45 150 C20 100 60 40 120 20 C140 70 120 130 45 150 Z" fill="currentColor" />
+            <path d="M45 150 C70 110 100 70 120 20" stroke="#126B57" strokeWidth="3" />
+          </svg>
         </div>
-      </section>
+        <div className="pointer-events-none absolute -top-10 -right-10 h-80 w-80 opacity-20">
+          <svg viewBox="0 0 200 200" fill="none" className="h-full w-full text-[#126B57]">
+            <path d="M155 50 C180 100 140 160 80 180 C60 130 80 70 155 50 Z" fill="currentColor" />
+          </svg>
+        </div>
 
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          WHY SMARTLIVING (Soft pastel-green section)
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <section className="w-full py-20 lg:py-24 bg-[#F4F8F2] border-t border-[#E1E9E6]">
-        <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
+        <div className="relative z-10 mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
+          {/* Section Header */}
+          <div className="text-center max-w-2xl mx-auto space-y-2 mb-12">
+            <p
+              className="text-2xl sm:text-3xl text-[#126B57] font-semibold italic"
+              style={{ fontFamily: "'Dancing Script', 'Caveat', cursive, sans-serif" }}
+            >
+              Eco-Renting Discovery
+            </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-[#123B35]">
-              Everything you need for better living.
+              Seamless Living Starts in 3 Steps
             </h2>
-            <p className="text-sm text-[#60758A]">
-              Thoughtfully crafted features to simplify renting and enhance modern living.
+            <p className="text-sm text-[#4B6358] max-w-lg mx-auto">
+              SmartLiving simplifies finding, renting, and enjoying your ideal residential space with complete transparency and care.
             </p>
           </div>
 
-          <div className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Card 1: Save Time */}
-            <div className="rounded-[22px] border border-[#E1E9E6] bg-white p-7 shadow-soft transition-all hover:border-[#126B57]/30 hover:shadow-card-hover">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57]">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <polyline points="12 6 12 12 16 14" />
-                </svg>
+          {/* 3 Step Cards */}
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+            {/* Step 1 */}
+            <div className="group rounded-[24px] border border-[#D5EAE0] bg-white/80 p-8 shadow-sm backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/40 hover:shadow-md">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57] font-bold text-base transition-colors group-hover:bg-[#126B57] group-hover:text-white">
+                01
               </div>
-              <h3 className="mt-5 text-base font-bold text-[#123B35]">Save Time</h3>
-              <p className="mt-2 text-xs text-[#60758A] leading-relaxed">
-                Find and manage your home faster.
+              <h3 className="mt-6 text-lg font-bold text-[#123B35]">Search & Schedule Tour</h3>
+              <p className="mt-2 text-xs leading-relaxed text-[#4B6358]">
+                Browse curated, verified mini-houses and rooms with 360° virtual previews and instant booking for in-person visits.
               </p>
             </div>
 
-            {/* Card 2: Reduce Costs */}
-            <div className="rounded-[22px] border border-[#E1E9E6] bg-white p-7 shadow-soft transition-all hover:border-[#126B57]/30 hover:shadow-card-hover">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57]">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="1" x2="12" y2="23" />
-                  <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
-                </svg>
+            {/* Step 2 */}
+            <div className="group rounded-[24px] border border-[#D5EAE0] bg-white/80 p-8 shadow-sm backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/40 hover:shadow-md">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57] font-bold text-base transition-colors group-hover:bg-[#126B57] group-hover:text-white">
+                02
               </div>
-              <h3 className="mt-5 text-base font-bold text-[#123B35]">Reduce Costs</h3>
-              <p className="mt-2 text-xs text-[#60758A] leading-relaxed">
-                Transparent pricing and efficient services.
+              <h3 className="mt-6 text-lg font-bold text-[#123B35]">Digital Lease & Deposit</h3>
+              <p className="mt-2 text-xs leading-relaxed text-[#4B6358]">
+                Sign legally binding electronic rental agreements and submit escrow-protected deposits securely online.
               </p>
             </div>
 
-            {/* Card 3: Better Community */}
-            <div className="rounded-[22px] border border-[#E1E9E6] bg-white p-7 shadow-soft transition-all hover:border-[#126B57]/30 hover:shadow-card-hover">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57]">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                </svg>
+            {/* Step 3 */}
+            <div className="group rounded-[24px] border border-[#D5EAE0] bg-white/80 p-8 shadow-sm backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/40 hover:shadow-md">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57] font-bold text-base transition-colors group-hover:bg-[#126B57] group-hover:text-white">
+                03
               </div>
-              <h3 className="mt-5 text-base font-bold text-[#123B35]">Better Community</h3>
-              <p className="mt-2 text-xs text-[#60758A] leading-relaxed">
-                Create safer and more connected living spaces.
-              </p>
-            </div>
-
-            {/* Card 4: Access Anywhere */}
-            <div className="rounded-[22px] border border-[#E1E9E6] bg-white p-7 shadow-soft transition-all hover:border-[#126B57]/30 hover:shadow-card-hover">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57]">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="3" width="20" height="14" rx="2" />
-                  <line x1="8" y1="21" x2="16" y2="21" />
-                  <line x1="12" y1="17" x2="12" y2="21" />
-                </svg>
-              </div>
-              <h3 className="mt-5 text-base font-bold text-[#123B35]">Access Anywhere</h3>
-              <p className="mt-2 text-xs text-[#60758A] leading-relaxed">
-                Manage your property from any device.
+              <h3 className="mt-6 text-lg font-bold text-[#123B35]">Move In & Smart Care</h3>
+              <p className="mt-2 text-xs leading-relaxed text-[#4B6358]">
+                Enjoy integrated automated utilities, instant online rent payment, and 24/7 on-demand maintenance assistance.
               </p>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          EDITORIAL VISUAL ELEMENT (Magazine Style)
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <section className="w-full py-20 lg:py-24 bg-white">
-        <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          <div className="relative overflow-hidden rounded-[32px] shadow-2xl min-h-[440px] flex items-center p-8 sm:p-14 lg:p-16">
-            {/* Realistic photograph of a landscaped modern home surrounded by tropical plants */}
-            <img
-              src="/assets/editorial-villa.jpg"
-              alt="Landscaped Modern Villa"
-              className="absolute inset-0 h-full w-full object-cover object-center"
-              onError={(e) => {
-                e.currentTarget.src = "/brand-house.jpg";
-              }}
-            />
-            {/* Subtle editorial gradient overlay */}
-            <div className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/40 to-transparent" />
-
-            {/* Editorial typography */}
-            <div className="relative z-10 max-w-lg space-y-4 text-white">
-              <h3
-                className="text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight"
-                style={{ fontFamily: "'Dancing Script', 'Caveat', cursive, sans-serif" }}
-              >
-                Better <br />
-                Management <br />
-                Better Living
-              </h3>
-
-              <p className="text-sm font-semibold tracking-wider text-[#20B982] uppercase">
-                Eco-friendly & intelligent living
-              </p>
-
-              <div className="pt-2">
-                <Link
-                  to="/register"
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3 text-xs font-bold text-[#123B35] shadow hover:bg-slate-50 transition-colors"
-                >
-                  Explore Properties →
-                </Link>
-              </div>
-            </div>
+          {/* Bottom Action Pill */}
+          <div className="mt-12 text-center">
+            <Link
+              to="/properties"
+              className="inline-flex items-center gap-2 rounded-full bg-[#126B57] px-8 py-3.5 text-xs font-bold text-white shadow-md transition-all hover:bg-[#0e5a49] active:scale-[0.98]"
+            >
+              <span>Explore All Verified Properties</span>
+              <span>→</span>
+            </Link>
           </div>
         </div>
       </section>
