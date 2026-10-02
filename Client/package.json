@@ -1,0 +1,16 @@
+{
+  "name": "@smartliving/client-root",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm --prefix apps/admin-web run dev",
+    "build": "npm --prefix apps/admin-web run build",
+    "preview": "npm --prefix apps/admin-web run preview",
+    "admin:dev": "npm --prefix apps/admin-web run dev",
+    "admin:build": "npm --prefix apps/admin-web run build"
+  }
+}

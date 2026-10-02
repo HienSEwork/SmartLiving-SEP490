@@ -1,0 +1,14 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY SmartLiving.sln Directory.Build.props ./
+COPY src ./src
+COPY tests ./tests
+RUN dotnet restore src/SmartLiving.Gateway/SmartLiving.Gateway.csproj
+RUN dotnet publish src/SmartLiving.Gateway/SmartLiving.Gateway.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+EXPOSE 8088
+ENV ASPNETCORE_URLS=http://0.0.0.0:8088
+ENTRYPOINT ["dotnet", "SmartLiving.Gateway.dll"]

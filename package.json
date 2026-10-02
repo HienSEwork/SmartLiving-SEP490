@@ -1,0 +1,12 @@
+{
+  "name": "smartliving-root",
+  "private": true,
+  "scripts": {
+    "client": "npm --prefix Client run dev",
+    "client:dev": "npm --prefix Client run dev",
+    "client:build": "npm --prefix Client run build",
+    "backend": "dotnet run --project Server/Server.csproj",
+    "backend:dev": "dotnet run --project Server/Server.csproj",
+    "backend:test": "dotnet test Server/SmartLiving.sln"
+  }
+}
