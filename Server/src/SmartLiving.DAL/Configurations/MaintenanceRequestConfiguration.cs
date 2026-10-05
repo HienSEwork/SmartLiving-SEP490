@@ -11,7 +11,7 @@ public sealed class MaintenanceRequestConfiguration : IEntityTypeConfiguration<M
         builder.ToTable("MaintenanceRequests", t =>
         {
             t.HasCheckConstraint("CK_MaintenanceRequests_Priority", ModelConstraints.In("Priority", MaintenancePriority.Low, MaintenancePriority.Medium, MaintenancePriority.High, MaintenancePriority.Urgent));
-            t.HasCheckConstraint("CK_MaintenanceRequests_Status", ModelConstraints.In("Status", MaintenanceRequestStatus.Pending, MaintenanceRequestStatus.Assigned, MaintenanceRequestStatus.InProgress, MaintenanceRequestStatus.Completed, MaintenanceRequestStatus.Closed, MaintenanceRequestStatus.Rejected, MaintenanceRequestStatus.Cancelled));
+            t.HasCheckConstraint("CK_MaintenanceRequests_Status", ModelConstraints.In("Status", [.. MaintenanceRequestStatus.All]));
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.RequestNo).HasMaxLength(30).IsRequired();

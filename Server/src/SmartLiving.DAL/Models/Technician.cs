@@ -5,6 +5,8 @@ public static class TechnicianAvailability
     public const string Available = "Available";
     public const string Busy = "Busy";
     public const string Off = "Off";
+
+    public static readonly IReadOnlyList<string> All = [Available, Busy, Off];
 }
 
 /// <summary>Technician in an owner's roster, optionally linked to a login (FE-14).</summary>
@@ -28,5 +30,35 @@ public sealed class Technician
     {
         Id = id; OwnerId = ownerId; UserId = userId; FullName = fullName; Phone = phone; Specialty = specialty;
         CreatedAt = now; UpdatedAt = now;
+    }
+
+    public bool IsActive => Status == ActiveStatus.Active;
+
+    /// <summary>BR-33: active and currently accepting new work.</summary>
+    public bool CanTakeNewAssignment => IsActive && Availability == TechnicianAvailability.Available;
+
+    /// <summary>UC-67: operational fields only; assignments reference the technician by id, so history is kept.</summary>
+    public void UpdateInfo(string fullName, string phone, string specialty, DateTime now)
+    {
+        FullName = fullName; Phone = phone; Specialty = specialty;
+        UpdatedAt = now;
+    }
+
+    public void SetAvailability(string availability, DateTime now)
+    {
+        Availability = availability;
+        UpdatedAt = now;
+    }
+
+    public void Deactivate(DateTime now)
+    {
+        Status = ActiveStatus.Inactive;
+        UpdatedAt = now;
+    }
+
+    public void Activate(DateTime now)
+    {
+        Status = ActiveStatus.Active;
+        UpdatedAt = now;
     }
 }
