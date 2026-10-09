@@ -1,421 +1,260 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../../auth";
+import { createRoomApi } from "../../data/roomApi";
+import { RoomApiError, roomStatusLabels, type Room, type RoomHouse, type RoomInput, type RoomStatus } from "../../domain/room";
 
-export type RoomStatus = "AVAILABLE" | "OCCUPIED" | "MAINTENANCE" | "RESERVED";
-
-export interface RoomItem {
-  id: string;
-  miniHouseId: string;
-  miniHouseName: string;
-  roomCode: string;
-  floor: number;
-  area: number;
-  monthlyPrice: number;
-  capacity: number;
-  status: RoomStatus;
-  currentResident?: string;
-  leaseEndDate?: string;
-}
-
-const INITIAL_ROOMS: RoomItem[] = [
-  // Floor 1
-  { id: "r101", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "101", floor: 1, area: 28, monthlyPrice: 310, capacity: 1, status: "OCCUPIED", currentResident: "Nguyen Van A", leaseEndDate: "2026-12-31" },
-  { id: "r102", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "102", floor: 1, area: 30, monthlyPrice: 330, capacity: 2, status: "OCCUPIED", currentResident: "Tran Thi B", leaseEndDate: "2027-02-15" },
-  { id: "r103", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "103", floor: 1, area: 60, monthlyPrice: 450, capacity: 2, status: "AVAILABLE" },
-  { id: "r104", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "104", floor: 1, area: 25, monthlyPrice: 280, capacity: 1, status: "MAINTENANCE" },
-
-  // Floor 2
-  { id: "r201", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "201", floor: 2, area: 28, monthlyPrice: 320, capacity: 1, status: "OCCUPIED", currentResident: "Le Hoang C", leaseEndDate: "2026-11-20" },
-  { id: "r202", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "202", floor: 2, area: 32, monthlyPrice: 350, capacity: 2, status: "RESERVED", currentResident: "Pham Thu D (Deposit pending)" },
-  { id: "r203", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "203", floor: 2, area: 60, monthlyPrice: 460, capacity: 2, status: "AVAILABLE" },
-  { id: "r204", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "204", floor: 2, area: 25, monthlyPrice: 290, capacity: 1, status: "OCCUPIED", currentResident: "Doan Quoc E", leaseEndDate: "2027-01-10" },
-
-  // Floor 3
-  { id: "r301", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "301", floor: 3, area: 75, monthlyPrice: 520, capacity: 3, status: "OCCUPIED", currentResident: "Bui Minh F", leaseEndDate: "2026-10-31" },
-  { id: "r302", miniHouseId: "mh-001", miniHouseName: "SmartLiving Oasis Da Nang", roomCode: "302", floor: 3, area: 75, monthlyPrice: 520, capacity: 3, status: "AVAILABLE" },
-];
+const money = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
+const date = (value: string) => new Date(value.endsWith("Z") ? value : `${value}Z`).toLocaleString("vi-VN");
+const message = (error: unknown) => error instanceof Error ? error.message : "Không thể kết nối máy chủ. Vui lòng thử lại.";
+const inputClass = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none";
+const buttonClass = "rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
+const primaryClass = "rounded-xl bg-[#126B57] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0E5A49] disabled:opacity-50";
+const badge: Record<RoomStatus, string> = {
+  Vacant: "bg-emerald-50 text-emerald-800", Occupied: "bg-blue-50 text-blue-800",
+  Maintenance: "bg-amber-50 text-amber-800", Inactive: "bg-slate-100 text-slate-700",
+};
+type Modal = { kind: "create" } | { kind: "edit" | "detail" | "delete"; room: Room };
+type Fields = { roomCode: string; floor: string; area: string; monthlyPrice: string; capacity: string;
+  electricMeterCode: string; waterMeterCode: string; description: string; status: RoomStatus };
+const blank: Fields = { roomCode: "", floor: "", area: "", monthlyPrice: "", capacity: "1",
+  electricMeterCode: "", waterMeterCode: "", description: "", status: "Vacant" };
 
 export function RoomManagementPage() {
-  const [rooms, setRooms] = useState<RoomItem[]>(INITIAL_ROOMS);
-  const [statusFilter, setStatusFilter] = useState<"all" | RoomStatus>("all");
-  const [searchCode, setSearchCode] = useState("");
-  const [modalOpen, setModalOpen] = useState(false);
+  const { user, authFetch } = useAuth();
+  const allowed = user?.role === "OWNER" || user?.role === "ADMIN";
+  const api = useMemo(() => createRoomApi(authFetch), [authFetch]);
+  const [houses, setHouses] = useState<RoomHouse[]>([]);
+  const [houseId, setHouseId] = useState("");
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [loadingHouses, setLoadingHouses] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [floor, setFloor] = useState("all");
+  const [page, setPage] = useState(1);
+  const [reload, setReload] = useState(0);
+  const [modal, setModal] = useState<Modal | null>(null);
+  const [fields, setFields] = useState<Fields>(blank);
+  const [formError, setFormError] = useState("");
+  const [fieldError, setFieldError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const openGeneration = useRef(0);
 
-  // New room modal state
-  const [roomCode, setRoomCode] = useState("");
-  const [floor, setFloor] = useState("1");
-  const [area, setArea] = useState("30");
-  const [price, setPrice] = useState("320");
-  const [capacity, setCapacity] = useState("2");
-  const [status, setStatus] = useState<RoomStatus>("AVAILABLE");
+  useEffect(() => {
+    if (!allowed) { setLoadingHouses(false); return; }
+    const controller = new AbortController();
+    setLoadingHouses(true); setError(""); setModal(null); setRooms([]); setHouses([]); setHouseId("");
+    api.houses(controller.signal).then((items) => {
+      if (controller.signal.aborted) return;
+      setHouses(items); setHouseId(items[0]?.id ?? "");
+    }).catch((e) => { if (!controller.signal.aborted) setError(message(e)); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingHouses(false); });
+    return () => controller.abort();
+  }, [api, allowed, user?.id]);
 
-  const handleCreateRoom = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newRoom: RoomItem = {
-      id: `r-${Date.now()}`,
-      miniHouseId: "mh-001",
-      miniHouseName: "SmartLiving Oasis Da Nang",
-      roomCode,
-      floor: parseInt(floor, 10) || 1,
-      area: parseFloat(area) || 30,
-      monthlyPrice: parseFloat(price) || 300,
-      capacity: parseInt(capacity, 10) || 1,
-      status,
+  useEffect(() => {
+    if (!allowed || !houseId) { setRooms([]); return; }
+    const controller = new AbortController();
+    setLoading(true); setRooms([]); setError("");
+    api.list(houseId, controller.signal).then((items) => {
+      if (!controller.signal.aborted) setRooms(items);
+    }).catch((e) => { if (!controller.signal.aborted) setError(message(e)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [api, allowed, houseId, reload]);
+
+  useEffect(() => { setPage(1); }, [houseId, search, status, floor]);
+  useEffect(() => {
+    if (!modal) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusables = () => Array.from(modalRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]') ?? []);
+    focusables()[0]?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) setModal(null);
+      if (event.key === "Tab") {
+        const items = focusables(); const first = items[0]; const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
     };
-    setRooms((prev) => [newRoom, ...prev]);
-    setModalOpen(false);
-    setRoomCode("");
-  };
+    document.addEventListener("keydown", keydown);
+    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener("keydown", keydown); previous?.focus(); };
+  }, [modal, busy]);
 
-  const handleStatusChange = (roomId: string, newStatus: RoomStatus) => {
-    setRooms((prev) =>
-      prev.map((r) => (r.id === roomId ? { ...r, status: newStatus } : r))
-    );
-  };
+  const filtered = rooms.filter((room) => room.roomCode.toLowerCase().includes(search.trim().toLowerCase())
+    && (status === "all" || room.status === status) && (floor === "all" || String(room.floor) === floor));
+  const pages = Math.max(1, Math.ceil(filtered.length / 10));
+  const currentPage = Math.min(page, pages);
+  const visible = filtered.slice((currentPage - 1) * 10, currentPage * 10);
+  const floors = [...new Set(rooms.map((room) => room.floor))].sort((a, b) => (a ?? -1) - (b ?? -1));
+  const houseName = houses.find((house) => house.id === houseId)?.name ?? "";
 
-  const filteredRooms = rooms.filter((r) => {
-    if (searchCode.trim() && !r.roomCode.toLowerCase().includes(searchCode.toLowerCase())) {
-      return false;
-    }
-    if (statusFilter !== "all" && r.status !== statusFilter) {
-      return false;
-    }
-    return true;
-  });
+  function openForm(kind: "create" | "edit", room?: Room) {
+    setFormError(""); setFieldError(undefined); setNotice("");
+    setFields(room ? { roomCode: room.roomCode, floor: room.floor?.toString() ?? "", area: room.area?.toString() ?? "",
+      monthlyPrice: room.monthlyPrice.toString(), capacity: room.capacity.toString(),
+      electricMeterCode: room.electricMeterCode ?? "", waterMeterCode: room.waterMeterCode ?? "",
+      description: room.description ?? "", status: room.status } : blank);
+    setModal(kind === "edit" && room ? { kind: "edit", room } : { kind: "create" });
+  }
 
-  // Group by floor
-  const floors = Array.from(new Set(filteredRooms.map((r) => r.floor))).sort((a, b) => a - b);
+  async function openRoom(kind: "detail" | "edit" | "delete", id: string) {
+    const generation = ++openGeneration.current;
+    setOpening(true); setError(""); setNotice(""); setFormError(""); setFieldError(undefined);
+    try {
+      const room = await api.detail(id);
+      if (generation !== openGeneration.current) return;
+      if (kind === "edit") openForm("edit", room); else setModal({ kind, room });
+    } catch (e) { if (generation === openGeneration.current) setError(message(e)); }
+    finally { if (generation === openGeneration.current) setOpening(false); }
+  }
 
-  // Metrics
-  const totalRooms = rooms.length;
-  const availableCount = rooms.filter((r) => r.status === "AVAILABLE").length;
-  const occupiedCount = rooms.filter((r) => r.status === "OCCUPIED").length;
-  const maintenanceCount = rooms.filter((r) => r.status === "MAINTENANCE").length;
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !modal || (modal.kind !== "create" && modal.kind !== "edit")) return;
+    setBusy(true); setFormError(""); setFieldError(undefined);
+    const input: RoomInput = { roomCode: fields.roomCode.trim(), floor: fields.floor === "" ? null : Number(fields.floor),
+      area: fields.area === "" ? null : Number(fields.area), monthlyPrice: Number(fields.monthlyPrice), capacity: Number(fields.capacity),
+      electricMeterCode: fields.electricMeterCode.trim() || null, waterMeterCode: fields.waterMeterCode.trim() || null,
+      description: fields.description.trim() || null };
+    try {
+      const saved = modal.kind === "create" ? await api.create(houseId, input) : await api.update(modal.room.id, input, fields.status);
+      setRooms((previous) => [...previous.filter((room) => room.id !== saved.id), saved]
+        .sort((a, b) => (a.floor ?? -1) - (b.floor ?? -1) || a.roomCode.localeCompare(b.roomCode, "vi")));
+      setPage(1); setSearch(""); setStatus("all"); setFloor("all");
+      setNotice(modal.kind === "create" ? `Đã thêm phòng ${saved.roomCode}.` : `Đã cập nhật phòng ${saved.roomCode}.`);
+      setModal(null);
+    } catch (e) { setFormError(message(e)); if (e instanceof RoomApiError) setFieldError(e.field); }
+    finally { setBusy(false); }
+  }
 
-  return (
-    <div className="space-y-6">
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          HEADER & BREADCRUMBS
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 sm:p-8 shadow-card">
-        <div>
-          <nav className="flex items-center gap-2 text-xs text-[#8F9CA9] mb-2" aria-label="Breadcrumb">
-            <Link to="/dashboard" className="hover:text-[#123B35]">Dashboard</Link>
-            <span>›</span>
-            <span className="font-semibold text-[#126B57]">Property Management</span>
-            <span>›</span>
-            <span className="text-[#123B35] font-bold">Rooms</span>
-          </nav>
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#126B57] bg-emerald-50 px-2.5 py-0.5 rounded-full">
-              FE-04
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#123B35]">
-              Room & Unit Management
-            </h1>
-          </div>
-          <p className="mt-1.5 text-xs text-[#60758A]">
-            Visual floor matrix, capacity, price settings and live occupancy status per room.
-          </p>
+  async function remove() {
+    if (busy || modal?.kind !== "delete") return;
+    setBusy(true); setFormError("");
+    try {
+      await api.remove(modal.room.id);
+      setRooms((previous) => previous.filter((room) => room.id !== modal.room.id));
+      setNotice(`Đã xóa phòng ${modal.room.roomCode} khỏi danh sách quản lý.`); setModal(null);
+    } catch (e) { setFormError(message(e)); }
+    finally { setBusy(false); }
+  }
+
+  function field(name: keyof Fields, label: string, type = "text", options: { required?: boolean; min?: number; max?: number; step?: string; maxLength?: number } = {}) {
+    return <label className="block text-sm font-medium text-slate-700">{label}
+      <input name={name} type={type} className={inputClass} value={fields[name]} {...options} disabled={busy}
+        aria-invalid={fieldError === name} aria-describedby={fieldError === name ? "room-form-error" : undefined}
+        onChange={(e) => setFields((previous) => ({ ...previous, [name]: e.target.value }))} />
+      {fieldError === name && <span className="mt-1 block text-xs text-red-700">{formError}</span>}
+    </label>;
+  }
+
+  if (!allowed) return <section className="rounded-2xl bg-white p-8"><h1 className="text-xl font-bold">Quản lý phòng</h1>
+    <p className="mt-3">Chức năng này dành cho tài khoản chủ trọ hoặc quản trị viên.</p><Link to="/" className="mt-4 inline-block text-emerald-700">Về trang chủ</Link></section>;
+
+  return <div className="space-y-5 text-[#123B35]">
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E1E9E6] bg-white p-6">
+      <div><p className="text-xs text-slate-500">Quản lý nhà trọ / Phòng</p><h1 className="mt-1 text-2xl font-bold">Quản lý phòng</h1>
+        <p className="mt-2 text-sm text-slate-600">Thông tin phòng, giá thuê và sức chứa theo từng nhà trọ.</p></div>
+      <button className={primaryClass} disabled={!houseId || loadingHouses || loading || opening} onClick={() => openForm("create")}>+ Thêm phòng</button>
+    </header>
+    {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
+    {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}
+      <button className="ml-3 underline" onClick={() => { if (houseId) setReload((value) => value + 1); else window.location.reload(); }}>Thử lại</button></div>}
+    <section className="rounded-2xl border border-[#E1E9E6] bg-white p-5">
+      <label className="block max-w-lg text-sm font-semibold">Nhà trọ
+        <select className={inputClass} value={houseId} disabled={loadingHouses || busy} onChange={(e) => {
+          openGeneration.current++; setOpening(false); setHouseId(e.target.value); setModal(null); setNotice(""); setFloor("all");
+        }}><option value="" disabled>{loadingHouses ? "Đang tải nhà trọ…" : "Chọn nhà trọ"}</option>
+          {houses.map((house) => <option key={house.id} value={house.id}>{house.name}</option>)}</select>
+      </label>
+      {!loadingHouses && !error && houses.length === 0 && <p className="mt-4 text-sm text-slate-600">Bạn chưa có nhà trọ để quản lý phòng.</p>}
+    </section>
+    {houseId && <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
+        ["Tổng phòng", rooms.length], ["Phòng trống", rooms.filter((r) => r.status === "Vacant").length],
+        ["Đang ở", rooms.filter((r) => r.status === "Occupied").length], ["Bảo trì", rooms.filter((r) => r.status === "Maintenance").length],
+      ].map(([label, value]) => <div key={label} className="rounded-2xl border border-[#E1E9E6] bg-white p-5"><p className="text-sm text-slate-500">{label}</p>
+        <p className="mt-2 text-2xl font-bold">{loading || error ? "—" : value}</p></div>)}</div>
+      <section className="overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white">
+        <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+          <label className="text-sm">Mã phòng<input className={inputClass} placeholder="Tìm mã phòng…" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+          <label className="text-sm">Trạng thái<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="all">Tất cả trạng thái</option>{(["Vacant", "Occupied", "Maintenance"] as RoomStatus[]).map((value) => <option key={value} value={value}>{roomStatusLabels[value]}</option>)}</select></label>
+          <label className="text-sm">Tầng<select className={inputClass} value={floor} onChange={(e) => setFloor(e.target.value)}><option value="all">Tất cả tầng</option>
+            {floors.map((value) => <option key={String(value)} value={String(value)}>{value === null ? "Chưa ghi tầng" : value === 0 ? "Tầng trệt" : `Tầng ${value}`}</option>)}</select></label>
+          <button className={buttonClass} disabled={loading || opening} onClick={() => setReload((value) => value + 1)}>Làm mới</button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-[#126B57] px-6 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#0E5A49] active:scale-95 shrink-0"
-        >
-          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>Add New Room</span>
-        </button>
+        <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm"><caption className="sr-only">Danh sách phòng của {houseName}</caption>
+          <thead className="bg-[#F4F8F6] text-slate-600"><tr>{["Mã phòng", "Tầng", "Diện tích", "Giá thuê/tháng", "Sức chứa", "Trạng thái", "Thao tác"].map((heading) => <th key={heading} scope="col" className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead>
+          <tbody>{!loading && !error && visible.map((room) => <tr key={room.id} className="border-t border-slate-100 hover:bg-slate-50">
+            <td className="px-4 py-4"><button disabled={opening} className="font-bold text-emerald-800 hover:underline" onClick={() => openRoom("detail", room.id)}>{room.roomCode}</button></td>
+            <td className="px-4 py-4">{room.floor === 0 ? "Trệt" : room.floor ?? "—"}</td><td className="px-4 py-4">{room.area === null ? "—" : `${room.area} m²`}</td>
+            <td className="px-4 py-4">{money(room.monthlyPrice)}</td><td className="px-4 py-4">{room.capacity} người</td>
+            <td className="px-4 py-4"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge[room.status]}`}>{roomStatusLabels[room.status]}</span></td>
+            <td className="px-4 py-4"><div className="flex gap-3"><button disabled={opening} onClick={() => openRoom("detail", room.id)} aria-label={`Xem phòng ${room.roomCode}`} className="text-emerald-800 hover:underline">Xem</button>
+              <button disabled={opening} onClick={() => openRoom("edit", room.id)} aria-label={`Sửa phòng ${room.roomCode}`} className="text-blue-700 hover:underline">Sửa</button>
+              <button disabled={opening} onClick={() => openRoom("delete", room.id)} aria-label={`Xóa phòng ${room.roomCode}`} className="text-red-700 hover:underline">Xóa</button></div></td>
+          </tr>)}</tbody></table></div>
+        {loading ? <p role="status" className="p-10 text-center text-slate-500">Đang tải phòng…</p> : !error && filtered.length === 0 ?
+          <p className="p-10 text-center text-slate-500">{rooms.length === 0 ? "Nhà này chưa có phòng. Chọn Thêm phòng để bắt đầu." : "Không có phòng phù hợp bộ lọc."}</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4 text-sm text-slate-600">
+          <span>{filtered.length} phòng · Trang {currentPage}/{pages}</span><div className="flex gap-2">
+            <button className={buttonClass} disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</button>
+            <button className={buttonClass} disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Sau</button></div>
+        </div>
+      </section>
+    </>}
+    {opening && <p role="status" className="text-sm text-slate-600">Đang tải chi tiết phòng…</p>}
+    {modal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={(e) => { if (e.target === e.currentTarget && !busy) setModal(null); }}>
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="room-dialog-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+        <div className="mb-5 flex items-start justify-between gap-4"><div><h2 id="room-dialog-title" className="text-xl font-bold">{
+          modal.kind === "create" ? "Thêm phòng" : modal.kind === "edit" ? `Sửa phòng ${modal.room.roomCode}` : modal.kind === "delete" ? `Xóa phòng ${modal.room.roomCode}?` : `Chi tiết phòng ${modal.room.roomCode}`}</h2>
+          <p className="mt-1 text-sm text-slate-500">{houseName}</p></div><button aria-label="Đóng" className={buttonClass} disabled={busy} onClick={() => setModal(null)}>✕</button></div>
+        {formError && <p id="room-form-error" role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{formError}</p>}
+        {(modal.kind === "create" || modal.kind === "edit") && <form onSubmit={save}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field("roomCode", "Mã phòng *", "text", { required: true, maxLength: 30 })}
+            {field("floor", "Tầng (0 = tầng trệt)", "number", { min: 0, max: 2147483647, step: "1" })}
+            {field("area", "Diện tích (m²)", "number", { min: 0.01, max: 999999.99, step: "0.01" })}
+            {field("monthlyPrice", "Giá thuê/tháng (VNĐ) *", "number", { required: true, min: 0.01, step: "0.01" })}
+            {field("capacity", "Sức chứa (người) *", "number", { required: true, min: 1, max: 20, step: "1" })}
+            {modal.kind === "edit" ? <label className="text-sm font-medium text-slate-700">Trạng thái
+              <select className={inputClass} disabled={busy || modal.room.status === "Occupied"} value={fields.status} onChange={(e) => setFields((previous) => ({ ...previous, status: e.target.value as RoomStatus }))}>
+                <option value="Vacant">Trống</option><option value="Maintenance">Bảo trì</option>{modal.room.status === "Occupied" && <option value="Occupied">Đang ở</option>}
+              </select><span className="mt-1 block text-xs text-slate-500">Trạng thái đang ở được cập nhật khi nhận/trả phòng.</span></label> :
+              <p className="self-center text-sm text-slate-500">Phòng mới có trạng thái Trống.</p>}
+            {field("electricMeterCode", "Mã công tơ điện", "text", { maxLength: 50 })}{field("waterMeterCode", "Mã công tơ nước", "text", { maxLength: 50 })}
+            <label className="text-sm font-medium text-slate-700 sm:col-span-2">Mô tả<textarea className={inputClass} rows={3} maxLength={1000} disabled={busy} value={fields.description}
+              onChange={(e) => setFields((previous) => ({ ...previous, description: e.target.value }))} /></label>
+          </div><div className="mt-6 flex justify-end gap-3"><button type="button" className={buttonClass} disabled={busy} onClick={() => setModal(null)}>Hủy</button>
+            <button type="submit" className={primaryClass} disabled={busy}>{busy ? "Đang lưu…" : "Lưu phòng"}</button></div>
+        </form>}
+        {modal.kind === "detail" && <>
+          <dl className="grid gap-4 sm:grid-cols-2">{[
+            ["Mã phòng", modal.room.roomCode], ["Trạng thái", roomStatusLabels[modal.room.status]], ["Tầng", modal.room.floor === 0 ? "Trệt" : modal.room.floor ?? "—"],
+            ["Diện tích", modal.room.area === null ? "—" : `${modal.room.area} m²`], ["Giá thuê/tháng", money(modal.room.monthlyPrice)], ["Sức chứa", `${modal.room.capacity} người`],
+            ["Mã công tơ điện", modal.room.electricMeterCode ?? "—"], ["Mã công tơ nước", modal.room.waterMeterCode ?? "—"],
+            ["Ngày tạo", date(modal.room.createdAt)], ["Cập nhật", date(modal.room.updatedAt)],
+          ].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold">{value}</dd></div>)}</dl>
+          <p className="mt-5 whitespace-pre-wrap break-words text-sm text-slate-600">{modal.room.description || "Chưa có mô tả."}</p>
+          <div className="mt-6 flex justify-end gap-3"><button className={`${buttonClass} text-red-700`} onClick={() => { setFormError(""); setModal({ kind: "delete", room: modal.room }); }}>Xóa phòng</button>
+            <button className={primaryClass} onClick={() => openForm("edit", modal.room)}>Sửa phòng</button></div>
+        </>}
+        {modal.kind === "delete" && <>
+          <p className="text-sm leading-6 text-slate-600">Phòng <strong>{modal.room.roomCode}</strong> sẽ được ngừng sử dụng và ẩn khỏi danh sách. Lịch sử liên quan vẫn được giữ lại.
+            Không thể xóa phòng còn cư dân hoặc hợp đồng đang hiệu lực.</p>
+          <div className="mt-6 flex justify-end gap-3"><button className={buttonClass} disabled={busy} onClick={() => setModal(null)}>Hủy</button>
+            <button className="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy} onClick={remove}>{busy ? "Đang xóa…" : "Xác nhận xóa"}</button></div>
+        </>}
       </div>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          ROOM STATUS KPI STATS
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F9CA9]">Total Units</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#123B35]">{totalRooms}</div>
-          <span className="text-[11px] text-[#60758A]">In active operation</span>
-        </div>
-
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Available (Vacant)</span>
-          <div className="mt-2 text-2xl font-extrabold text-emerald-700">{availableCount}</div>
-          <span className="text-[11px] text-emerald-600 font-semibold">Ready for move-in</span>
-        </div>
-
-        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-blue-800">Occupied (Rented)</span>
-          <div className="mt-2 text-2xl font-extrabold text-blue-700">{occupiedCount}</div>
-          <span className="text-[11px] text-blue-600 font-semibold">Active leases</span>
-        </div>
-
-        <div className="rounded-2xl border border-amber-100 bg-amber-50/40 p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Under Maintenance</span>
-          <div className="mt-2 text-2xl font-extrabold text-amber-700">{maintenanceCount}</div>
-          <span className="text-[11px] text-amber-600 font-semibold">Inspection / repairs</span>
-        </div>
-      </div>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          FILTER BAR
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4 shadow-xs">
-        <div className="flex items-center gap-2.5 w-full sm:w-64 rounded-xl border border-slate-200 px-3.5 py-2">
-          <svg className="h-4 w-4 text-[#126B57]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="text"
-            value={searchCode}
-            onChange={(e) => setSearchCode(e.target.value)}
-            placeholder="Search room code..."
-            className="w-full border-0 bg-transparent p-0 text-xs font-semibold text-[#123B35] placeholder-slate-400 focus:outline-none"
-          />
-        </div>
-
-        {/* Status Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-          {(["all", "AVAILABLE", "OCCUPIED", "MAINTENANCE", "RESERVED"] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
-                statusFilter === st
-                  ? "bg-[#126B57] text-white shadow-xs"
-                  : "bg-slate-100 text-[#4B6358] hover:bg-slate-200"
-              }`}
-            >
-              {st === "all" ? "All Statuses" : st}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          VISUAL FLOOR MATRIX
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="space-y-6">
-        {floors.map((fl) => {
-          const floorRooms = filteredRooms.filter((r) => r.floor === fl);
-          return (
-            <div key={fl} className="rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-soft">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-                <h3 className="text-base font-extrabold text-[#123B35]">Floor {fl}</h3>
-                <span className="text-xs font-bold text-[#8F9CA9]">{floorRooms.length} Rooms</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {floorRooms.map((room) => {
-                  const isAvailable = room.status === "AVAILABLE";
-                  const isOccupied = room.status === "OCCUPIED";
-                  const isMaint = room.status === "MAINTENANCE";
-
-                  return (
-                    <div
-                      key={room.id}
-                      className={`rounded-2xl border p-4 transition-all hover:shadow-md ${
-                        isAvailable
-                          ? "border-emerald-200 bg-emerald-50/20"
-                          : isOccupied
-                          ? "border-blue-200 bg-blue-50/20"
-                          : isMaint
-                          ? "border-amber-200 bg-amber-50/20"
-                          : "border-purple-200 bg-purple-50/20"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <span className="text-xl font-black text-[#123B35]">Room {room.roomCode}</span>
-                          <p className="text-[11px] text-[#60758A] mt-0.5">{room.area} m² • Max {room.capacity} guests</p>
-                        </div>
-
-                        {/* Status Chip with dropdown */}
-                        <select
-                          value={room.status}
-                          onChange={(e) => handleStatusChange(room.id, e.target.value as RoomStatus)}
-                          className={`rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide cursor-pointer focus:outline-none ${
-                            isAvailable
-                              ? "bg-emerald-100 border-emerald-300 text-emerald-800"
-                              : isOccupied
-                              ? "bg-blue-100 border-blue-300 text-blue-800"
-                              : isMaint
-                              ? "bg-amber-100 border-amber-300 text-amber-800"
-                              : "bg-purple-100 border-purple-300 text-purple-800"
-                          }`}
-                        >
-                          <option value="AVAILABLE">AVAILABLE</option>
-                          <option value="OCCUPIED">OCCUPIED</option>
-                          <option value="MAINTENANCE">MAINTENANCE</option>
-                          <option value="RESERVED">RESERVED</option>
-                        </select>
-                      </div>
-
-                      {/* Resident Info or Vacant Indicator */}
-                      <div className="mt-4 pt-3 border-t border-slate-200/60">
-                        {room.currentResident ? (
-                          <div className="text-xs">
-                            <span className="text-[#8F9CA9] text-[10px] uppercase font-bold block">Current Tenant</span>
-                            <span className="font-bold text-[#123B35]">{room.currentResident}</span>
-                            {room.leaseEndDate && (
-                              <span className="text-[11px] text-[#60758A] block">Lease until: {room.leaseEndDate}</span>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-emerald-700 font-semibold py-1">
-                            ✓ Ready for new resident
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Pricing Footer */}
-                      <div className="mt-4 flex items-center justify-between pt-2 border-t border-slate-200/60">
-                        <span className="text-base font-extrabold text-[#126B57]">
-                          ${room.monthlyPrice}
-                          <span className="text-[10px] text-[#8F9CA9] font-normal"> /mo</span>
-                        </span>
-
-                        <div className="flex gap-1.5">
-                          <Link
-                            to="/utility"
-                            className="rounded-lg bg-white border border-slate-200 p-1.5 text-slate-500 hover:text-[#126B57] hover:border-[#126B57]"
-                            title="Meter reading"
-                          >
-                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                            </svg>
-                          </Link>
-                          <Link
-                            to="/occupancy"
-                            className="rounded-lg bg-white border border-slate-200 p-1.5 text-slate-500 hover:text-blue-600 hover:border-blue-600"
-                            title="Occupancy & Key handoff"
-                          >
-                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                              <circle cx="9" cy="7" r="4" />
-                            </svg>
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          ADD ROOM MODAL
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 sm:p-8 shadow-2xl animate-in fade-in zoom-in-95">
-            <h3 className="text-xl font-bold text-[#123B35]">Add New Room Unit</h3>
-            <p className="text-xs text-[#60758A] mt-1">Configure room specs, floor assignment and monthly tariff.</p>
-
-            <form onSubmit={handleCreateRoom} className="mt-6 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Room Code</label>
-                  <input
-                    required
-                    type="text"
-                    value={roomCode}
-                    onChange={(e) => setRoomCode(e.target.value)}
-                    placeholder="e.g. 105 or A201"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Floor</label>
-                  <input
-                    required
-                    type="number"
-                    min="1"
-                    value={floor}
-                    onChange={(e) => setFloor(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Floor Area (m²)</label>
-                  <input
-                    required
-                    type="number"
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Monthly Price ($)</label>
-                  <input
-                    required
-                    type="number"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Max Guests</label>
-                  <input
-                    required
-                    type="number"
-                    min="1"
-                    value={capacity}
-                    onChange={(e) => setCapacity(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Initial Status</label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as RoomStatus)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
-                  >
-                    <option value="AVAILABLE">AVAILABLE</option>
-                    <option value="OCCUPIED">OCCUPIED</option>
-                    <option value="MAINTENANCE">MAINTENANCE</option>
-                    <option value="RESERVED">RESERVED</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-full border border-slate-300 px-5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-full bg-[#126B57] px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#0E5A49]"
-                >
-                  Create Room Unit
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    </div>}
+  </div>;
 }
