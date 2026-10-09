@@ -502,6 +502,9 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         // UC-68: availability is the technician's own switch and does not touch existing work.
         var me = await Data(await _client.Put("/api/v1/technicians/me/availability", new { availability = "off" }, technician));
         Assert.Equal(TechnicianAvailability.Off, Str(me, "availability"));
+        var profile = await Data(await _client.Get("/api/v1/technicians/me", technician));
+        Assert.Equal(technicianId, Id(profile));
+        Assert.Equal(TechnicianAvailability.Off, Str(profile, "availability"));
         Assert.Equal("MSG03", await Code(await _client.Put("/api/v1/technicians/me/availability", new { availability = "Sleeping" }, technician)));
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Put("/api/v1/technicians/me/availability", new { availability = "Off" }, _owner)).StatusCode);
     }

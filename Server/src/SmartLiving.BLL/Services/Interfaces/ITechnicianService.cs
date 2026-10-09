@@ -22,6 +22,9 @@ public interface ITechnicianService
     /// <summary>UC-67. Updates name, phone and specialty; assignments keep referring to the same technician.</summary>
     Task<TechnicianDetailResponse> UpdateAsync(MaintenanceActor actor, Guid id, UpdateTechnicianRequest request, CancellationToken cancellationToken);
 
+    /// <summary>UC-68. Profile of the signed-in technician (current availability before changing it).</summary>
+    Task<TechnicianResponse> GetMyProfileAsync(MaintenanceActor actor, CancellationToken cancellationToken);
+
     /// <summary>UC-68. The signed-in technician changes their availability; existing tasks are unchanged.</summary>
     Task<TechnicianResponse> UpdateMyAvailabilityAsync(MaintenanceActor actor, UpdateAvailabilityRequest request, CancellationToken cancellationToken);
 

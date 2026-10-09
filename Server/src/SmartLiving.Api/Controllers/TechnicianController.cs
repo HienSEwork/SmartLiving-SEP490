@@ -57,6 +57,13 @@ public sealed class TechnicianController(ITechnicianService technicianService) :
         Ok(ApiResponse.Ok(await technicianService.UpdateAsync(User.GetMaintenanceActor(), id, request, cancellationToken),
             "The technician has been updated."));
 
+    /// <summary>UC-68 Profile of the signed-in technician (shows the current availability).</summary>
+    [HttpGet("me")]
+    [Authorize(Roles = AppRoles.Technician)]
+    [ProducesResponseType(typeof(ApiResponse<TechnicianResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Me(CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await technicianService.GetMyProfileAsync(User.GetMaintenanceActor(), cancellationToken)));
+
     /// <summary>UC-68 Update Technician Availability (the signed-in technician).</summary>
     [HttpPut("me/availability")]
     [Authorize(Roles = AppRoles.Technician)]

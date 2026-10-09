@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../../auth";
+import {
+  CATEGORIES,
+  STATUS_LABEL,
+  categoryLabel,
+  describeError,
+  type HistoryFilter,
+  type HistoryItem,
+  type RequestDetail,
+  type RequestStatus,
+  type TechnicianOption,
+} from "../../domain/entities/maintenance";
+import { AssessmentModal } from "../components/modals";
+import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  ICONS,
+  Icon,
+  KpiCard,
+  Loading,
+  PageBanner,
+  ProgressBadge,
+  StatusBadge,
+  Tabs,
+  Toast,
+  formatDateTime,
+  inputClass,
+  useMaintenanceApi,
+} from "../components/ui";
+
+type Mode = "all" | "room";
+
+/** FE-13 Maintenance History Management (UC-60 … UC-62, UC-64). */
+export function MaintenanceHistoryPage() {
+  const api = useMaintenanceApi();
+  const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
+
+  const [mode, setMode] = useState<Mode>("all");
+  const [filter, setFilter] = useState<HistoryFilter>({});
+  const [roomId, setRoomId] = useState("");
+  const [category, setCategory] = useState("");
+  const [items, setItems] = useState<HistoryItem[] | null>(null);
+  const [scope, setScope] = useState<HistoryItem[]>([]); // unfiltered records: options of the pickers
+  const [technicians, setTechnicians] = useState<TechnicianOption[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [assessTarget, setAssessTarget] = useState<RequestDetail | null>(null);
+
+  useEffect(() => {
+    api.history().then(setScope).catch(() => setScope([]));
+    api.technicians().then(setTechnicians).catch(() => setTechnicians([]));
+  }, [api]);
+
+  const load = useCallback(() => {
+    setItems(null);
+    setError(null);
+    const request =
+      mode === "room"
+        ? roomId
+          ? api.roomHistory(roomId, category || undefined)
+          : Promise.resolve<HistoryItem[]>([])
+        : api.history(filter);
+    request.then(setItems).catch((e) => {
+      setItems([]);
+      setError(describeError(e));
+    });
+  }, [api, mode, filter, roomId, category]);
+
+  useEffect(load, [load]);
+
+  const houses = useMemo(() => unique(scope.map((i) => [i.miniHouseId, i.miniHouseName] as const)), [scope]);
+  const rooms = useMemo(
+    () => unique(scope.filter((i) => !filter.miniHouseId || i.miniHouseId === filter.miniHouseId).map((i) => [i.roomId, `${i.roomCode} • ${i.miniHouseName}`] as const)),
+    [scope, filter.miniHouseId],
+  );
+  const allRooms = useMemo(() => unique(scope.map((i) => [i.roomId, `${i.roomCode} • ${i.miniHouseName}`] as const)), [scope]);
+
+  const stats = useMemo(() => {
+    const list = items ?? [];
+    return {
+      total: list.length,
+      open: list.filter((i) => ["Pending", "Assigned", "Accepted", "InProgress"].includes(i.status)).length,
+      done: list.filter((i) => i.status === "Completed" || i.status === "Closed").length,
+      failed: list.filter((i) => i.taskProgress === "Failed").length,
+    };
+  }, [items]);
+
+  const set = (patch: Partial<HistoryFilter>) => setFilter((f) => ({ ...f, ...patch }));
+
+  return (
+    <div className="space-y-6">
+      <PageBanner
+        eyebrow="Vận hành & Kỹ thuật"
+        code="FE-13"
+        title="Lịch sử Bảo trì"
+        description="Tra cứu toàn bộ hồ sơ sửa chữa, dòng thời gian xử lý của từng yêu cầu, lịch sử theo phòng/thiết bị và đánh giá chi phí."
+        actions={
+          <Link to="/maintenance" className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+            <Icon path={ICONS.wrench} className="h-4 w-4 text-[#126B57]" /> Điều phối bảo trì (FE-11)
+          </Link>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard label="Số hồ sơ" value={stats.total} hint="Theo bộ lọc hiện tại" icon={ICONS.history} />
+        <KpiCard label="Đang mở" value={stats.open} hint="Chưa hoàn thành" tone="amber" icon={ICONS.clock} />
+        <KpiCard label="Đã hoàn thành / đóng" value={stats.done} hint="Đã có kết quả xử lý" tone="emerald" icon={ICONS.check} />
+        <KpiCard label="Sửa không thành công" value={stats.failed} hint="Kết quả Failed (BR-35)" tone="rose" icon={ICONS.alert} />
+      </div>
+
+      <Card className="space-y-3 p-4">
+        <Tabs<Mode>
+          value={mode}
+          onChange={setMode}
+          items={[
+            { value: "all", label: "Lịch sử chung" },
+            { value: "room", label: "Theo phòng & thiết bị" },
+          ]}
+        />
+        {mode === "all" ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <label className="text-[11px] font-bold text-[#60758A]">Mini-House
+              <select className={inputClass} value={filter.miniHouseId ?? ""} onChange={(e) => set({ miniHouseId: e.target.value || undefined, roomId: undefined })}>
+                <option value="">Tất cả</option>
+                {houses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-[#60758A]">Phòng
+              <select className={inputClass} value={filter.roomId ?? ""} onChange={(e) => set({ roomId: e.target.value || undefined })}>
+                <option value="">Tất cả</option>
+                {rooms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-[#60758A]">Kỹ thuật viên
+              <select className={inputClass} value={filter.technicianId ?? ""} onChange={(e) => set({ technicianId: e.target.value || undefined })}>
+                <option value="">Tất cả</option>
+                {technicians.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-[#60758A]">Trạng thái
+              <select className={inputClass} value={filter.status ?? ""} onChange={(e) => set({ status: e.target.value as RequestStatus | "" })}>
+                <option value="">Tất cả</option>
+                {(Object.keys(STATUS_LABEL) as RequestStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-[#60758A]">Tạo từ ngày
+              <input type="date" className={inputClass} value={filter.from ?? ""} onChange={(e) => set({ from: e.target.value || undefined })} />
+            </label>
+            <label className="text-[11px] font-bold text-[#60758A]">Đến ngày
+              <input type="date" className={inputClass} value={filter.to ?? ""} onChange={(e) => set({ to: e.target.value || undefined })} />
+            </label>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="text-[11px] font-bold text-[#60758A]">Phòng *
+              <select className={inputClass} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+                <option value="">— Chọn phòng —</option>
+                {allRooms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-[#60758A]">Thiết bị / hạng mục
+              <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">Tất cả thiết bị</option>
+                {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </label>
+            <div className="flex items-end">
+              <Button variant="secondary" onClick={load}><Icon path={ICONS.refresh} className="h-3.5 w-3.5" /> Tải lại</Button>
+            </div>
+          </div>
+        )}
+        {mode === "all" && (
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" onClick={() => setFilter({})}>Xoá bộ lọc</Button>
+          </div>
+        )}
+      </Card>
+
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+
+      <Card className="overflow-hidden">
+        {items === null ? (
+          <Loading />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title={mode === "room" && !roomId ? "Chọn một phòng để xem lịch sử" : "Không có hồ sơ phù hợp"}
+            hint={mode === "room" && !roomId ? "Danh sách phòng lấy từ các hồ sơ bảo trì hiện có." : "Thử đổi bộ lọc."}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+                  <th className="px-4 py-3.5">Mã hồ sơ</th>
+                  <th className="px-4 py-3.5">Phòng</th>
+                  <th className="px-4 py-3.5">Sự cố</th>
+                  <th className="px-4 py-3.5">Kỹ thuật viên</th>
+                  <th className="px-4 py-3.5">Kết quả</th>
+                  <th className="px-4 py-3.5">Trạng thái</th>
+                  <th className="px-4 py-3.5">Tạo / Hoàn thành</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E1E9E6]">
+                {items.map((i) => (
+                  <tr key={i.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(i.id)}>
+                    <td className="px-4 py-3 font-mono font-bold text-[#102A43]">{i.requestNo}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-[#126B57]">Phòng {i.roomCode}</div>
+                      <div className="text-[10px] text-[#60758A]">{i.miniHouseName}</div>
+                    </td>
+                    <td className="max-w-xs px-4 py-3">
+                      <div className="font-bold text-[#102A43]">{i.title}</div>
+                      <div className="line-clamp-2 text-[11px] text-[#60758A]">{categoryLabel(i.category)} — {i.description}</div>
+                    </td>
+                    <td className="px-4 py-3">{i.technicianName ?? <span className="italic text-[#8C9BA8]">—</span>}</td>
+                    <td className="max-w-[220px] px-4 py-3">
+                      {i.taskProgress && <ProgressBadge progress={i.taskProgress} />}
+                      {i.result && <div className="mt-1 line-clamp-2 text-[11px] text-[#60758A]">{i.result}</div>}
+                      {i.failureReason && <div className="text-[11px] text-rose-700">Lý do: {i.failureReason}</div>}
+                    </td>
+                    <td className="px-4 py-3"><StatusBadge status={i.status} /></td>
+                    <td className="px-4 py-3 text-[11px] text-[#60758A]">
+                      <div>{formatDateTime(i.createdAt)}</div>
+                      <div>{formatDateTime(i.completedAt)}</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {detailId && (
+        <RequestDetailDrawer
+          load={() => api.historyRecord(detailId)}
+          reloadKey={reloadKey}
+          onClose={() => setDetailId(null)}
+          actions={(d) =>
+            isOwner && d.status === "Completed" && !d.assessment ? (
+              <Button size="sm" onClick={() => setAssessTarget(d)}>Đánh giá chi phí & đóng hồ sơ</Button>
+            ) : undefined
+          }
+        />
+      )}
+      {assessTarget && (
+        <AssessmentModal
+          detail={assessTarget}
+          onClose={() => setAssessTarget(null)}
+          onSubmit={async (input) => {
+            await api.assess(assessTarget.id, input);
+            setAssessTarget(null);
+            setToast(`Đã đánh giá chi phí và đóng hồ sơ ${assessTarget.requestNo}.`);
+            setReloadKey((k) => k + 1);
+            load();
+          }}
+        />
+      )}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+function unique(pairs: (readonly [string, string])[]): [string, string][] {
+  return [...new Map(pairs).entries()].sort((a, b) => a[1].localeCompare(b[1], "vi"));
+}

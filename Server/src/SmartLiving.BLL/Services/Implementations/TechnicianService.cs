@@ -108,6 +108,14 @@ public sealed class TechnicianService(
     }
 
     // ---------------------------------------------------------------- UC-68 Update Technician Availability
+    public async Task<TechnicianResponse> GetMyProfileAsync(MaintenanceActor actor, CancellationToken cancellationToken)
+    {
+        var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken)
+                         ?? throw BusinessException.NotFound("technician profile");
+        var open = await assignmentRepository.CountOpenByTechnicianAsync([technician.Id], cancellationToken);
+        return mapper.Map<TechnicianResponse>(technician) with { OpenTaskCount = open.GetValueOrDefault(technician.Id) };
+    }
+
     public async Task<TechnicianResponse> UpdateMyAvailabilityAsync(MaintenanceActor actor, UpdateAvailabilityRequest request,
         CancellationToken cancellationToken)
     {
