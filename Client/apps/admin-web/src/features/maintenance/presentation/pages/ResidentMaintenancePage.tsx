@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  STATUS_LABEL,
+  categoryLabel,
+  describeError,
+  type HistoryItem,
+  type RequestDetail,
+  type RequestStatus,
+  type RequestSummary,
+} from "../../domain/entities/maintenance";
+import { ReasonModal, RequestFormModal } from "../components/modals";
+import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  ICONS,
+  Icon,
+  KpiCard,
+  Loading,
+  PageBanner,
+  PriorityBadge,
+  ProgressBadge,
+  StatusBadge,
+  Tabs,
+  Toast,
+  formatDateTime,
+  useMaintenanceApi,
+} from "../components/ui";
+
+type Tab = "requests" | "history";
+const IN_PROGRESS: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
+
+/** Resident screens of FE-10 (UC-45 … UC-49) and "My Maintenance History" (UC-63). */
+export function ResidentMaintenancePage() {
+  const api = useMaintenanceApi();
+  const [tab, setTab] = useState<Tab>("requests");
+  const [status, setStatus] = useState<RequestStatus | "ALL">("ALL");
+  const [requests, setRequests] = useState<RequestSummary[] | null>(null);
+  const [history, setHistory] = useState<HistoryItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [creating, setCreating] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [editTarget, setEditTarget] = useState<RequestDetail | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<RequestDetail | null>(null);
+
+  const load = useCallback(() => {
+    api.listRequests().then(setRequests).catch((e) => {
+      setRequests([]);
+      setError(describeError(e));
+    });
+    api.myHistory().then(setHistory).catch(() => setHistory([]));
+  }, [api]);
+  useEffect(load, [load]);
+
+  const done = (message: string) => {
+    setToast(message);
+    load();
+    setReloadKey((k) => k + 1);
+  };
+
+  const counts = useMemo(() => {
+    const list = requests ?? [];
+    return {
+      pending: list.filter((r) => r.status === "Pending").length,
+      progress: list.filter((r) => IN_PROGRESS.includes(r.status)).length,
+      done: list.filter((r) => r.status === "Completed" || r.status === "Closed").length,
+    };
+  }, [requests]);
+
+  const visible = (requests ?? []).filter((r) => status === "ALL" || r.status === status);
+
+  return (
+    <div className="space-y-6">
+      <PageBanner
+        eyebrow="Cư dân"
+        code="FE-10 • FE-13"
+        title="Yêu cầu sửa chữa của tôi"
+        description="Báo sự cố trong phòng bạn đang ở, đính kèm ảnh, theo dõi kỹ thuật viên xử lý và xem lại lịch sử sửa chữa."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Icon path={ICONS.plus} className="h-4 w-4" /> Báo sự cố mới
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard label="Đang chờ phân công" value={counts.pending} hint="Bạn còn sửa hoặc huỷ được" tone="blue" icon={ICONS.inbox} />
+        <KpiCard label="Đang được xử lý" value={counts.progress} hint="Đã có kỹ thuật viên phụ trách" tone="amber" icon={ICONS.wrench} />
+        <KpiCard label="Đã hoàn thành" value={counts.done} hint="Đã sửa xong / đã đóng hồ sơ" tone="emerald" icon={ICONS.check} />
+      </div>
+
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+
+      <Card className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <Tabs<Tab>
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: "requests", label: "Yêu cầu của tôi", count: requests?.length },
+            { value: "history", label: "Lịch sử sửa chữa", count: history?.length },
+          ]}
+        />
+        {tab === "requests" && (
+          <select
+            className="rounded-xl border border-[#D5E5DD] bg-white p-2 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as RequestStatus | "ALL")}
+          >
+            <option value="ALL">Mọi trạng thái</option>
+            {(["Pending", "Assigned", "Accepted", "InProgress", "Completed", "Closed", "Cancelled"] as RequestStatus[]).map((s) => (
+              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+            ))}
+          </select>
+        )}
+      </Card>
+
+      {tab === "requests" ? (
+        requests === null ? (
+          <Card><Loading /></Card>
+        ) : visible.length === 0 ? (
+          <Card><EmptyState title="Bạn chưa có yêu cầu nào" hint="Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." /></Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {visible.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setDetailId(r.id)}
+                className="rounded-3xl border border-[#E1E9E6] bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-mono text-[11px] font-bold text-[#60758A]">{r.requestNo} • Phòng {r.roomCode}</div>
+                    <div className="mt-1 text-sm font-bold text-[#102A43]">{r.title}</div>
+                    <div className="mt-0.5 text-[11px] text-[#60758A]">{categoryLabel(r.category)}</div>
+                  </div>
+                  <StatusBadge status={r.status} />
+                </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-[#60758A]">
+                  <span className="flex items-center gap-2"><PriorityBadge priority={r.priority} /> Gửi lúc {formatDateTime(r.createdAt)}</span>
+                  <span>{r.technicianName ? <>KTV: <b className="text-[#102A43]">{r.technicianName}</b></> : "Chưa có kỹ thuật viên"}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )
+      ) : (
+        <Card className="overflow-hidden">
+          {history === null ? (
+            <Loading />
+          ) : history.length === 0 ? (
+            <EmptyState title="Chưa có lịch sử sửa chữa" />
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+                <tr>
+                  <th className="px-4 py-3">Mã</th>
+                  <th className="px-4 py-3">Sự cố</th>
+                  <th className="px-4 py-3">Kỹ thuật viên</th>
+                  <th className="px-4 py-3">Kết quả</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E1E9E6]">
+                {history.map((h) => (
+                  <tr key={h.id} className="cursor-pointer hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(h.id)}>
+                    <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
+                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode}</div></td>
+                    <td className="px-4 py-3">{h.technicianName ?? "—"}</td>
+                    <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-[#60758A]">{h.result}</div>}</td>
+                    <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+
+      {detailId && (
+        <RequestDetailDrawer
+          load={() => api.getRequest(detailId)}
+          reloadKey={reloadKey}
+          onClose={() => setDetailId(null)}
+          actions={(d) =>
+            d.canEdit || d.canCancel ? (
+              <>
+                {d.canEdit && <Button size="sm" variant="secondary" onClick={() => setEditTarget(d)}>Sửa yêu cầu</Button>}
+                {d.canCancel && <Button size="sm" variant="danger" onClick={() => setCancelTarget(d)}>Huỷ yêu cầu</Button>}
+              </>
+            ) : (
+              <span className="text-[11px] italic text-[#8C9BA8]">Yêu cầu đã được tiếp nhận xử lý nên không thể sửa hoặc huỷ.</span>
+            )
+          }
+        />
+      )}
+
+      {creating && (
+        <RequestFormModal
+          onClose={() => setCreating(false)}
+          onSubmit={async (input, images) => {
+            const created = await api.createRequest(input, images);
+            setCreating(false);
+            done(`Đã gửi yêu cầu ${created.requestNo}. Chủ nhà đã được thông báo.`);
+            setDetailId(created.id);
+          }}
+        />
+      )}
+      {editTarget && (
+        <RequestFormModal
+          initial={editTarget}
+          onClose={() => setEditTarget(null)}
+          onSubmit={async (input) => {
+            await api.updateRequest(editTarget.id, input);
+            setEditTarget(null);
+            done(`Đã cập nhật ${editTarget.requestNo}.`);
+          }}
+        />
+      )}
+      {cancelTarget && (
+        <ReasonModal
+          danger
+          title="Huỷ yêu cầu sửa chữa"
+          subtitle={`${cancelTarget.requestNo} • ${cancelTarget.title}`}
+          label="Lý do huỷ (không bắt buộc)"
+          confirmText="Huỷ yêu cầu"
+          onClose={() => setCancelTarget(null)}
+          onSubmit={async (reason) => {
+            await api.cancelRequest(cancelTarget.id, reason);
+            setCancelTarget(null);
+            done(`Đã huỷ ${cancelTarget.requestNo}.`);
+          }}
+        />
+      )}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}

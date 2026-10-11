@@ -1,126 +1,148 @@
+// FE-10 … FE-13 Maintenance — HTTP data source. Every call goes through the API Gateway with the bearer token
+// supplied by `authFetch` (useAuth), which also refreshes an expired token.
+
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { MaintenanceRequestItem } from "../../domain/entities/maintenance";
+import {
+  MaintenanceApiError,
+  type AssessmentForm,
+  type Availability,
+  type CompleteForm,
+  type HistoryFilter,
+  type HistoryItem,
+  type Priority,
+  type RequestDetail,
+  type RequestForm,
+  type RequestStatus,
+  type RequestSummary,
+  type TaskDetail,
+  type TaskProgress,
+  type TaskSummary,
+  type TechnicianOption,
+} from "../../domain/entities/maintenance";
 
-const FALLBACK_REQUESTS: MaintenanceRequestItem[] = [
-  {
-    id: "req-001",
-    requestNo: "MR-202610-001",
-    roomId: "r104",
-    roomCode: "104",
-    miniHouseName: "SmartLiving Oasis Da Nang",
-    residentName: "Nguyễn Văn An",
-    residentPhone: "0905123456",
-    category: "HVAC",
-    title: "Điều hòa Daikin không phả hơi lạnh, nhấp nháy đèn cam",
-    description: "Bật điều hòa khoảng 5 phút thì đèn TIMER chớp nháy và gió thổi chỉ là quạt thường.",
-    priority: "HIGH",
-    status: "ASSIGNED",
-    createdAt: "2026-10-01 10:15:00",
-    scheduledTime: "2026-10-02 14:00:00",
-    assignedTechnicianId: "tech-01",
-    assignedTechnicianName: "Trần Văn Bình (Chuyên gia Điện Lạnh)",
-    aiDiagnosis: {
-      faultLabel: "Mã lỗi U4 / Lỗi giao tiếp bo mạch dàn nóng",
-      confidence: 0.94,
-      suggestedFix: "Kiểm tra tín hiệu dây nối giữa dàn lạnh và dàn nóng hoặc thay thế tụ khởi động.",
-    },
-    costEstimate: 350000,
-  },
-  {
-    id: "req-002",
-    requestNo: "MR-202610-002",
-    roomId: "r201",
-    roomCode: "201",
-    miniHouseName: "SmartLiving Oasis Da Nang",
-    residentName: "Lê Hoàng Cường",
-    residentPhone: "0988345678",
-    category: "PLUMBING",
-    title: "Vòi sen tắm bị rỉ nước liên tục dưới chân đế",
-    description: "Khóa vòi chặt nhưng nước vẫn nhỏ giọt làm ướt sàn vệ sinh cả ngày.",
-    priority: "MEDIUM",
-    status: "IN_PROGRESS",
-    createdAt: "2026-09-30 16:30:00",
-    scheduledTime: "2026-10-02 09:30:00",
-    assignedTechnicianId: "tech-02",
-    assignedTechnicianName: "Nguyễn Hữu Dũng (Cơ điện & Cấp thoát nước)",
-    aiDiagnosis: {
-      faultLabel: "Hỏng gioăng cao su van lõi chia nước",
-      confidence: 0.98,
-      suggestedFix: "Thay thế lõi ceramic hoặc gioăng chịu nhiệt 21mm.",
-    },
-    costEstimate: 120000,
-  },
-  {
-    id: "req-003",
-    requestNo: "MR-202610-003",
-    roomId: "r301",
-    roomCode: "301",
-    miniHouseName: "SmartLiving Oasis Da Nang",
-    residentName: "Bùi Minh Phúc",
-    residentPhone: "0977567890",
-    category: "SMART_LOCK",
-    title: "Khóa vân tay báo pin yếu và phản hồi chậm",
-    description: "Đặt vân tay phải mất 3-4 lần mới nhận, khóa phát âm thanh tít tít báo động pin.",
-    priority: "LOW",
-    status: "SUBMITTED",
-    createdAt: "2026-10-02 07:00:00",
-    aiDiagnosis: {
-      faultLabel: "Điện áp pin kiềm Alkaline < 4.2V",
-      confidence: 0.99,
-      suggestedFix: "Thay 4 viên pin AA Panasonic Eneloop / Alkaline mới.",
-    },
-    costEstimate: 80000,
-  },
-  {
-    id: "req-004",
-    requestNo: "MR-202609-044",
-    roomId: "r102",
-    roomCode: "102",
-    miniHouseName: "SmartLiving Oasis Da Nang",
-    residentName: "Trần Thị Bích",
-    residentPhone: "0914234567",
-    category: "ELECTRICAL",
-    title: "Aptomat tổng bị nhảy khi bật ấm đun siêu tốc",
-    description: "Đã kiểm tra ổ cắm khu vực bếp, có hiện tượng quá tải đường dây.",
-    priority: "HIGH",
-    status: "COMPLETED",
-    createdAt: "2026-09-28 11:00:00",
-    completedAt: "2026-09-28 15:30:00",
-    assignedTechnicianId: "tech-02",
-    assignedTechnicianName: "Nguyễn Hữu Dũng",
-    aiDiagnosis: {
-      faultLabel: "Quá dòng RCBO 16A bếp",
-      confidence: 0.92,
-      suggestedFix: "Thay thế RCBO Panasonic 25A chống giật và siết chặt đầu cosse.",
-    },
-    costEstimate: 220000,
-  },
-];
+export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export async function fetchMaintenanceRequests(): Promise<MaintenanceRequestItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_API_URL}/maintenance`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((m: any) => ({
-        id: m.id,
-        requestNo: m.requestNo || `MR-${m.id.slice(0, 6)}`,
-        roomId: m.roomId,
-        roomCode: "Phòng " + (m.roomId ? m.roomId.slice(-3) : "101"),
-        miniHouseName: "SmartLiving Oasis Da Nang",
-        residentName: "Cư dân SmartLiving",
-        residentPhone: "0900000000",
-        category: (m.category?.toUpperCase() as any) || "ELECTRICAL",
-        title: m.title || "Yêu cầu bảo trì phòng",
-        description: "Yêu cầu kiểm tra xử lý sự cố thiết bị sinh hoạt.",
-        priority: (m.priority?.toUpperCase() as any) || "MEDIUM",
-        status: (m.status?.toUpperCase() as any) || "SUBMITTED",
-        createdAt: m.createdAt || new Date().toISOString(),
-      }));
-    }
-    return FALLBACK_REQUESTS;
-  } catch {
-    return FALLBACK_REQUESTS;
+type Query = Record<string, string | undefined | null>;
+
+function withQuery(path: string, query?: Query): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null && value !== "") params.set(key, value);
   }
+  const text = params.toString();
+  return `${GATEWAY_API_URL}${path}${text ? `?${text}` : ""}`;
 }
+
+async function send<T>(authFetch: AuthFetch, url: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await authFetch(url, init);
+  } catch {
+    throw new MaintenanceApiError(0, "NETWORK", "Cannot reach the SmartLiving server.");
+  }
+  const payload = (await response.json().catch(() => null)) as
+    | { data?: T; code?: string; message?: string; field?: string | null; errors?: Record<string, string[]> }
+    | null;
+  if (!response.ok) {
+    // ASP.NET model-binding errors come back as ProblemDetails ({ errors: { Field: [...] } }).
+    const bindingField = payload?.errors ? Object.keys(payload.errors)[0] : undefined;
+    throw new MaintenanceApiError(
+      response.status,
+      payload?.code ?? (bindingField ? "MSG03" : `HTTP_${response.status}`),
+      payload?.message ?? (bindingField ? payload!.errors![bindingField][0] : `HTTP ${response.status}`),
+      payload?.field ?? (bindingField ? bindingField.charAt(0).toLowerCase() + bindingField.slice(1) : null),
+    );
+  }
+  return payload?.data as T;
+}
+
+function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+function form(fields: Record<string, string | number | undefined | null>, images: File[]): RequestInit {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== null && value !== "") data.append(key, String(value));
+  }
+  for (const image of images) data.append("images", image, image.name);
+  return { method: "POST", body: data };
+}
+
+/** Typed client of the maintenance endpoints (API-053 … API-072) plus the technician calls the screens need. */
+export function createMaintenanceApi(authFetch: AuthFetch) {
+  const get = <T,>(path: string, query?: Query) => send<T>(authFetch, withQuery(path, query));
+  const post = <T,>(path: string, body: unknown = {}) => send<T>(authFetch, withQuery(path), json("POST", body));
+  const put = <T,>(path: string, body: unknown) => send<T>(authFetch, withQuery(path), json("PUT", body));
+  const postForm = <T,>(path: string, fields: Record<string, string | number | undefined | null>, images: File[]) =>
+    send<T>(authFetch, withQuery(path), form(fields, images));
+
+  return {
+    // FE-10 requests
+    listRequests: (query: { status?: RequestStatus | ""; priority?: Priority | "" } = {}) =>
+      get<RequestSummary[]>("/maintenance/requests", query),
+    getRequest: (id: string) => get<RequestDetail>(`/maintenance/requests/${id}`),
+    createRequest: (input: RequestForm, images: File[]) =>
+      postForm<RequestDetail>("/maintenance/requests", { ...input }, images),
+    updateRequest: (id: string, input: RequestForm) =>
+      put<RequestDetail>(`/maintenance/requests/${id}`, {
+        category: input.category,
+        title: input.title,
+        description: input.description,
+        priority: input.priority,
+        preferredTime: input.preferredTime || null,
+      }),
+    cancelRequest: (id: string, reason?: string) =>
+      post<RequestDetail>(`/maintenance/requests/${id}/cancel`, { reason: reason || null }),
+
+    // FE-11 assignment
+    board: (query: { miniHouseId?: string; priority?: Priority | ""; sortBy?: string; sortDirection?: string } = {}) =>
+      get<RequestSummary[]>("/maintenance/board", query),
+    availableTechnicians: (specialty?: string) => get<TechnicianOption[]>("/technicians/available", { specialty }),
+    assign: (requestId: string, body: { technicianId: string; scheduledAt?: string; note?: string }) =>
+      post<RequestDetail>(`/maintenance/requests/${requestId}/assign`, {
+        technicianId: body.technicianId,
+        scheduledAt: body.scheduledAt || null,
+        note: body.note || null,
+      }),
+    reassign: (assignmentId: string, body: { technicianId: string; scheduledAt?: string; note?: string; reason?: string }) =>
+      post<RequestDetail>(`/maintenance/assignments/${assignmentId}/reassign`, {
+        technicianId: body.technicianId,
+        scheduledAt: body.scheduledAt || null,
+        note: body.note || null,
+        reason: body.reason || null,
+      }),
+    cancelAssignment: (assignmentId: string, reason?: string) =>
+      post<RequestDetail>(`/maintenance/assignments/${assignmentId}/cancel`, { reason: reason || null }),
+
+    // FE-12 technician tasks
+    myTasks: (query: { status?: TaskProgress | ""; priority?: Priority | "" } = {}) =>
+      get<TaskSummary[]>("/maintenance/tasks/mine", query),
+    getTask: (id: string) => get<TaskDetail>(`/maintenance/tasks/${id}`),
+    acceptTask: (id: string) => post<TaskDetail>(`/maintenance/tasks/${id}/accept`),
+    recordProgress: (id: string, note: string, images: File[]) =>
+      postForm<TaskDetail>(`/maintenance/tasks/${id}/progress`, { note }, images),
+    completeTask: (id: string, input: CompleteForm, images: File[]) =>
+      postForm<TaskDetail>(`/maintenance/tasks/${id}/complete`, { ...input }, images),
+    myProfile: () => get<TechnicianOption>("/technicians/me"),
+    setMyAvailability: (availability: Availability) =>
+      put<TechnicianOption>("/technicians/me/availability", { availability }),
+
+    // FE-13 history
+    history: (filter: HistoryFilter = {}) => get<HistoryItem[]>("/maintenance/history", { ...filter }),
+    historyRecord: (id: string) => get<RequestDetail>(`/maintenance/history/${id}`),
+    roomHistory: (roomId: string, category?: string) =>
+      get<HistoryItem[]>(`/rooms/${roomId}/maintenance-history`, { category }),
+    myHistory: () => get<HistoryItem[]>("/maintenance/history/mine"),
+    assess: (id: string, input: AssessmentForm) =>
+      post<RequestDetail>(`/maintenance/history/${id}/assessment`, {
+        costParty: input.costParty,
+        amount: input.amount ?? null,
+        residentShare: input.residentShare ?? null,
+        note: input.note || null,
+      }),
+    technicians: () => get<TechnicianOption[]>("/technicians"),
+  };
+}
+
+export type MaintenanceApi = ReturnType<typeof createMaintenanceApi>;

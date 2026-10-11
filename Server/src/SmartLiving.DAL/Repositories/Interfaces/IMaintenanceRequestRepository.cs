@@ -2,7 +2,46 @@ using SmartLiving.DAL.Models;
 
 namespace SmartLiving.DAL.Repositories.Interfaces;
 
-/// <summary>FE-10 data access for <see cref="MaintenanceRequest"/>.</summary>
+/// <summary>FE-10 / FE-13 data access for <see cref="MaintenanceRequest"/>.</summary>
 public interface IMaintenanceRequestRepository : IGenericRepository<MaintenanceRequest>
 {
+    /// <summary>Highest request number starting with <paramref name="prefix"/> (e.g. <c>YC-2026-</c>), or null.</summary>
+    Task<string?> GetLastRequestNoAsync(string prefix, CancellationToken cancellationToken);
+
+    /// <summary>Room, Mini-House, owner and resident of a request, used for data-scope checks (BR-05).</summary>
+    Task<MaintenanceRequestScope?> GetScopeAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>Requests matching every non-null filter, newest first, with their latest technician (not tracked).</summary>
+    Task<IReadOnlyList<MaintenanceRequestRow>> SearchAsync(MaintenanceRequestFilter filter, CancellationToken cancellationToken);
 }
+
+/// <summary>Filter of <see cref="IMaintenanceRequestRepository.SearchAsync"/>; null members are ignored.</summary>
+public sealed record MaintenanceRequestFilter
+{
+    /// <summary>Only requests in Mini-Houses owned by this user.</summary>
+    public Guid? OwnerId { get; init; }
+
+    /// <summary>Only requests of resident records linked to this user account.</summary>
+    public Guid? ResidentUserId { get; init; }
+
+    /// <summary>Only requests that this technician has ever been assigned to.</summary>
+    public Guid? TechnicianId { get; init; }
+
+    public Guid? MiniHouseId { get; init; }
+    public Guid? RoomId { get; init; }
+    public IReadOnlyCollection<string>? Statuses { get; init; }
+    public string? Priority { get; init; }
+    public string? Category { get; init; }
+    public DateTime? CreatedFrom { get; init; }
+    public DateTime? CreatedBefore { get; init; }
+}
+
+public sealed record MaintenanceRequestScope(
+    Guid RequestId, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, Guid OwnerId,
+    Guid ResidentId, string ResidentName, Guid? ResidentUserId);
+
+public sealed record MaintenanceRequestRow(
+    Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName,
+    Guid ResidentId, string ResidentName, string Category, string Title, string Description, string Priority,
+    string Status, DateTime? PreferredTime, DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, DateTime? ClosedAt,
+    Guid? TechnicianId, string? TechnicianName, string? TaskProgress, string? Result, string? FailureReason);

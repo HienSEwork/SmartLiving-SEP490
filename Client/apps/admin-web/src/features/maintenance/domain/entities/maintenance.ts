@@ -1,29 +1,412 @@
-export type MaintenanceCategory = "HVAC" | "PLUMBING" | "ELECTRICAL" | "FURNITURE" | "SMART_LOCK";
-export type MaintenancePriority = "EMERGENCY" | "HIGH" | "MEDIUM" | "LOW";
-export type MaintenanceStatus = "SUBMITTED" | "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+// FE-10 … FE-13 Maintenance — domain types mirroring the Core API DTOs (docs/api/maintenance.md) and the labels
+// shown in the portal. Enum values are the exact strings the API returns.
 
-export interface MaintenanceRequestItem {
+export type RequestStatus =
+  | "Pending" | "Assigned" | "Accepted" | "InProgress" | "Completed" | "Closed" | "Rejected" | "Cancelled";
+export type Priority = "Low" | "Medium" | "High" | "Urgent";
+export type TaskProgress = "Assigned" | "Accepted" | "InProgress" | "Completed" | "Failed" | "Cancelled";
+export type AssignmentStatus = "Active" | "Reassigned" | "Cancelled" | "Completed";
+export type CostParty = "Owner" | "Resident" | "Shared";
+export type Availability = "Available" | "Busy" | "Off";
+
+export interface RequestSummary {
   id: string;
   requestNo: string;
   roomId: string;
   roomCode: string;
+  miniHouseId: string;
   miniHouseName: string;
   residentName: string;
-  residentPhone: string;
-  category: MaintenanceCategory;
+  category: string;
+  title: string;
+  priority: Priority;
+  status: RequestStatus;
+  technicianId: string | null;
+  technicianName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface Attachment {
+  id: string;
+  stage: "Report" | "Before" | "After";
+  fileUrl: string;
+  contentType: string;
+  eventId: string | null;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export interface AiDiagnosisSummary {
+  id: string;
+  imageUrl: string;
+  equipmentType: string | null;
+  faultLabel: string | null;
+  confidence: number | null;
+  guidance: string | null;
+  createdAt: string;
+}
+
+export interface Assignment {
+  id: string;
+  technicianId: string;
+  technicianName: string;
+  technicianPhone: string;
+  specialty: string;
+  assignedAt: string;
+  scheduledAt: string | null;
+  note: string | null;
+  status: AssignmentStatus;
+  updatedAt: string;
+  taskId: string | null;
+  taskProgress: TaskProgress | null;
+  result: string | null;
+  failureReason: string | null;
+  materialCost: number | null;
+  laborCost: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface TimelineEvent {
+  id: string;
+  assignmentId: string | null;
+  action: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note: string | null;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+  createdAt: string;
+  attachments: Attachment[];
+}
+
+export interface Assessment {
+  id: string;
+  costParty: CostParty;
+  totalCost: number;
+  residentShare: number;
+  note: string | null;
+  assessedBy: string;
+  assessedAt: string;
+}
+
+export interface RequestDetail {
+  id: string;
+  requestNo: string;
+  category: string;
   title: string;
   description: string;
-  priority: MaintenancePriority;
-  status: MaintenanceStatus;
+  priority: Priority;
+  status: RequestStatus;
+  preferredTime: string | null;
+  cancelReason: string | null;
   createdAt: string;
-  scheduledTime?: string;
-  assignedTechnicianId?: string;
-  assignedTechnicianName?: string;
-  aiDiagnosis?: {
-    faultLabel: string;
-    confidence: number;
-    suggestedFix: string;
+  updatedAt: string;
+  completedAt: string | null;
+  closedAt: string | null;
+  location: { miniHouseId: string; miniHouseName: string; roomId: string; roomCode: string };
+  resident: { id: string; fullName: string };
+  attachments: Attachment[];
+  aiDiagnosis: AiDiagnosisSummary | null;
+  currentAssignment: Assignment | null;
+  assignments: Assignment[];
+  timeline: TimelineEvent[];
+  assessment: Assessment | null;
+  canEdit: boolean;
+  canCancel: boolean;
+}
+
+export interface TaskSummary {
+  id: string;
+  assignmentId: string;
+  assignmentStatus: AssignmentStatus;
+  requestId: string;
+  requestNo: string;
+  category: string;
+  title: string;
+  priority: Priority;
+  progress: TaskProgress;
+  requestStatus: RequestStatus;
+  roomCode: string;
+  miniHouseName: string;
+  address: string;
+  assignedAt: string;
+  scheduledAt: string | null;
+  completedAt: string | null;
+}
+
+export interface TaskDetail {
+  id: string;
+  assignmentId: string;
+  assignmentStatus: AssignmentStatus;
+  progress: TaskProgress;
+  requestId: string;
+  requestNo: string;
+  category: string;
+  title: string;
+  description: string;
+  priority: Priority;
+  requestStatus: RequestStatus;
+  preferredTime: string | null;
+  location: {
+    miniHouseId: string;
+    miniHouseName: string;
+    address: string;
+    latitude: number | null;
+    longitude: number | null;
+    roomId: string;
+    roomCode: string;
+    floor: number | null;
   };
-  costEstimate?: number;
-  completedAt?: string;
+  residentName: string;
+  residentPhone: string | null;
+  assignedAt: string;
+  scheduledAt: string | null;
+  assignmentNote: string | null;
+  note: string | null;
+  result: string | null;
+  failureReason: string | null;
+  materialCost: number | null;
+  laborCost: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  attachments: Attachment[];
+  aiDiagnosis: AiDiagnosisSummary | null;
+  progressNotes: TimelineEvent[];
+}
+
+export interface HistoryItem {
+  id: string;
+  requestNo: string;
+  roomId: string;
+  roomCode: string;
+  miniHouseId: string;
+  miniHouseName: string;
+  category: string;
+  title: string;
+  description: string;
+  priority: Priority;
+  status: RequestStatus;
+  technicianId: string | null;
+  technicianName: string | null;
+  taskProgress: TaskProgress | null;
+  result: string | null;
+  failureReason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  closedAt: string | null;
+}
+
+/** Technician as returned by /technicians (used by the assignment picker and the technician's own screen). */
+export interface TechnicianOption {
+  id: string;
+  fullName: string;
+  phone: string;
+  specialty: string;
+  rating: number | null;
+  availability: Availability;
+  status: "Active" | "Inactive";
+  userId: string | null;
+  openTaskCount: number;
+}
+
+// ------------------------------------------------------------------ inputs
+export interface RequestForm {
+  roomId?: string;
+  category: string;
+  title: string;
+  description: string;
+  priority: Priority;
+  /** ISO date-time (UTC) or empty. */
+  preferredTime?: string;
+  aiDiagnosisId?: string;
+}
+
+export interface CompleteForm {
+  outcome: "Success" | "Failed";
+  result: string;
+  failureReason?: string;
+  materialCost?: number;
+  laborCost?: number;
+}
+
+export interface AssessmentForm {
+  costParty: CostParty;
+  amount?: number;
+  residentShare?: number;
+  note?: string;
+}
+
+export interface HistoryFilter {
+  miniHouseId?: string;
+  roomId?: string;
+  technicianId?: string;
+  status?: RequestStatus | "";
+  from?: string;
+  to?: string;
+}
+
+// ------------------------------------------------------------------ labels
+export const STATUS_LABEL: Record<RequestStatus, string> = {
+  Pending: "Chờ phân công",
+  Assigned: "Đã phân công",
+  Accepted: "KTV đã nhận",
+  InProgress: "Đang sửa chữa",
+  Completed: "Đã hoàn thành",
+  Closed: "Đã đóng",
+  Rejected: "Bị từ chối",
+  Cancelled: "Đã huỷ",
+};
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  Urgent: "Khẩn cấp",
+  High: "Cao",
+  Medium: "Trung bình",
+  Low: "Thấp",
+};
+
+export const PROGRESS_LABEL: Record<TaskProgress, string> = {
+  Assigned: "Chờ nhận việc",
+  Accepted: "Đã nhận việc",
+  InProgress: "Đang thực hiện",
+  Completed: "Hoàn thành",
+  Failed: "Không thành công",
+  Cancelled: "Đã huỷ",
+};
+
+export const ASSIGNMENT_LABEL: Record<AssignmentStatus, string> = {
+  Active: "Đang hiệu lực",
+  Reassigned: "Đã chuyển giao",
+  Cancelled: "Đã huỷ",
+  Completed: "Đã hoàn thành",
+};
+
+export const COST_PARTY_LABEL: Record<CostParty, string> = {
+  Owner: "Chủ nhà chịu",
+  Resident: "Cư dân chịu",
+  Shared: "Chia sẻ chi phí",
+};
+
+export const AVAILABILITY_LABEL: Record<Availability, string> = {
+  Available: "Sẵn sàng",
+  Busy: "Đang bận",
+  Off: "Nghỉ",
+};
+
+export const EVENT_LABEL: Record<string, string> = {
+  Created: "Cư dân tạo yêu cầu",
+  Updated: "Cư dân cập nhật nội dung",
+  Cancelled: "Yêu cầu bị huỷ",
+  Assigned: "Phân công kỹ thuật viên",
+  Reassigned: "Giao lại cho kỹ thuật viên khác",
+  AssignmentCancelled: "Huỷ phân công",
+  Accepted: "Kỹ thuật viên nhận việc",
+  Progress: "Cập nhật tiến độ",
+  Completed: "Hoàn thành sửa chữa",
+  Failed: "Sửa chữa không thành công",
+  Assessed: "Đánh giá chi phí & đóng hồ sơ",
+};
+
+export const ROLE_LABEL: Record<string, string> = {
+  RESIDENT: "Cư dân",
+  OWNER: "Chủ nhà",
+  TECHNICIAN: "Kỹ thuật viên",
+  ADMIN: "Quản trị viên",
+};
+
+/** Equipment categories offered in the forms; the API accepts any text up to 50 characters. */
+export const CATEGORIES: { value: string; label: string }[] = [
+  { value: "Electrical", label: "Điện & chiếu sáng" },
+  { value: "Plumbing", label: "Cấp thoát nước" },
+  { value: "AirConditioner", label: "Máy lạnh / điều hoà" },
+  { value: "Appliance", label: "Thiết bị gia dụng" },
+  { value: "Furniture", label: "Nội thất & cửa" },
+  { value: "Internet", label: "Internet & thiết bị mạng" },
+  { value: "Other", label: "Khác" },
+];
+
+export function categoryLabel(value: string): string {
+  return CATEGORIES.find((c) => c.value.toLowerCase() === value.toLowerCase())?.label ?? value;
+}
+
+/** Client-side mirror of the server image rules (BR-31 attachments): JPEG / PNG / WebP, 5 MB, at most 5. */
+export const IMAGE_RULES = { maxFiles: 5, maxBytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] } as const;
+
+// ------------------------------------------------------------------ errors
+/** Error returned by the Core API: `{ success: false, code, message, field }`. */
+export class MaintenanceApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly field: string | null = null,
+  ) {
+    super(message);
+    this.name = "MaintenanceApiError";
+  }
+}
+
+/** Vietnamese text for the business error codes (docs/api/maintenance.md); the API message is the fallback. */
+const CODE_MESSAGE: Record<string, string> = {
+  MSG02: "Vui lòng nhập đầy đủ thông tin bắt buộc.",
+  MSG03: "Dữ liệu không hợp lệ, vui lòng kiểm tra lại.",
+  MSG04: "Bản ghi này đã tồn tại.",
+  NOT_FOUND: "Không tìm thấy dữ liệu hoặc bạn không có quyền xem.",
+  FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
+  ROOM_NOT_OCCUPIED: "Bạn chỉ có thể báo sự cố cho phòng mình đang ở.",
+  REQUEST_LOCKED: "Yêu cầu đã được phân công nên không thể chỉnh sửa nữa.",
+  INVALID_STATUS: "Thao tác không hợp lệ với trạng thái hiện tại.",
+  TECHNICIAN_INACTIVE: "Kỹ thuật viên đã ngưng hoạt động.",
+  TECHNICIAN_UNAVAILABLE: "Kỹ thuật viên hiện không sẵn sàng nhận việc mới.",
+  TECHNICIAN_NO_ACCOUNT: "Kỹ thuật viên chưa có tài khoản SmartLiving nên không thể nhận việc.",
+  ASSIGNMENT_COMPLETED: "Công việc đã hoàn thành, không thể giao lại hoặc huỷ.",
+  TASK_NOT_ASSIGNED_TO_YOU: "Công việc này được giao cho kỹ thuật viên khác.",
+  TASK_NOT_ACCEPTED: "Bạn cần nhận việc trước khi cập nhật hoặc hoàn thành.",
+  TASK_CLOSED: "Công việc này đã được chuyển giao hoặc huỷ.",
+  TECHNICIAN_HAS_OPEN_TASKS: "Kỹ thuật viên còn việc chưa hoàn thành. Hãy giao lại hoặc huỷ trước.",
+  TECHNICIAN_ROLE_REQUIRED: "Tài khoản liên kết chưa có vai trò Kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền.",
+  ACCOUNT_LOCKED: "Tài khoản liên kết đang bị khoá.",
+  CONCURRENCY_CONFLICT: "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại và thử lại.",
+  NETWORK: "Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy.",
+  HTTP_401: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  HTTP_403: "Bạn không có quyền thực hiện thao tác này.",
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  roomId: "phòng",
+  category: "hạng mục",
+  title: "tiêu đề",
+  description: "mô tả",
+  priority: "mức ưu tiên",
+  preferredTime: "thời gian mong muốn",
+  images: "hình ảnh",
+  technicianId: "kỹ thuật viên",
+  scheduledAt: "lịch hẹn",
+  note: "ghi chú",
+  reason: "lý do",
+  outcome: "kết quả",
+  result: "kết quả xử lý",
+  failureReason: "lý do thất bại",
+  materialCost: "chi phí vật tư",
+  laborCost: "chi phí nhân công",
+  costParty: "bên chịu chi phí",
+  amount: "tổng chi phí",
+  residentShare: "phần cư dân chịu",
+  fullName: "họ tên",
+  phone: "số điện thoại",
+  specialty: "chuyên môn",
+  userEmail: "email tài khoản",
+  availability: "trạng thái sẵn sàng",
+  status: "trạng thái",
+  to: "đến ngày",
+};
+
+export function describeError(error: unknown): string {
+  if (!(error instanceof MaintenanceApiError)) return "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.";
+  const base = CODE_MESSAGE[error.code] ?? error.message;
+  const field = error.field ? FIELD_LABEL[error.field] ?? error.field : null;
+  return field && (error.code === "MSG02" || error.code === "MSG03") ? `${base} (Trường: ${field})` : base;
 }

@@ -1,0 +1,530 @@
+// Building blocks shared by the maintenance screens. Visual language follows the existing portal pages
+// (rounded-2xl/3xl cards, #18B878 primary, #102A43 text, #60758A muted, #E1E9E6 borders).
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useAuth } from "../../../auth";
+import { createMaintenanceApi } from "../../data/datasources/maintenanceApi";
+import {
+  AVAILABILITY_LABEL,
+  EVENT_LABEL,
+  IMAGE_RULES,
+  PRIORITY_LABEL,
+  PROGRESS_LABEL,
+  ROLE_LABEL,
+  STATUS_LABEL,
+  type AiDiagnosisSummary,
+  type Attachment,
+  type Availability,
+  type Priority,
+  type RequestStatus,
+  type TaskProgress,
+  type TimelineEvent,
+} from "../../domain/entities/maintenance";
+
+export function useMaintenanceApi() {
+  const { authFetch } = useAuth();
+  return useMemo(() => createMaintenanceApi(authFetch), [authFetch]);
+}
+
+// ------------------------------------------------------------------ formatting
+/** The API returns UTC date-times without a zone suffix. */
+export function parseApiDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const hasZone = /Z$|[+-]\d\d:\d\d$/.test(value);
+  const date = new Date(hasZone ? value : `${value}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  const date = parseApiDate(value);
+  return date
+    ? date.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : "—";
+}
+
+export function formatMoney(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${value.toLocaleString("vi-VN")} đ`;
+}
+
+/** `<input type="datetime-local">` value → ISO UTC string for the API (empty stays empty). */
+export function localInputToIso(value: string): string | undefined {
+  return value ? new Date(value).toISOString() : undefined;
+}
+
+export const inputClass =
+  "mt-1 w-full rounded-xl border border-[#D5E5DD] bg-white p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none disabled:bg-[#F4F8F6]";
+
+// ------------------------------------------------------------------ buttons
+type ButtonProps = {
+  children: ReactNode;
+  onClick?: () => void;
+  type?: "button" | "submit";
+  variant?: "primary" | "secondary" | "danger" | "ghost";
+  size?: "sm" | "md";
+  disabled?: boolean;
+  busy?: boolean;
+};
+
+export function Button({ children, onClick, type = "button", variant = "primary", size = "md", disabled, busy }: ButtonProps) {
+  const base = size === "sm" ? "rounded-lg px-2.5 py-1.5 text-[11px]" : "rounded-xl px-4 py-2.5 text-xs";
+  const look = {
+    primary: "bg-[#18B878] text-white shadow-sm hover:bg-[#15a26a]",
+    secondary: "border border-[#D5E5DD] bg-white text-[#102A43] hover:bg-[#F4F8F6]",
+    danger: "bg-rose-600 text-white shadow-sm hover:bg-rose-700",
+    ghost: "text-[#60758A] hover:bg-[#F4F8F6] hover:text-[#102A43]",
+  }[variant];
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled || busy}
+      className={`inline-flex items-center justify-center gap-1.5 font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${base} ${look}`}
+    >
+      {busy && <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+      {children}
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ layout
+export function PageBanner({ eyebrow, code, title, description, actions }: {
+  eyebrow: string; code: string; title: string; description: string; actions?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
+          <span>{eyebrow}</span>
+          <span>•</span>
+          <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">{code}</span>
+        </div>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">{title}</h1>
+        <p className="mt-1 text-sm text-[#60758A]">{description}</p>
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+    </div>
+  );
+}
+
+const KPI_TONE = {
+  green: { box: "bg-[#DDF5EA] text-[#126B57]", value: "text-[#102A43]" },
+  blue: { box: "bg-blue-50 text-blue-600", value: "text-blue-700" },
+  amber: { box: "bg-amber-50 text-amber-600", value: "text-amber-700" },
+  purple: { box: "bg-purple-50 text-purple-600", value: "text-purple-700" },
+  rose: { box: "bg-rose-50 text-rose-600", value: "text-rose-700" },
+  emerald: { box: "bg-emerald-50 text-emerald-700", value: "text-emerald-700" },
+  slate: { box: "bg-slate-100 text-slate-600", value: "text-slate-700" },
+} as const;
+
+export function KpiCard({ label, value, hint, tone = "green", icon }: {
+  label: string; value: ReactNode; hint: string; tone?: keyof typeof KPI_TONE; icon: string;
+}) {
+  const style = KPI_TONE[tone];
+  return (
+    <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">{label}</span>
+        <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${style.box}`}>
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <path d={icon} />
+          </svg>
+        </div>
+      </div>
+      <div className={`mt-3 text-3xl font-extrabold ${style.value}`}>{value}</div>
+      <div className="mt-1 text-xs text-[#60758A]">{hint}</div>
+    </div>
+  );
+}
+
+export const ICONS = {
+  inbox: "M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4",
+  clock: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z",
+  check: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z",
+  alert: "M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z",
+  lock: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z",
+  wrench: "M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z",
+  users: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z",
+  history: "M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2",
+  plus: "M12 4v16m8-8H4",
+  money: "M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  refresh: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15",
+} as const;
+
+export function Icon({ path, className = "h-4 w-4" }: { path: string; className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d={path} />
+    </svg>
+  );
+}
+
+export function Tabs<T extends string>({ value, onChange, items }: {
+  value: T; onChange: (value: T) => void; items: { value: T; label: string; count?: number }[];
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {items.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          onClick={() => onChange(item.value)}
+          className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+            value === item.value
+              ? "bg-[#18B878] text-white shadow-sm"
+              : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
+          }`}
+        >
+          {item.label}
+          {item.count !== undefined && <span className="ml-1 opacity-80">({item.count})</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-2xl border border-[#E1E9E6] bg-white shadow-sm ${className}`}>{children}</div>;
+}
+
+export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center justify-between">
+      <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#60758A]">{children}</h4>
+      {right}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ feedback
+export function ErrorBanner({ message, onClose }: { message: string | null; onClose?: () => void }) {
+  if (!message) return null;
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">
+      <Icon path={ICONS.alert} className="mt-0.5 h-4 w-4 shrink-0" />
+      <span className="flex-1">{message}</span>
+      {onClose && (
+        <button type="button" onClick={onClose} className="font-bold text-rose-500 hover:text-rose-700" aria-label="Đóng">×</button>
+      )}
+    </div>
+  );
+}
+
+/** Success message that disappears by itself. */
+export function Toast({ message, onDone }: { message: string | null; onDone: () => void }) {
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(onDone, 3500);
+    return () => window.clearTimeout(timer);
+  }, [message, onDone]);
+  if (!message) return null;
+  return (
+    <div className="fixed bottom-6 right-6 z-[60] flex items-center gap-2 rounded-2xl border border-[#BFE8D5] bg-white px-4 py-3 text-xs font-semibold text-[#126B57] shadow-card-hover" role="status">
+      <Icon path={ICONS.check} className="h-4 w-4 text-[#18B878]" />
+      {message}
+    </div>
+  );
+}
+
+export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="p-12 text-center">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4F8F6] text-[#8C9BA8]">
+        <Icon path={ICONS.inbox} className="h-6 w-6" />
+      </div>
+      <p className="text-sm font-semibold text-[#102A43]">{title}</p>
+      {hint && <p className="mt-1 text-xs text-[#60758A]">{hint}</p>}
+    </div>
+  );
+}
+
+export function Loading({ text = "Đang tải dữ liệu..." }: { text?: string }) {
+  return (
+    <div className="flex items-center justify-center gap-2 p-8 text-sm text-[#60758A]">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#18B878] border-t-transparent" />
+      {text}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ badges
+const STATUS_STYLE: Record<RequestStatus, [badge: string, dot: string]> = {
+  Pending: ["bg-blue-50 text-blue-700", "bg-blue-500"],
+  Assigned: ["bg-amber-50 text-amber-700", "bg-amber-500"],
+  Accepted: ["bg-cyan-50 text-cyan-700", "bg-cyan-500"],
+  InProgress: ["bg-purple-50 text-purple-700", "bg-purple-500"],
+  Completed: ["bg-emerald-50 text-emerald-700", "bg-emerald-500"],
+  Closed: ["bg-slate-100 text-slate-700", "bg-slate-500"],
+  Rejected: ["bg-rose-50 text-rose-700", "bg-rose-500"],
+  Cancelled: ["bg-rose-50 text-rose-700", "bg-rose-500"],
+};
+
+export function StatusBadge({ status }: { status: RequestStatus }) {
+  const [badge, dot] = STATUS_STYLE[status] ?? STATUS_STYLE.Closed;
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${badge}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      {STATUS_LABEL[status] ?? status}
+    </span>
+  );
+}
+
+const PRIORITY_STYLE: Record<Priority, string> = {
+  Urgent: "bg-rose-600 text-white",
+  High: "bg-rose-100 text-rose-800",
+  Medium: "bg-amber-100 text-amber-800",
+  Low: "bg-slate-100 text-slate-700",
+};
+
+export function PriorityBadge({ priority }: { priority: Priority }) {
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${PRIORITY_STYLE[priority]}`}>
+      {PRIORITY_LABEL[priority] ?? priority}
+    </span>
+  );
+}
+
+const PROGRESS_STYLE: Record<TaskProgress, string> = {
+  Assigned: "bg-amber-50 text-amber-700",
+  Accepted: "bg-cyan-50 text-cyan-700",
+  InProgress: "bg-purple-50 text-purple-700",
+  Completed: "bg-emerald-50 text-emerald-700",
+  Failed: "bg-rose-50 text-rose-700",
+  Cancelled: "bg-slate-100 text-slate-600",
+};
+
+export function ProgressBadge({ progress }: { progress: TaskProgress }) {
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${PROGRESS_STYLE[progress]}`}>
+      {PROGRESS_LABEL[progress] ?? progress}
+    </span>
+  );
+}
+
+const AVAILABILITY_STYLE: Record<Availability, string> = {
+  Available: "bg-emerald-50 text-emerald-700",
+  Busy: "bg-amber-50 text-amber-700",
+  Off: "bg-slate-100 text-slate-600",
+};
+
+export function AvailabilityBadge({ availability }: { availability: Availability }) {
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold ${AVAILABILITY_STYLE[availability]}`}>
+      {AVAILABILITY_LABEL[availability] ?? availability}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------ overlays
+export function Modal({ title, subtitle, onClose, children, footer, wide }: {
+  title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+      <div
+        className={`flex max-h-[90vh] w-full flex-col rounded-3xl border border-[#E1E9E6] bg-white shadow-2xl ${wide ? "max-w-2xl" : "max-w-lg"}`}
+        onMouseDown={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="flex items-start justify-between border-b border-[#E1E9E6] p-6 pb-4">
+          <div>
+            <h3 className="text-lg font-bold text-[#102A43]">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-xs text-[#60758A]">{subtitle}</p>}
+          </div>
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-[#60758A] hover:bg-[#F4F8F6]" aria-label="Đóng">
+            <Icon path="M6 18L18 6M6 6l12 12" className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto p-6">{children}</div>
+        {footer && <div className="flex justify-end gap-3 border-t border-[#E1E9E6] p-4 px-6">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** Right-hand panel for record details. */
+export function Drawer({ title, subtitle, onClose, children, actions }: {
+  title: ReactNode; subtitle?: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/30 backdrop-blur-[2px]" onMouseDown={onClose}>
+      <aside
+        className="flex h-full w-full max-w-2xl flex-col border-l border-[#E1E9E6] bg-[#F8FAF9] shadow-2xl"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[#E1E9E6] bg-white p-6">
+          <div className="min-w-0">
+            <div className="text-lg font-bold text-[#102A43]">{title}</div>
+            {subtitle && <div className="mt-1 text-xs text-[#60758A]">{subtitle}</div>}
+          </div>
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-[#60758A] hover:bg-[#F4F8F6]" aria-label="Đóng">
+            <Icon path="M6 18L18 6M6 6l12 12" className="h-5 w-5" />
+          </button>
+        </div>
+        {actions && <div className="flex flex-wrap gap-2 border-b border-[#E1E9E6] bg-white px-6 py-3">{actions}</div>}
+        <div className="flex-1 space-y-5 overflow-y-auto p-6">{children}</div>
+      </aside>
+    </div>
+  );
+}
+
+export function Field({ label, required, hint, children }: { label: string; required?: boolean; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-xs font-bold text-[#102A43]">
+        {label} {required && <span className="text-rose-500">*</span>}
+      </span>
+      {children}
+      {hint && <span className="mt-1 block text-[11px] text-[#8C9BA8]">{hint}</span>}
+    </label>
+  );
+}
+
+export function InfoGrid({ items }: { items: { label: string; value: ReactNode }[] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4 text-xs">
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt className="text-[11px] text-[#60758A]">{item.label}</dt>
+          <dd className="mt-0.5 font-semibold text-[#102A43]">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// ------------------------------------------------------------------ images
+/** File picker for repair photos with client-side checks matching the API (JPEG/PNG/WebP, ≤ 5 MB, ≤ 5 files). */
+export function ImagePicker({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
+  useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
+
+  const add = (list: FileList | null) => {
+    if (!list) return;
+    const picked = Array.from(list);
+    const bad = picked.find((f) => !(IMAGE_RULES.types as readonly string[]).includes(f.type) || f.size > IMAGE_RULES.maxBytes);
+    if (bad) {
+      setError(`"${bad.name}" không hợp lệ: chỉ nhận JPG, PNG, WebP tối đa 5 MB.`);
+      return;
+    }
+    const next = [...files, ...picked];
+    if (next.length > IMAGE_RULES.maxFiles) {
+      setError(`Tối đa ${IMAGE_RULES.maxFiles} ảnh.`);
+      return;
+    }
+    setError(null);
+    onChange(next);
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        {previews.map((url, index) => (
+          <div key={url} className="relative h-16 w-16 overflow-hidden rounded-xl border border-[#D5E5DD]">
+            <img src={url} alt={files[index]?.name} className="h-full w-full object-cover" />
+            <button
+              type="button"
+              onClick={() => onChange(files.filter((_, i) => i !== index))}
+              className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
+              aria-label="Bỏ ảnh"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        {files.length < IMAGE_RULES.maxFiles && (
+          <label className="flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#18B878] bg-[#F4F8F6] text-[10px] font-bold text-[#126B57] hover:bg-[#DDF5EA]">
+            <Icon path={ICONS.plus} className="h-4 w-4" />
+            Thêm ảnh
+            <input
+              type="file"
+              accept={IMAGE_RULES.types.join(",")}
+              multiple
+              className="hidden"
+              onChange={(event) => {
+                add(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+        )}
+      </div>
+      <p className="mt-1 text-[11px] text-[#8C9BA8]">JPG / PNG / WebP, tối đa 5 ảnh, mỗi ảnh ≤ 5 MB.</p>
+      {error && <p className="mt-1 text-[11px] font-semibold text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
+const STAGE_LABEL: Record<Attachment["stage"], string> = { Report: "Ảnh báo hỏng", Before: "Ảnh tiến độ", After: "Ảnh nghiệm thu" };
+
+/** Stored photos are private files (no public URL yet), so they are listed rather than displayed. */
+export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
+  if (attachments.length === 0) return <p className="text-xs italic text-[#8C9BA8]">Không có ảnh đính kèm.</p>;
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {attachments.map((a) => (
+        <li key={a.id} className="flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-2.5 py-1.5 text-[11px]" title={a.fileUrl}>
+          <Icon path="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" className="h-4 w-4 text-[#126B57]" />
+          <span className="font-semibold text-[#102A43]">{STAGE_LABEL[a.stage]}</span>
+          <span className="text-[#8C9BA8]">{formatDateTime(a.uploadedAt)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary | null }) {
+  if (!diagnosis) return <p className="text-xs italic text-[#8C9BA8]">Không có chẩn đoán AI kèm theo.</p>;
+  return (
+    <div className="rounded-2xl border border-emerald-100 bg-[#EEF7F2] p-3 text-xs">
+      <div className="flex items-center gap-1 font-bold text-[#126B57]">
+        <Icon path="M13 10V3L4 14h7v7l9-11h-7z" className="h-3.5 w-3.5" />
+        {diagnosis.faultLabel ?? "Chưa có kết luận"}
+        {diagnosis.equipmentType && <span className="font-normal text-[#60758A]">• {diagnosis.equipmentType}</span>}
+      </div>
+      {diagnosis.confidence !== null && (
+        <div className="mt-0.5 text-[11px] text-[#60758A]">Độ tin cậy: <b>{Math.round(diagnosis.confidence * 100)}%</b> (chỉ mang tính tham khảo)</div>
+      )}
+      {diagnosis.guidance && <p className="mt-1 text-[11px] text-[#60758A]">{diagnosis.guidance}</p>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ timeline (BR-36)
+export function Timeline({ events }: { events: TimelineEvent[] }) {
+  if (events.length === 0) return <p className="text-xs italic text-[#8C9BA8]">Chưa có hoạt động nào.</p>;
+  return (
+    <ol className="relative space-y-4 border-l-2 border-[#DDF5EA] pl-5">
+      {events.map((e) => (
+        <li key={e.id} className="relative">
+          <span className="absolute -left-[27px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-[#18B878] shadow" />
+          <div className="rounded-2xl border border-[#E1E9E6] bg-white p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-[#102A43]">{EVENT_LABEL[e.action] ?? e.action}</span>
+              <span className="text-[11px] text-[#8C9BA8]">{formatDateTime(e.createdAt)}</span>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#60758A]">
+              bởi <b className="text-[#102A43]">{e.actorName}</b> ({ROLE_LABEL[e.actorRole] ?? e.actorRole})
+              {e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus && (
+                <> • {STATUS_LABEL[e.fromStatus as RequestStatus] ?? e.fromStatus} → <b>{STATUS_LABEL[e.toStatus as RequestStatus] ?? e.toStatus}</b></>
+              )}
+            </div>
+            {e.note && <p className="mt-1.5 whitespace-pre-line rounded-lg bg-[#F8FAF9] p-2 text-[#102A43]">{e.note}</p>}
+            {e.attachments.length > 0 && <div className="mt-2"><AttachmentList attachments={e.attachments} /></div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}

@@ -30,3 +30,6 @@ infrastructure/cloudflare/credentials.json
 *.iml
 .DS_Store
 Thumbs.db
+
+# Local uploaded files
+Server/src/SmartLiving.Api/storage/

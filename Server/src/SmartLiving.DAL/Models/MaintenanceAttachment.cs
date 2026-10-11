@@ -12,6 +12,8 @@ public sealed class MaintenanceAttachment
 {
     public Guid Id { get; private set; }
     public Guid RequestId { get; private set; }
+    /// <summary>Timeline entry the photo was uploaded with (progress / completion); null for report photos.</summary>
+    public Guid? EventId { get; private set; }
     public string Stage { get; private set; } = AttachmentStage.Report;
     public string FileUrl { get; private set; } = string.Empty;
     public string ContentType { get; private set; } = string.Empty;
@@ -21,9 +23,9 @@ public sealed class MaintenanceAttachment
     private MaintenanceAttachment() { }
 
     public MaintenanceAttachment(Guid id, Guid requestId, string stage, string fileUrl, string contentType,
-        Guid uploadedBy, DateTime now)
+        Guid uploadedBy, DateTime now, Guid? eventId = null)
     {
         Id = id; RequestId = requestId; Stage = stage; FileUrl = fileUrl; ContentType = contentType;
-        UploadedBy = uploadedBy; UploadedAt = now;
+        UploadedBy = uploadedBy; UploadedAt = now; EventId = eventId;
     }
 }

@@ -1,0 +1,511 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using SmartLiving.DAL.Models;
+using SmartLiving.Tests.Auth;
+using Xunit;
+
+namespace SmartLiving.Tests.Maintenance;
+
+/// <summary>End-to-end tests of FE-10 … FE-14 (API-053 … API-077) through the HTTP API.</summary>
+public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IClassFixture<MaintenanceApiFactory>, IAsyncLifetime
+{
+    private readonly HttpClient _client = factory.CreateClient();
+    private string _owner = string.Empty;
+    private string _resident = string.Empty;
+
+    public async Task InitializeAsync()
+    {
+        await factory.SeedAsync();
+        _owner = await factory.TokenAsync(_client, MaintenanceApiFactory.OwnerEmail);
+        _resident = await factory.TokenAsync(_client, MaintenanceApiFactory.ResidentEmail);
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    // ------------------------------------------------------------------ helpers
+    private static async Task<JsonElement> Body(HttpResponseMessage response) =>
+        await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    private static async Task<JsonElement> Data(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var body = await Body(response);
+        Assert.True(expected == response.StatusCode, $"Expected {expected} but got {response.StatusCode}: {body}");
+        return body.GetProperty("data");
+    }
+
+    private static async Task<string> Code(HttpResponseMessage response) => (await Body(response)).GetProperty("code").GetString()!;
+
+    private static Guid Id(JsonElement element, string property = "id") => element.GetProperty(property).GetGuid();
+
+    private static string Str(JsonElement element, string property) => element.GetProperty(property).GetString()!;
+
+    private Task<HttpResponseMessage> PostRequest(string? token = null, string title = "Máy lạnh không mát",
+        string? priority = "High", int images = 1, Guid? roomId = null, string category = "AirConditioner") =>
+        _client.PostForm("/api/v1/maintenance/requests", token ?? _resident, new Dictionary<string, string?>
+        {
+            ["roomId"] = roomId?.ToString(),
+            ["category"] = category,
+            ["title"] = title,
+            ["description"] = "Máy lạnh chạy nhưng không ra hơi lạnh.",
+            ["priority"] = priority,
+        }, images);
+
+    private async Task<JsonElement> CreateRequest(string title = "Máy lạnh không mát", string? priority = "High") =>
+        await Data(await PostRequest(title: title, priority: priority), HttpStatusCode.Created);
+
+    private static string NewPhone() => "09" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Adds a technician with a linked login to the demo owner's roster; returns its id and access token.</summary>
+    private async Task<(Guid Id, string Token)> AddTechnician(string specialty = "Electrical")
+    {
+        var email = await factory.CreateUserAsync(UserRoles.Technician);
+        var created = await Data(await _client.Post("/api/v1/technicians",
+            new { fullName = "Kỹ thuật viên " + specialty, phone = NewPhone(), specialty, userEmail = email }, _owner),
+            HttpStatusCode.Created);
+        return (Id(created.GetProperty("technician")), await factory.TokenAsync(_client, email));
+    }
+
+    private async Task<JsonElement> Assign(Guid requestId, Guid technicianId) =>
+        await Data(await _client.Post($"/api/v1/maintenance/requests/{requestId}/assign",
+            new { technicianId, scheduledAt = DateTime.UtcNow.AddDays(1), note = "Kiểm tra gas." }, _owner));
+
+    private static Guid TaskId(JsonElement detail) => Id(detail.GetProperty("currentAssignment"), "taskId");
+
+    private static Guid AssignmentId(JsonElement detail) => Id(detail.GetProperty("currentAssignment"));
+
+    private Task<HttpResponseMessage> Complete(Guid taskId, string token, string outcome = "Success", string? failureReason = null) =>
+        _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", token, new Dictionary<string, string?>
+        {
+            ["outcome"] = outcome,
+            ["result"] = "Đã nạp gas, máy lạnh hoạt động bình thường.",
+            ["failureReason"] = failureReason,
+            ["materialCost"] = "300000",
+            ["laborCost"] = "200000",
+        }, images: 1);
+
+    // ------------------------------------------------------------------ full workflow
+    [Fact]
+    public async Task RequestAssignAcceptProgressCompleteAndAssessProducesAFullTimeline()
+    {
+        // API-053 create (Pending, with image)
+        var created = await CreateRequest();
+        var requestId = Id(created);
+        Assert.Equal(MaintenanceRequestStatus.Pending, Str(created, "status"));
+        Assert.Matches(@"^YC-\d{4}-\d{4}$", Str(created, "requestNo"));
+        Assert.Equal("A101", Str(created.GetProperty("location"), "roomCode"));
+        Assert.Single(created.GetProperty("attachments").EnumerateArray());
+        Assert.True(created.GetProperty("canEdit").GetBoolean());
+
+        // API-054 resident and owner both see it
+        var mine = await Data(await _client.Get("/api/v1/maintenance/requests", _resident));
+        Assert.Contains(mine.EnumerateArray(), r => Id(r) == requestId);
+        var owned = await Data(await _client.Get("/api/v1/maintenance/requests?status=pending", _owner));
+        Assert.Contains(owned.EnumerateArray(), r => Id(r) == requestId);
+
+        // API-058 board, API-059 picker, API-060 assign
+        var board = await Data(await _client.Get("/api/v1/maintenance/board?sortBy=priority", _owner));
+        Assert.Contains(board.EnumerateArray(), r => Id(r) == requestId);
+        var (technicianId, technician) = await AddTechnician();
+        var available = await Data(await _client.Get("/api/v1/technicians/available?specialty=electrical", _owner));
+        Assert.Contains(available.EnumerateArray(), t => Id(t) == technicianId);
+
+        var assigned = await Assign(requestId, technicianId);
+        Assert.Equal(MaintenanceRequestStatus.Assigned, Str(assigned, "status"));
+        Assert.Equal(TaskProgress.Assigned, Str(assigned.GetProperty("currentAssignment"), "taskProgress"));
+        var taskId = TaskId(assigned);
+        board = await Data(await _client.Get("/api/v1/maintenance/board", _owner));
+        Assert.DoesNotContain(board.EnumerateArray(), r => Id(r) == requestId);
+
+        // API-063 / API-064 technician sees the task with location and images
+        var tasks = await Data(await _client.Get("/api/v1/maintenance/tasks/mine", technician));
+        Assert.Contains(tasks.EnumerateArray(), t => Id(t) == taskId);
+        var task = await Data(await _client.Get($"/api/v1/maintenance/tasks/{taskId}", technician));
+        Assert.Equal("45 Duong 3/2", Str(task.GetProperty("location"), "address"));
+        Assert.Single(task.GetProperty("attachments").EnumerateArray());
+
+        // API-065 accept, API-066 progress (Accepted -> InProgress), API-067 complete
+        task = await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        Assert.Equal(TaskProgress.Accepted, Str(task, "progress"));
+        Assert.Equal(MaintenanceRequestStatus.Accepted, Str(task, "requestStatus"));
+
+        task = await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "Đã kiểm tra, cần nạp gas." }, images: 2));
+        Assert.Equal(TaskProgress.InProgress, Str(task, "progress"));
+        Assert.Equal(MaintenanceRequestStatus.InProgress, Str(task, "requestStatus"));
+        var progressNote = task.GetProperty("progressNotes").EnumerateArray().Single(n => Str(n, "action") == MaintenanceEventAction.Progress);
+        Assert.Equal(2, progressNote.GetProperty("attachments").GetArrayLength());
+
+        task = await Data(await Complete(taskId, technician));
+        Assert.Equal(TaskProgress.Completed, Str(task, "progress"));
+        Assert.Equal(MaintenanceRequestStatus.Completed, Str(task, "requestStatus"));
+
+        // API-068 / API-069 owner history with the full timeline and actors
+        var history = await Data(await _client.Get($"/api/v1/maintenance/history?technicianId={technicianId}&status=Completed", _owner));
+        var item = Assert.Single(history.EnumerateArray());
+        Assert.Equal(requestId, Id(item));
+        Assert.Equal(TaskProgress.Completed, Str(item, "taskProgress"));
+        var record = await Data(await _client.Get($"/api/v1/maintenance/history/{requestId}", _owner));
+        var actions = record.GetProperty("timeline").EnumerateArray().Select(e => Str(e, "action")).ToList();
+        Assert.Equal([MaintenanceEventAction.Created, MaintenanceEventAction.Assigned, MaintenanceEventAction.Accepted,
+            MaintenanceEventAction.Progress, MaintenanceEventAction.Completed], actions);
+        Assert.All(record.GetProperty("timeline").EnumerateArray(), e => Assert.False(string.IsNullOrEmpty(Str(e, "actorName"))));
+
+        // API-072 assessment: shared cost, defaults to the reported cost, closes the record; only once
+        var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{requestId}/assessment",
+            new { costParty = "shared", residentShare = 100000, note = "Cư dân dùng sai cách." }, _owner));
+        Assert.Equal(MaintenanceRequestStatus.Closed, Str(assessed, "status"));
+        Assert.Equal(500000m, assessed.GetProperty("assessment").GetProperty("totalCost").GetDecimal());
+        Assert.Equal(100000m, assessed.GetProperty("assessment").GetProperty("residentShare").GetDecimal());
+        var again = await _client.Post($"/api/v1/maintenance/history/{requestId}/assessment", new { costParty = "Owner" }, _owner);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+
+        // API-071 my history for resident and technician; API-070 room history
+        var residentHistory = await Data(await _client.Get("/api/v1/maintenance/history/mine", _resident));
+        Assert.Contains(residentHistory.EnumerateArray(), r => Id(r) == requestId);
+        var technicianHistory = await Data(await _client.Get("/api/v1/maintenance/history/mine", technician));
+        Assert.Contains(technicianHistory.EnumerateArray(), r => Id(r) == requestId);
+        var roomHistory = await Data(await _client.Get($"/api/v1/rooms/{MaintenanceApiFactory.RoomA101}/maintenance-history?category=airconditioner", _owner));
+        Assert.Contains(roomHistory.EnumerateArray(), r => Id(r) == requestId && Str(r, "result").Length > 0);
+    }
+
+    // ------------------------------------------------------------------ FE-10 request rules
+    [Fact]
+    public async Task ResidentCanOnlyReportForTheRoomTheyOccupy()
+    {
+        var response = await PostRequest(roomId: MaintenanceApiFactory.RoomA102);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("ROOM_NOT_OCCUPIED", await Code(response));
+    }
+
+    [Fact]
+    public async Task OwnerCannotCreateRequests()
+    {
+        var response = await PostRequest(token: _owner);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateValidatesRequiredFieldsPriorityAndImages()
+    {
+        Assert.Equal("MSG02", await Code(await PostRequest(title: " ")));
+        Assert.Equal("MSG03", await Code(await PostRequest(priority: "Critical")));
+        Assert.Equal("MSG03", await Code(await PostRequest(images: 6)));
+        var pdf = await _client.PostForm("/api/v1/maintenance/requests", _resident, new Dictionary<string, string?>
+        {
+            ["category"] = "Plumbing", ["title"] = "Rò rỉ", ["description"] = "Rò rỉ nước.",
+        }, images: 1, contentType: "application/pdf", fileName: "doc.pdf");
+        Assert.Equal("MSG03", await Code(pdf));
+    }
+
+    [Fact]
+    public async Task RequestCanBeEditedAndCancelledOnlyWhilePending()
+    {
+        var created = await CreateRequest("Vòi nước rò rỉ", "Low");
+        var id = Id(created);
+
+        var updated = await Data(await _client.Put($"/api/v1/maintenance/requests/{id}",
+            new { category = "Plumbing", title = "Vòi nước rò rỉ mạnh", description = "Nước chảy liên tục.", priority = "Medium" }, _resident));
+        Assert.Equal("Vòi nước rò rỉ mạnh", Str(updated, "title"));
+        Assert.Equal("Medium", Str(updated, "priority"));
+
+        var (technicianId, _) = await AddTechnician("Plumbing");
+        await Assign(id, technicianId);
+
+        var locked = await _client.Put($"/api/v1/maintenance/requests/{id}",
+            new { category = "Plumbing", title = "Đổi nội dung", description = "Không được.", priority = "Low" }, _resident);
+        Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
+        Assert.Equal("REQUEST_LOCKED", await Code(locked));
+        var cancel = await _client.Post($"/api/v1/maintenance/requests/{id}/cancel", new { reason = "Tự sửa được." }, _resident);
+        Assert.Equal(HttpStatusCode.Conflict, cancel.StatusCode);
+        Assert.Equal("INVALID_STATUS", await Code(cancel));
+    }
+
+    [Fact]
+    public async Task CancelledRequestLeavesTheAssignmentQueue()
+    {
+        var id = Id(await CreateRequest("Bóng đèn hư", "Urgent"));
+
+        var cancelled = await Data(await _client.Post($"/api/v1/maintenance/requests/{id}/cancel", new { reason = "Đã tự thay." }, _resident));
+
+        Assert.Equal(MaintenanceRequestStatus.Cancelled, Str(cancelled, "status"));
+        Assert.False(cancelled.GetProperty("canCancel").GetBoolean());
+        var board = await Data(await _client.Get("/api/v1/maintenance/board", _owner));
+        Assert.DoesNotContain(board.EnumerateArray(), r => Id(r) == id);
+        var (technicianId, _) = await AddTechnician();
+        var assign = await _client.Post($"/api/v1/maintenance/requests/{id}/assign", new { technicianId }, _owner);
+        Assert.Equal(HttpStatusCode.Conflict, assign.StatusCode);
+    }
+
+    [Fact]
+    public async Task RequestsAreHiddenOutsideTheirDataScope()
+    {
+        var id = Id(await CreateRequest());
+        var resident2 = await factory.TokenAsync(_client, MaintenanceApiFactory.Resident2Email);
+        var otherOwner = await factory.TokenAsync(_client, MaintenanceApiFactory.OtherOwnerEmail);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/maintenance/requests/{id}", resident2)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/maintenance/requests/{id}", otherOwner)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/maintenance/history/{id}", otherOwner)).StatusCode);
+        var otherBoard = await Data(await _client.Get("/api/v1/maintenance/board", otherOwner));
+        Assert.DoesNotContain(otherBoard.EnumerateArray(), r => Id(r) == id);
+        var list = await Data(await _client.Get("/api/v1/maintenance/requests", resident2));
+        Assert.DoesNotContain(list.EnumerateArray(), r => Id(r) == id);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _client.Get($"/api/v1/rooms/{MaintenanceApiFactory.RoomA101}/maintenance-history", otherOwner)).StatusCode);
+    }
+
+    [Fact]
+    public async Task BoardSortsByPriorityThenAge()
+    {
+        var low = Id(await CreateRequest("Board low", "Low"));
+        var urgent = Id(await CreateRequest("Board urgent", "Urgent"));
+
+        var board = (await Data(await _client.Get("/api/v1/maintenance/board", _owner))).EnumerateArray().Select(r => Id(r)).ToList();
+        Assert.True(board.IndexOf(urgent) < board.IndexOf(low));
+        var byAge = (await Data(await _client.Get("/api/v1/maintenance/board?sortBy=createdAt&sortDirection=desc", _owner)))
+            .EnumerateArray().Select(r => Id(r)).ToList();
+        Assert.True(byAge.IndexOf(urgent) < byAge.IndexOf(low));
+    }
+
+    // ------------------------------------------------------------------ FE-11 assignment rules
+    [Fact]
+    public async Task OnlyActiveAvailableTechniciansOfTheOwnerCanBeAssigned()
+    {
+        var id = Id(await CreateRequest());
+        var (busyId, busyToken) = await AddTechnician();
+        await Data(await _client.Put("/api/v1/technicians/me/availability", new { availability = "Busy" }, busyToken));
+
+        var busy = await _client.Post($"/api/v1/maintenance/requests/{id}/assign", new { technicianId = busyId }, _owner);
+        Assert.Equal("TECHNICIAN_UNAVAILABLE", await Code(busy));
+        var picker = await Data(await _client.Get("/api/v1/technicians/available", _owner));
+        Assert.DoesNotContain(picker.EnumerateArray(), t => Id(t) == busyId);
+
+        var otherOwner = await factory.TokenAsync(_client, MaintenanceApiFactory.OtherOwnerEmail);
+        var foreign = await Data(await _client.Post("/api/v1/technicians",
+            new { fullName = "Thợ của chủ khác", phone = NewPhone(), specialty = "General" }, otherOwner), HttpStatusCode.Created);
+        var notMine = await _client.Post($"/api/v1/maintenance/requests/{id}/assign",
+            new { technicianId = Id(foreign.GetProperty("technician")) }, _owner);
+        Assert.Equal(HttpStatusCode.NotFound, notMine.StatusCode);
+
+        var noAccount = await Data(await _client.Post("/api/v1/technicians",
+            new { fullName = "Thợ không tài khoản", phone = NewPhone(), specialty = "General" }, _owner), HttpStatusCode.Created);
+        var noLogin = await _client.Post($"/api/v1/maintenance/requests/{id}/assign",
+            new { technicianId = Id(noAccount.GetProperty("technician")) }, _owner);
+        Assert.Equal("TECHNICIAN_NO_ACCOUNT", await Code(noLogin));
+    }
+
+    [Fact]
+    public async Task ReassignClosesThePreviousAssignmentAndTheOldTechnicianLosesTheTask()
+    {
+        var id = Id(await CreateRequest());
+        var (firstId, first) = await AddTechnician();
+        var (secondId, second) = await AddTechnician();
+        var assigned = await Assign(id, firstId);
+        var oldTask = TaskId(assigned);
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{oldTask}/accept", new { }, first));
+
+        var same = await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/reassign", new { technicianId = firstId }, _owner);
+        Assert.Equal("MSG03", await Code(same));
+        var reassigned = await Data(await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/reassign",
+            new { technicianId = secondId, reason = "Thợ cũ bận." }, _owner));
+
+        Assert.Equal(MaintenanceRequestStatus.Assigned, Str(reassigned, "status"));
+        Assert.Equal(secondId, Id(reassigned.GetProperty("currentAssignment"), "technicianId"));
+        var statuses = reassigned.GetProperty("assignments").EnumerateArray().Select(a => Str(a, "status")).ToList();
+        Assert.Equal([AssignmentStatus.Reassigned, AssignmentStatus.Active], statuses);
+        var stale = await _client.PostForm($"/api/v1/maintenance/tasks/{oldTask}/progress", first,
+            new Dictionary<string, string?> { ["note"] = "Vẫn làm tiếp." });
+        Assert.Equal("TASK_CLOSED", await Code(stale));
+        var firstTasks = await Data(await _client.Get("/api/v1/maintenance/tasks/mine", first));
+        Assert.DoesNotContain(firstTasks.EnumerateArray(), t => Id(t) == oldTask);
+
+        var newTask = TaskId(reassigned);
+        Assert.Equal("TASK_NOT_ACCEPTED", await Code(await Complete(newTask, second)));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{newTask}/accept", new { }, second));
+        var done = await Data(await Complete(newTask, second));
+        Assert.Equal(TaskProgress.Completed, Str(done, "progress"));
+
+        var afterCompletion = await _client.Post($"/api/v1/maintenance/assignments/{Id(done, "assignmentId")}/reassign",
+            new { technicianId = firstId }, _owner);
+        Assert.Equal("ASSIGNMENT_COMPLETED", await Code(afterCompletion));
+        var cancelCompleted = await _client.Post($"/api/v1/maintenance/assignments/{Id(done, "assignmentId")}/cancel", new { }, _owner);
+        Assert.Equal("ASSIGNMENT_COMPLETED", await Code(cancelCompleted));
+    }
+
+    [Fact]
+    public async Task CancellingAnAssignmentReturnsTheRequestToPending()
+    {
+        var id = Id(await CreateRequest());
+        var (technicianId, technician) = await AddTechnician();
+        var assigned = await Assign(id, technicianId);
+
+        var cancelled = await Data(await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/cancel",
+            new { reason = "Chủ nhà tự xử lý." }, _owner));
+
+        Assert.Equal(MaintenanceRequestStatus.Pending, Str(cancelled, "status"));
+        Assert.Equal(JsonValueKind.Null, cancelled.GetProperty("currentAssignment").ValueKind);
+        Assert.Equal(TaskProgress.Cancelled, Str(cancelled.GetProperty("assignments")[0], "taskProgress"));
+        var board = await Data(await _client.Get("/api/v1/maintenance/board", _owner));
+        Assert.Contains(board.EnumerateArray(), r => Id(r) == id);
+        var accept = await _client.Post($"/api/v1/maintenance/tasks/{TaskId(assigned)}/accept", new { }, technician);
+        Assert.Equal("TASK_CLOSED", await Code(accept));
+    }
+
+    // ------------------------------------------------------------------ FE-12 task rules
+    [Fact]
+    public async Task TechnicianCannotWorkOnAnotherTechniciansTask()
+    {
+        var id = Id(await CreateRequest());
+        var (ownerOfTask, _) = await AddTechnician();
+        var (_, intruder) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, ownerOfTask));
+
+        var view = await _client.Get($"/api/v1/maintenance/tasks/{taskId}", intruder);
+        var accept = await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, intruder);
+
+        Assert.Equal(HttpStatusCode.Forbidden, view.StatusCode);
+        Assert.Equal("TASK_NOT_ASSIGNED_TO_YOU", await Code(accept));
+    }
+
+    [Fact]
+    public async Task FailedOutcomeNeedsAReasonAndStillCompletesTheRequest()
+    {
+        var id = Id(await CreateRequest());
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, technicianId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+
+        var missingReason = await Complete(taskId, technician, outcome: "Failed");
+        Assert.Equal("MSG02", await Code(missingReason));
+        var failed = await Data(await Complete(taskId, technician, outcome: "Failed", failureReason: "Cần thay máy nén mới."));
+
+        Assert.Equal(TaskProgress.Failed, Str(failed, "progress"));
+        Assert.Equal("Cần thay máy nén mới.", Str(failed, "failureReason"));
+        Assert.Equal(MaintenanceRequestStatus.Completed, Str(failed, "requestStatus"));
+        var resident = await Data(await _client.Get($"/api/v1/maintenance/requests/{id}", _resident));
+        Assert.Equal(MaintenanceEventAction.Failed, Str(resident.GetProperty("timeline").EnumerateArray().Last(), "action"));
+    }
+
+    [Fact]
+    public async Task ProgressRequiresAnAcceptedTaskAndANote()
+    {
+        var id = Id(await CreateRequest());
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, technicianId));
+
+        var beforeAccept = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "Bắt đầu." });
+        Assert.Equal("TASK_NOT_ACCEPTED", await Code(beforeAccept));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        var acceptTwice = await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician);
+        Assert.Equal(HttpStatusCode.Conflict, acceptTwice.StatusCode);
+        var noNote = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "   " });
+        Assert.Equal("MSG02", await Code(noNote));
+    }
+
+    [Fact]
+    public async Task AssessmentRequiresACompletedRequestAndAValidShare()
+    {
+        var id = Id(await CreateRequest());
+        var early = await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Owner" }, _owner);
+        Assert.Equal("INVALID_STATUS", await Code(early));
+
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, technicianId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await Complete(taskId, technician));
+
+        Assert.Equal("MSG02", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
+            new { costParty = "Shared", amount = 500000 }, _owner)));
+        Assert.Equal("MSG03", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
+            new { costParty = "Shared", amount = 500000, residentShare = 500000 }, _owner)));
+        var resident = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
+            new { costParty = "Resident", amount = 450000 }, _owner));
+        Assert.Equal(450000m, resident.GetProperty("assessment").GetProperty("residentShare").GetDecimal());
+    }
+
+    // ------------------------------------------------------------------ FE-14 technician management
+    [Fact]
+    public async Task LinkedAccountMustHaveTheTechnicianRoleAndPhoneIsUniquePerOwner()
+    {
+        var residentAccount = await factory.CreateUserAsync(UserRoles.Resident);
+        var wrongRole = await _client.Post("/api/v1/technicians",
+            new { fullName = "Không phải thợ", phone = NewPhone(), specialty = "General", userEmail = residentAccount }, _owner);
+        Assert.Equal("TECHNICIAN_ROLE_REQUIRED", await Code(wrongRole));
+
+        var phone = NewPhone();
+        await Data(await _client.Post("/api/v1/technicians", new { fullName = "Thợ A", phone, specialty = "General" }, _owner),
+            HttpStatusCode.Created);
+        var duplicate = await _client.Post("/api/v1/technicians", new { fullName = "Thợ B", phone, specialty = "General" }, _owner);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal("MSG04", await Code(duplicate));
+
+        var technicianAccount = await factory.CreateUserAsync(UserRoles.Technician);
+        await Data(await _client.Post("/api/v1/technicians",
+            new { fullName = "Thợ C", phone = NewPhone(), specialty = "General", userEmail = technicianAccount }, _owner), HttpStatusCode.Created);
+        var linkedTwice = await _client.Post("/api/v1/technicians",
+            new { fullName = "Thợ C2", phone = NewPhone(), specialty = "General", userEmail = technicianAccount }, _owner);
+        Assert.Equal("MSG04", await Code(linkedTwice));
+    }
+
+    [Fact]
+    public async Task TechnicianListDetailsAndUpdateKeepHistory()
+    {
+        var id = Id(await CreateRequest());
+        var (technicianId, _) = await AddTechnician("Refrigeration");
+        await Assign(id, technicianId);
+
+        var list = await Data(await _client.Get("/api/v1/technicians?search=refrigeration&status=active", _owner));
+        var listed = Assert.Single(list.EnumerateArray(), t => Id(t) == technicianId);
+        Assert.Equal(1, listed.GetProperty("openTaskCount").GetInt32());
+        var details = await Data(await _client.Get($"/api/v1/technicians/{technicianId}", _owner));
+        Assert.Contains(details.GetProperty("openAssignments").EnumerateArray(), a => Id(a, "requestId") == id);
+
+        var updated = await Data(await _client.Put($"/api/v1/technicians/{technicianId}",
+            new { fullName = "Nguyễn Văn Lạnh", phone = NewPhone(), specialty = "HVAC" }, _owner));
+        Assert.Equal("HVAC", Str(updated.GetProperty("technician"), "specialty"));
+        var request = await Data(await _client.Get($"/api/v1/maintenance/requests/{id}", _owner));
+        Assert.Equal("Nguyễn Văn Lạnh", Str(request.GetProperty("currentAssignment"), "technicianName"));
+
+        var otherOwner = await factory.TokenAsync(_client, MaintenanceApiFactory.OtherOwnerEmail);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/technicians/{technicianId}", otherOwner)).StatusCode);
+    }
+
+    [Fact]
+    public async Task DeactivationIsBlockedByOpenWorkAndReactivationNeedsReviewedContact()
+    {
+        var id = Id(await CreateRequest());
+        var (technicianId, technician) = await AddTechnician();
+        var assigned = await Assign(id, technicianId);
+
+        var blocked = await _client.Post($"/api/v1/technicians/{technicianId}/status", new { status = "Inactive" }, _owner);
+        Assert.Equal("TECHNICIAN_HAS_OPEN_TASKS", await Code(blocked));
+
+        await Data(await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/cancel", new { }, _owner));
+        var inactive = await Data(await _client.Post($"/api/v1/technicians/{technicianId}/status", new { status = "Inactive" }, _owner));
+        Assert.Equal(ActiveStatus.Inactive, Str(inactive.GetProperty("technician"), "status"));
+        var picker = await Data(await _client.Get("/api/v1/technicians/available", _owner));
+        Assert.DoesNotContain(picker.EnumerateArray(), t => Id(t) == technicianId);
+        Assert.Equal("TECHNICIAN_INACTIVE", await Code(await _client.Post($"/api/v1/maintenance/requests/{id}/assign", new { technicianId }, _owner)));
+
+        var unreviewed = await _client.Post($"/api/v1/technicians/{technicianId}/status", new { status = "Active" }, _owner);
+        Assert.Equal("MSG02", await Code(unreviewed));
+        var active = await Data(await _client.Post($"/api/v1/technicians/{technicianId}/status",
+            new { status = "Active", phone = NewPhone(), specialty = "Electrical" }, _owner));
+        Assert.Equal(ActiveStatus.Active, Str(active.GetProperty("technician"), "status"));
+
+        // UC-68: availability is the technician's own switch and does not touch existing work.
+        var me = await Data(await _client.Put("/api/v1/technicians/me/availability", new { availability = "off" }, technician));
+        Assert.Equal(TechnicianAvailability.Off, Str(me, "availability"));
+        var profile = await Data(await _client.Get("/api/v1/technicians/me", technician));
+        Assert.Equal(technicianId, Id(profile));
+        Assert.Equal(TechnicianAvailability.Off, Str(profile, "availability"));
+        Assert.Equal("MSG03", await Code(await _client.Put("/api/v1/technicians/me/availability", new { availability = "Sleeping" }, technician)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Put("/api/v1/technicians/me/availability", new { availability = "Off" }, _owner)).StatusCode);
+    }
+}
