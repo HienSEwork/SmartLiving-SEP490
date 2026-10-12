@@ -32,6 +32,8 @@ public sealed class User
     public DateTime? LastLoginAt { get; private set; }
     public DateTime? LockedAt { get; private set; }
     public string? LockReason { get; private set; }
+    public int FailedLoginAttempts { get; private set; }
+    public DateTime? LockoutEndsAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -70,13 +72,51 @@ public sealed class User
         UpdatedAt = now;
     }
 
+    /// <summary>Sign-up repeated for an email that never finished verification: the new details replace the old ones.</summary>
+    public void ReplaceUnverifiedRegistration(string displayName, string? phone, string role, string passwordHash, DateTime now)
+    {
+        DisplayName = displayName.Trim();
+        Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+        Role = role;
+        PasswordHash = passwordHash;
+        UpdatedAt = now;
+    }
+
     public void ChangePasswordHash(string passwordHash, DateTime now)
     {
         PasswordHash = passwordHash;
         UpdatedAt = now;
     }
 
-    public void RecordLogin(DateTime now) => LastLoginAt = now;
+    public void RecordLogin(DateTime now)
+    {
+        LastLoginAt = now;
+        ResetFailedLogins();
+    }
+
+    /// <summary>Temporary lockout after too many wrong passwords (separate from the administrator lock).</summary>
+    public bool IsTemporarilyLocked(DateTime now) => LockoutEndsAt is { } until && until > now;
+
+    /// <summary>Counts a wrong password; once <paramref name="maxAttempts"/> is reached the account is locked for <paramref name="lockoutDuration"/>.</summary>
+    public void RegisterFailedLogin(DateTime now, int maxAttempts, TimeSpan lockoutDuration)
+    {
+        if (LockoutEndsAt is { } until && until <= now)
+        {
+            FailedLoginAttempts = 0;        // the previous lockout has run out: start counting again
+            LockoutEndsAt = null;
+        }
+        FailedLoginAttempts++;
+        if (FailedLoginAttempts >= maxAttempts)
+        {
+            LockoutEndsAt = now.Add(lockoutDuration);
+        }
+    }
+
+    public void ResetFailedLogins()
+    {
+        FailedLoginAttempts = 0;
+        LockoutEndsAt = null;
+    }
 
     /// <summary>UC-100: an administrator locks the account; existing sessions are revoked by the caller.</summary>
     public void Lock(string reason, DateTime now)

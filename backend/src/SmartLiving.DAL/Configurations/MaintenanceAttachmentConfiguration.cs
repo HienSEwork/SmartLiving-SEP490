@@ -14,7 +14,9 @@ public sealed class MaintenanceAttachmentConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.FileUrl).HasMaxLength(500).IsRequired();
         builder.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
         builder.HasIndex(x => x.RequestId);
+        builder.HasIndex(x => x.EventId);
         builder.HasOne<MaintenanceRequest>().WithMany().HasForeignKey(x => x.RequestId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.UploadedBy).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<MaintenanceEvent>().WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Restrict);
     }
 }

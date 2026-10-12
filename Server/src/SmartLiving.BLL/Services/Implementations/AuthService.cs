@@ -61,20 +61,31 @@ public sealed class AuthService(
             throw Invalid("role");
         }
 
-        if (await userRepository.EmailExistsAsync(email, cancellationToken))   // BR-01
+        var now = Now;
+        var existing = await userRepository.GetByEmailAsync(email, cancellationToken);
+        if (existing is { Status: not UserStatus.Unverified })   // BR-01
         {
             throw new BusinessException(ErrorKind.Conflict, "MSG04", Msg04, "email");
         }
 
-        var now = Now;
-        var user = new User(Guid.NewGuid(), email, fullName, phone, role,
-            passwordHasher.Hash(request.Password), UserStatus.Unverified, now);
-        await userRepository.AddAsync(user, cancellationToken);
-        var code = await IssueOtpAsync(user, OtpPurpose.EmailVerification, now, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        var passwordHash = passwordHasher.Hash(request.Password);
+        if (existing is not null)
+        {
+            // An abandoned sign-up: whoever proves they own the mailbox with the OTP takes the account over,
+            // so the details can be replaced safely and the user is not stuck on "already exists".
+            existing.ReplaceUnverifiedRegistration(fullName, phone, role, passwordHash, now);
+            var latest = await otpRepository.GetLatestAsync(existing.Id, OtpPurpose.EmailVerification, cancellationToken);
+            if (latest is not null && now - latest.CreatedAt < options.OtpResendCooldown)
+            {
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                return new RegisterResponse(existing.Id, existing.Email, existing.Status, true);   // the previous code is still valid
+            }
+            return await IssueRegistrationOtpAsync(existing, now, cancellationToken);
+        }
 
-        var sent = await TrySendOtpAsync(user.Email, code, OtpPurpose.EmailVerification, cancellationToken);
-        return new RegisterResponse(user.Id, user.Email, user.Status, sent);
+        var user = new User(Guid.NewGuid(), email, fullName, phone, role, passwordHash, UserStatus.Unverified, now);
+        await userRepository.AddAsync(user, cancellationToken);
+        return await IssueRegistrationOtpAsync(user, now, cancellationToken);
     }
 
     // ---------------------------------------------------------------- resend OTP (UC-04, UC-06)
@@ -128,12 +139,20 @@ public sealed class AuthService(
             passwordHasher.Verify(password, _dummyHash.Value);
             throw new BusinessException(ErrorKind.Unauthorized, "MSG07", Msg07);
         }
+        var now = Now;
+        if (user.IsTemporarilyLocked(now))
+        {
+            // Not even the password is checked, so guessing cannot continue during the lockout.
+            throw TemporarilyLocked(user, now);
+        }
         if (!passwordHasher.Verify(password, user.PasswordHash))
         {
+            user.RegisterFailedLogin(now, options.MaxFailedLoginAttempts, options.LoginLockoutDuration);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             throw new BusinessException(ErrorKind.Unauthorized, "MSG07", Msg07);
         }
         EnsureCanSignIn(user);
-        user.RecordLogin(Now);
+        user.RecordLogin(now);
         return await IssueSessionAsync(user, cancellationToken);
     }
 
@@ -220,6 +239,7 @@ public sealed class AuthService(
         var now = Now;
         otp.Consume(now);
         user.ChangePasswordHash(passwordHasher.Hash(request.NewPassword), now);
+        user.ResetFailedLogins();
         await RevokeAllRefreshTokensAsync(user.Id, now, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
@@ -284,6 +304,13 @@ public sealed class AuthService(
         }
     }
 
+    private static BusinessException TemporarilyLocked(User user, DateTime now)
+    {
+        var minutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEndsAt!.Value - now).TotalMinutes));
+        return new BusinessException(ErrorKind.Forbidden, "ACCOUNT_TEMPORARILY_LOCKED",
+            $"Too many failed attempts. Please try again in {minutes} minute(s) or reset your password.");
+    }
+
     private async Task<LoginResponse> IssueSessionAsync(User user, CancellationToken cancellationToken)
     {
         var (raw, token) = NewRefreshToken(user.Id, Now);
@@ -318,6 +345,14 @@ public sealed class AuthService(
         {
             await revocationStore.RevokeAsync(session.TokenId, session.TokenExpiresAt.Value, cancellationToken);
         }
+    }
+
+    private async Task<RegisterResponse> IssueRegistrationOtpAsync(User user, DateTime now, CancellationToken cancellationToken)
+    {
+        var code = await IssueOtpAsync(user, OtpPurpose.EmailVerification, now, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        var sent = await TrySendOtpAsync(user.Email, code, OtpPurpose.EmailVerification, cancellationToken);
+        return new RegisterResponse(user.Id, user.Email, user.Status, sent);
     }
 
     private async Task IssueAndSendIfCooledDownAsync(User user, string purpose, CancellationToken cancellationToken)

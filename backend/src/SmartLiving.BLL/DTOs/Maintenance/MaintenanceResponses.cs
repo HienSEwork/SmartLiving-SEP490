@@ -1,0 +1,70 @@
+namespace SmartLiving.BLL.DTOs.Maintenance;
+
+/// <summary>Row of a request list (UC-46, UC-50).</summary>
+public sealed record MaintenanceRequestSummaryResponse(
+    Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, string ResidentName,
+    string Category, string Title, string Priority, string Status, Guid? TechnicianId, string? TechnicianName,
+    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt);
+
+/// <summary>Full request (UC-47, UC-61): report, images, AI diagnosis, assignments, timeline and assessment.</summary>
+public sealed record MaintenanceRequestDetailResponse(
+    Guid Id, string RequestNo, string Category, string Title, string Description, string Priority, string Status,
+    DateTime? PreferredTime, string? CancelReason, DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt,
+    DateTime? ClosedAt, MaintenanceLocationResponse Location, MaintenanceResidentResponse Resident,
+    IReadOnlyList<MaintenanceAttachmentResponse> Attachments, AiDiagnosisSummaryResponse? AiDiagnosis,
+    MaintenanceAssignmentResponse? CurrentAssignment, IReadOnlyList<MaintenanceAssignmentResponse> Assignments,
+    IReadOnlyList<MaintenanceEventResponse> Timeline, MaintenanceAssessmentResponse? Assessment,
+    bool CanEdit, bool CanCancel);
+
+public sealed record MaintenanceLocationResponse(Guid MiniHouseId, string MiniHouseName, Guid RoomId, string RoomCode);
+
+public sealed record MaintenanceResidentResponse(Guid Id, string FullName);
+
+public sealed record MaintenanceAttachmentResponse(
+    Guid Id, string Stage, string FileUrl, string ContentType, Guid? EventId, Guid UploadedBy, DateTime UploadedAt);
+
+/// <summary>Advisory AI result the resident attached to the request (BR-45).</summary>
+public sealed record AiDiagnosisSummaryResponse(
+    Guid Id, string ImageUrl, string? EquipmentType, string? FaultLabel, decimal? Confidence, string? Guidance,
+    DateTime CreatedAt);
+
+public sealed record MaintenanceAssignmentResponse(
+    Guid Id, Guid TechnicianId, string TechnicianName, string TechnicianPhone, string Specialty, DateTime AssignedAt,
+    DateTime? ScheduledAt, string? Note, string Status, DateTime UpdatedAt, Guid? TaskId, string? TaskProgress,
+    string? Result, string? FailureReason, decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt,
+    DateTime? CompletedAt);
+
+/// <summary>Timeline entry with its actor (BR-36) and the photos uploaded with it.</summary>
+public sealed record MaintenanceEventResponse(
+    Guid Id, Guid? AssignmentId, string Action, string? FromStatus, string? ToStatus, string? Note, Guid ActorUserId,
+    string ActorName, string ActorRole, DateTime CreatedAt, IReadOnlyList<MaintenanceAttachmentResponse> Attachments);
+
+public sealed record MaintenanceAssessmentResponse(
+    Guid Id, string CostParty, decimal TotalCost, decimal ResidentShare, string? Note, Guid AssessedBy, DateTime AssessedAt);
+
+/// <summary>Row of a technician's task list (UC-55) and of a technician's open assignments (UC-66).</summary>
+public sealed record MaintenanceTaskSummaryResponse(
+    Guid Id, Guid AssignmentId, string AssignmentStatus, Guid RequestId, string RequestNo, string Category, string Title,
+    string Priority, string Progress, string RequestStatus, string RoomCode, string MiniHouseName, string Address,
+    DateTime AssignedAt, DateTime? ScheduledAt, DateTime? CompletedAt);
+
+/// <summary>Task details for the technician (UC-56): request content, images, AI diagnosis, location and progress notes.</summary>
+public sealed record MaintenanceTaskDetailResponse(
+    Guid Id, Guid AssignmentId, string AssignmentStatus, string Progress, Guid RequestId, string RequestNo,
+    string Category, string Title, string Description, string Priority, string RequestStatus, DateTime? PreferredTime,
+    MaintenanceTaskLocationResponse Location, string ResidentName, string? ResidentPhone, DateTime AssignedAt,
+    DateTime? ScheduledAt, string? AssignmentNote, string? Note, string? Result, string? FailureReason,
+    decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt, DateTime? CompletedAt,
+    IReadOnlyList<MaintenanceAttachmentResponse> Attachments, AiDiagnosisSummaryResponse? AiDiagnosis,
+    IReadOnlyList<MaintenanceEventResponse> ProgressNotes);
+
+public sealed record MaintenanceTaskLocationResponse(
+    Guid MiniHouseId, string MiniHouseName, string Address, decimal? Latitude, decimal? Longitude, Guid RoomId,
+    string RoomCode, int? Floor);
+
+/// <summary>Row of a maintenance history list (UC-60, UC-62, UC-63) with the outcome of the latest assignment.</summary>
+public sealed record MaintenanceHistoryItemResponse(
+    Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, string Category,
+    string Title, string Description, string Priority, string Status, Guid? TechnicianId, string? TechnicianName,
+    string? TaskProgress, string? Result, string? FailureReason, DateTime CreatedAt, DateTime? CompletedAt,
+    DateTime? ClosedAt);
