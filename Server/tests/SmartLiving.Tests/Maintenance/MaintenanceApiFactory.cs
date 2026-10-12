@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -175,12 +176,19 @@ public sealed class SqliteRowVersionModelCustomizer(ModelCustomizerDependencies 
 /// <summary>Keeps uploads in memory so tests do not write to disk.</summary>
 public sealed class MemoryFileStorage : IFileStorage
 {
+    private readonly ConcurrentDictionary<string, byte[]> _files = new(StringComparer.Ordinal);
+
     public async Task<string> StorePrivateAsync(Stream content, string fileName, string contentType, CancellationToken cancellationToken)
     {
         using var copy = new MemoryStream();
         await content.CopyToAsync(copy, cancellationToken);
-        return $"private/test/{Guid.NewGuid():N}{Path.GetExtension(fileName)}";
+        var path = $"private/test/{Guid.NewGuid():N}{Path.GetExtension(fileName)}";
+        _files[path] = copy.ToArray();
+        return path;
     }
+
+    public Task<Stream?> OpenReadAsync(string storagePath, CancellationToken cancellationToken) =>
+        Task.FromResult<Stream?>(_files.TryGetValue(storagePath, out var bytes) ? new MemoryStream(bytes, writable: false) : null);
 }
 
 internal static class MultipartExtensions
