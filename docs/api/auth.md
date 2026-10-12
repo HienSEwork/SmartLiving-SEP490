@@ -20,12 +20,15 @@ Success body: `{ "success": true, "data": …, "message": … }`.
 Error body: `{ "success": false, "code": "MSG07", "message": "Incorrect email or password.", "field": null }`.
 Codes follow Report 3 §5.3 (`MSG02` required, `MSG03` invalid, `MSG04` duplicate, `MSG07` bad credentials,
 `MSG09` invalid/expired OTP) plus `EMAIL_NOT_VERIFIED`, `ACCOUNT_LOCKED`, `PASSWORD_POLICY`,
-`PASSWORD_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_UNCHANGED`, `INVALID_REFRESH_TOKEN`.
+`ACCOUNT_TEMPORARILY_LOCKED`, `PASSWORD_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_UNCHANGED`, `INVALID_REFRESH_TOKEN`.
 Auth endpoints are rate-limited per IP (`Auth:RequestsPerMinutePerIp`, default 20) and answer `429` when exceeded.
 
 ## Rules implemented
 
-- BR-01 unique email (case-insensitive) · BR-02 OTP valid 5 minutes, single use, 5 wrong attempts invalidate it
+- Login lockout: `Auth:MaxFailedLoginAttempts` (5) wrong passwords lock the account for `Auth:LoginLockoutDuration` (15 min).
+  The password is not checked during the lockout, so guessing cannot continue; a successful login or a password reset clears the counter.
+
+- BR-01 unique email (case-insensitive; a sign-up that was never verified can be repeated and replaces the old details) · BR-02 OTP valid 5 minutes, single use, 5 wrong attempts invalidate it
 - BR-03 password ≥ 8 characters with letters and numbers · BR-06 recovery never reveals whether an email exists
 - Passwords: PBKDF2-HMAC-SHA512 (210 000 iterations). OTPs and refresh tokens are stored as SHA-256 hashes only.
 - Web self-registration creates `OWNER`; the API also accepts `RESIDENT` and `PROVIDER`. Technicians are added by

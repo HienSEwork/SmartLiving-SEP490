@@ -29,4 +29,13 @@ public sealed class MaintenanceAssignment
         Id = id; RequestId = requestId; TechnicianId = technicianId; AssignedBy = assignedBy; ScheduledAt = scheduledAt;
         Note = note; AssignedAt = now; UpdatedAt = now;
     }
+
+    public bool IsActive => Status == AssignmentStatus.Active;
+
+    /// <summary>Closes an active assignment as Reassigned, Cancelled or Completed.</summary>
+    public void Close(string status, DateTime now)
+    {
+        Status = status;
+        UpdatedAt = now;
+    }
 }

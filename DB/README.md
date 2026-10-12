@@ -58,6 +58,7 @@ Settings: `Database:ApplyMigrationsOnStartup` (default `true`), `Database:SeedDe
 | V10_Notification | FE-19 (PhucNV) | Notifications, NotificationPreferences |
 | V11_AI | FE-21 (AnNCH) | AiDiagnoses, AiAnomalyAlerts |
 | V12_Maintenance_Workflow | FE-10..FE-14 (PhucNV) | MaintenanceEvents (request timeline); adds request status `Accepted`, task progress `Assigned`/`Cancelled`, `MaintenanceTasks.FailureReason`, `MaintenanceAttachments.EventId`. Seed `V3_Demo_Maintenance_Timeline` fills the timeline of the demo requests |
+| V13_Login_Lockout | FE-01 (HienNN) | `Users.FailedLoginAttempts`, `Users.LockoutEndsAt`: temporary lockout after 5 wrong passwords (15 min) |
 
 Integrity is enforced in the database, not only in code:
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 
 namespace SmartLiving.Runner;
 
@@ -16,7 +17,6 @@ internal static class Program
         Console.ResetColor();
 
         var baseDir = AppContext.BaseDirectory;
-        // Search upwards for the directory containing src/SmartLiving.Api
         var serverDir = FindServerDirectory(Directory.GetCurrentDirectory())
             ?? FindServerDirectory(baseDir);
 
@@ -34,9 +34,14 @@ internal static class Program
         var runApi = args.Length == 0 || args.Contains("api", StringComparer.OrdinalIgnoreCase) || args.Contains("all", StringComparer.OrdinalIgnoreCase);
         var runGateway = args.Length == 0 || args.Contains("gateway", StringComparer.OrdinalIgnoreCase) || args.Contains("all", StringComparer.OrdinalIgnoreCase);
 
-        Console.WriteLine($"  • Core API (:8080):     {(runApi ? "ENABLED" : "SKIPPED")}");
-        Console.WriteLine($"  • API Gateway (:8088):  {(runGateway ? "ENABLED" : "SKIPPED")}");
-        Console.WriteLine($"  • Swagger Gateway UI:   http://localhost:8088/swagger");
+        // Core API port 5080 (avoids collision with Java/Tomcat on 8080)
+        const int apiPort = 5080;
+        const int gatewayPort = 8088;
+
+        Console.WriteLine($"  • Core API (:5080):     {(runApi ? "http://localhost:" + apiPort : "SKIPPED")}");
+        Console.WriteLine($"  • API Gateway (:8088):  {(runGateway ? "http://localhost:" + gatewayPort : "SKIPPED")}");
+        Console.WriteLine($"  • Swagger Gateway UI:   http://localhost:{gatewayPort}/swagger");
+        Console.WriteLine($"  • Database Target:      Local SQL Server Express (MSSQL$SQLEXPRESS)");
         Console.WriteLine("==================================================================");
         Console.WriteLine("Press Ctrl+C to terminate all backend services.\n");
 
@@ -53,17 +58,16 @@ internal static class Program
         {
             if (runApi)
             {
-                StartService("API", apiPath, serverDir, ConsoleColor.Green);
-                // Give API a moment to spin up before gateway forwards requests
-                Thread.Sleep(1000);
+                StartService("API", apiPath, serverDir, ConsoleColor.Green, $"--urls http://localhost:{apiPort}");
+                // Give API a moment to spin up and apply database migrations before Gateway starts
+                Thread.Sleep(2000);
             }
 
             if (runGateway)
             {
-                StartService("GATEWAY", gatewayPath, serverDir, ConsoleColor.Blue);
+                StartService("GATEWAY", gatewayPath, serverDir, ConsoleColor.Blue, $"--urls http://localhost:{gatewayPort} --ReverseProxy:Clusters:core:Destinations:d1:Address http://localhost:{apiPort}/");
             }
 
-            // Wait for all processes
             while (RunningProcesses.Any(p => !p.HasExited))
             {
                 Thread.Sleep(500);
@@ -98,12 +102,12 @@ internal static class Program
         return null;
     }
 
-    private static void StartService(string prefix, string projectPath, string workingDir, ConsoleColor prefixColor)
+    private static void StartService(string prefix, string projectPath, string workingDir, ConsoleColor prefixColor, string extraArgs = "")
     {
         var psi = new ProcessStartInfo
         {
             FileName = "dotnet",
-            Arguments = $"run --project \"{projectPath}\"",
+            Arguments = $"run --project \"{projectPath}\" {extraArgs}".Trim(),
             WorkingDirectory = workingDir,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

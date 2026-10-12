@@ -19,6 +19,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.PasswordHash).HasMaxLength(255).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(30).IsRequired();
         builder.Property(x => x.LockReason).HasMaxLength(300);
+        builder.Property(x => x.FailedLoginAttempts).HasDefaultValue(0);
         builder.Ignore(x => x.IsActive);
     }
 }

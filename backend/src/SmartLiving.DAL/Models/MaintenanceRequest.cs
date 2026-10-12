@@ -6,17 +6,38 @@ public static class MaintenancePriority
     public const string Medium = "Medium";
     public const string High = "High";
     public const string Urgent = "Urgent";
+
+    public static readonly IReadOnlyList<string> All = [Low, Medium, High, Urgent];
+
+    /// <summary>Sort weight: Urgent first.</summary>
+    public static int Rank(string priority) => priority switch
+    {
+        Urgent => 0,
+        High => 1,
+        Medium => 2,
+        _ => 3,
+    };
 }
 
+/// <summary>
+/// Request life cycle (BR-31, BR-32, BR-34): Pending → Assigned → Accepted → InProgress → Completed → Closed.
+/// Pending → Cancelled by the resident; cancelling an assignment returns the request to Pending.
+/// </summary>
 public static class MaintenanceRequestStatus
 {
     public const string Pending = "Pending";
     public const string Assigned = "Assigned";
+    public const string Accepted = "Accepted";
     public const string InProgress = "InProgress";
     public const string Completed = "Completed";
     public const string Closed = "Closed";
     public const string Rejected = "Rejected";
     public const string Cancelled = "Cancelled";
+
+    public static readonly IReadOnlyList<string> All = [Pending, Assigned, Accepted, InProgress, Completed, Closed, Rejected, Cancelled];
+
+    /// <summary>A technician is working on the request (an active assignment exists).</summary>
+    public static bool IsAssigned(string status) => status is Assigned or Accepted or InProgress;
 }
 
 /// <summary>Issue submitted by a resident against an occupied room (FE-10).</summary>
@@ -47,5 +68,40 @@ public sealed class MaintenanceRequest
     {
         Id = id; RequestNo = requestNo; RoomId = roomId; ResidentId = residentId; Category = category; Title = title;
         Description = description; Priority = priority; PreferredTime = preferredTime; CreatedAt = now; UpdatedAt = now;
+    }
+
+    /// <summary>UC-48: content can change only while Pending (checked by the caller).</summary>
+    public void UpdateContent(string category, string title, string description, string priority, DateTime? preferredTime, DateTime now)
+    {
+        Category = category; Title = title; Description = description; Priority = priority; PreferredTime = preferredTime;
+        UpdatedAt = now;
+    }
+
+    public void Cancel(string? reason, DateTime now)
+    {
+        Status = MaintenanceRequestStatus.Cancelled;
+        CancelReason = reason;
+        UpdatedAt = now;
+    }
+
+    public void ChangeStatus(string status, DateTime now)
+    {
+        Status = status;
+        UpdatedAt = now;
+    }
+
+    public void Complete(DateTime now)
+    {
+        Status = MaintenanceRequestStatus.Completed;
+        CompletedAt = now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>BR-37: the owner's cost assessment closes the record.</summary>
+    public void Close(DateTime now)
+    {
+        Status = MaintenanceRequestStatus.Closed;
+        ClosedAt = now;
+        UpdatedAt = now;
     }
 }

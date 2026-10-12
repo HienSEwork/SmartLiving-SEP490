@@ -89,13 +89,37 @@ public sealed class AuthApiTests : IClassFixture<AuthApiFactory>
 
     // ------------------------------------------------------------------ UC-01 validation (BR-01, BR-03)
     [Fact]
-    public async Task RegisterRejectsDuplicateEmail()
+    public async Task RegisterRejectsDuplicateEmailOfAVerifiedAccount()
     {
-        var email = NewEmail();
-        await Register(email);
+        var email = await RegisterAndVerify(NewEmail());
         var again = await Register(email.ToUpperInvariant());
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("MSG04", await Code(again));
+    }
+
+    [Fact]
+    public async Task RegisteringAgainBeforeVerifyingReplacesTheAbandonedSignUp()
+    {
+        var email = NewEmail();
+        await Register(email, "Oldpass123", role: "resident");
+        _factory.Clock.Advance(TimeSpan.FromSeconds(61));      // past the OTP resend cooldown
+        HttpResponseMessage again;
+        try
+        {
+            again = await Register(email, "Newpass456", role: "owner");
+        }
+        finally
+        {
+            _factory.Clock.Advance(-TimeSpan.FromSeconds(61));
+        }
+        Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+        var otp = _factory.Emails.LastCode(email, OtpPurpose.EmailVerification);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/auth/email/verify", new { email, code = otp })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.Post("/api/v1/auth/login", new { email, password = "Oldpass123" })).StatusCode);
+        var (access, _) = await Login(email, "Newpass456");
+        var user = (await Body(await _client.Get("/api/v1/auth/me", access))).GetProperty("data");
+        Assert.Equal(UserRoles.Owner, user.GetProperty("role").GetString());
     }
 
     [Theory]
@@ -114,6 +138,76 @@ public sealed class AuthApiTests : IClassFixture<AuthApiFactory>
     {
         Assert.Equal("MSG03", await Code(await Register("not-an-email")));
         Assert.Equal("MSG03", await Code(await Register(NewEmail(), role: UserRoles.Admin)));
+    }
+
+    // ------------------------------------------------------------------ login brute-force protection
+    private Task<HttpResponseMessage> TryLogin(string email, string password) =>
+        _client.Post("/api/v1/auth/login", new { email, password });
+
+    [Fact]
+    public async Task FiveWrongPasswordsLockTheAccountTemporarily()
+    {
+        var email = await RegisterAndVerify(NewEmail());
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal("MSG07", await Code(await TryLogin(email, "Wrong1234")));
+        }
+
+        // Even the right password is refused while the lockout lasts.
+        var locked = await TryLogin(email, Password);
+        Assert.Equal(HttpStatusCode.Forbidden, locked.StatusCode);
+        Assert.Equal("ACCOUNT_TEMPORARILY_LOCKED", await Code(locked));
+    }
+
+    [Fact]
+    public async Task LockoutEndsAfterTheLockoutDuration()
+    {
+        var email = await RegisterAndVerify(NewEmail());
+        for (var i = 0; i < 5; i++)
+        {
+            await TryLogin(email, "Wrong1234");
+        }
+        var lockout = TimeSpan.FromMinutes(15) + TimeSpan.FromSeconds(1);
+        _factory.Clock.Advance(lockout);
+        try
+        {
+            Assert.Equal(HttpStatusCode.OK, (await TryLogin(email, Password)).StatusCode);
+        }
+        finally
+        {
+            _factory.Clock.Advance(-lockout);
+        }
+    }
+
+    [Fact]
+    public async Task SuccessfulLoginResetsTheFailureCounter()
+    {
+        var email = await RegisterAndVerify(NewEmail());
+        for (var i = 0; i < 4; i++)
+        {
+            await TryLogin(email, "Wrong1234");
+        }
+        Assert.Equal(HttpStatusCode.OK, (await TryLogin(email, Password)).StatusCode);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal("MSG07", await Code(await TryLogin(email, "Wrong1234")));
+        }
+        Assert.Equal(HttpStatusCode.OK, (await TryLogin(email, Password)).StatusCode);   // 4 + 4 failures never reached 5 in a row
+    }
+
+    [Fact]
+    public async Task PasswordResetClearsTheLockout()
+    {
+        var email = await RegisterAndVerify(NewEmail());
+        for (var i = 0; i < 5; i++)
+        {
+            await TryLogin(email, "Wrong1234");
+        }
+        await _client.Post("/api/v1/auth/password/forgot", new { email });
+        var otp = _factory.Emails.LastCode(email, OtpPurpose.PasswordReset);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/auth/password/reset",
+            new { email, code = otp, newPassword = "NewSecret456", confirmPassword = "NewSecret456" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await TryLogin(email, "NewSecret456")).StatusCode);
     }
 
     // ------------------------------------------------------------------ UC-02 alternatives
