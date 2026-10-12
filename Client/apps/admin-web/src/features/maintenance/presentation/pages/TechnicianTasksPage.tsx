@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AVAILABILITY_LABEL,
+  PRIORITY_LABEL,
+  PROGRESS_LABEL,
+  categoryLabel,
+  describeError,
+  type Availability,
+  type HistoryItem,
+  type Priority,
+  type TaskDetail,
+  type TaskProgress,
+  type TaskSummary,
+  type TechnicianOption,
+} from "../../domain/entities/maintenance";
+import { CompleteModal, ProgressModal } from "../components/modals";
+import {
+  AiDiagnosisCard,
+  AttachmentList,
+  Button,
+  Card,
+  Drawer,
+  EmptyState,
+  ErrorBanner,
+  ICONS,
+  Icon,
+  InfoGrid,
+  KpiCard,
+  Loading,
+  PageBanner,
+  PriorityBadge,
+  ProgressBadge,
+  SectionTitle,
+  StatusBadge,
+  Tabs,
+  Timeline,
+  Toast,
+  formatDateTime,
+  formatMoney,
+  inputClass,
+  useMaintenanceApi,
+} from "../components/ui";
+
+type Tab = "tasks" | "history";
+const OPEN: TaskProgress[] = ["Assigned", "Accepted", "InProgress"];
+
+/** FE-12 Maintenance Task Management (UC-55 … UC-59) plus the technician's availability (UC-68) and history (UC-63). */
+export function TechnicianTasksPage() {
+  const api = useMaintenanceApi();
+  const [tab, setTab] = useState<Tab>("tasks");
+  const [progress, setProgress] = useState<TaskProgress | "">("");
+  const [priority, setPriority] = useState<Priority | "">("");
+  const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
+  const [history, setHistory] = useState<HistoryItem[] | null>(null);
+  const [profile, setProfile] = useState<TechnicianOption | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [taskId, setTaskId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const loadTasks = useCallback(() => {
+    setTasks(null);
+    api.myTasks({ status: progress, priority }).then(setTasks).catch((e) => {
+      setTasks([]);
+      setError(describeError(e));
+    });
+  }, [api, progress, priority]);
+  useEffect(loadTasks, [loadTasks]);
+
+  const loadSide = useCallback(() => {
+    api.myHistory().then(setHistory).catch(() => setHistory([]));
+    api.myProfile().then(setProfile).catch((e) => setError(describeError(e)));
+  }, [api]);
+  useEffect(loadSide, [loadSide]);
+
+  const done = (message: string) => {
+    setToast(message);
+    loadTasks();
+    loadSide();
+    setReloadKey((k) => k + 1);
+  };
+
+  const changeAvailability = async (availability: Availability) => {
+    try {
+      setProfile(await api.setMyAvailability(availability));
+      setToast(`Đã chuyển sang “${AVAILABILITY_LABEL[availability]}”. Việc đang có không bị ảnh hưởng.`);
+    } catch (e) {
+      setError(describeError(e));
+    }
+  };
+
+  const counts = useMemo(() => {
+    const list = tasks ?? [];
+    return {
+      waiting: list.filter((t) => t.progress === "Assigned").length,
+      working: list.filter((t) => t.progress === "Accepted" || t.progress === "InProgress").length,
+      finished: list.filter((t) => !OPEN.includes(t.progress)).length,
+    };
+  }, [tasks]);
+
+  return (
+    <div className="space-y-6">
+      <PageBanner
+        eyebrow="Kỹ thuật viên"
+        code="FE-12 • FE-14"
+        title="Công việc của tôi"
+        description="Nhận việc được giao, cập nhật tiến độ kèm ảnh, báo cáo kết quả và chi phí khi hoàn thành."
+      />
+
+      <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Trạng thái nhận việc (UC-68)</div>
+          <div className="mt-0.5 text-sm text-[#102A43]">
+            {profile ? <><b>{profile.fullName}</b> • {profile.specialty} • {profile.openTaskCount} việc đang mở</> : "Đang tải hồ sơ kỹ thuật viên..."}
+          </div>
+          <div className="text-[11px] text-[#8C9BA8]">Chỉ khi “Sẵn sàng” chủ nhà mới giao được việc mới cho bạn.</div>
+        </div>
+        <div className="flex gap-2">
+          {(["Available", "Busy", "Off"] as Availability[]).map((a) => (
+            <button
+              key={a}
+              type="button"
+              disabled={!profile}
+              onClick={() => void changeAvailability(a)}
+              className={`rounded-xl px-4 py-2 text-xs font-bold transition-all disabled:opacity-50 ${
+                profile?.availability === a
+                  ? a === "Available" ? "bg-[#18B878] text-white" : a === "Busy" ? "bg-amber-500 text-white" : "bg-slate-600 text-white"
+                  : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
+              }`}
+            >
+              {AVAILABILITY_LABEL[a]}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard label="Chờ nhận việc" value={counts.waiting} hint="Hãy nhận việc để bắt đầu" tone="amber" icon={ICONS.inbox} />
+        <KpiCard label="Đang thực hiện" value={counts.working} hint="Đã nhận / đang sửa" tone="purple" icon={ICONS.wrench} />
+        <KpiCard label="Đã xong (30 ngày)" value={counts.finished} hint="Hoàn thành hoặc không thành công" tone="emerald" icon={ICONS.check} />
+      </div>
+
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+
+      <Card className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <Tabs<Tab>
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: "tasks", label: "Việc được giao", count: tasks?.length },
+            { value: "history", label: "Lịch sử đã làm", count: history?.length },
+          ]}
+        />
+        {tab === "tasks" && (
+          <div className="flex gap-2">
+            <select className={`${inputClass} mt-0`} value={progress} onChange={(e) => setProgress(e.target.value as TaskProgress | "")}>
+              <option value="">Mọi trạng thái</option>
+              {(["Assigned", "Accepted", "InProgress", "Completed", "Failed"] as TaskProgress[]).map((p) => <option key={p} value={p}>{PROGRESS_LABEL[p]}</option>)}
+            </select>
+            <select className={`${inputClass} mt-0`} value={priority} onChange={(e) => setPriority(e.target.value as Priority | "")}>
+              <option value="">Mọi mức ưu tiên</option>
+              {(["Urgent", "High", "Medium", "Low"] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+            </select>
+          </div>
+        )}
+      </Card>
+
+      {tab === "tasks" ? (
+        tasks === null ? (
+          <Card><Loading /></Card>
+        ) : tasks.length === 0 ? (
+          <Card><EmptyState title="Bạn chưa có công việc nào" hint="Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." /></Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {tasks.map((t) => (
+              <button key={t.id} type="button" onClick={() => setTaskId(t.id)} className="rounded-3xl border border-[#E1E9E6] bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-mono text-[11px] font-bold text-[#60758A]">{t.requestNo}</div>
+                    <div className="mt-1 text-sm font-bold text-[#102A43]">{t.title}</div>
+                    <div className="mt-0.5 text-[11px] text-[#60758A]">{categoryLabel(t.category)}</div>
+                  </div>
+                  <ProgressBadge progress={t.progress} />
+                </div>
+                <div className="mt-3 rounded-2xl bg-[#F8FAF9] p-3 text-[11px] text-[#60758A]">
+                  <div className="font-semibold text-[#102A43]">Phòng {t.roomCode} • {t.miniHouseName}</div>
+                  <div>{t.address}</div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#60758A]">
+                  <PriorityBadge priority={t.priority} />
+                  <span>Lịch hẹn: <b className="text-[#102A43]">{formatDateTime(t.scheduledAt)}</b></span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )
+      ) : (
+        <Card className="overflow-hidden">
+          {history === null ? (
+            <Loading />
+          ) : history.length === 0 ? (
+            <EmptyState title="Chưa có lịch sử công việc" />
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+                <tr>
+                  <th className="px-4 py-3">Mã</th>
+                  <th className="px-4 py-3">Sự cố</th>
+                  <th className="px-4 py-3">Kết quả của bạn</th>
+                  <th className="px-4 py-3">Trạng thái yêu cầu</th>
+                  <th className="px-4 py-3">Hoàn thành</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E1E9E6]">
+                {history.map((h) => (
+                  <tr key={h.id}>
+                    <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
+                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
+                    <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-[#60758A]">{h.result}</div>}</td>
+                    <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
+                    <td className="px-4 py-3 text-[11px] text-[#60758A]">{formatDateTime(h.completedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+
+      {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={() => setTaskId(null)} onChanged={done} />}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+/** UC-56 task details with the actions allowed by its progress (UC-57 … UC-59). */
+function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
+  taskId: string; reloadKey: number; onClose: () => void; onChanged: (message: string) => void;
+}) {
+  const api = useMaintenanceApi();
+  const [task, setTask] = useState<TaskDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [modal, setModal] = useState<"progress" | "complete" | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getTask(taskId).then((t) => !cancelled && setTask(t)).catch((e) => !cancelled && setError(describeError(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [api, taskId, reloadKey]);
+
+  const accept = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setTask(await api.acceptTask(taskId));
+      onChanged("Đã nhận việc. Chủ nhà và cư dân đã được thông báo.");
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = task?.assignmentStatus === "Active";
+  return (
+    <Drawer
+      onClose={onClose}
+      title={task ? <span className="flex flex-wrap items-center gap-2"><span className="font-mono">{task.requestNo}</span><ProgressBadge progress={task.progress} /></span> : "Chi tiết công việc"}
+      subtitle={task && `${task.location.miniHouseName} • Phòng ${task.location.roomCode} • giao lúc ${formatDateTime(task.assignedAt)}`}
+      actions={
+        task && (
+          open ? (
+            <>
+              {task.progress === "Assigned" && <Button size="sm" busy={busy} onClick={() => void accept()}>Nhận việc</Button>}
+              {(task.progress === "Accepted" || task.progress === "InProgress") && (
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => setModal("progress")}>Cập nhật tiến độ</Button>
+                  <Button size="sm" onClick={() => setModal("complete")}>Hoàn thành</Button>
+                </>
+              )}
+            </>
+          ) : (
+            <span className="text-[11px] italic text-[#8C9BA8]">Công việc đã kết thúc ({task.assignmentStatus}), không còn thao tác.</span>
+          )
+        )
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      {!task && !error && <Loading />}
+      {task && (
+        <>
+          <section>
+            <h3 className="text-base font-bold text-[#102A43]">{task.title}</h3>
+            <p className="mt-1 whitespace-pre-line text-sm text-[#60758A]">{task.description}</p>
+          </section>
+          <InfoGrid
+            items={[
+              { label: "Hạng mục", value: categoryLabel(task.category) },
+              { label: "Mức ưu tiên", value: <PriorityBadge priority={task.priority} /> },
+              { label: "Trạng thái yêu cầu", value: <StatusBadge status={task.requestStatus} /> },
+              { label: "Lịch hẹn", value: formatDateTime(task.scheduledAt) },
+              { label: "Cư dân", value: task.residentName },
+              { label: "Điện thoại cư dân", value: task.residentPhone ? <a className="text-[#126B57] underline" href={`tel:${task.residentPhone}`}>{task.residentPhone}</a> : "—" },
+              { label: "Thời gian cư dân mong muốn", value: formatDateTime(task.preferredTime) },
+              { label: "Ghi chú của chủ nhà", value: task.assignmentNote ?? "—" },
+            ]}
+          />
+          <section>
+            <SectionTitle>Vị trí</SectionTitle>
+            <div className="rounded-2xl border border-[#E1E9E6] bg-white p-4 text-xs">
+              <div className="font-bold text-[#102A43]">{task.location.miniHouseName} • Phòng {task.location.roomCode}{task.location.floor !== null && `, tầng ${task.location.floor}`}</div>
+              <div className="text-[#60758A]">{task.location.address}</div>
+              {task.location.latitude !== null && task.location.longitude !== null && (
+                <a
+                  className="mt-2 inline-flex items-center gap-1 font-bold text-[#126B57] hover:underline"
+                  href={`https://www.google.com/maps?q=${task.location.latitude},${task.location.longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Icon path="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" className="h-3.5 w-3.5" /> Mở bản đồ
+                </a>
+              )}
+            </div>
+          </section>
+          <section>
+            <SectionTitle>Ảnh báo hỏng</SectionTitle>
+            <AttachmentList attachments={task.attachments} />
+          </section>
+          <section>
+            <SectionTitle>Chẩn đoán AI (tham khảo)</SectionTitle>
+            <AiDiagnosisCard diagnosis={task.aiDiagnosis} />
+          </section>
+          {(task.progress === "Completed" || task.progress === "Failed") && (
+            <section>
+              <SectionTitle>Kết quả đã báo cáo</SectionTitle>
+              <InfoGrid
+                items={[
+                  { label: "Kết quả", value: task.result ?? "—" },
+                  { label: "Lý do thất bại", value: task.failureReason ?? "—" },
+                  { label: "Chi phí vật tư", value: formatMoney(task.materialCost) },
+                  { label: "Chi phí nhân công", value: formatMoney(task.laborCost) },
+                ]}
+              />
+            </section>
+          )}
+          <section>
+            <SectionTitle>Nhật ký công việc</SectionTitle>
+            <Timeline events={task.progressNotes} />
+          </section>
+        </>
+      )}
+
+      {task && modal === "progress" && (
+        <ProgressModal
+          requestNo={task.requestNo}
+          onClose={() => setModal(null)}
+          onSubmit={async (note, images) => {
+            setTask(await api.recordProgress(task.id, note, images));
+            setModal(null);
+            onChanged("Đã ghi nhận tiến độ.");
+          }}
+        />
+      )}
+      {task && modal === "complete" && (
+        <CompleteModal
+          requestNo={task.requestNo}
+          onClose={() => setModal(null)}
+          onSubmit={async (input, images) => {
+            setTask(await api.completeTask(task.id, input, images));
+            setModal(null);
+            onChanged(input.outcome === "Success" ? "Đã hoàn thành công việc." : "Đã báo cáo sửa chữa không thành công.");
+          }}
+        />
+      )}
+    </Drawer>
+  );
+}

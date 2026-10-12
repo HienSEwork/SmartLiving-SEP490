@@ -1,4 +1,6 @@
-import type { Role } from "../features/auth/domain/auth";
+import { MANAGEMENT_ROLES, type Role } from "../features/auth";
+
+const EVERY_PORTAL_ROLE: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHNICIAN"];
 
 // Single source of the portal's information architecture: the sidebar, the routes, the overview cards and the
 // breadcrumbs are all built from NAV_GROUPS. Add a screen here, not in several places.
@@ -12,7 +14,7 @@ export interface NavItem {
   code: string;
   /** One-line purpose shown on the overview card and the page header. */
   summary: string;
-  /** Roles that see the item; omitted = every web-portal role (OWNER, ADMIN). */
+  /** Roles that see the item; omitted = the management roles (OWNER, ADMIN). */
   roles?: readonly Role[];
   /** The route renders its own page instead of the generic feature frame. */
   customPage?: boolean;
@@ -32,8 +34,8 @@ export const NAV_GROUPS: NavGroup[] = [
     description: "Your profile, security and notifications; user administration.",
     items: [
       { to: "/profile", label: "My profile", code: "FE-02", summary: "Personal information, avatar and identity documents.", customPage: true },
-      { to: "/account/password", label: "Change password", code: "FE-01", summary: "Update the password of your account.", customPage: true },
-      { to: "/notifications", label: "Notifications", code: "FE-19", summary: "Bills, payments, maintenance and announcements.", customPage: true },
+      { to: "/account/password", label: "Change password", code: "FE-01", summary: "Update the password of your account.", roles: EVERY_PORTAL_ROLE, customPage: true },
+      { to: "/notifications", label: "Notifications", code: "FE-19", summary: "Bills, payments, maintenance and announcements.", roles: EVERY_PORTAL_ROLE, customPage: true },
       { to: "/admin", label: "User administration", code: "FE-20", summary: "Accounts, roles, locks and audit log.", roles: ["ADMIN"], customPage: true },
     ],
   },
@@ -64,8 +66,11 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Maintenance & AI",
     description: "Repair requests, technicians and AI-assisted diagnosis.",
     items: [
-      { to: "/maintenance", label: "Maintenance", code: "FE-10 … FE-13", summary: "Requests, assignment, tasks and history.", customPage: true },
+      { to: "/maintenance", label: "Maintenance", code: "FE-10 / FE-11", summary: "Repair requests, pending board and technician assignment.", customPage: true },
+      { to: "/maintenance/history", label: "Maintenance history", code: "FE-13", summary: "Records, timelines, room history and cost assessment.", customPage: true },
       { to: "/technicians", label: "Technicians", code: "FE-14", summary: "Technician roster, specialty and availability.", customPage: true },
+      { to: "/my-maintenance", label: "My repair requests", code: "FE-10 / FE-13", summary: "Report an issue in your room and follow its progress.", roles: ["RESIDENT"], customPage: true },
+      { to: "/my-tasks", label: "My tasks", code: "FE-12 / FE-14", summary: "Accept, update and complete the repairs assigned to you.", roles: ["TECHNICIAN"], customPage: true },
       { to: "/ai", label: "AI diagnosis", code: "FE-21", summary: "Fault diagnosis and consumption anomaly alerts.", customPage: true },
     ],
   },
@@ -84,7 +89,7 @@ export const NAV_GROUPS: NavGroup[] = [
 /** Groups with only the items the role may see; empty groups are dropped. */
 export function navForRole(role: Role | undefined): NavGroup[] {
   return NAV_GROUPS
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.roles || (role !== undefined && item.roles.includes(role))) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => role !== undefined && (item.roles ?? MANAGEMENT_ROLES).includes(role)) }))
     .filter((group) => group.items.length > 0);
 }
 

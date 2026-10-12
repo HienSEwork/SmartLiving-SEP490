@@ -1,74 +1,79 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { TechnicianAvailability, TechnicianItem, TechnicianSpecialty } from "../../domain/entities/technician";
-import { fetchTechnicians } from "../../data/datasources/technicianApi";
+import { useAuth } from "../../../auth";
+import { createTechnicianApi } from "../../data/datasources/technicianApi";
+import {
+  AVAILABILITY_LABEL,
+  PROGRESS_LABEL,
+  SPECIALTY_SUGGESTIONS,
+  STATUS_LABEL,
+  describeTechnicianError,
+  type Technician,
+  type TechnicianAvailability,
+  type TechnicianDetail,
+  type TechnicianInput,
+  type TechnicianQuery,
+  type TechnicianStatus,
+} from "../../domain/entities/technician";
 
+const inputClass =
+  "mt-1 w-full rounded-xl border border-[#D5E5DD] bg-white p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none";
+const primaryBtn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#18B878] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#15a26a] disabled:opacity-50";
+const secondaryBtn = "inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] transition-all hover:bg-[#F4F8F6] disabled:opacity-50";
+
+/** FE-14 Technician Management (UC-65 … UC-67, UC-69). */
 export function TechnicianRosterPage() {
-  const [technicians, setTechnicians] = useState<TechnicianItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const { authFetch, user } = useAuth();
+  const api = useMemo(() => createTechnicianApi(authFetch), [authFetch]);
+  const isOwner = user?.role === "OWNER";
 
-  // Form State
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newSpecialty, setNewSpecialty] = useState<TechnicianSpecialty>("HVAC");
+  const [query, setQuery] = useState<TechnicianQuery>({});
+  const [technicians, setTechnicians] = useState<Technician[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [editTarget, setEditTarget] = useState<Technician | null>(null);
+  const [statusTarget, setStatusTarget] = useState<Technician | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const load = useCallback(() => {
+    setTechnicians(null);
+    api.list(query).then(setTechnicians).catch((e) => {
+      setTechnicians([]);
+      setError(describeTechnicianError(e));
+    });
+  }, [api, query]);
+
+  // Debounce typing in the search box.
+  useEffect(() => {
+    const timer = window.setTimeout(load, 250);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   useEffect(() => {
-    fetchTechnicians().then((data) => {
-      setTechnicians(data);
-      setLoading(false);
-    });
-  }, []);
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
-  const availableCount = technicians.filter((t) => t.availability === "AVAILABLE").length;
-  const onDutyCount = technicians.filter((t) => t.availability === "ON_DUTY").length;
-
-  const handleToggleAvailability = (id: string) => {
-    const updated = technicians.map((t) => {
-      if (t.id === id) {
-        const next: TechnicianAvailability =
-          t.availability === "AVAILABLE" ? "ON_DUTY" : t.availability === "ON_DUTY" ? "OFF" : "AVAILABLE";
-        return { ...t, availability: next };
-      }
-      return t;
-    });
-    setTechnicians(updated);
+  const done = (message: string) => {
+    setToast(message);
+    load();
+    setReloadKey((k) => k + 1);
   };
 
-  const handleCreateTechnician = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName || !newPhone) return;
-
-    const specialtyLabels: Record<TechnicianSpecialty, string> = {
-      HVAC: "Điều hòa, Máy lạnh & Hệ thống thông gió",
-      PLUMBING: "Hệ thống Nước, Vòi sen, Bơm tăng áp",
-      ELECTRICAL: "Hệ thống Điện, Aptomat & Đèn LED",
-      SMART_LOCK: "Smart Lock, Thẻ từ & IoT Camera",
-      GENERAL: "Kỹ thuật bảo dưỡng tòa nhà tổng hợp",
-    };
-
-    const newTech: TechnicianItem = {
-      id: `tech-${Date.now()}`,
-      fullName: newName,
-      phone: newPhone,
-      specialty: newSpecialty,
-      specialtyLabel: specialtyLabels[newSpecialty],
-      rating: 5.0,
-      jobsCompleted: 0,
-      availability: "AVAILABLE",
-      avatarUrl: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=160&q=80",
-      status: "ACTIVE",
-    };
-
-    setTechnicians([...technicians, newTech]);
-    setIsAddModalOpen(false);
-    setNewName("");
-    setNewPhone("");
+  const list = technicians ?? [];
+  const stats = {
+    total: list.length,
+    available: list.filter((t) => t.status === "Active" && t.availability === "Available").length,
+    busy: list.filter((t) => t.status === "Active" && t.availability !== "Available").length,
+    inactive: list.filter((t) => t.status === "Inactive").length,
   };
+  const set = (patch: Partial<TechnicianQuery>) => setQuery((q) => ({ ...q, ...patch }));
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
@@ -76,243 +81,386 @@ export function TechnicianRosterPage() {
             <span>•</span>
             <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-14</span>
           </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
-            Đội ngũ Kỹ thuật viên & Lịch trực
-          </h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Đội ngũ Kỹ thuật viên</h1>
           <p className="mt-1 text-sm text-[#60758A]">
-            Quản lý danh sách kỹ thuật viên nội bộ, chuyên môn điện tử - điện lạnh, đánh giá sao và trạng thái ca trực.
+            Quản lý kỹ thuật viên của bạn: chuyên môn, liên hệ, trạng thái sẵn sàng, số việc đang mở và kích hoạt / ngưng hoạt động.
           </p>
         </div>
-
         <div className="flex items-center gap-3">
-          <Link
-            to="/maintenance"
-            className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] transition-all hover:bg-[#F4F8F6]"
-          >
-            <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            </svg>
-            Phiếu Bảo Trì (FE-10)
-          </Link>
-          <button
-            type="button"
-            onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#18B878] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#15a26a]"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Thêm Kỹ thuật viên
-          </button>
+          <Link to="/maintenance" className={secondaryBtn}>Điều phối bảo trì (FE-11)</Link>
+          {isOwner && (
+            <button type="button" onClick={() => setAdding(true)} className={primaryBtn}>
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M12 4v16m8-8H4" /></svg>
+              Thêm Kỹ thuật viên
+            </button>
+          )}
         </div>
       </div>
 
-      {/* KPI Statistic Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Tổng kỹ thuật viên</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#DDF5EA] text-[#126B57]">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-[#102A43]">{technicians.length} nhân sự</div>
-          <div className="mt-1 text-xs text-[#60758A]">Đáp ứng 4 lĩnh vực trọng yếu</div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Đang sẵn sàng (Available)</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-emerald-700">{availableCount} nhân sự</div>
-          <div className="mt-1 text-xs text-[#60758A]">Có thể điều phối ngay lập tức</div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Đang làm nhiệm vụ</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-amber-700">{onDutyCount} nhân sự</div>
-          <div className="mt-1 text-xs text-[#60758A]">Đang xử lý tại phòng cư dân</div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Đánh giá chất lượng</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-purple-700">⭐ 4.93 / 5</div>
-          <div className="mt-1 text-xs text-[#60758A]">Khảo sát hài lòng sau sửa chữa</div>
-        </div>
+        <Kpi label="Tổng kỹ thuật viên" value={stats.total} hint="Theo bộ lọc hiện tại" tone="text-[#102A43]" />
+        <Kpi label="Sẵn sàng nhận việc" value={stats.available} hint="Hiện trong danh sách phân công" tone="text-emerald-700" />
+        <Kpi label="Đang bận / nghỉ" value={stats.busy} hint="Tạm không nhận việc mới" tone="text-amber-700" />
+        <Kpi label="Ngưng hoạt động" value={stats.inactive} hint="Ẩn khỏi danh sách phân công" tone="text-slate-600" />
       </div>
 
-      {/* Technicians Grid */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-2">
-        {technicians.map((t) => (
-          <div
-            key={t.id}
-            className="flex flex-col justify-between rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm transition-all hover:shadow-md"
-          >
-            <div>
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-4">
-                  <img
-                    src={t.avatarUrl}
-                    alt={t.fullName}
-                    className="h-16 w-16 rounded-2xl object-cover border border-[#D5E5DD]"
-                  />
-                  <div>
-                    <h3 className="text-base font-bold text-[#102A43]">{t.fullName}</h3>
-                    <p className="text-xs text-[#60758A] mt-0.5">Hotline: {t.phone}</p>
-                    <div className="mt-1 flex items-center gap-2">
-                      <span className="rounded-md bg-[#EEF7F2] px-2 py-0.5 text-[11px] font-bold text-[#126B57]">
-                        {t.specialtyLabel}
-                      </span>
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-[11px] font-bold text-[#60758A]">Tìm theo tên / SĐT
+          <input className={inputClass} value={query.search ?? ""} onChange={(e) => set({ search: e.target.value })} placeholder="VD: Nước, 0900..." />
+        </label>
+        <label className="text-[11px] font-bold text-[#60758A]">Chuyên môn
+          <input className={inputClass} list="specialties" value={query.specialty ?? ""} onChange={(e) => set({ specialty: e.target.value })} placeholder="Tất cả" />
+        </label>
+        <label className="text-[11px] font-bold text-[#60758A]">Trạng thái
+          <select className={inputClass} value={query.status ?? ""} onChange={(e) => set({ status: e.target.value as TechnicianStatus | "" })}>
+            <option value="">Tất cả</option>
+            {(["Active", "Inactive"] as TechnicianStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          </select>
+        </label>
+        <label className="text-[11px] font-bold text-[#60758A]">Sẵn sàng
+          <select className={inputClass} value={query.availability ?? ""} onChange={(e) => set({ availability: e.target.value as TechnicianAvailability | "" })}>
+            <option value="">Tất cả</option>
+            {(["Available", "Busy", "Off"] as TechnicianAvailability[]).map((a) => <option key={a} value={a}>{AVAILABILITY_LABEL[a]}</option>)}
+          </select>
+        </label>
+        <datalist id="specialties">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s} />)}</datalist>
+      </div>
+
+      {error && <Alert message={error} onClose={() => setError(null)} />}
+
+      {technicians === null ? (
+        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-8 text-center text-sm text-[#60758A]">Đang tải danh sách kỹ thuật viên...</div>
+      ) : list.length === 0 ? (
+        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-12 text-center">
+          <p className="text-sm font-semibold text-[#102A43]">Không có kỹ thuật viên phù hợp</p>
+          <p className="mt-1 text-xs text-[#60758A]">Thử đổi bộ lọc hoặc thêm kỹ thuật viên mới.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          {list.map((t) => (
+            <div key={t.id} className={`flex flex-col justify-between rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm transition-all hover:shadow-md ${t.status === "Inactive" ? "opacity-70" : ""}`}>
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-4">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#DDF5EA] text-lg font-extrabold text-[#126B57]">
+                      {initials(t.fullName)}
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-[#102A43]">{t.fullName}</h3>
+                      <p className="mt-0.5 text-xs text-[#60758A]">Hotline: {t.phone}</p>
+                      <span className="mt-1 inline-block rounded-md bg-[#EEF7F2] px-2 py-0.5 text-[11px] font-bold text-[#126B57]">{t.specialty}</span>
                     </div>
                   </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <AvailabilityPill availability={t.availability} />
+                    <StatusPill status={t.status} />
+                  </div>
                 </div>
-
-                <div>
-                  {t.availability === "AVAILABLE" ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                      Sẵn sàng
-                    </span>
-                  ) : t.availability === "ON_DUTY" ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                      Đang xử lý ca
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700">
-                      Nghỉ ca
-                    </span>
-                  )}
+                <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-3 text-xs">
+                  <div><span className="text-[11px] text-[#60758A]">Việc đang mở</span><p className="font-bold text-[#102A43]">{t.openTaskCount}</p></div>
+                  <div><span className="text-[11px] text-[#60758A]">Đánh giá</span><p className="font-bold text-[#102A43]">{t.rating !== null ? `⭐ ${t.rating}` : "—"}</p></div>
+                  <div><span className="text-[11px] text-[#60758A]">Tài khoản</span><p className={`font-bold ${t.userId ? "text-emerald-700" : "text-amber-700"}`}>{t.userId ? "Đã liên kết" : "Chưa có"}</p></div>
                 </div>
               </div>
-
-              <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-[#F8FAF9] p-3 text-xs border border-[#E1E9E6]">
-                <div>
-                  <span className="text-[11px] text-[#60758A]">Đánh giá chất lượng:</span>
-                  <p className="font-bold text-[#102A43]">⭐ {t.rating} / 5.0</p>
-                </div>
-                <div>
-                  <span className="text-[11px] text-[#60758A]">Tổng số ca hoàn thành:</span>
-                  <p className="font-bold text-[#102A43]">{t.jobsCompleted} nhiệm vụ</p>
-                </div>
+              <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                <button type="button" onClick={() => setDetailId(t.id)} className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Chi tiết</button>
+                {isOwner && (
+                  <>
+                    <button type="button" onClick={() => setEditTarget(t)} className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Sửa</button>
+                    <button
+                      type="button"
+                      onClick={() => setStatusTarget(t)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold text-white ${t.status === "Active" ? "bg-rose-600 hover:bg-rose-700" : "bg-[#18B878] hover:bg-[#15a26a]"}`}
+                    >
+                      {t.status === "Active" ? "Ngưng hoạt động" : "Kích hoạt lại"}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
+          ))}
+        </div>
+      )}
 
-            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => handleToggleAvailability(t.id)}
-                className="text-xs font-semibold text-[#60758A] hover:text-[#102A43]"
-              >
-                Đổi trạng thái ca trực ↻
-              </button>
+      {adding && (
+        <TechnicianFormModal
+          onClose={() => setAdding(false)}
+          onSubmit={async (input) => {
+            const created = await api.create(input);
+            setAdding(false);
+            done(`Đã thêm ${created.technician.fullName}.`);
+          }}
+        />
+      )}
+      {editTarget && (
+        <TechnicianFormModal
+          initial={editTarget}
+          onClose={() => setEditTarget(null)}
+          onSubmit={async (input) => {
+            await api.update(editTarget.id, input);
+            setEditTarget(null);
+            done(`Đã cập nhật ${input.fullName}. Lịch sử phân công vẫn được giữ nguyên.`);
+          }}
+        />
+      )}
+      {statusTarget && (
+        <StatusModal
+          technician={statusTarget}
+          onClose={() => setStatusTarget(null)}
+          onSubmit={async (review) => {
+            const next: TechnicianStatus = statusTarget.status === "Active" ? "Inactive" : "Active";
+            await api.changeStatus(statusTarget.id, next, review);
+            setStatusTarget(null);
+            done(next === "Active" ? `Đã kích hoạt lại ${statusTarget.fullName}.` : `${statusTarget.fullName} đã ngưng hoạt động.`);
+          }}
+        />
+      )}
+      {detailId && <DetailDrawer load={() => api.get(detailId)} reloadKey={reloadKey} onClose={() => setDetailId(null)} />}
 
-              <div className="flex gap-2">
-                <a
-                  href={`tel:${t.phone}`}
-                  className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
-                >
-                  Gọi trực tiếp
-                </a>
-                <Link
-                  to="/maintenance"
-                  className="rounded-xl bg-[#18B878] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#15a26a]"
-                >
-                  Giao việc ngay
-                </Link>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Add Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl animate-fade-in">
-            <h3 className="text-lg font-bold text-[#102A43]">Thêm Kỹ thuật viên vào Đội ngũ</h3>
-            <p className="mt-1 text-xs text-[#60758A]">Đăng ký kỹ thuật viên nội bộ phục vụ sửa chữa</p>
-
-            <form onSubmit={handleCreateTechnician} className="mt-4 space-y-3">
-              <div>
-                <label className="text-xs font-bold text-[#102A43]">Họ và tên *</label>
-                <input
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="VD: Lê Văn Lâm"
-                  className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#102A43]">Số điện thoại liên lạc *</label>
-                <input
-                  type="tel"
-                  required
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="VD: 0905 111 222"
-                  className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#102A43]">Chuyên môn chính</label>
-                <select
-                  value={newSpecialty}
-                  onChange={(e) => setNewSpecialty(e.target.value as any)}
-                  className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                >
-                  <option value="HVAC">Điều hòa, Máy lạnh & Hệ thống thông gió</option>
-                  <option value="PLUMBING">Hệ thống Nước, Vòi sen, Bơm tăng áp</option>
-                  <option value="ELECTRICAL">Hệ thống Điện, Aptomat & Đèn LED</option>
-                  <option value="SMART_LOCK">Smart Lock, Thẻ từ & IoT Camera</option>
-                  <option value="GENERAL">Kỹ thuật bảo dưỡng tòa nhà tổng hợp</option>
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-[#E1E9E6]">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a]"
-                >
-                  Lưu & Phân ca
-                </button>
-              </div>
-            </form>
-          </div>
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-[60] rounded-2xl border border-[#BFE8D5] bg-white px-4 py-3 text-xs font-semibold text-[#126B57] shadow-card-hover" role="status">
+          ✔ {toast}
         </div>
       )}
     </div>
   );
+}
+
+// ------------------------------------------------------------------ pieces
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return (parts.length > 1 ? parts[parts.length - 2][0] + parts[parts.length - 1][0] : parts[0]?.[0] ?? "?").toUpperCase();
+}
+
+function Kpi({ label, value, hint, tone }: { label: string; value: number; hint: string; tone: string }) {
+  return (
+    <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
+      <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">{label}</span>
+      <div className={`mt-3 text-3xl font-extrabold ${tone}`}>{value}</div>
+      <div className="mt-1 text-xs text-[#60758A]">{hint}</div>
+    </div>
+  );
+}
+
+function AvailabilityPill({ availability }: { availability: TechnicianAvailability }) {
+  const style = { Available: "bg-emerald-50 text-emerald-700", Busy: "bg-amber-50 text-amber-700", Off: "bg-slate-100 text-slate-600" }[availability];
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${style}`}>{AVAILABILITY_LABEL[availability]}</span>;
+}
+
+function StatusPill({ status }: { status: TechnicianStatus }) {
+  return (
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${status === "Active" ? "bg-[#DDF5EA] text-[#126B57]" : "bg-rose-50 text-rose-700"}`}>
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+function Alert({ message, onClose }: { message: string; onClose?: () => void }) {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">
+      <span className="flex-1">{message}</span>
+      {onClose && <button type="button" onClick={onClose} className="font-bold" aria-label="Đóng">×</button>}
+    </div>
+  );
+}
+
+function Modal({ title, subtitle, onClose, children, footer }: {
+  title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer: ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-md flex-col rounded-3xl border border-[#E1E9E6] bg-white shadow-2xl" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="border-b border-[#E1E9E6] p-6 pb-4">
+          <h3 className="text-lg font-bold text-[#102A43]">{title}</h3>
+          {subtitle && <p className="mt-1 text-xs text-[#60758A]">{subtitle}</p>}
+        </div>
+        <div className="flex-1 space-y-3 overflow-y-auto p-6">{children}</div>
+        <div className="flex justify-end gap-3 border-t border-[#E1E9E6] p-4 px-6">{footer}</div>
+      </div>
+    </div>
+  );
+}
+
+function useSubmit() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(describeTechnicianError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, setError, run };
+}
+
+/** UC-65 Add Technician / UC-67 Update Technician Information. */
+function TechnicianFormModal({ initial, onClose, onSubmit }: {
+  initial?: Technician; onClose: () => void; onSubmit: (input: TechnicianInput) => Promise<void>;
+}) {
+  const [fullName, setFullName] = useState(initial?.fullName ?? "");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
+  const [specialty, setSpecialty] = useState(initial?.specialty ?? "");
+  const [userEmail, setUserEmail] = useState("");
+  const { busy, error, setError, run } = useSubmit();
+  const submit = () => {
+    if (!fullName.trim() || !phone.trim() || !specialty.trim()) {
+      setError("Vui lòng nhập họ tên, số điện thoại và chuyên môn.");
+      return;
+    }
+    void run(() => onSubmit({ fullName: fullName.trim(), phone: phone.trim(), specialty: specialty.trim(), userEmail: userEmail.trim() || undefined }));
+  };
+  return (
+    <Modal
+      title={initial ? "Cập nhật kỹ thuật viên" : "Thêm kỹ thuật viên"}
+      subtitle={initial ? "Chỉ đổi thông tin vận hành; các phân công cũ vẫn giữ nguyên." : "Kỹ thuật viên thuộc danh sách của bạn (BR-33)."}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={secondaryBtn} onClick={onClose}>Huỷ</button>
+          <button type="button" className={primaryBtn} disabled={busy} onClick={submit}>{busy ? "Đang lưu..." : "Lưu"}</button>
+        </>
+      }
+    >
+      {error && <Alert message={error} />}
+      <label className="block text-xs font-bold text-[#102A43]">Họ và tên *
+        <input className={inputClass} maxLength={150} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="VD: Phạm Văn Sơn" />
+      </label>
+      <label className="block text-xs font-bold text-[#102A43]">Số điện thoại *
+        <input className={inputClass} maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="VD: 0912345678" />
+        <span className="mt-1 block text-[11px] font-normal text-[#8C9BA8]">8–15 chữ số, không trùng với kỹ thuật viên khác của bạn.</span>
+      </label>
+      <label className="block text-xs font-bold text-[#102A43]">Chuyên môn *
+        <input className={inputClass} list="specialty-options" maxLength={80} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: Plumbing" />
+        <datalist id="specialty-options">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s} />)}</datalist>
+      </label>
+      {!initial && (
+        <label className="block text-xs font-bold text-[#102A43]">Email tài khoản SmartLiving (tuỳ chọn)
+          <input type="email" className={inputClass} value={userEmail} onChange={(e) => setUserEmail(e.target.value)} placeholder="VD: technician@smartliving.local" />
+          <span className="mt-1 block text-[11px] font-normal text-[#8C9BA8]">
+            Tài khoản phải có sẵn vai trò Kỹ thuật viên (BR-16). Không có tài khoản thì kỹ thuật viên chưa nhận việc được.
+          </span>
+        </label>
+      )}
+    </Modal>
+  );
+}
+
+/** UC-69: deactivation is blocked by open work; reactivation needs the reviewed phone and specialty. */
+function StatusModal({ technician, onClose, onSubmit }: {
+  technician: Technician; onClose: () => void; onSubmit: (review?: { phone: string; specialty: string }) => Promise<void>;
+}) {
+  const activating = technician.status === "Inactive";
+  const [phone, setPhone] = useState(technician.phone);
+  const [specialty, setSpecialty] = useState(technician.specialty);
+  const { busy, error, run } = useSubmit();
+  return (
+    <Modal
+      title={activating ? "Kích hoạt lại kỹ thuật viên" : "Ngưng hoạt động kỹ thuật viên"}
+      subtitle={technician.fullName}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={secondaryBtn} onClick={onClose}>Đóng</button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void run(() => onSubmit(activating ? { phone: phone.trim(), specialty: specialty.trim() } : undefined))}
+            className={activating ? primaryBtn : "inline-flex items-center rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"}
+          >
+            {busy ? "Đang lưu..." : activating ? "Xác nhận kích hoạt" : "Ngưng hoạt động"}
+          </button>
+        </>
+      }
+    >
+      {error && <Alert message={error} />}
+      {activating ? (
+        <>
+          <p className="text-xs text-[#60758A]">Hãy xác nhận lại liên hệ và chuyên môn trước khi cho kỹ thuật viên nhận việc trở lại.</p>
+          <label className="block text-xs font-bold text-[#102A43]">Số điện thoại đã xác minh *
+            <input className={inputClass} value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </label>
+          <label className="block text-xs font-bold text-[#102A43]">Chuyên môn đã xác minh *
+            <input className={inputClass} list="specialty-review" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
+            <datalist id="specialty-review">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s} />)}</datalist>
+          </label>
+        </>
+      ) : (
+        <p className="text-xs text-[#60758A]">
+          Kỹ thuật viên sẽ bị ẩn khỏi danh sách phân công. Không thể ngưng hoạt động khi còn việc chưa hoàn thành
+          (hiện có <b>{technician.openTaskCount}</b> việc đang mở).
+        </p>
+      )}
+    </Modal>
+  );
+}
+
+/** UC-66 details with the assignments still open. */
+function DetailDrawer({ load, reloadKey, onClose }: { load: () => Promise<TechnicianDetail>; reloadKey: number; onClose: () => void }) {
+  const [detail, setDetail] = useState<TechnicianDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    load().then((d) => !cancelled && setDetail(d)).catch((e) => !cancelled && setError(describeTechnicianError(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]); // `load` changes on every render; reload only when the roster changes
+  const t = detail?.technician;
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onMouseDown={onClose}>
+      <aside className="flex h-full w-full max-w-xl flex-col bg-[#F8FAF9] shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between border-b border-[#E1E9E6] bg-white p-6">
+          <div>
+            <div className="text-lg font-bold text-[#102A43]">{t?.fullName ?? "Chi tiết kỹ thuật viên"}</div>
+            {t && <div className="mt-1 text-xs text-[#60758A]">{t.specialty} • {t.phone}</div>}
+          </div>
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-xl leading-none text-[#60758A] hover:bg-[#F4F8F6]" aria-label="Đóng">×</button>
+        </div>
+        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          {error && <Alert message={error} />}
+          {!detail && !error && <p className="text-sm text-[#60758A]">Đang tải...</p>}
+          {t && detail && (
+            <>
+              <div className="flex flex-wrap gap-2"><AvailabilityPill availability={t.availability} /><StatusPill status={t.status} /></div>
+              <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4 text-xs">
+                <div><dt className="text-[11px] text-[#60758A]">Tài khoản đăng nhập</dt><dd className="font-semibold">{t.userId ? "Đã liên kết" : "Chưa liên kết"}</dd></div>
+                <div><dt className="text-[11px] text-[#60758A]">Việc đang mở</dt><dd className="font-semibold">{t.openTaskCount}</dd></div>
+                <div><dt className="text-[11px] text-[#60758A]">Thêm vào lúc</dt><dd className="font-semibold">{formatDate(t.createdAt)}</dd></div>
+                <div><dt className="text-[11px] text-[#60758A]">Cập nhật</dt><dd className="font-semibold">{formatDate(t.updatedAt)}</dd></div>
+              </dl>
+              <section>
+                <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#60758A]">Phân công đang mở ({detail.openAssignments.length})</h4>
+                {detail.openAssignments.length === 0 ? (
+                  <p className="text-xs italic text-[#8C9BA8]">Không có việc nào đang mở.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {detail.openAssignments.map((a) => (
+                      <li key={a.id} className="rounded-2xl border border-[#E1E9E6] bg-white p-3 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <span className="font-mono font-bold text-[#102A43]">{a.requestNo}</span>
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">{PROGRESS_LABEL[a.progress] ?? a.progress}</span>
+                        </div>
+                        <div className="mt-1 font-semibold text-[#102A43]">{a.title}</div>
+                        <div className="text-[11px] text-[#60758A]">Phòng {a.roomCode} • {a.miniHouseName} • giao lúc {formatDate(a.assignedAt)}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function formatDate(value: string): string {
+  const date = new Date(/Z$|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 }

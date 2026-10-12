@@ -1,82 +1,58 @@
+// FE-14 Technician Management — HTTP data source (API-073 … API-077) through the API Gateway.
+
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { TechnicianItem } from "../../domain/entities/technician";
+import {
+  TechnicianApiError,
+  type Technician,
+  type TechnicianDetail,
+  type TechnicianInput,
+  type TechnicianQuery,
+  type TechnicianStatus,
+} from "../../domain/entities/technician";
 
-const FALLBACK_TECHNICIANS: TechnicianItem[] = [
-  {
-    id: "tech-01",
-    fullName: "Trần Văn Bình",
-    phone: "0905 888 111",
-    email: "binh.tran@smartliving.tech",
-    specialty: "HVAC",
-    specialtyLabel: "Điều hòa, Máy lạnh & Hệ thống thông gió",
-    rating: 4.95,
-    jobsCompleted: 142,
-    availability: "AVAILABLE",
-    avatarUrl: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=160&q=80",
-    status: "ACTIVE",
-  },
-  {
-    id: "tech-02",
-    fullName: "Nguyễn Hữu Dũng",
-    phone: "0905 888 222",
-    email: "dung.nguyen@smartliving.tech",
-    specialty: "PLUMBING",
-    specialtyLabel: "Hệ thống Nước, Vòi sen, Bơm tăng áp",
-    rating: 4.88,
-    jobsCompleted: 189,
-    availability: "ON_DUTY",
-    avatarUrl: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=160&q=80",
-    status: "ACTIVE",
-  },
-  {
-    id: "tech-03",
-    fullName: "Phạm Quốc Huy",
-    phone: "0905 888 333",
-    email: "huy.pham@smartliving.tech",
-    specialty: "SMART_LOCK",
-    specialtyLabel: "Smart Lock, Thẻ từ & IoT Camera",
-    rating: 5.0,
-    jobsCompleted: 98,
-    availability: "AVAILABLE",
-    avatarUrl: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=160&q=80",
-    status: "ACTIVE",
-  },
-  {
-    id: "tech-04",
-    fullName: "Đỗ Minh Khang",
-    phone: "0905 888 444",
-    email: "khang.do@smartliving.tech",
-    specialty: "ELECTRICAL",
-    specialtyLabel: "Hệ thống Điện, Aptomat & Đèn LED",
-    rating: 4.91,
-    jobsCompleted: 215,
-    availability: "AVAILABLE",
-    avatarUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=160&q=80",
-    status: "ACTIVE",
-  },
-];
+export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export async function fetchTechnicians(): Promise<TechnicianItem[]> {
+async function send<T>(authFetch: AuthFetch, path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
   try {
-    const res = await fetch(`${GATEWAY_API_URL}/technicians`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((t: any) => ({
-        id: t.id,
-        fullName: t.fullName,
-        phone: t.phone || "0900000000",
-        specialty: (t.specialty?.toUpperCase() as any) || "GENERAL",
-        specialtyLabel: t.specialty || "Kỹ thuật tổng hợp",
-        rating: Number(t.rating) || 4.9,
-        jobsCompleted: 50,
-        availability: (t.availability?.toUpperCase() as any) || "AVAILABLE",
-        avatarUrl: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=160&q=80",
-        status: (t.status?.toUpperCase() as any) || "ACTIVE",
-      }));
-    }
-    return FALLBACK_TECHNICIANS;
+    response = await authFetch(`${GATEWAY_API_URL}${path}`, init);
   } catch {
-    return FALLBACK_TECHNICIANS;
+    throw new TechnicianApiError(0, "NETWORK", "Cannot reach the SmartLiving server.");
   }
+  const payload = (await response.json().catch(() => null)) as
+    | { data?: T; code?: string; message?: string; field?: string | null }
+    | null;
+  if (!response.ok) {
+    throw new TechnicianApiError(response.status, payload?.code ?? `HTTP_${response.status}`,
+      payload?.message ?? `HTTP ${response.status}`, payload?.field ?? null);
+  }
+  return payload?.data as T;
 }
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export function createTechnicianApi(authFetch: AuthFetch) {
+  return {
+    list(query: TechnicianQuery = {}) {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+      const text = params.toString();
+      return send<Technician[]>(authFetch, `/technicians${text ? `?${text}` : ""}`);
+    },
+    get: (id: string) => send<TechnicianDetail>(authFetch, `/technicians/${id}`),
+    create: (input: TechnicianInput) =>
+      send<TechnicianDetail>(authFetch, "/technicians", json("POST", { ...input, userEmail: input.userEmail || null })),
+    update: (id: string, input: TechnicianInput) =>
+      send<TechnicianDetail>(authFetch, `/technicians/${id}`, json("PUT", {
+        fullName: input.fullName, phone: input.phone, specialty: input.specialty,
+      })),
+    changeStatus: (id: string, status: TechnicianStatus, review?: { phone: string; specialty: string }) =>
+      send<TechnicianDetail>(authFetch, `/technicians/${id}/status`, json("POST", { status, ...review })),
+  };
+}
+
+export type TechnicianApi = ReturnType<typeof createTechnicianApi>;

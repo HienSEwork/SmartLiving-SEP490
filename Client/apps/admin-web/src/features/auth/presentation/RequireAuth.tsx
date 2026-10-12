@@ -19,10 +19,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return (
       <AuthShell
         title="Use the SmartLiving mobile app"
-        subtitle="The web portal is for Property Owners and Administrators."
+        subtitle="The web portal is for Property Owners, Administrators, Residents and Technicians."
       >
         <p className="text-sm text-slate-600">
-          You are signed in as <b>{user.email}</b>. Residents, technicians and local service providers use the
+          You are signed in as <b>{user.email}</b>. Local service providers use the
           SmartLiving mobile app.
         </p>
         <button

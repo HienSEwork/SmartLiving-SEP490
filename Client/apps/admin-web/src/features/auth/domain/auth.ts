@@ -36,8 +36,14 @@ export interface RegisterResult {
   otpSent: boolean;
 }
 
-/** The web portal serves Property Owners and Administrators; other roles use the mobile app. */
-export const WEB_PORTAL_ROLES: readonly Role[] = ["OWNER", "ADMIN"];
+/**
+ * Roles allowed into the web portal. Property Owners and Administrators manage everything; Residents and
+ * Technicians get only their maintenance screens (FE-10, FE-12). Service providers use the mobile app.
+ */
+export const WEB_PORTAL_ROLES: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHNICIAN"];
+
+/** Roles that manage properties in the portal; every other portal role sees only its own screens. */
+export const MANAGEMENT_ROLES: readonly Role[] = ["OWNER", "ADMIN"];
 
 /** Accounts registered on the web portal are Property Owner accounts. */
 export const WEB_REGISTRATION_ROLE: Role = "OWNER";

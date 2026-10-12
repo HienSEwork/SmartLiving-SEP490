@@ -57,6 +57,7 @@ Settings: `Database:ApplyMigrationsOnStartup` (default `true`), `Database:SeedDe
 | V9_Local_Service | FE-15..18 (VinhLT) | ServiceCategories, ServiceProviders, LocalServices |
 | V10_Notification | FE-19 (PhucNV) | Notifications, NotificationPreferences |
 | V11_AI | FE-21 (AnNCH) | AiDiagnoses, AiAnomalyAlerts |
+| V12_Maintenance_Workflow | FE-10..FE-14 (PhucNV) | MaintenanceEvents (request timeline); adds request status `Accepted`, task progress `Assigned`/`Cancelled`, `MaintenanceTasks.FailureReason`, `MaintenanceAttachments.EventId`. Seed `V3_Demo_Maintenance_Timeline` fills the timeline of the demo requests |
 
 Integrity is enforced in the database, not only in code:
 

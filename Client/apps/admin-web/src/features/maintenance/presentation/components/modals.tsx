@@ -1,0 +1,512 @@
+import { useEffect, useState } from "react";
+import {
+  AVAILABILITY_LABEL,
+  CATEGORIES,
+  COST_PARTY_LABEL,
+  PRIORITY_LABEL,
+  describeError,
+  type AssessmentForm,
+  type CompleteForm,
+  type CostParty,
+  type Priority,
+  type RequestDetail,
+  type RequestForm,
+  type TechnicianOption,
+} from "../../domain/entities/maintenance";
+import {
+  Button,
+  ErrorBanner,
+  Field,
+  ImagePicker,
+  Loading,
+  Modal,
+  formatMoney,
+  inputClass,
+  localInputToIso,
+  parseApiDate,
+  useMaintenanceApi,
+} from "./ui";
+
+/** Runs `action`, keeps the modal open and shows the API error when it fails. */
+function useSubmit() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, setError, run };
+}
+
+/** Converts an API date to the value of `<input type="datetime-local">`. */
+function toLocalInput(value: string | null | undefined): string {
+  const date = parseApiDate(value);
+  if (!date) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+// ------------------------------------------------------------------ FE-11 assign / reassign (UC-51 … UC-53)
+export function AssignModal({ request, mode, currentTechnicianId, onClose, onSubmit }: {
+  request: { requestNo: string; title: string; roomCode: string; category: string };
+  mode: "assign" | "reassign";
+  currentTechnicianId?: string;
+  onClose: () => void;
+  onSubmit: (body: { technicianId: string; scheduledAt?: string; note?: string; reason?: string }) => Promise<void>;
+}) {
+  const api = useMaintenanceApi();
+  const [specialty, setSpecialty] = useState("");
+  const [technicians, setTechnicians] = useState<TechnicianOption[] | null>(null);
+  const [technicianId, setTechnicianId] = useState("");
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [note, setNote] = useState("");
+  const [reason, setReason] = useState("");
+  const { busy, error, setError, run } = useSubmit();
+
+  useEffect(() => {
+    let cancelled = false;
+    setTechnicians(null);
+    const timer = window.setTimeout(() => {
+      api.availableTechnicians(specialty.trim() || undefined)
+        .then((list) => !cancelled && setTechnicians(list))
+        .catch((e) => {
+          if (cancelled) return;
+          setTechnicians([]);
+          setError(describeError(e));
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [api, specialty, setError]);
+
+  const submit = () => {
+    if (!technicianId) {
+      setError("Vui lòng chọn một kỹ thuật viên.");
+      return;
+    }
+    void run(() => onSubmit({ technicianId, scheduledAt: localInputToIso(scheduledAt), note: note.trim(), reason: reason.trim() }));
+  };
+
+  return (
+    <Modal
+      wide
+      title={mode === "assign" ? "Phân công kỹ thuật viên" : "Giao lại cho kỹ thuật viên khác"}
+      subtitle={`${request.requestNo} • Phòng ${request.roomCode} • ${request.title}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button busy={busy} onClick={submit}>
+            {mode === "assign" ? "Giao việc" : "Xác nhận giao lại"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <ErrorBanner message={error} onClose={() => setError(null)} />
+        <Field label="Lọc theo chuyên môn" hint={`Chỉ hiện kỹ thuật viên đang hoạt động và sẵn sàng (BR-33). Gợi ý: ${request.category}`}>
+          <input className={inputClass} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: Plumbing, Electrical…" />
+        </Field>
+
+        <div>
+          <span className="text-xs font-bold text-[#102A43]">Chọn kỹ thuật viên <span className="text-rose-500">*</span></span>
+          {technicians === null ? (
+            <Loading text="Đang tải kỹ thuật viên sẵn sàng..." />
+          ) : technicians.length === 0 ? (
+            <p className="mt-2 rounded-xl border border-dashed border-[#D5E5DD] p-4 text-center text-xs text-[#60758A]">
+              Không có kỹ thuật viên nào sẵn sàng. Hãy kiểm tra trang Kỹ thuật viên hoặc nhờ kỹ thuật viên chuyển sang “Sẵn sàng”.
+            </p>
+          ) : (
+            <div className="mt-2 grid max-h-64 gap-2 overflow-y-auto pr-1">
+              {technicians.map((t) => {
+                const isCurrent = t.id === currentTechnicianId;
+                return (
+                  <label
+                    key={t.id}
+                    className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3 text-xs transition-all ${
+                      technicianId === t.id ? "border-[#18B878] bg-[#EEF7F2]" : "border-[#E1E9E6] hover:bg-[#F8FAF9]"
+                    } ${isCurrent ? "cursor-not-allowed opacity-50" : ""}`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <input type="radio" name="technician" disabled={isCurrent} checked={technicianId === t.id} onChange={() => setTechnicianId(t.id)} className="accent-[#18B878]" />
+                      <span>
+                        <span className="block font-bold text-[#102A43]">{t.fullName}{isCurrent && " (đang phụ trách)"}</span>
+                        <span className="text-[11px] text-[#60758A]">{t.specialty} • {t.phone}</span>
+                      </span>
+                    </span>
+                    <span className="text-right text-[11px]">
+                      <span className="block font-bold text-emerald-700">{AVAILABILITY_LABEL[t.availability]}</span>
+                      <span className="text-[#60758A]">{t.openTaskCount} việc đang mở</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Lịch hẹn" hint="Không bắt buộc, phải là thời điểm trong tương lai.">
+            <input type="datetime-local" className={inputClass} value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
+          </Field>
+          <Field label="Ghi chú cho kỹ thuật viên">
+            <input className={inputClass} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Mang theo ron 21mm" />
+          </Field>
+        </div>
+        {mode === "reassign" && (
+          <Field label="Lý do giao lại">
+            <input className={inputClass} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Kỹ thuật viên cũ bận đột xuất" />
+          </Field>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ generic confirm with reason
+export function ReasonModal({ title, subtitle, label, confirmText, danger, required, onClose, onSubmit }: {
+  title: string;
+  subtitle?: string;
+  label: string;
+  confirmText: string;
+  danger?: boolean;
+  required?: boolean;
+  onClose: () => void;
+  onSubmit: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState("");
+  const { busy, error, setError, run } = useSubmit();
+  const submit = () => {
+    if (required && !reason.trim()) {
+      setError("Vui lòng nhập nội dung.");
+      return;
+    }
+    void run(() => onSubmit(reason.trim()));
+  };
+  return (
+    <Modal
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Đóng</Button>
+          <Button variant={danger ? "danger" : "primary"} busy={busy} onClick={submit}>{confirmText}</Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      <Field label={label} required={required}>
+        <textarea rows={3} maxLength={300} className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ FE-13 assessment (UC-64)
+export function AssessmentModal({ detail, onClose, onSubmit }: {
+  detail: RequestDetail;
+  onClose: () => void;
+  onSubmit: (input: AssessmentForm) => Promise<void>;
+}) {
+  const completed = [...detail.assignments].reverse().find((a) => a.status === "Completed");
+  const reported = (completed?.materialCost ?? 0) + (completed?.laborCost ?? 0);
+  const [costParty, setCostParty] = useState<CostParty>("Owner");
+  const [amount, setAmount] = useState("");
+  const [residentShare, setResidentShare] = useState("");
+  const [note, setNote] = useState("");
+  const { busy, error, setError, run } = useSubmit();
+
+  const total = amount === "" ? reported : Number(amount);
+  const share = costParty === "Owner" ? 0 : costParty === "Resident" ? total : Number(residentShare || 0);
+
+  const submit = () =>
+    void run(() =>
+      onSubmit({
+        costParty,
+        amount: amount === "" ? undefined : Number(amount),
+        residentShare: costParty === "Shared" && residentShare !== "" ? Number(residentShare) : undefined,
+        note: note.trim(),
+      }),
+    );
+
+  return (
+    <Modal
+      title="Đánh giá chi phí sửa chữa"
+      subtitle={`${detail.requestNo} • ${detail.title} — ghi nhận xong hồ sơ sẽ chuyển sang “Đã đóng”.`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button busy={busy} onClick={submit}>Lưu đánh giá & đóng hồ sơ</Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      <div className="rounded-2xl bg-[#F8FAF9] p-3 text-xs text-[#60758A]">
+        Chi phí kỹ thuật viên báo: <b className="text-[#102A43]">{formatMoney(reported)}</b>
+        {completed && <> (vật tư {formatMoney(completed.materialCost)}, nhân công {formatMoney(completed.laborCost)})</>}
+      </div>
+      <div>
+        <span className="text-xs font-bold text-[#102A43]">Bên chịu chi phí <span className="text-rose-500">*</span></span>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {(["Owner", "Resident", "Shared"] as CostParty[]).map((party) => (
+            <button
+              key={party}
+              type="button"
+              onClick={() => setCostParty(party)}
+              className={`rounded-xl border p-2.5 text-xs font-bold ${costParty === party ? "border-[#18B878] bg-[#EEF7F2] text-[#126B57]" : "border-[#D5E5DD] text-[#60758A] hover:bg-[#F8FAF9]"}`}
+            >
+              {COST_PARTY_LABEL[party]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Tổng chi phí (đ)" hint="Bỏ trống để dùng chi phí kỹ thuật viên báo.">
+          <input type="number" min={0} step={1000} className={inputClass} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={String(reported)} />
+        </Field>
+        {costParty === "Shared" && (
+          <Field label="Phần cư dân chịu (đ)" required hint="Lớn hơn 0 và nhỏ hơn tổng chi phí.">
+            <input type="number" min={0} step={1000} className={inputClass} value={residentShare} onChange={(e) => setResidentShare(e.target.value)} />
+          </Field>
+        )}
+      </div>
+      <Field label="Ghi chú">
+        <textarea rows={2} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Hư hỏng do hao mòn tự nhiên" />
+      </Field>
+      <div className="rounded-2xl border border-[#E1E9E6] p-3 text-xs">
+        Xem trước: tổng <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b> • cư dân chịu{" "}
+        <b className="text-rose-700">{formatMoney(Number.isFinite(share) ? share : 0)}</b> • chủ nhà chịu{" "}
+        <b>{formatMoney(Number.isFinite(total - share) ? total - share : 0)}</b>
+      </div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ FE-10 create / edit (UC-45, UC-48)
+export function RequestFormModal({ initial, onClose, onSubmit }: {
+  initial?: RequestDetail;
+  onClose: () => void;
+  onSubmit: (input: RequestForm, images: File[]) => Promise<void>;
+}) {
+  const editing = !!initial;
+  const [category, setCategory] = useState(initial?.category ?? "Electrical");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [priority, setPriority] = useState<Priority>(initial?.priority ?? "Medium");
+  const [preferredTime, setPreferredTime] = useState(toLocalInput(initial?.preferredTime));
+  const [aiDiagnosisId, setAiDiagnosisId] = useState("");
+  const [images, setImages] = useState<File[]>([]);
+  const { busy, error, setError, run } = useSubmit();
+  const categories = CATEGORIES.some((c) => c.value === category) ? CATEGORIES : [{ value: category, label: category }, ...CATEGORIES];
+
+  const submit = () => {
+    if (!title.trim() || !description.trim()) {
+      setError("Vui lòng nhập tiêu đề và mô tả sự cố.");
+      return;
+    }
+    void run(() =>
+      onSubmit(
+        {
+          category,
+          title: title.trim(),
+          description: description.trim(),
+          priority,
+          preferredTime: localInputToIso(preferredTime),
+          aiDiagnosisId: aiDiagnosisId.trim() || undefined,
+        },
+        images,
+      ),
+    );
+  };
+
+  return (
+    <Modal
+      wide
+      title={editing ? `Sửa yêu cầu ${initial!.requestNo}` : "Báo sự cố mới"}
+      subtitle={editing ? "Chỉ sửa được khi yêu cầu còn chờ phân công (BR-31)." : "Yêu cầu được gửi tới chủ nhà của phòng bạn đang ở (BR-08)."}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button busy={busy} onClick={submit}>{editing ? "Lưu thay đổi" : "Gửi yêu cầu"}</Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Hạng mục / thiết bị" required>
+          <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
+            {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Mức ưu tiên" required>
+          <select className={inputClass} value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
+            {(["Urgent", "High", "Medium", "Low"] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+          </select>
+        </Field>
+      </div>
+      <Field label="Tiêu đề sự cố" required>
+        <input className={inputClass} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Máy lạnh không mát" />
+      </Field>
+      <Field label="Mô tả chi tiết" required>
+        <textarea rows={4} maxLength={2000} className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả biểu hiện, thời điểm xảy ra, vị trí trong phòng…" />
+      </Field>
+      <Field label="Thời gian mong muốn kỹ thuật viên đến" hint="Không bắt buộc, phải là thời điểm trong tương lai.">
+        <input type="datetime-local" className={inputClass} value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)} />
+      </Field>
+      {!editing && (
+        <>
+          <div>
+            <span className="text-xs font-bold text-[#102A43]">Ảnh sự cố</span>
+            <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
+          </div>
+          <Field label="Mã chẩn đoán AI (tuỳ chọn)" hint="Dán Id kết quả chẩn đoán AI (FE-21) nếu bạn đã chạy trước đó.">
+            <input className={inputClass} value={aiDiagnosisId} onChange={(e) => setAiDiagnosisId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+          </Field>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ FE-12 progress (UC-58)
+export function ProgressModal({ requestNo, onClose, onSubmit }: {
+  requestNo: string;
+  onClose: () => void;
+  onSubmit: (note: string, images: File[]) => Promise<void>;
+}) {
+  const [note, setNote] = useState("");
+  const [images, setImages] = useState<File[]>([]);
+  const { busy, error, setError, run } = useSubmit();
+  const submit = () => {
+    if (!note.trim()) {
+      setError("Vui lòng nhập ghi chú tiến độ.");
+      return;
+    }
+    void run(() => onSubmit(note.trim(), images));
+  };
+  return (
+    <Modal
+      title="Cập nhật tiến độ"
+      subtitle={`${requestNo} — ghi chú và ảnh được thêm vào dòng thời gian.`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button busy={busy} onClick={submit}>Lưu tiến độ</Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      <Field label="Ghi chú tiến độ" required>
+        <textarea rows={4} maxLength={1000} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Đã kiểm tra, cần thay ron vòi nước" />
+      </Field>
+      <div>
+        <span className="text-xs font-bold text-[#102A43]">Ảnh hiện trường</span>
+        <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
+      </div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ FE-12 complete (UC-59)
+export function CompleteModal({ requestNo, onClose, onSubmit }: {
+  requestNo: string;
+  onClose: () => void;
+  onSubmit: (input: CompleteForm, images: File[]) => Promise<void>;
+}) {
+  const [outcome, setOutcome] = useState<CompleteForm["outcome"]>("Success");
+  const [result, setResult] = useState("");
+  const [failureReason, setFailureReason] = useState("");
+  const [materialCost, setMaterialCost] = useState("");
+  const [laborCost, setLaborCost] = useState("");
+  const [images, setImages] = useState<File[]>([]);
+  const { busy, error, setError, run } = useSubmit();
+
+  const submit = () => {
+    if (!result.trim()) {
+      setError("Vui lòng nhập kết quả xử lý.");
+      return;
+    }
+    if (outcome === "Failed" && !failureReason.trim()) {
+      setError("Kết quả không thành công cần có lý do (BR-35).");
+      return;
+    }
+    void run(() =>
+      onSubmit(
+        {
+          outcome,
+          result: result.trim(),
+          failureReason: outcome === "Failed" ? failureReason.trim() : undefined,
+          materialCost: materialCost === "" ? undefined : Number(materialCost),
+          laborCost: laborCost === "" ? undefined : Number(laborCost),
+        },
+        images,
+      ),
+    );
+  };
+
+  return (
+    <Modal
+      wide
+      title="Hoàn thành công việc"
+      subtitle={`${requestNo} — chủ nhà và cư dân sẽ nhận được thông báo.`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button variant={outcome === "Failed" ? "danger" : "primary"} busy={busy} onClick={submit}>Xác nhận hoàn thành</Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      <div className="grid grid-cols-2 gap-2">
+        {(["Success", "Failed"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setOutcome(value)}
+            className={`rounded-xl border p-3 text-xs font-bold ${
+              outcome === value
+                ? value === "Success" ? "border-[#18B878] bg-[#EEF7F2] text-[#126B57]" : "border-rose-300 bg-rose-50 text-rose-700"
+                : "border-[#D5E5DD] text-[#60758A] hover:bg-[#F8FAF9]"
+            }`}
+          >
+            {value === "Success" ? "✔ Sửa thành công" : "✖ Không sửa được"}
+          </button>
+        ))}
+      </div>
+      <Field label="Kết quả xử lý" required>
+        <textarea rows={3} maxLength={500} className={inputClass} value={result} onChange={(e) => setResult(e.target.value)} placeholder="VD: Đã thay ron mới, hết rò rỉ" />
+      </Field>
+      {outcome === "Failed" && (
+        <Field label="Lý do không thành công" required>
+          <textarea rows={2} maxLength={500} className={inputClass} value={failureReason} onChange={(e) => setFailureReason(e.target.value)} placeholder="VD: Cần thay máy nén mới, chờ chủ nhà duyệt" />
+        </Field>
+      )}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Chi phí vật tư (đ)">
+          <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} />
+        </Field>
+        <Field label="Chi phí nhân công (đ)">
+          <input type="number" min={0} step={1000} className={inputClass} value={laborCost} onChange={(e) => setLaborCost(e.target.value)} />
+        </Field>
+      </div>
+      <div>
+        <span className="text-xs font-bold text-[#102A43]">Ảnh nghiệm thu</span>
+        <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
+      </div>
+    </Modal>
+  );
+}

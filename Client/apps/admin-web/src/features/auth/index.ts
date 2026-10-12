@@ -9,3 +9,4 @@ export { ForgotPasswordPage } from "./presentation/pages/ForgotPasswordPage";
 export { ResetPasswordPage } from "./presentation/pages/ResetPasswordPage";
 export { ChangePasswordPage } from "./presentation/pages/ChangePasswordPage";
 export type { AuthUser, Role, Session } from "./domain/auth";
+export { MANAGEMENT_ROLES } from "./domain/auth";

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { LogoutButton, useAuth } from "../features/auth";
+import { LogoutButton, MANAGEMENT_ROLES, useAuth } from "../features/auth";
 import { useUnreadNotificationCount } from "../features/notification";
 import { navForRole, type NavGroupId, type NavItem } from "./navigation";
 
@@ -114,6 +114,29 @@ function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
           <path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z" />
         </svg>
       );
+    case "/maintenance/history":
+      return (
+        <svg {...iconProps}>
+          <path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
+        </svg>
+      );
+    case "/my-maintenance":
+      return (
+        <svg {...iconProps}>
+          <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
+          <path d="M14.5 10.5a2.5 2.5 0 00-3.4 3.4L8 17l1 1 3.1-3.1a2.5 2.5 0 003.4-3.4l-1.3 1.3-1.2-.3-.3-1.2 1.3-1.3z" />
+        </svg>
+      );
+    case "/my-tasks":
+      return (
+        <svg {...iconProps}>
+          <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" />
+          <rect x="9" y="3" width="6" height="4" rx="1" />
+          <path d="M9 14l2 2 4-4" />
+        </svg>
+      );
     case "/technicians":
       return (
         <svg {...iconProps}>
@@ -208,8 +231,8 @@ export function Sidebar() {
 
           {/* Navigation Links with Scrollbar */}
           <nav className="flex-1 space-y-4 overflow-y-auto pr-1 text-sm pt-2" aria-label="Main Navigation">
-            {/* Overview / Dashboard */}
-            <div>
+            {/* Overview / Dashboard (management roles only) */}
+            {user && MANAGEMENT_ROLES.includes(user.role) && <div>
               <NavLink to="/dashboard" end className={navItemClass("/dashboard")}>
                 <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
@@ -217,7 +240,7 @@ export function Sidebar() {
                 </svg>
                 <span>Overview</span>
               </NavLink>
-            </div>
+            </div>}
 
             {/* Dynamic Project Documentation Groups */}
             {groups.map((group) => {

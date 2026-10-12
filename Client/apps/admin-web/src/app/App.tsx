@@ -4,6 +4,7 @@ import {
   ChangePasswordPage,
   ForgotPasswordPage,
   LoginPage,
+  MANAGEMENT_ROLES,
   RedirectIfAuthenticated,
   RegisterPage,
   RequireAuth,
@@ -19,7 +20,12 @@ import { ContractManagementPage } from "../features/contract";
 import { UtilityMeterPage } from "../features/utility";
 import { BillingInvoicesPage } from "../features/billing";
 import { PaymentConfirmationPage } from "../features/payment";
-import { MaintenanceManagementPage } from "../features/maintenance";
+import {
+  MaintenanceHistoryPage,
+  MaintenanceManagementPage,
+  ResidentMaintenancePage,
+  TechnicianTasksPage,
+} from "../features/maintenance";
 import { TechnicianRosterPage } from "../features/technician";
 import { AiDiagnosisPage } from "../features/ai";
 import { UserProfilePage } from "../features/profile";
@@ -126,74 +132,96 @@ function PortalLayout() {
   const { user } = useAuth();
   // Only the screens of the user's role get a route, so a hidden item cannot be opened by typing its URL.
   const groups = navForRole(user?.role);
+  const manages = !!user && MANAGEMENT_ROLES.includes(user.role);
   return (
     <div className="min-h-screen bg-[#F4F8F6] text-[#102A43] antialiased">
       <div className="mx-auto flex max-w-[1600px] gap-6 p-4 sm:p-5 lg:p-6">
         <Sidebar />
         <main className="min-w-0 flex-1 pb-10">
-          <Routes>
-            {/* Admin-only Dashboard */}
-            <Route
-              path="/dashboard"
-              element={
-                <AdminRoute>
-                  <DashboardPage />
-                </AdminRoute>
-              }
-            />
-            {/* FE-03 Mini-Houses & FE-04 Rooms Management */}
-            <Route path="/minihouses" element={<MiniHouseManagementPage />} />
-            <Route path="/rooms" element={<RoomManagementPage />} />
-
-            {/* FE-05 Residents, FE-06 Occupancy & FE-22 Rental Contracts */}
-            <Route path="/residents" element={<ResidentManagementPage />} />
-            <Route path="/occupancy" element={<OccupancyManagementPage />} />
-            <Route path="/contracts" element={<ContractManagementPage />} />
-
-            {/* FE-07/FE-08 Utility, FE-09 Billing & FE-23 Payments */}
-            <Route path="/utility" element={<UtilityMeterPage />} />
-            <Route path="/billing" element={<BillingInvoicesPage />} />
-            <Route path="/payments" element={<PaymentConfirmationPage />} />
-
-            {/* FE-10...13 Maintenance, FE-14 Technicians & FE-21 AI Diagnosis */}
-            <Route path="/maintenance" element={<MaintenanceManagementPage />} />
-            <Route path="/technicians" element={<TechnicianRosterPage />} />
-            <Route path="/ai" element={<AiDiagnosisPage />} />
-
-            {/* FE-02 Profile & FE-19 Notifications */}
-            <Route path="/profile" element={<UserProfilePage />} />
-            <Route path="/notifications" element={<NotificationCenterPage />} />
-
-            {/* FE-20 User Administration (Admin Only) */}
-            <Route
-              path="/admin"
-              element={
-                <AdminRoute>
-                  <UserAdminPage />
-                </AdminRoute>
-              }
-            />
-
-            {/* FE-15 & FE-16 Nearby Discovery */}
-            <Route path="/discovery" element={<NearbyDiscoveryPage />} />
-
-            {/* FE-17 Service Providers & FE-18 Local Services */}
-            <Route path="/providers" element={<LocalServicesHubPage initialTab="providers" />} />
-            <Route path="/local-services" element={<LocalServicesHubPage initialTab="services" />} />
-
-            <Route path="/account/password" element={<ChangePasswordPage />} />
-            {groups.flatMap((group) =>
-              group.items
-                .filter((item) => !item.customPage)
-                .map((item) => (
-                  <Route key={item.to} path={item.to} element={<FeatureFrame group={group} item={item} />} />
-                )),
-            )}
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          {manages ? <ManagementRoutes groups={groups} /> : <SelfServiceRoutes role={user?.role} />}
         </main>
       </div>
     </div>
+  );
+}
+
+/** Residents and technicians see only their own maintenance screens (FE-10, FE-12) plus their account. */
+function SelfServiceRoutes({ role }: { role: string | undefined }) {
+  const home = role === "TECHNICIAN" ? "/my-tasks" : "/my-maintenance";
+  return (
+    <Routes>
+      {role === "RESIDENT" && <Route path="/my-maintenance" element={<ResidentMaintenancePage />} />}
+      {role === "TECHNICIAN" && <Route path="/my-tasks" element={<TechnicianTasksPage />} />}
+      <Route path="/notifications" element={<NotificationCenterPage />} />
+      <Route path="/account/password" element={<ChangePasswordPage />} />
+      <Route path="*" element={<Navigate to={home} replace />} />
+    </Routes>
+  );
+}
+
+function ManagementRoutes({ groups }: { groups: ReturnType<typeof navForRole> }) {
+  return (
+    <Routes>
+      {/* Admin-only Dashboard */}
+      <Route
+        path="/dashboard"
+        element={
+          <AdminRoute>
+            <DashboardPage />
+          </AdminRoute>
+        }
+      />
+      {/* FE-03 Mini-Houses & FE-04 Rooms Management */}
+      <Route path="/minihouses" element={<MiniHouseManagementPage />} />
+      <Route path="/rooms" element={<RoomManagementPage />} />
+
+      {/* FE-05 Residents, FE-06 Occupancy & FE-22 Rental Contracts */}
+      <Route path="/residents" element={<ResidentManagementPage />} />
+      <Route path="/occupancy" element={<OccupancyManagementPage />} />
+      <Route path="/contracts" element={<ContractManagementPage />} />
+
+      {/* FE-07/FE-08 Utility, FE-09 Billing & FE-23 Payments */}
+      <Route path="/utility" element={<UtilityMeterPage />} />
+      <Route path="/billing" element={<BillingInvoicesPage />} />
+      <Route path="/payments" element={<PaymentConfirmationPage />} />
+
+      {/* FE-10...13 Maintenance, FE-14 Technicians & FE-21 AI Diagnosis */}
+      <Route path="/maintenance" element={<MaintenanceManagementPage />} />
+      <Route path="/maintenance/history" element={<MaintenanceHistoryPage />} />
+      <Route path="/technicians" element={<TechnicianRosterPage />} />
+      <Route path="/ai" element={<AiDiagnosisPage />} />
+
+      {/* FE-02 Profile & FE-19 Notifications */}
+      <Route path="/profile" element={<UserProfilePage />} />
+      <Route path="/notifications" element={<NotificationCenterPage />} />
+
+      {/* FE-20 User Administration (Admin Only) */}
+      <Route
+        path="/admin"
+        element={
+          <AdminRoute>
+            <UserAdminPage />
+          </AdminRoute>
+        }
+      />
+
+      {/* FE-15 & FE-16 Nearby Discovery */}
+      <Route path="/discovery" element={<NearbyDiscoveryPage />} />
+
+      {/* FE-17 Service Providers & FE-18 Local Services */}
+      <Route path="/providers" element={<LocalServicesHubPage initialTab="providers" />} />
+      <Route path="/local-services" element={<LocalServicesHubPage initialTab="services" />} />
+
+      <Route path="/account/password" element={<ChangePasswordPage />} />
+      {groups.flatMap((group) =>
+        group.items
+          .filter((item) => !item.customPage)
+          .map((item) => (
+            <Route key={item.to} path={item.to} element={<FeatureFrame group={group} item={item} />} />
+          )),
+      )}
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   );
 }
 
