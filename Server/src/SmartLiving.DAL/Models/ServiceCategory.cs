@@ -12,6 +12,11 @@ public sealed class ServiceCategory
 
     private ServiceCategory() { }
 
+    public void Update(string code, string name, string? icon, int sortOrder, bool isActive)
+    {
+        Code = code; Name = name; Icon = icon; SortOrder = sortOrder; IsActive = isActive;
+    }
+
     public ServiceCategory(Guid id, string code, string name, string? icon, int sortOrder)
     {
         Id = id; Code = code; Name = name; Icon = icon; SortOrder = sortOrder;

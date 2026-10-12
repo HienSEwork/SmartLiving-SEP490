@@ -23,6 +23,7 @@ public sealed class ServiceProviderConfiguration : IEntityTypeConfiguration<Serv
         builder.Property(x => x.Latitude).HasPrecision(9, 6);
         builder.Property(x => x.Longitude).HasPrecision(9, 6);
         builder.Property(x => x.Description).HasMaxLength(2000);
+        builder.Property(x => x.OperatingHours).HasMaxLength(100);
         builder.Property(x => x.LogoUrl).HasMaxLength(500);
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.Property(x => x.RejectReason).HasMaxLength(300);

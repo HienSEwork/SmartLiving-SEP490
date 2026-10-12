@@ -1,4 +1,11 @@
 namespace SmartLiving.BLL.DTOs.ServiceProviders;
 
 /// <summary>FE-17 read model returned to clients.</summary>
-public sealed record ServiceProviderResponse(Guid Id, string BusinessName, string Phone, string Address, decimal? Latitude, decimal? Longitude, string? Description, string Status);
+public sealed record ServiceProviderResponse(Guid Id, string BusinessName, string Phone, string Address,
+    decimal? Latitude, decimal? Longitude, string? Description, string Status, string? RejectReason,
+    DateTime CreatedAt, DateTime UpdatedAt, string? OperatingHours, DateTime? ReviewedAt);
+
+public sealed record SaveProviderProfileRequest(string BusinessName, string Phone, string Address,
+    decimal? Latitude, decimal? Longitude, string? Description, string? OperatingHours = null);
+
+public sealed record ReviewProviderRequest(bool Approved, string? Reason);

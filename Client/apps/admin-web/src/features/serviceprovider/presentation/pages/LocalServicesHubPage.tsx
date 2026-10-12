@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { providerApi } from "../../data/providerApi";
 import type {
@@ -23,12 +24,14 @@ const CATEGORY_TABS: { key: ServiceCategory | "ALL"; label: string }[] = [
 ];
 
 export function LocalServicesHubPage({ initialTab = "services" }: Props) {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, user } = useAuth();
   const [activeTab, setActiveTab] = useState<"services" | "providers" | "orders">(initialTab);
   const [providers, setProviders] = useState<ServiceProviderItem[]>([]);
   const [services, setServices] = useState<LocalServiceItem[]>([]);
   const [orders, setOrders] = useState<ServiceOrderItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -36,7 +39,6 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
 
   // Modals
   const [selectedServiceToOrder, setSelectedServiceToOrder] = useState<LocalServiceItem | null>(null);
-  const [isRegisterProviderOpen, setIsRegisterProviderOpen] = useState(false);
 
   // Order form state
   const [orderForm, setOrderForm] = useState<ServiceOrderRequest>({
@@ -49,15 +51,6 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
     notes: "",
   });
 
-  // Register provider form
-  const [providerForm, setProviderForm] = useState({
-    businessName: "",
-    phone: "",
-    address: "",
-    description: "",
-    operatingHours: "08:00 - 20:00",
-  });
-
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -67,6 +60,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
   useEffect(() => {
     async function loadData() {
       setLoading(true);
+      setLoadError("");
       try {
         const token = await getAccessToken();
         const [pvData, srvData, ordData] = await Promise.all([
@@ -74,17 +68,21 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
           providerApi.listServices(token),
           providerApi.listOrders(),
         ]);
-        setProviders(pvData);
-        setServices(srvData);
+        setProviders(pvData.map(provider => ({ ...provider, activeServicesCount: srvData.filter(service => service.providerId === provider.id).length })));
+        setServices(srvData.map(service => ({ ...service,
+          providerName: pvData.find(provider => provider.id === service.providerId)?.businessName ?? "Nhà cung cấp",
+          providerPhone: pvData.find(provider => provider.id === service.providerId)?.phone ?? "",
+        })));
         setOrders(ordData);
       } catch (err) {
-        console.error("Failed to load local services data", err);
+        setProviders([]); setServices([]);
+        setLoadError(err instanceof Error ? err.message : "Không thể tải dữ liệu. Vui lòng thử lại.");
       } finally {
         setLoading(false);
       }
     }
     loadData();
-  }, [getAccessToken]);
+  }, [getAccessToken, reload]);
 
   // Filtered Services
   const filteredServices = useMemo(() => {
@@ -121,20 +119,6 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
     showToast(`Đã gửi yêu cầu ${created.serviceName} cho phòng ${created.roomNumber}!`);
   };
 
-  const handleRegisterProvider = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!providerForm.businessName || !providerForm.phone) return;
-    const created = await providerApi.registerProvider({
-      ...providerForm,
-      status: "VERIFIED",
-      operatingHours: providerForm.operatingHours,
-    });
-    setProviders((prev) => [created, ...prev]);
-    setIsRegisterProviderOpen(false);
-    setProviderForm({ businessName: "", phone: "", address: "", description: "", operatingHours: "08:00 - 20:00" });
-    showToast(`Đã đăng ký thành công đối tác: ${created.businessName}`);
-  };
-
   return (
     <div className="space-y-6">
       {/* Toast */}
@@ -164,18 +148,19 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => setIsRegisterProviderOpen(true)}
+          {user?.role === "ADMIN" && <Link
+            to="/provider-profile"
             className="flex items-center gap-2 rounded-xl bg-[#18B878] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-[#15a26a] hover:shadow"
           >
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
-            Đăng ký Đối tác Cung ứng
-          </button>
+            Quản lý hồ sơ nhà cung cấp
+          </Link>}
         </div>
       </div>
 
+      {loadError && <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{loadError}<button onClick={() => setReload(value => value + 1)} className="ml-3 underline">Thử lại</button></div>}
       {/* Main Tab Navigation */}
       <div className="flex border-b border-[#E1E9E6]">
         <button
@@ -631,100 +616,6 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
         </div>
       )}
 
-      {/* MODAL 2: Register New Provider */}
-      {isRegisterProviderOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#E1E9E6] pb-4">
-              <h3 className="text-lg font-black text-[#102A43]">Đăng ký Đối tác Cung ứng Mới</h3>
-              <button
-                onClick={() => setIsRegisterProviderOpen(false)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleRegisterProvider} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#60758A]">Tên cơ sở / Hộ kinh doanh *</label>
-                <input
-                  type="text"
-                  required
-                  value={providerForm.businessName}
-                  onChange={(e) => setProviderForm({ ...providerForm, businessName: e.target.value })}
-                  placeholder="Ví dụ: Tiệm Giặt Sấy Eco Wash Thảo Điền"
-                  className="mt-1 w-full rounded-xl border border-[#E1E9E6] px-3.5 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-[#60758A]">Hotline đặt hàng *</label>
-                  <input
-                    type="tel"
-                    required
-                    value={providerForm.phone}
-                    onChange={(e) => setProviderForm({ ...providerForm, phone: e.target.value })}
-                    placeholder="0908123456"
-                    className="mt-1 w-full rounded-xl border border-[#E1E9E6] px-3.5 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-[#60758A]">Khung giờ mở cửa</label>
-                  <input
-                    type="text"
-                    value={providerForm.operatingHours}
-                    onChange={(e) => setProviderForm({ ...providerForm, operatingHours: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-[#E1E9E6] px-3.5 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#60758A]">Địa chỉ kinh doanh *</label>
-                <input
-                  type="text"
-                  required
-                  value={providerForm.address}
-                  onChange={(e) => setProviderForm({ ...providerForm, address: e.target.value })}
-                  placeholder="Số nhà, đường, phường, quận..."
-                  className="mt-1 w-full rounded-xl border border-[#E1E9E6] px-3.5 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#60758A]">Mô tả dịch vụ & Cam kết</label>
-                <textarea
-                  rows={2}
-                  value={providerForm.description}
-                  onChange={(e) => setProviderForm({ ...providerForm, description: e.target.value })}
-                  placeholder="Ghi rõ mặt hàng chủ lực, phạm vi phục vụ..."
-                  className="mt-1 w-full rounded-xl border border-[#E1E9E6] p-3 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div className="mt-6 flex justify-end gap-3 border-t border-[#E1E9E6] pt-4">
-                <button
-                  type="button"
-                  onClick={() => setIsRegisterProviderOpen(false)}
-                  className="rounded-xl border border-[#E1E9E6] px-4 py-2 text-sm font-semibold text-[#102A43] hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[#18B878] px-5 py-2 text-sm font-bold text-white shadow transition-colors hover:bg-[#15a26a]"
-                >
-                  Xác nhận liên kết
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -27,8 +27,43 @@ public sealed class LocalService
     public DateTime? PublishedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    public string? RejectReason { get; private set; }
+    public Guid? ReviewedBy { get; private set; }
+    public DateTime? ReviewedAt { get; private set; }
+    public decimal? Latitude { get; private set; }
+    public decimal? Longitude { get; private set; }
 
     private LocalService() { }
+
+    public void UpdateDetails(Guid categoryId, string name, string? description, decimal? priceFrom,
+        decimal? priceTo, string? priceNote, string? openingHours, string? imageUrl,
+        decimal? latitude, decimal? longitude, DateTime now)
+    {
+        var changed = CategoryId != categoryId || Name != name || Description != description
+            || PriceFrom != priceFrom || PriceTo != priceTo || PriceNote != priceNote
+            || OpeningHours != openingHours || ImageUrl != imageUrl || Latitude != latitude || Longitude != longitude;
+        CategoryId = categoryId; Name = name; Description = description; PriceFrom = priceFrom;
+        PriceTo = priceTo; PriceNote = priceNote; OpeningHours = openingHours; ImageUrl = imageUrl;
+        Latitude = latitude; Longitude = longitude;
+        if (changed && PublishStatus is Models.PublishStatus.Published or Models.PublishStatus.Unpublished)
+            PublishStatus = Models.PublishStatus.Pending;
+        UpdatedAt = now;
+    }
+
+    public void Submit(DateTime now) { PublishStatus = Models.PublishStatus.Pending; RejectReason = null; UpdatedAt = now; }
+
+    public void Review(bool approved, string? reason, Guid reviewerId, DateTime now)
+    {
+        PublishStatus = approved ? Models.PublishStatus.Unpublished : Models.PublishStatus.Rejected;
+        RejectReason = reason; ReviewedBy = reviewerId; ReviewedAt = now; UpdatedAt = now;
+    }
+
+    public void SetPublished(bool published, DateTime now)
+    {
+        PublishStatus = published ? Models.PublishStatus.Published : Models.PublishStatus.Unpublished;
+        if (published) PublishedAt = now;
+        UpdatedAt = now;
+    }
 
     public LocalService(Guid id, Guid providerId, Guid categoryId, string name, string? description,
         decimal? priceFrom, decimal? priceTo, string? openingHours, DateTime now)

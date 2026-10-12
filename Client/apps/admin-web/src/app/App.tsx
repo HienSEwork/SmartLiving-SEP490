@@ -27,6 +27,8 @@ import { NotificationCenterPage } from "../features/notification";
 import { UserAdminPage } from "../features/administration";
 import { NearbyDiscoveryPage } from "../features/discovery";
 import { LocalServicesHubPage } from "../features/serviceprovider";
+import { BusinessProfilePage } from "../features/serviceprovider/presentation/pages/BusinessProfilePage";
+import { LocalServiceManagementPage } from "../features/serviceprovider/presentation/pages/LocalServiceManagementPage";
 import { LandingPage } from "../pages/LandingPage";
 import { DashboardPage } from "./DashboardPage";
 import { FeatureFrame } from "./FeatureFrame";
@@ -38,7 +40,7 @@ export function App() {
     <AuthProvider>
       <Routes>
         {/* Public Landing Page for guests */}
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<ProviderHome />} />
 
         {/* Public Property Discovery Catalog */}
         <Route path="/properties" element={<PropertiesPage />} />
@@ -51,10 +53,40 @@ export function App() {
         <Route path="/reset-password" element={<RedirectIfAuthenticated><ResetPasswordPage /></RedirectIfAuthenticated>} />
 
         {/* Protected Portal Routes */}
+        <Route path="/provider-profile" element={<ProviderProfileEntry />} />
+        <Route path="/providers" element={<ProviderEntry />} />
+        <Route path="/local-services" element={<LocalServiceEntry />} />
         <Route path="/*" element={<RequireAuth><PortalLayout /></RequireAuth>} />
       </Routes>
     </AuthProvider>
   );
+}
+
+function ProviderHome() {
+  const { user } = useAuth();
+  return user?.role === "PROVIDER" ? <Navigate to="/provider-profile" replace /> : <LandingPage />;
+}
+
+function ProviderEntry() {
+  const { user } = useAuth();
+  return user?.role === "PROVIDER" || user?.role === "ADMIN"
+    ? <ProviderProfileEntry /> : <RequireAuth><PortalLayout /></RequireAuth>;
+}
+
+function ProviderProfileEntry() {
+  const { user } = useAuth();
+  return <>
+    {(user?.role === "PROVIDER" || user?.role === "ADMIN") && <nav aria-label="Quản lý nhà cung cấp" className="bg-[#F3F7F5] px-4 pt-5 text-center">
+      <Link to="/local-services" className="inline-block rounded-lg bg-[#146C5C] px-4 py-2 text-sm font-semibold text-white">Quản lý dịch vụ (FE-18)</Link>
+    </nav>}
+    <BusinessProfilePage />
+  </>;
+}
+
+function LocalServiceEntry() {
+  const { user } = useAuth();
+  return user?.role === "PROVIDER" || user?.role === "ADMIN"
+    ? <LocalServiceManagementPage /> : <RequireAuth><PortalLayout /></RequireAuth>;
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
