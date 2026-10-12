@@ -16,4 +16,9 @@ public sealed class NotificationPreference
     {
         UserId = userId; Type = type; InApp = inApp; Push = push; Email = email; UpdatedAt = now;
     }
+
+    public void Update(bool inApp, bool push, bool email, DateTime now)
+    {
+        InApp = inApp; Push = push; Email = email; UpdatedAt = now;
+    }
 }

@@ -1,63 +1,88 @@
+// FE-19 Notification Management — HTTP data source for /api/v1/notifications (through the API Gateway only).
+
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { NotificationItem } from "../../domain/entities/notification";
+import type {
+  AnnouncementInput,
+  AnnouncementResult,
+  NotificationItem,
+  NotificationPreference,
+} from "../../domain/entities/notification";
 
-const FALLBACK_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "notif-01",
-    type: "BILLING",
-    title: "Phát hành hóa đơn tiền nhà Tháng 10 / 2026",
-    content: "Hóa đơn tiền nhà và chỉ số điện nước kỳ này đã sẵn sàng. Hạn thanh toán đến ngày 05/10/2026.",
-    isRead: false,
-    createdAt: "Vừa xong",
-    actionUrl: "/billing",
-  },
-  {
-    id: "notif-02",
-    type: "MAINTENANCE",
-    title: "Kỹ thuật viên đã tiếp nhận phiếu MR-202610-001",
-    content: "Trần Văn Bình (Điện Lạnh) đã hẹn có mặt lúc 14:00 hôm nay để kiểm tra điều hòa phòng 104.",
-    isRead: false,
-    createdAt: "10 phút trước",
-    actionUrl: "/maintenance",
-  },
-  {
-    id: "notif-03",
-    type: "CONTRACT",
-    title: "Hợp đồng HDT-2024/DN-201 sắp hết hạn",
-    content: "Hợp đồng thuê phòng 201 của cư dân Lê Hoàng Cường sẽ hết hạn vào ngày 20/11/2026. Vui lòng gửi thông báo gia hạn.",
-    isRead: false,
-    createdAt: "Hôm qua",
-    actionUrl: "/contracts",
-  },
-  {
-    id: "notif-04",
-    type: "GENERAL",
-    title: "Bảo dưỡng định kỳ bể nước ngầm tòa nhà",
-    content: "Ban quản lý sẽ tiến hành thau rửa bể nước sinh hoạt từ 23:00 ngày 05/10 đến 03:00 sáng ngày 06/10.",
-    isRead: true,
-    createdAt: "2 ngày trước",
-  },
-];
+/** `useAuth().authFetch`: adds the bearer token and refreshes it once on 401. */
+export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export async function fetchNotifications(): Promise<NotificationItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_API_URL}/notifications`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((n: any) => ({
-        id: n.id,
-        type: (n.type?.toUpperCase() as any) || "GENERAL",
-        title: n.title,
-        content: n.content,
-        referenceType: n.referenceType,
-        referenceId: n.referenceId,
-        isRead: n.isRead || false,
-        createdAt: n.createdAt ? new Date(n.createdAt).toLocaleDateString("vi-VN") : "Hôm nay",
-      }));
-    }
-    return FALLBACK_NOTIFICATIONS;
-  } catch {
-    return FALLBACK_NOTIFICATIONS;
+/** Error returned by the Core API (`code` follows the Report 3 message list: MSG02, MSG03, MSG10 …). */
+export class NotificationApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly field: string | null = null,
+  ) {
+    super(message);
+    this.name = "NotificationApiError";
   }
 }
+
+/** Mini-House the owner can announce to (from GET /minihouses). */
+export interface MiniHouseOption {
+  id: string;
+  name: string;
+}
+
+const MSG15 = "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
+const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+
+async function call<T>(authFetch: AuthFetch, path: string, method = "GET", body?: unknown): Promise<{ data: T; message: string | null }> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let response: Response;
+  try {
+    response = await authFetch(`${GATEWAY_API_URL}/${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new NotificationApiError(0, "NETWORK", OFFLINE);
+  }
+  const payload = (await response.json().catch(() => null)) as
+    | { data: T; message: string | null; code?: string; field?: string | null; errors?: Record<string, string[]> }
+    | null;
+  if (!response.ok) {
+    // ASP.NET rejects malformed JSON before the API code runs and answers with ProblemDetails ({ errors }).
+    if (payload?.errors) throw new NotificationApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
+    const message = response.status === 403 && !payload?.message ? "Bạn không có quyền thực hiện thao tác này." : payload?.message ?? MSG15;
+    throw new NotificationApiError(response.status, payload?.code ?? `HTTP_${response.status}`, message, payload?.field ?? null);
+  }
+  return { data: payload?.data as T, message: payload?.message ?? null };
+}
+
+export const notificationApi = {
+  /** UC-88 */
+  list: (authFetch: AuthFetch, unreadOnly = false) =>
+    call<NotificationItem[]>(authFetch, `notifications${unreadOnly ? "?unreadOnly=true" : ""}`),
+
+  unreadCount: (authFetch: AuthFetch) => call<{ unreadCount: number }>(authFetch, "notifications/unread-count"),
+
+  /** UC-89 */
+  markRead: (authFetch: AuthFetch, id: string) => call<NotificationItem>(authFetch, `notifications/${id}/read`, "PUT"),
+  markAllRead: (authFetch: AuthFetch) => call<{ markedCount: number }>(authFetch, "notifications/read-all", "PUT"),
+
+  /** UC-90 */
+  getPreferences: (authFetch: AuthFetch) => call<NotificationPreference[]>(authFetch, "notifications/preferences"),
+  savePreferences: (authFetch: AuthFetch, preferences: NotificationPreference[]) =>
+    call<NotificationPreference[]>(authFetch, "notifications/preferences", "PUT", { preferences }),
+
+  /** UC-91 (Property Owner) */
+  publishAnnouncement: (authFetch: AuthFetch, input: AnnouncementInput) =>
+    call<AnnouncementResult>(authFetch, "notifications/announcements", "POST", {
+      miniHouseId: input.miniHouseId,
+      title: input.title.trim(),
+      content: input.content.trim(),
+    }),
+
+  /** Target list of the announcement form. The Core API still checks that the owner owns the Mini-House (BR-10). */
+  listMiniHouses: async (authFetch: AuthFetch): Promise<MiniHouseOption[]> =>
+    (await call<MiniHouseOption[]>(authFetch, "minihouses")).data.map((m) => ({ id: m.id, name: m.name })),
+};
