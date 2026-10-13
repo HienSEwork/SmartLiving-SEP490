@@ -1,0 +1,48 @@
+using SmartLiving.Api.Common;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Domain.Exceptions;
+using SmartLiving.Infrastructure.Repositories;
+
+namespace SmartLiving.Api.Features.Maintenance;
+
+/// <summary>UC-52.</summary>
+public sealed record AssignTechnicianRequest(Guid? TechnicianId, DateTime? ScheduledAt, string? Note);
+
+public sealed class AssignTechnicianHandler(
+    IMaintenanceAssignmentRepository assignmentRepository,
+    AssignmentSupportService assignments,
+    MaintenanceWorkflowService workflow,
+    MaintenanceDetailService details)
+{
+    /// <exception cref="BusinessException">INVALID_STATUS, TECHNICIAN_INACTIVE, TECHNICIAN_UNAVAILABLE, TECHNICIAN_NO_ACCOUNT.</exception>
+    public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid requestId,
+        AssignTechnicianRequest request, CancellationToken cancellationToken)
+    {
+        var scope = await workflow.GetScopeAsync(requestId, cancellationToken);
+        if (!MaintenanceRules.IsOwnerOf(scope, actor))
+        {
+            throw BusinessException.NotFound("maintenance request");
+        }
+        var (scheduledAt, note) = assignments.ValidateAssignment(request.TechnicianId, request.ScheduledAt, request.Note);
+
+        var entity = await workflow.GetRequestAsync(requestId, cancellationToken);
+        if (entity.Status != MaintenanceRequestStatus.Pending
+            || await assignmentRepository.GetActiveForRequestAsync(requestId, cancellationToken) is not null)
+        {
+            throw MaintenanceRules.InvalidStatus("assigned", entity.Status);
+        }
+        var technician = await assignments.GetAssignableTechnicianAsync(request.TechnicianId!.Value, scope.OwnerId, cancellationToken);
+
+        var from = entity.Status;
+        var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note, cancellationToken);
+        await workflow.AddEventAsync(entity, assignment.Id, MaintenanceEventAction.Assigned, from,
+            AssignmentSupportService.WithNote($"Giao cho {technician.FullName}", note), actor.UserId, cancellationToken);
+        await workflow.NotifyAsync(technician.UserId, "Bạn được giao việc",
+            $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}.", entity.Id, cancellationToken);
+        await workflow.NotifyAsync(scope.ResidentUserId, "Yêu cầu sửa chữa đã được phân công",
+            $"{entity.RequestNo} đã được giao cho kỹ thuật viên {technician.FullName}.", entity.Id, cancellationToken);
+        await workflow.SaveAsync(cancellationToken);
+
+        return await details.GetAsync(actor, requestId, cancellationToken);
+    }
+}
