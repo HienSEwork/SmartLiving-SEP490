@@ -1,5 +1,3 @@
-using SmartLiving.Domain.Entities;
-
 namespace SmartLiving.Api.Features.Profiles;
 
 /// <summary>
@@ -24,6 +22,3 @@ public sealed record IdentityDocumentResponse(
     string Status,
     DateTime UploadedAt,
     DateTime? ReviewedAt);
-
-/// <summary>Private file streamed back to its owner (avatar, identity document). The caller disposes it.</summary>
-public sealed record StoredFile(Stream Content, string ContentType, string FileName);
