@@ -5,7 +5,6 @@ public sealed record ServiceProviderResponse(Guid Id, string BusinessName, strin
     decimal? Latitude, decimal? Longitude, string? Description, string Status, string? RejectReason,
     DateTime CreatedAt, DateTime UpdatedAt, string? OperatingHours, DateTime? ReviewedAt);
 
+/// <summary>Business profile fields the provider fills in (create and update).</summary>
 public sealed record SaveProviderProfileRequest(string BusinessName, string Phone, string Address,
     decimal? Latitude, decimal? Longitude, string? Description, string? OperatingHours = null);
-
-public sealed record ReviewProviderRequest(bool Approved, string? Reason);
