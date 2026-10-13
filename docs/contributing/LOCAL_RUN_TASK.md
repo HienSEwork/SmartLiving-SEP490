@@ -1,3 +1,6 @@
+> Completed task record. File paths below are from before the feature-based refactor (2026-10-13);
+> the code now lives in `Server/src/SmartLiving.Api/Features/<Feature>/` (see ARCHITECTURE.md).
+
 Member: VinhLee (workspace user)
 Task: Verify and start Core API, API Gateway, and admin web locally
 Feature scope: local startup / database resource packaging

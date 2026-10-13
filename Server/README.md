@@ -1,37 +1,33 @@
 # SmartLiving Core API
 
-ASP.NET Core 8, EF Core 8, SQL Server 2022, AutoMapper. Three layers + an API Gateway
-(rules in [ARCHITECTURE.md](../ARCHITECTURE.md)):
+ASP.NET Core 8, EF Core 8, SQL Server 2022, AutoMapper. Code is packaged by feature in vertical slices, behind
+an API Gateway (rules in [ARCHITECTURE.md](../ARCHITECTURE.md)):
 
 ```text
 Server/
 ├── SmartLiving.sln
+├── Server.csproj                       # local runner: starts the Core API and the gateway together
 ├── src/
-│   ├── SmartLiving.Gateway/          # YARP API Gateway (:8088) – the only entry point for clients
-│   ├── SmartLiving.Api/              # Presentation layer (:8080) – references BLL only
-│   │   ├── Controllers/              #   <Feature>Controller: HTTP only, calls I<Feature>Service
-│   │   ├── Middlewares/              #   GatewayOnlyMiddleware, ExceptionHandlingMiddleware
-│   │   ├── Extensions/               #   JWT, Swagger, rate limiting, claims helpers
+│   ├── SmartLiving.Gateway/            # YARP API Gateway (:8088) – the only entry point for clients
+│   ├── SmartLiving.Api/                # Core API host (:8080)
+│   │   ├── Features/<Feature>/
+│   │   │   ├── <UseCase>/              #   <UseCase>Endpoint (HTTP) + <UseCase>Handler (rules) + request/response
+│   │   │   └── Shared/                 #   responses, AutoMapper profile, helpers shared inside the feature
+│   │   ├── Common/                     #   ApiResponse, ErrorResponse, Actor, claims helpers
+│   │   ├── Middlewares/                #   GatewayOnlyMiddleware, ExceptionHandlingMiddleware
+│   │   ├── Extensions/                 #   JWT, Swagger, rate limiting, FeatureRegistration
 │   │   └── Program.cs
-│   ├── SmartLiving.BLL/              # Business Logic Layer – references DAL only
-│   │   ├── DTOs/<Feature>/           #   request / response records (+ Common/ApiResponse, ErrorResponse)
-│   │   ├── Services/Interfaces/      #   I<Feature>Service
-│   │   ├── Services/Implementations/ #   <Feature>Service: rules, validation, transactions
-│   │   ├── Mappings/                 #   AutoMapper <Feature>Profile (model <-> DTO)
-│   │   ├── Exceptions/               #   BusinessException + ErrorKind
-│   │   ├── Security/                 #   password hashing, JWT, token revocation
-│   │   ├── Integrations/             #   Email, AI System, Maps, Storage, Push clients
-│   │   ├── Options/ Constants/       #   AuthOptions, AppRoles
-│   │   └── DependencyInjection.cs    #   AddBusinessLogicLayer()
-│   └── SmartLiving.DAL/              # Data Access Layer – references nothing
-│       ├── Models/                   #   entity classes + status constants
-│       ├── Context/                  #   SmartLivingDbContext
-│       ├── Configurations/           #   IEntityTypeConfiguration per model (keys, FKs, CHECKs, indexes)
-│       ├── Repositories/Interfaces/  #   IGenericRepository<T>, I<Model>Repository, IUnitOfWork
-│       ├── Repositories/Implementations/
-│       ├── Database/                 #   SqlMigrationRunner (DB/migrations), DatabaseInitializer
-│       └── DependencyInjection.cs    #   AddDataAccessLayer()
-└── tests/SmartLiving.Tests/          # API tests (SQLite), architecture tests, migration tests
+│   ├── SmartLiving.Infrastructure/     # references Domain only
+│   │   ├── Persistence/                #   SmartLivingDbContext, Configurations/<Feature>/, UnitOfWork, Database/ (migration runner)
+│   │   ├── Repositories/<Feature>/     #   I<Entity>Repository + <Entity>Repository
+│   │   ├── Security/                   #   password hashing, JWT, token revocation
+│   │   ├── Email/ Storage/ Push/ Maps/ Ai/
+│   │   └── DependencyInjection.cs      #   AddInfrastructure()
+│   └── SmartLiving.Domain/             # references nothing
+│       ├── Entities/<Feature>/         #   entities + status constants and invariants
+│       ├── Exceptions/                 #   BusinessException + ErrorKind
+│       └── Constants/                  #   AppRoles
+└── tests/SmartLiving.Tests/            # API tests per feature (SQLite), architecture, OpenAPI and migration tests
 ```
 
 ## Run locally

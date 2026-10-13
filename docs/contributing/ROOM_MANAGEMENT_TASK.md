@@ -1,3 +1,6 @@
+> Completed task record. File paths below are from before the feature-based refactor (2026-10-13);
+> the code now lives in `Server/src/SmartLiving.Api/Features/<Feature>/` (see ARCHITECTURE.md).
+
 Member: VinhLT (Room owner)
 Task: Implement UC-4.1 through UC-4.5 room management with persisted web CRUD and owner scoping
 Feature scope: FE-04 Room

@@ -7,45 +7,46 @@
 
 ## Architecture (bắt buộc – sai kiến trúc là lỗi nghiêm trọng)
 
-3 layer, phụ thuộc một chiều, client chỉ đi qua API Gateway:
+Chia package theo feature (vertical slice), client chỉ đi qua API Gateway. Chi tiết: [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ```text
-Client ─► SmartLiving.Gateway ─► SmartLiving.Api ─► SmartLiving.BLL ─► SmartLiving.DAL ─► SQL Server
+Client ─► SmartLiving.Gateway ─► SmartLiving.Api (Features/<Feature>/<UseCase>) ─► SmartLiving.Infrastructure ─► SQL Server
+                                                   └────────────── SmartLiving.Domain ◄──────────┘
 ```
 
-- `SmartLiving.Api` chỉ reference `SmartLiving.BLL`. Controller chỉ inject `I<Feature>Service`
-  (namespace `SmartLiving.BLL.Services.Interfaces`), nhận/trả DTO của BLL bọc trong `ApiResponse<T>`.
-  Không `DbContext`, không repository, không model trong API.
-- `SmartLiving.BLL` chỉ reference `SmartLiving.DAL`. Service chứa business rule/validation, dùng repository +
-  `IUnitOfWork`, map model ↔ DTO bằng AutoMapper `Profile` trong `Mappings/`. Lỗi nghiệp vụ ném `BusinessException`.
-- `SmartLiving.DAL` không reference project nào. Chỉ có model, `DbContext`, configuration, repository, migration runner.
-- Không thêm endpoint/port nào cho client gọi thẳng Core API hoặc AI System; mọi request của client đi qua gateway.
-- `LayerDependencyTests` phải luôn pass.
+- `SmartLiving.Api/Features/<Feature>/<UseCase>/`: mỗi use case một thư mục gồm `<UseCase>Endpoint.cs`
+  (chỉ HTTP, inject đúng handler của mình), `<UseCase>Handler.cs` (nghiệp vụ, một `HandleAsync`) và request/response.
+- `Features/<Feature>/Shared/`: chỉ chứa thứ ≥ 2 use case **của cùng feature** dùng chung (response, AutoMapper
+  profile, rule tĩnh, service hỗ trợ).
+- Không feature nào dùng handler/service/DTO của feature khác. Dữ liệu của feature khác đọc qua repository trong
+  Infrastructure. Hợp đồng công khai duy nhất hiện tại: `Notifications/Shared/INotificationService`.
+- `SmartLiving.Infrastructure` chỉ reference `Domain`: DbContext, configuration, repository, UnitOfWork, migration
+  runner, security, email/storage/push/maps/AI client.
+- `SmartLiving.Domain` không reference gì: entity, hằng trạng thái, `BusinessException`, `AppRoles`.
+- Entity không bao giờ trả ra API; lỗi nghiệp vụ ném `BusinessException`.
+- Không thêm endpoint/port nào cho client gọi thẳng Core API hoặc AI System.
+- `ArchitectureTests` và `OpenApiTests` phải luôn pass.
 
 ## Feature scope
 
-Một task feature chỉ được chạm vào các file của feature đó ở từng layer:
+Một task feature chỉ được chạm vào file của feature đó:
 
 ```text
-Server/src/SmartLiving.Api/Controllers/<Feature>Controller.cs
-Server/src/SmartLiving.BLL/DTOs/<Feature>/
-Server/src/SmartLiving.BLL/Services/Interfaces/I<Feature>Service.cs
-Server/src/SmartLiving.BLL/Services/Implementations/<Feature>Service.cs
-Server/src/SmartLiving.BLL/Mappings/<Feature>Profile.cs
-Server/src/SmartLiving.DAL/Models/<Model>.cs
-Server/src/SmartLiving.DAL/Configurations/<Model>Configuration.cs
-Server/src/SmartLiving.DAL/Repositories/{Interfaces,Implementations}/<Model>Repository.cs
-DB/migrations/V{n}_<Feature>.sql                     # khi đổi schema
+Server/src/SmartLiving.Api/Features/<Feature>/**                    # slices + Shared của feature
+Server/src/SmartLiving.Domain/Entities/<Feature>/**                 # khi đổi entity
+Server/src/SmartLiving.Infrastructure/Persistence/Configurations/<Feature>/**
+Server/src/SmartLiving.Infrastructure/Repositories/<Feature>/**
+DB/migrations/V{n}_<Feature>.sql                                    # khi đổi schema (lấy số kế tiếp trên main)
 Server/tests/SmartLiving.Tests/<Feature>/
 ```
 
-`appsettings*.json`, `DependencyInjection.cs`, middleware và gateway chỉ sửa khi task yêu cầu.
+`Common/`, `Extensions/`, `Middlewares/`, `Program.cs`, `appsettings*.json` và gateway chỉ sửa khi task yêu cầu.
 
 ## Auth-specific rule
 
-Task Auth được phép thay đổi `AuthController`, `DTOs/Auth`, `IAuthService`/`AuthService`, `AuthProfile`,
-`BLL/Security`, repository User/AuthOtp/RefreshToken và auth tests. Không chỉnh profile, administration hoặc
-business service khác để “hoàn thiện login” nếu không nằm trong acceptance criteria.
+Task Auth được phép thay đổi `Features/Auth/**`, `Infrastructure/Security/**`, repository User/AuthOtp/RefreshToken,
+entity trong `Domain/Entities/Auth/` và auth tests. Không chỉnh profile, administration hoặc feature khác để
+“hoàn thiện login” nếu không nằm trong acceptance criteria.
 
 ## Verification
 

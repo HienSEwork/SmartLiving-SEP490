@@ -27,7 +27,7 @@ dotnet run --project src/SmartLiving.Api        # Core API :8080 (reachable only
 dotnet run --project src/SmartLiving.Gateway    # API Gateway :8088 (second terminal) - clients use this
 ```
 
-Architecture: clients → API Gateway → 3-layer Core API (Api → BLL → DAL). See [ARCHITECTURE.md](ARCHITECTURE.md).
+Architecture: clients → API Gateway → Core API packaged by feature (vertical slices: `Features/<Feature>/<UseCase>`). See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The API uses SQL Server 2022. Start the local database with Docker first
 (`docker compose -f infrastructure/docker/docker-compose.yml up -d sqlserver redis`),

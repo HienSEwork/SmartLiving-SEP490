@@ -33,9 +33,9 @@ Settings: `Database:ApplyMigrationsOnStartup` (default `true`), `Database:SeedDe
 - **Never edit a script that has been merged to `main`.** The runner stores a SHA-256 checksum of each applied
   script and refuses to start if it changes. To change the schema, add a new version (`ALTER TABLE ...`).
   While a script exists only on your branch you may edit it and drop your local database.
-- **Keep EF in step.** Change the model in `Server/src/SmartLiving.DAL/Models`, its mapping in
-  `SmartLiving.DAL/Configurations/<Model>Configuration.cs`, and add the matching `V{n}_` script in the same
-  pull request.
+- **Keep EF in step.** Change the entity in `Server/src/SmartLiving.Domain/Entities/<Feature>/`, its mapping in
+  `SmartLiving.Infrastructure/Persistence/Configurations/<Feature>/<Entity>Configuration.cs`, and add the matching
+  `V{n}_` script in the same pull request.
   Tests build the SQLite schema from the EF model, so a missing mapping shows up in tests; a missing script shows
   up when the API starts on SQL Server.
 - Batches are separated by a line containing only `GO`.

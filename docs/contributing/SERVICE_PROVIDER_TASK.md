@@ -1,3 +1,6 @@
+> Completed task record. File paths below are from before the feature-based refactor (2026-10-13);
+> the code now lives in `Server/src/SmartLiving.Api/Features/<Feature>/` (see ARCHITECTURE.md).
+
 Member: VinhLT
 Task: FE-17 US-079 through US-082 provider profile management
 Feature scope: ServiceProvider (admin-web and backend)

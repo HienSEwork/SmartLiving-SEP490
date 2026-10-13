@@ -1,3 +1,6 @@
+> Completed task record. File paths below are from before the feature-based refactor (2026-10-13);
+> the code now lives in `Server/src/SmartLiving.Api/Features/<Feature>/` (see ARCHITECTURE.md).
+
 Member: VinhLT
 Task: FE-18 UC-83 through UC-87 local service management
 Feature scope: LocalService and ServiceCategory, admin-web serviceprovider feature
