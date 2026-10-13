@@ -7,7 +7,7 @@ namespace SmartLiving.Api.Features.Auth;
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword, string ConfirmPassword);
 
 public sealed class ChangePasswordHandler(
-    IUserRepository userRepository, IPasswordHasher passwordHasher, SessionService sessions, TimeProvider clock)
+    IUserRepository userRepository, IPasswordHasher passwordHasher, SessionService sessions, AuthAuditService audit, TimeProvider clock)
 {
     public async Task<LoginResponse> HandleAsync(CurrentSession session, ChangePasswordRequest request, CancellationToken cancellationToken)
     {
@@ -36,6 +36,7 @@ public sealed class ChangePasswordHandler(
         // Every other device must sign in again; this device receives a fresh session.
         await sessions.RevokeAllRefreshTokensAsync(user.Id, now, cancellationToken);
         await sessions.RevokeAccessTokenAsync(session, cancellationToken);
+        await audit.RecordAsync(AuthAuditAction.PasswordChanged, user.Id, "Other sessions were signed out", cancellationToken);
         return await sessions.IssueAsync(user, cancellationToken);
     }
 }

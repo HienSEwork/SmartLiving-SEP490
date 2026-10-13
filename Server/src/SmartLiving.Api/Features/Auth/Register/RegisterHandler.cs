@@ -10,6 +10,7 @@ public sealed class RegisterHandler(
     IUserRepository userRepository,
     IPasswordHasher passwordHasher,
     OtpService otp,
+    AuthAuditService audit,
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
@@ -62,6 +63,7 @@ public sealed class RegisterHandler(
     private async Task<RegisterResponse> IssueVerificationOtpAsync(User user, DateTime now, CancellationToken cancellationToken)
     {
         var code = await otp.IssueAsync(user, OtpPurpose.EmailVerification, now, cancellationToken);
+        await audit.RecordAsync(AuthAuditAction.Register, user.Id, $"Role {user.Role}", cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         var sent = await otp.TrySendAsync(user.Email, code, OtpPurpose.EmailVerification, cancellationToken);
         return new RegisterResponse(user.Id, user.Email, user.Status, sent);
