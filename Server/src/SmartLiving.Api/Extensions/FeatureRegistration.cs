@@ -22,7 +22,8 @@ public static class FeatureRegistration
         services.AddSingleton(configuration.GetSection(AuthOptions.Section).Get<AuthOptions>() ?? new AuthOptions());
 
         // Every use-case handler ({UseCase}Handler) is injected into its endpoint by its concrete type;
-        // feature services shared by several use cases ({Name}Service) are exposed as I{Name}Service.
+        // feature services shared by several use cases ({Name}Service) are exposed as I{Name}Service when that
+        // interface exists (other features may depend on it), otherwise by their concrete type.
         foreach (var type in typeof(FeatureRegistration).Assembly.GetTypes()
                      .Where(t => t is { IsClass: true, IsAbstract: false, IsNested: false }
                                  && t.Namespace?.StartsWith(FeaturesNamespace, StringComparison.Ordinal) == true))
@@ -33,9 +34,7 @@ public static class FeatureRegistration
             }
             else if (type.Name.EndsWith("Service", StringComparison.Ordinal))
             {
-                var contract = type.GetInterface($"I{type.Name}")
-                    ?? throw new InvalidOperationException($"{type.Name} must implement I{type.Name}.");
-                services.AddScoped(contract, type);
+                services.AddScoped(type.GetInterface($"I{type.Name}") ?? type, type);
             }
         }
         return services;
