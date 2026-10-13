@@ -118,6 +118,14 @@ public sealed class User
         LockoutEndsAt = null;
     }
 
+    /// <summary>UC-08 Update Profile: display name and phone live on the account (also returned by auth).</summary>
+    public void UpdateContact(string displayName, string? phone, DateTime now)
+    {
+        DisplayName = displayName.Trim();
+        Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+        UpdatedAt = now;
+    }
+
     /// <summary>UC-100: an administrator locks the account; existing sessions are revoked by the caller.</summary>
     public void Lock(string reason, DateTime now)
     {

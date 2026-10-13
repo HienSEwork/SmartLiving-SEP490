@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { LogoutButton, MANAGEMENT_ROLES, useAuth } from "../features/auth";
+import { useUnreadNotificationCount } from "../features/notification";
 import { navForRole, type NavGroupId, type NavItem } from "./navigation";
 
 function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
@@ -188,6 +189,7 @@ export function Sidebar() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const groups = navForRole(user?.role);
+  const unreadNotifications = useUnreadNotificationCount();
 
   const [collapsedGroups, setCollapsedGroups] = useState<Partial<Record<NavGroupId, boolean>>>({});
 
@@ -271,8 +273,14 @@ export function Sidebar() {
                         <NavLink key={item.to} to={item.to} className={navItemClass(item.to)}>
                           <ItemIcon to={item.to} group={group.id} />
                           <span className="truncate">{item.label}</span>
-                          {item.to === "/notifications" && (
-                            <span className="ml-auto h-2 w-2 rounded-full bg-rose-500" />
+                          {item.to === "/notifications" && unreadNotifications > 0 && (
+                            <span
+                              className="ml-auto flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold leading-none text-white"
+                              title={`${unreadNotifications} thông báo chưa đọc`}
+                              aria-label={`${unreadNotifications} thông báo chưa đọc`}
+                            >
+                              {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                            </span>
                           )}
                         </NavLink>
                       ))}

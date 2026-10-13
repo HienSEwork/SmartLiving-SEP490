@@ -1,190 +1,579 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import type { NotificationItem, NotificationType } from "../../domain/entities/notification";
-import { fetchNotifications } from "../../data/datasources/notificationApi";
+import { useAuth } from "../../../auth";
+import {
+  actionUrl,
+  ANNOUNCEMENT_RULES,
+  LOCKED_IN_APP_TYPE,
+  NOTIFICATION_TYPES,
+  TYPE_LABELS,
+  validateAnnouncement,
+  type AnnouncementErrors,
+  type AnnouncementInput,
+  type NotificationItem,
+  type NotificationPreference,
+  type NotificationType,
+} from "../../domain/entities/notification";
+import { notificationApi, NotificationApiError, type MiniHouseOption } from "../../data/datasources/notificationApi";
+import { notifyNotificationsChanged } from "../useUnreadNotificationCount";
 
+type Tab = "inbox" | "preferences" | "announce";
+type Toast = { kind: "success" | "error"; text: string };
+
+const TYPE_STYLES: Record<NotificationType, string> = {
+  Bill: "bg-blue-100 text-blue-700",
+  Payment: "bg-sky-100 text-sky-700",
+  Maintenance: "bg-amber-100 text-amber-700",
+  Contract: "bg-purple-100 text-purple-700",
+  Announcement: "bg-emerald-100 text-emerald-700",
+  System: "bg-slate-100 text-slate-700",
+};
+
+function errorText(error: unknown): string {
+  return error instanceof NotificationApiError ? error.message : "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+}
+
+const tabClass = (active: boolean) =>
+  `rounded-xl px-4 py-2 text-xs font-bold transition-all ${active ? "bg-[#18B878] text-white shadow-sm" : "text-[#60758A] hover:bg-[#F4F8F6]"}`;
+
+/** FE-19 Notification Management: UC-88 view, UC-89 mark read, UC-90 preferences, UC-91 building announcement (owner). */
 export function NotificationCenterPage() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [typeFilter, setTypeFilter] = useState<"ALL" | NotificationType>("ALL");
+  const { user } = useAuth();
+  const [tab, setTab] = useState<Tab>("inbox");
+  const [toast, setToast] = useState<Toast | null>(null);
 
-  useEffect(() => {
-    fetchNotifications().then((data) => {
-      setNotifications(data);
-      setLoading(false);
-    });
+  const showToast = useCallback((next: Toast) => {
+    setToast(next);
+    window.setTimeout(() => setToast(null), 3500);
   }, []);
-
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
-
-  const handleMarkAllRead = () => {
-    setNotifications(notifications.map((n) => ({ ...n, isRead: true })));
-  };
-
-  const filtered = notifications.filter((n) => {
-    if (typeFilter === "ALL") return true;
-    return n.type === typeFilter;
-  });
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-            <span>Trung tâm Tin tức & Cảnh báo</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-19</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
-            Thông Báo Hệ Thống
-          </h1>
-          <p className="mt-1 text-sm text-[#60758A]">
-            Cập nhật biến động hóa đơn, tiến độ sửa chữa bảo trì, thời hạn hợp đồng và tin nhắn toàn tòa nhà.
-          </p>
+      {toast && (
+        <div
+          role="status"
+          className={`fixed right-6 top-6 z-[60] rounded-xl px-4 py-3 text-xs font-bold shadow-lg ${
+            toast.kind === "success" ? "bg-[#18B878] text-white" : "bg-red-600 text-white"
+          }`}
+        >
+          {toast.text}
         </div>
+      )}
 
-        <div className="flex items-center gap-3">
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] transition-all hover:bg-[#F4F8F6]"
-            >
-              ✓ Đánh dấu tất cả đã đọc
-            </button>
-          )}
+      <div>
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
+          <span>Trung tâm thông báo</span>
         </div>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Thông báo</h1>
+        <p className="mt-1 text-sm text-[#60758A]">Hóa đơn, thanh toán, bảo trì, hợp đồng và thông báo tòa nhà.</p>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#E1E9E6] pb-3">
-        <button
-          type="button"
-          onClick={() => setTypeFilter("ALL")}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-            typeFilter === "ALL"
-              ? "bg-[#18B878] text-white shadow-sm"
-              : "text-[#60758A] hover:bg-[#F4F8F6]"
-          }`}
-        >
-          Tất cả ({notifications.length})
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E1E9E6] pb-3">
+        <button type="button" className={tabClass(tab === "inbox")} onClick={() => setTab("inbox")}>
+          Hộp thư
         </button>
-        <button
-          type="button"
-          onClick={() => setTypeFilter("BILLING")}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-            typeFilter === "BILLING"
-              ? "bg-[#18B878] text-white shadow-sm"
-              : "text-[#60758A] hover:bg-[#F4F8F6]"
-          }`}
-        >
-          Hóa đơn & Tiền nhà
+        <button type="button" className={tabClass(tab === "preferences")} onClick={() => setTab("preferences")}>
+          Cài đặt nhận thông báo
         </button>
-        <button
-          type="button"
-          onClick={() => setTypeFilter("MAINTENANCE")}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-            typeFilter === "MAINTENANCE"
-              ? "bg-[#18B878] text-white shadow-sm"
-              : "text-[#60758A] hover:bg-[#F4F8F6]"
-          }`}
-        >
-          Bảo trì & Kỹ thuật
-        </button>
-        <button
-          type="button"
-          onClick={() => setTypeFilter("CONTRACT")}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-            typeFilter === "CONTRACT"
-              ? "bg-[#18B878] text-white shadow-sm"
-              : "text-[#60758A] hover:bg-[#F4F8F6]"
-          }`}
-        >
-          Hợp đồng & Cọc
-        </button>
-        <button
-          type="button"
-          onClick={() => setTypeFilter("GENERAL")}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-            typeFilter === "GENERAL"
-              ? "bg-[#18B878] text-white shadow-sm"
-              : "text-[#60758A] hover:bg-[#F4F8F6]"
-          }`}
-        >
-          Thông báo chung
-        </button>
-      </div>
-
-      {/* Notifications List */}
-      <div className="space-y-3">
-        {loading ? (
-          <div className="p-8 text-center text-sm text-[#60758A]">Đang tải thông báo...</div>
-        ) : filtered.length === 0 ? (
-          <div className="p-12 text-center rounded-3xl border border-[#E1E9E6] bg-white">
-            <p className="text-sm font-semibold text-[#102A43]">Không có thông báo nào trong danh mục này</p>
-          </div>
-        ) : (
-          filtered.map((item) => (
-            <div
-              key={item.id}
-              className={`flex items-start justify-between rounded-2xl border p-4 transition-all ${
-                item.isRead
-                  ? "border-[#E1E9E6] bg-white"
-                  : "border-emerald-200 bg-[#EEF7F2]/60 shadow-sm"
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <div
-                  className={`mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                    item.type === "BILLING"
-                      ? "bg-blue-100 text-blue-700"
-                      : item.type === "MAINTENANCE"
-                      ? "bg-amber-100 text-amber-700"
-                      : item.type === "CONTRACT"
-                      ? "bg-purple-100 text-purple-700"
-                      : "bg-emerald-100 text-emerald-700"
-                  }`}
-                >
-                  {item.type === "BILLING" ? (
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                  ) : item.type === "MAINTENANCE" ? (
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                    </svg>
-                  ) : (
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                    </svg>
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-[#102A43]">{item.title}</h3>
-                    {!item.isRead && (
-                      <span className="h-2 w-2 rounded-full bg-[#18B878]"></span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-[#60758A] leading-relaxed">{item.content}</p>
-                  <span className="mt-2 inline-block text-[11px] text-[#8C9BA8]">{item.createdAt}</span>
-                </div>
-              </div>
-
-              {item.actionUrl && (
-                <Link
-                  to={item.actionUrl}
-                  className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6] shrink-0 ml-4"
-                >
-                  Xem chi tiết →
-                </Link>
-              )}
-            </div>
-          ))
+        {user?.role === "OWNER" && (
+          <button type="button" className={tabClass(tab === "announce")} onClick={() => setTab("announce")}>
+            Đăng thông báo tòa nhà
+          </button>
         )}
       </div>
+
+      {tab === "inbox" && <Inbox showToast={showToast} />}
+      {tab === "preferences" && <Preferences showToast={showToast} />}
+      {tab === "announce" && user?.role === "OWNER" && <Announcement showToast={showToast} />}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ UC-88 / UC-89
+
+function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
+  const { authFetch } = useAuth();
+  const [items, setItems] = useState<NotificationItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [typeFilter, setTypeFilter] = useState<"ALL" | NotificationType>("ALL");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setItems((await notificationApi.list(authFetch)).data);
+    } catch (error) {
+      setLoadError(errorText(error));
+    }
+  }, [authFetch]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const replace = (updated: NotificationItem) =>
+    setItems((current) => current?.map((n) => (n.id === updated.id ? updated : n)) ?? null);
+
+  const markRead = async (item: NotificationItem) => {
+    if (item.isRead) return;
+    try {
+      replace((await notificationApi.markRead(authFetch, item.id)).data);
+      notifyNotificationsChanged();
+    } catch (error) {
+      // AC-03: the notification no longer exists, so the list is reloaded.
+      if (error instanceof NotificationApiError && error.status === 404) void load();
+      showToast({ kind: "error", text: errorText(error) });
+    }
+  };
+
+  const markAllRead = async () => {
+    try {
+      const { data } = await notificationApi.markAllRead(authFetch);
+      const now = new Date().toISOString();
+      setItems((current) => current?.map((n) => (n.isRead ? n : { ...n, isRead: true, readAt: now })) ?? null);
+      notifyNotificationsChanged();
+      showToast({ kind: "success", text: `Đã đánh dấu ${data.markedCount} thông báo là đã đọc.` });
+    } catch (error) {
+      showToast({ kind: "error", text: errorText(error) });
+    }
+  };
+
+  /** UC-89 AC-01: opening a notification marks it read. */
+  const openDetail = (item: NotificationItem) => {
+    setSelectedId(item.id);
+    void markRead(item);
+  };
+
+  const unreadCount = items?.filter((n) => !n.isRead).length ?? 0;
+  // Read from the list so the dialog reflects "mark as read" immediately.
+  const selected = items?.find((n) => n.id === selectedId) ?? null;
+  const filtered = useMemo(
+    () => (items ?? []).filter((n) => (typeFilter === "ALL" || n.type === typeFilter) && (!unreadOnly || !n.isRead)),
+    [items, typeFilter, unreadOnly],
+  );
+
+  if (loadError) {
+    return (
+      <div className="rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center">
+        <p className="text-sm text-[#60758A]">{loadError}</p>
+        <button type="button" onClick={() => void load()} className="mt-4 rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white">
+          Thử lại
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as "ALL" | NotificationType)}
+            className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-2 text-xs font-bold text-[#102A43]"
+          >
+            <option value="ALL">Tất cả loại ({items?.length ?? 0})</option>
+            {NOTIFICATION_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#60758A]">
+            <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
+            Chỉ chưa đọc ({unreadCount})
+          </label>
+        </div>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={markAllRead}
+            className="rounded-xl border border-[#D5E5DD] bg-white px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+          >
+            ✓ Đánh dấu tất cả đã đọc
+          </button>
+        )}
+      </div>
+
+      {items === null ? (
+        <div className="p-8 text-center text-sm text-[#60758A]">Đang tải thông báo...</div>
+      ) : filtered.length === 0 ? (
+        // AC-02 (MSG01): no matching records
+        <div className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center">
+          <p className="text-sm font-semibold text-[#102A43]">Không có thông báo nào.</p>
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {filtered.map((item) => (
+            <li
+              key={item.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => openDetail(item)}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(item))}
+              className={`flex cursor-pointer items-start justify-between rounded-2xl border p-4 transition-all hover:border-[#18B878]/50 ${
+                item.isRead ? "border-[#E1E9E6] bg-white" : "border-emerald-200 bg-[#EEF7F2]/60 shadow-sm"
+              }`}
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <span className={`mt-0.5 shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold ${TYPE_STYLES[item.type] ?? TYPE_STYLES.System}`}>
+                  {TYPE_LABELS[item.type] ?? item.type}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-[#102A43]">{item.title}</h3>
+                    {!item.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-[#18B878]" aria-label="Chưa đọc" />}
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#60758A]">{item.content}</p>
+                  <span className="mt-2 inline-block text-[11px] text-[#8C9BA8]">{formatTime(item.createdAt)}</span>
+                </div>
+              </div>
+              {!item.isRead && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void markRead(item);
+                  }}
+                  className="ml-4 shrink-0 text-[11px] font-bold text-[#18B878] hover:underline"
+                >
+                  Đánh dấu đã đọc
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {selected && <NotificationDetail item={selected} onClose={() => setSelectedId(null)} />}
+    </div>
+  );
+}
+
+/** Full content of one notification (the caller marks it read when it is opened). */
+function NotificationDetail({ item, onClose }: { item: NotificationItem; onClose: () => void }) {
+  const link = actionUrl(item);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="notification-detail-title"
+    >
+      <div className="w-full max-w-lg rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4">
+          <span className={`rounded-lg px-2 py-1 text-[10px] font-bold ${TYPE_STYLES[item.type] ?? TYPE_STYLES.System}`}>
+            {TYPE_LABELS[item.type] ?? item.type}
+          </span>
+          <button type="button" onClick={onClose} aria-label="Đóng" className="text-lg leading-none text-[#8C9BA8] hover:text-[#102A43]">
+            ×
+          </button>
+        </div>
+
+        <h3 id="notification-detail-title" className="mt-3 text-lg font-bold text-[#102A43]">
+          {item.title}
+        </h3>
+        <p className="mt-1 text-[11px] text-[#8C9BA8]">
+          {formatTime(item.createdAt)} ·{" "}
+          {item.isRead ? `Đã đọc${item.readAt ? ` lúc ${formatTime(item.readAt)}` : ""}` : <span className="font-bold text-[#18B878]">Chưa đọc</span>}
+        </p>
+
+        <p className="mt-4 max-h-[50vh] overflow-y-auto whitespace-pre-line rounded-2xl bg-[#F8FAF9] p-4 text-sm leading-relaxed text-[#102A43]">
+          {item.content}
+        </p>
+
+        <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-[#E1E9E6] pt-4">
+          {link && (
+            <Link to={link} className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+              Mở trang liên quan →
+            </Link>
+          )}
+          <button type="button" onClick={onClose} className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a]">
+            Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ UC-90
+
+function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
+  const { authFetch } = useAuth();
+  const [saved, setSaved] = useState<NotificationPreference[] | null>(null);
+  const [draft, setDraft] = useState<NotificationPreference[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    notificationApi
+      .getPreferences(authFetch)
+      .then(({ data }) => {
+        setSaved(data);
+        setDraft(data);
+      })
+      .catch((e) => setError(errorText(e)));
+  }, [authFetch]);
+
+  const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
+
+  const toggle = (type: NotificationType, channel: "inApp" | "push" | "email") =>
+    setDraft((current) => current.map((p) => (p.type === type ? { ...p, [channel]: !p[channel] } : p)));
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const payload = draft.map((p) => (p.type === LOCKED_IN_APP_TYPE ? { ...p, inApp: true } : p));
+      const { data, message } = await notificationApi.savePreferences(authFetch, payload);
+      setSaved(data);
+      setDraft(data);
+      showToast({ kind: "success", text: message ?? "Đã lưu cài đặt." });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!saved) {
+    return <div className="p-8 text-center text-sm text-[#60758A]">{error ?? "Đang tải cài đặt..."}</div>;
+  }
+
+  return (
+    <div className="space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
+      <p className="text-xs text-[#60758A]">
+        Chọn kênh nhận cho từng loại thông báo. Đẩy (push) dành cho ứng dụng di động. Thông báo hệ thống (tài khoản, bảo mật)
+        luôn hiển thị trong ứng dụng.
+      </p>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-[#E1E9E6] text-[11px] uppercase text-[#60758A]">
+            <th className="py-2">Loại thông báo</th>
+            <th className="py-2 text-center">Trong ứng dụng</th>
+            <th className="py-2 text-center">Đẩy (push)</th>
+            <th className="py-2 text-center">Email</th>
+          </tr>
+        </thead>
+        <tbody>
+          {draft.map((p) => (
+            <tr key={p.type} className="border-b border-[#F0F4F2]">
+              <td className="py-3 font-semibold text-[#102A43]">{TYPE_LABELS[p.type] ?? p.type}</td>
+              {(["inApp", "push", "email"] as const).map((channel) => {
+                const locked = channel === "inApp" && p.type === LOCKED_IN_APP_TYPE;
+                return (
+                  <td key={channel} className="py-3 text-center">
+                    <input
+                      type="checkbox"
+                      checked={locked || p[channel]}
+                      disabled={locked}
+                      onChange={() => toggle(p.type, channel)}
+                      aria-label={`${TYPE_LABELS[p.type]} - ${channel}`}
+                      title={locked ? "Thông báo hệ thống luôn hiển thị trong ứng dụng" : undefined}
+                    />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+      <div className="flex justify-end gap-3">
+        <button
+          type="button"
+          disabled={!dirty || saving}
+          onClick={() => setDraft(saved)}
+          className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6] disabled:opacity-50"
+        >
+          Hủy thay đổi
+        </button>
+        <button
+          type="button"
+          disabled={!dirty || saving}
+          onClick={save}
+          className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-50"
+        >
+          {saving ? "Đang lưu..." : "Lưu cài đặt"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ UC-91
+
+const EMPTY_ANNOUNCEMENT: AnnouncementInput = { miniHouseId: "", title: "", content: "" };
+
+function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
+  const { authFetch } = useAuth();
+  const [houses, setHouses] = useState<MiniHouseOption[] | null>(null);
+  const [form, setForm] = useState<AnnouncementInput>(EMPTY_ANNOUNCEMENT);
+  const [errors, setErrors] = useState<AnnouncementErrors>({});
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    notificationApi
+      .listMiniHouses(authFetch)
+      .then(setHouses)
+      .catch((e) => {
+        setHouses([]);
+        setError(errorText(e));
+      });
+  }, [authFetch]);
+
+  /** Updates one field and clears its error. */
+  const edit = (key: keyof AnnouncementInput, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => ({ ...current, [key]: undefined }));
+    setError(null);
+  };
+
+  /** Step 1: validate, then ask for confirmation (MSG06) because an announcement cannot be recalled. */
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const found = validateAnnouncement(form);
+    setErrors(found);
+    setError(null);
+    if (Object.keys(found).length === 0) setConfirming(true);
+  };
+
+  /** Step 2: send. */
+  const publish = async () => {
+    setSending(true);
+    try {
+      const { message } = await notificationApi.publishAnnouncement(authFetch, form);
+      setForm(EMPTY_ANNOUNCEMENT);
+      setConfirming(false);
+      showToast({ kind: "success", text: message ?? "Đã đăng thông báo." });
+    } catch (e) {
+      setConfirming(false);
+      if (e instanceof NotificationApiError && e.field && e.field in form) setErrors({ [e.field]: e.message });
+      else setError(errorText(e));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const houseName = houses?.find((h) => h.id === form.miniHouseId)?.name ?? "";
+  const { title: titleRule, content: contentRule } = ANNOUNCEMENT_RULES;
+  const border = (field: keyof AnnouncementInput) => (errors[field] ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]");
+
+  return (
+    <form onSubmit={submit} noValidate className="max-w-2xl space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
+      <p className="text-xs text-[#60758A]">
+        Thông báo được gửi tới tất cả cư dân đang ở trong Mini-House (ví dụ: cúp điện, lịch vệ sinh).
+      </p>
+      <label className="block">
+        <span className="text-xs font-bold text-[#102A43]">Mini-House *</span>
+        <select
+          value={form.miniHouseId}
+          onChange={(e) => edit("miniHouseId", e.target.value)}
+          className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("miniHouseId")}`}
+        >
+          <option value="">{houses === null ? "Đang tải..." : "— Chọn Mini-House —"}</option>
+          {houses?.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.name}
+            </option>
+          ))}
+        </select>
+        {errors.miniHouseId && <span className="mt-1 block text-[11px] font-semibold text-red-600">{errors.miniHouseId}</span>}
+      </label>
+      <label className="block">
+        <span className="text-xs font-bold text-[#102A43]">
+          Tiêu đề * ({form.title.trim().length}/{titleRule.max}, tối thiểu {titleRule.min})
+        </span>
+        <input
+          type="text"
+          maxLength={titleRule.max}
+          value={form.title}
+          onChange={(e) => edit("title", e.target.value)}
+          className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("title")}`}
+        />
+        {errors.title && <span className="mt-1 block text-[11px] font-semibold text-red-600">{errors.title}</span>}
+      </label>
+      <label className="block">
+        <span className="text-xs font-bold text-[#102A43]">
+          Nội dung * ({form.content.trim().length}/{contentRule.max}, tối thiểu {contentRule.min})
+        </span>
+        <textarea
+          rows={5}
+          maxLength={contentRule.max}
+          value={form.content}
+          onChange={(e) => edit("content", e.target.value)}
+          className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("content")}`}
+        />
+        {errors.content && <span className="mt-1 block text-[11px] font-semibold text-red-600">{errors.content}</span>}
+      </label>
+      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+      <div className="flex justify-end gap-3 border-t border-[#E1E9E6] pt-3">
+        <button
+          type="button"
+          onClick={() => {
+            setForm(EMPTY_ANNOUNCEMENT); // AC-03: cancelling sends nothing
+            setErrors({});
+            setError(null);
+          }}
+          className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+        >
+          Hủy
+        </button>
+        <button
+          type="submit"
+          disabled={sending || houses === null}
+          className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+        >
+          Đăng thông báo
+        </button>
+      </div>
+
+      {confirming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-[#102A43]">Xác nhận đăng thông báo</h3>
+            <p className="mt-2 text-sm text-[#60758A]">
+              Thông báo <b className="text-[#102A43]">“{form.title.trim()}”</b> sẽ được gửi tới tất cả cư dân đang ở tại{" "}
+              <b className="text-[#102A43]">{houseName}</b>. Thông báo đã gửi không thể thu hồi. Bạn có chắc muốn tiếp tục?
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => setConfirming(false)}
+                className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6] disabled:opacity-60"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => void publish()}
+                className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+              >
+                {sending ? "Đang gửi..." : "Xác nhận gửi"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </form>
   );
 }
