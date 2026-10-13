@@ -98,13 +98,12 @@ export function MaintenanceHistoryPage() {
   return (
     <div className="space-y-6">
       <PageBanner
-        eyebrow="Vận hành & Kỹ thuật"
-        code="FE-13"
-        title="Lịch sử Bảo trì"
-        description="Tra cứu toàn bộ hồ sơ sửa chữa, dòng thời gian xử lý của từng yêu cầu, lịch sử theo phòng/thiết bị và đánh giá chi phí."
+        eyebrow="Vận hành & kỹ thuật"
+        title="Lịch sử bảo trì"
+        description="Tra cứu hồ sơ sửa chữa, quá trình xử lý của từng yêu cầu, lịch sử theo phòng và thiết bị, đánh giá chi phí."
         actions={
           <Link to="/maintenance" className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
-            <Icon path={ICONS.wrench} className="h-4 w-4 text-[#126B57]" /> Điều phối bảo trì (FE-11)
+            <Icon path={ICONS.wrench} className="h-4 w-4 text-[#126B57]" /> Điều phối bảo trì
           </Link>
         }
       />
@@ -112,8 +111,8 @@ export function MaintenanceHistoryPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Số hồ sơ" value={stats.total} hint="Theo bộ lọc hiện tại" icon={ICONS.history} />
         <KpiCard label="Đang mở" value={stats.open} hint="Chưa hoàn thành" tone="amber" icon={ICONS.clock} />
-        <KpiCard label="Đã hoàn thành / đóng" value={stats.done} hint="Đã có kết quả xử lý" tone="emerald" icon={ICONS.check} />
-        <KpiCard label="Sửa không thành công" value={stats.failed} hint="Kết quả Failed (BR-35)" tone="rose" icon={ICONS.alert} />
+        <KpiCard label="Hoàn thành hoặc đã đóng" value={stats.done} hint="Đã có kết quả xử lý" tone="emerald" icon={ICONS.check} />
+        <KpiCard label="Sửa không thành công" value={stats.failed} hint="Kỹ thuật viên không khắc phục được" tone="rose" icon={ICONS.alert} />
       </div>
 
       <Card className="space-y-3 p-4">
@@ -122,7 +121,7 @@ export function MaintenanceHistoryPage() {
           onChange={setMode}
           items={[
             { value: "all", label: "Lịch sử chung" },
-            { value: "room", label: "Theo phòng & thiết bị" },
+            { value: "room", label: "Theo phòng và thiết bị" },
           ]}
         />
         {mode === "all" ? (
@@ -160,13 +159,13 @@ export function MaintenanceHistoryPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="text-[11px] font-bold text-[#60758A]">Phòng *
+            <label className="text-[11px] font-bold text-[#60758A]">Phòng
               <select className={inputClass} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
                 <option value="">— Chọn phòng —</option>
                 {allRooms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Thiết bị / hạng mục
+            <label className="text-[11px] font-bold text-[#60758A]">Hạng mục thiết bị
               <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">Tất cả thiết bị</option>
                 {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -192,7 +191,7 @@ export function MaintenanceHistoryPage() {
         ) : items.length === 0 ? (
           <EmptyState
             title={mode === "room" && !roomId ? "Chọn một phòng để xem lịch sử" : "Không có hồ sơ phù hợp"}
-            hint={mode === "room" && !roomId ? "Danh sách phòng lấy từ các hồ sơ bảo trì hiện có." : "Thử đổi bộ lọc."}
+            hint={mode === "room" && !roomId ? "Chỉ những phòng đã có hồ sơ bảo trì mới xuất hiện trong danh sách." : "Hãy thử thay đổi bộ lọc."}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -205,7 +204,7 @@ export function MaintenanceHistoryPage() {
                   <th className="px-4 py-3.5">Kỹ thuật viên</th>
                   <th className="px-4 py-3.5">Kết quả</th>
                   <th className="px-4 py-3.5">Trạng thái</th>
-                  <th className="px-4 py-3.5">Tạo / Hoàn thành</th>
+                  <th className="px-4 py-3.5">Ngày tạo / hoàn thành</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
@@ -246,7 +245,7 @@ export function MaintenanceHistoryPage() {
           onClose={() => setDetailId(null)}
           actions={(d) =>
             isOwner && d.status === "Completed" && !d.assessment ? (
-              <Button size="sm" onClick={() => setAssessTarget(d)}>Đánh giá chi phí & đóng hồ sơ</Button>
+              <Button size="sm" onClick={() => setAssessTarget(d)}>Đánh giá chi phí</Button>
             ) : undefined
           }
         />
