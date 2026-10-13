@@ -9,10 +9,10 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
-  <!-- Tests may see every layer (to swap the database and assert the layer rules). -->
+  <!-- Tests may see every project (to swap the database and assert the architecture rules). -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\SmartLiving.Api\SmartLiving.Api.csproj" />
-    <ProjectReference Include="..\..\src\SmartLiving.BLL\SmartLiving.BLL.csproj" />
-    <ProjectReference Include="..\..\src\SmartLiving.DAL\SmartLiving.DAL.csproj" />
+    <ProjectReference Include="..\..\src\SmartLiving.Infrastructure\SmartLiving.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\SmartLiving.Domain\SmartLiving.Domain.csproj" />
   </ItemGroup>
 </Project>

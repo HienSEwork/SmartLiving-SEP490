@@ -1,16 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- Presentation layer: controllers, middlewares, HTTP setup. References the Business Logic Layer ONLY.
-       DAL types are not visible here (no transitive project references); ArchitectureTests enforce it. -->
+  <!-- Features (vertical slices: endpoint, request/response, handler, mapping per use case), middlewares, HTTP setup.
+       References Infrastructure (and through it Domain). ArchitectureTests enforce the feature boundaries. -->
   <PropertyGroup>
     <RootNamespace>SmartLiving.Api</RootNamespace>
-    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\SmartLiving.BLL\SmartLiving.BLL.csproj" />
+    <ProjectReference Include="..\SmartLiving.Infrastructure\SmartLiving.Infrastructure.csproj" />
+    <ProjectReference Include="..\SmartLiving.Domain\SmartLiving.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="AutoMapper" Version="15.1.1" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.15" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SmartLiving.Tests" />
   </ItemGroup>
 </Project>

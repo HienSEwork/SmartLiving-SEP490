@@ -4,9 +4,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using SmartLiving.DAL.Context;
-using SmartLiving.DAL.Database;
-using SmartLiving.DAL.Models;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Persistence.Database;
 using SmartLiving.Tests.Auth;
 using Xunit;
 
@@ -38,7 +40,7 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
         db.Users.Add(new User(userId, email, "Provider", null, UserRoles.Provider,
             DatabaseInitializer.DemoPasswordHash, UserStatus.Active, DateTime.UtcNow));
-        var profile = new SmartLiving.DAL.Models.ServiceProvider(profileId, userId, "FE18 shop", "0901234567", "Can Tho", 10m, 105m, DateTime.UtcNow);
+        var profile = new SmartLiving.Domain.Entities.ServiceProvider(profileId, userId, "FE18 shop", "0901234567", "Can Tho", 10m, 105m, DateTime.UtcNow);
         if (approved) profile.Review(true, null, DatabaseInitializer.DemoIds.Admin, DateTime.UtcNow);
         db.ServiceProviders.Add(profile); await db.SaveChangesAsync();
         return (await Login(email), userId, profileId);

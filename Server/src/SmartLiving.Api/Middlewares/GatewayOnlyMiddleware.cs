@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using SmartLiving.BLL.DTOs.Common;
+using SmartLiving.Api.Common;
 
 namespace SmartLiving.Api.Middlewares;
 

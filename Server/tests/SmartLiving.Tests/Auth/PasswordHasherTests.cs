@@ -1,4 +1,4 @@
-using SmartLiving.BLL.Security;
+using SmartLiving.Infrastructure.Security;
 using Xunit;
 
 namespace SmartLiving.Tests.Auth;

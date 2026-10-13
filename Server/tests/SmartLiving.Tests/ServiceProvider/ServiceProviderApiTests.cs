@@ -4,9 +4,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using SmartLiving.DAL.Context;
-using SmartLiving.DAL.Database;
-using SmartLiving.DAL.Models;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Persistence.Database;
 using SmartLiving.Tests.Auth;
 using Xunit;
 

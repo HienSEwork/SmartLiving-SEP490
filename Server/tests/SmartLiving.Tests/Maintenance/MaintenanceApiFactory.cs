@@ -12,10 +12,12 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using SmartLiving.BLL.Integrations.Storage;
-using SmartLiving.DAL.Context;
-using SmartLiving.DAL.Database;
-using SmartLiving.DAL.Models;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Infrastructure.Storage;
 
 namespace SmartLiving.Tests.Maintenance;
 

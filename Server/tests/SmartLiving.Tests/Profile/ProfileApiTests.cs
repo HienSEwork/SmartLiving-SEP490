@@ -6,10 +6,12 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using SmartLiving.BLL.Integrations.Storage;
-using SmartLiving.DAL.Context;
-using SmartLiving.DAL.Database;
-using SmartLiving.DAL.Models;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Infrastructure.Storage;
 using SmartLiving.Tests.Auth;
 using Xunit;
 

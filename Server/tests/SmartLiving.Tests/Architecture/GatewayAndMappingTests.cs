@@ -1,6 +1,9 @@
 using System.Net;
 using AutoMapper;
 using Microsoft.Extensions.DependencyInjection;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure;
 using SmartLiving.Tests.Auth;
 using Xunit;
 

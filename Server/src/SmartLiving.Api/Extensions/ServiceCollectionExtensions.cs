@@ -4,9 +4,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using SmartLiving.Api.Features.Auth;
 using SmartLiving.Api.Middlewares;
-using SmartLiving.BLL.Security;
-using SmartLiving.BLL.Services.Interfaces;
+using SmartLiving.Infrastructure.Security;
 
 namespace SmartLiving.Api.Extensions;
 
