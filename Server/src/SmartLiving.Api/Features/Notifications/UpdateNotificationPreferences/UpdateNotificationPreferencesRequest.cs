@@ -5,6 +5,3 @@ public sealed record NotificationPreferenceItem(string? Type, bool InApp, bool P
 
 /// <summary>UC-90 Configure Notification Preferences: the types to change (others keep their current setting).</summary>
 public sealed record UpdateNotificationPreferencesRequest(IReadOnlyList<NotificationPreferenceItem>? Preferences);
-
-/// <summary>UC-91 Publish Building Announcement to the residents of a Mini-House.</summary>
-public sealed record PublishAnnouncementRequest(Guid MiniHouseId, string? Title, string? Content);
