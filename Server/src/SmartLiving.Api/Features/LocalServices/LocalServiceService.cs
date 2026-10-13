@@ -1,7 +1,6 @@
 using AutoMapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using SmartLiving.Api.Features.Administration;
 using SmartLiving.Api.Features.Notifications;
 using SmartLiving.Api.Features.ServiceProviders;
 using SmartLiving.Domain.Constants;
@@ -14,7 +13,7 @@ namespace SmartLiving.Api.Features.LocalServices;
 
 public sealed class LocalServiceService(ILocalServiceRepository localServiceRepository, IMapper mapper,
     IServiceProviderService providers, IServiceCategoryRepository categories, IUnitOfWork unitOfWork,
-    TimeProvider clock, INotificationService notifications, IAdministrationService administration) : ILocalServiceService
+    TimeProvider clock, INotificationService notifications, IUserRepository users) : ILocalServiceService
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private static BusinessException Conflict(string message) => new(ErrorKind.Conflict, "LOCAL_SERVICE_STATUS", message);
@@ -118,7 +117,7 @@ public sealed class LocalServiceService(ILocalServiceRepository localServiceRepo
         if (provider.Status == ProviderStatus.Suspended) throw Conflict("Hồ sơ nhà cung cấp đã ngừng hoạt động.");
         // ServiceProviderResponse intentionally omits UserId; resolve recipient via administration's user list and own profile service.
         Guid? ownerId = null;
-        foreach (var user in (await administration.ListAsync(cancellationToken)).Where(u => u.Role == AppRoles.Provider))
+        foreach (var user in await users.FindAsync(u => u.Role == AppRoles.Provider, cancellationToken))
             if ((await providers.GetMineAsync(user.Id, cancellationToken))?.Id == provider.Id) { ownerId = user.Id; break; }
         if (ownerId is null) throw BusinessException.NotFound("provider account");
         entity.Review(request.Approved, request.Approved ? null : reason, reviewerId, Now);
@@ -187,7 +186,7 @@ public sealed class LocalServiceService(ILocalServiceRepository localServiceRepo
     private static ServiceCategoryResponse MapCategory(ServiceCategory c) => new(c.Id, c.Code, c.Name, c.Icon, c.SortOrder, c.IsActive);
     private async Task NotifyAdmins(LocalService entity, CancellationToken cancellationToken)
     {
-        foreach (var admin in (await administration.ListAsync(cancellationToken)).Where(u => u.Role == AppRoles.Admin && u.Status == UserStatus.Active))
+        foreach (var admin in await users.FindAsync(u => u.Role == AppRoles.Admin && u.Status == UserStatus.Active, cancellationToken))
             await notifications.EnqueueSystemAsync(admin.Id, "Dịch vụ chờ xét duyệt", $"Dịch vụ {entity.Name} đang chờ duyệt.", "LocalService", entity.Id, cancellationToken);
     }
     private async Task Validate(SaveLocalServiceRequest request, Guid providerId, Guid? id, CancellationToken cancellationToken)

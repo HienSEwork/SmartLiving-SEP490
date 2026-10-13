@@ -21,15 +21,22 @@ public static class FeatureRegistration
 
         services.AddSingleton(configuration.GetSection(AuthOptions.Section).Get<AuthOptions>() ?? new AuthOptions());
 
-        // Every {Name}Service in Features/ is exposed as I{Name}Service.
-        foreach (var implementation in typeof(FeatureRegistration).Assembly.GetTypes()
-                     .Where(t => t is { IsClass: true, IsAbstract: false }
-                                 && t.Namespace?.StartsWith(FeaturesNamespace, StringComparison.Ordinal) == true
-                                 && t.Name.EndsWith("Service", StringComparison.Ordinal)))
+        // Every use-case handler ({UseCase}Handler) is injected into its endpoint by its concrete type;
+        // feature services shared by several use cases ({Name}Service) are exposed as I{Name}Service.
+        foreach (var type in typeof(FeatureRegistration).Assembly.GetTypes()
+                     .Where(t => t is { IsClass: true, IsAbstract: false, IsNested: false }
+                                 && t.Namespace?.StartsWith(FeaturesNamespace, StringComparison.Ordinal) == true))
         {
-            var contract = implementation.GetInterface($"I{implementation.Name}")
-                ?? throw new InvalidOperationException($"{implementation.Name} must implement I{implementation.Name}.");
-            services.AddScoped(contract, implementation);
+            if (type.Name.EndsWith("Handler", StringComparison.Ordinal))
+            {
+                services.AddScoped(type);
+            }
+            else if (type.Name.EndsWith("Service", StringComparison.Ordinal))
+            {
+                var contract = type.GetInterface($"I{type.Name}")
+                    ?? throw new InvalidOperationException($"{type.Name} must implement I{type.Name}.");
+                services.AddScoped(contract, type);
+            }
         }
         return services;
     }

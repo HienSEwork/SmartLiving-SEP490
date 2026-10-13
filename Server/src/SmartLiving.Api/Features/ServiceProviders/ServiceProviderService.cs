@@ -2,7 +2,6 @@ using AutoMapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ServiceProvider = SmartLiving.Domain.Entities.ServiceProvider;
-using SmartLiving.Api.Features.Administration;
 using SmartLiving.Api.Features.Notifications;
 using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
@@ -14,7 +13,7 @@ namespace SmartLiving.Api.Features.ServiceProviders;
 
 public sealed class ServiceProviderService(IServiceProviderRepository serviceProviderRepository, IMapper mapper,
     IUnitOfWork unitOfWork, TimeProvider clock, INotificationService notifications,
-    IAdministrationService administration) : IServiceProviderService
+    IUserRepository users) : IServiceProviderService
 {
     public async Task<IReadOnlyList<ServiceProviderResponse>> ListAsync(CancellationToken cancellationToken)
     {
@@ -136,8 +135,8 @@ public sealed class ServiceProviderService(IServiceProviderRepository servicePro
 
     private async Task NotifyAdmins(ServiceProvider entity, CancellationToken cancellationToken)
     {
-        var admins = await administration.ListAsync(cancellationToken);
-        foreach (var admin in admins.Where(user => user.Role == AppRoles.Admin && user.Status == UserStatus.Active))
+        var admins = await users.FindAsync(user => user.Role == AppRoles.Admin && user.Status == UserStatus.Active, cancellationToken);
+        foreach (var admin in admins)
             await notifications.EnqueueSystemAsync(admin.Id, "Hồ sơ nhà cung cấp chờ duyệt",
                 $"Hồ sơ {entity.BusinessName} đang chờ xét duyệt.", "ServiceProvider", entity.Id, cancellationToken);
     }
