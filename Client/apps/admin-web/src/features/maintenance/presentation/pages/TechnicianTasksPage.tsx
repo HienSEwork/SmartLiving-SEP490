@@ -44,6 +44,12 @@ import {
 type Tab = "tasks" | "history";
 const OPEN: TaskProgress[] = ["Assigned", "Accepted", "InProgress"];
 
+const CLOSED_TASK_NOTE: Record<string, string> = {
+  Completed: "Công việc đã hoàn thành, không còn thao tác nào.",
+  Reassigned: "Công việc đã được chuyển cho kỹ thuật viên khác.",
+  Cancelled: "Chủ nhà đã huỷ phân công công việc này.",
+};
+
 /** FE-12 Maintenance Task Management (UC-55 … UC-59) plus the technician's availability (UC-68) and history (UC-63). */
 export function TechnicianTasksPage() {
   const api = useMaintenanceApi();
@@ -102,18 +108,17 @@ export function TechnicianTasksPage() {
     <div className="space-y-6">
       <PageBanner
         eyebrow="Kỹ thuật viên"
-        code="FE-12 • FE-14"
         title="Công việc của tôi"
-        description="Nhận việc được giao, cập nhật tiến độ kèm ảnh, báo cáo kết quả và chi phí khi hoàn thành."
+        description="Nhận việc được giao, cập nhật tiến độ kèm hình ảnh, báo cáo kết quả và chi phí khi hoàn thành."
       />
 
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Trạng thái nhận việc (UC-68)</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Trạng thái nhận việc</div>
           <div className="mt-0.5 text-sm text-[#102A43]">
             {profile ? <><b>{profile.fullName}</b> • {profile.specialty} • {profile.openTaskCount} việc đang mở</> : "Đang tải hồ sơ kỹ thuật viên..."}
           </div>
-          <div className="text-[11px] text-[#8C9BA8]">Chỉ khi “Sẵn sàng” chủ nhà mới giao được việc mới cho bạn.</div>
+          <div className="text-[11px] text-[#8C9BA8]">Chủ nhà chỉ giao được việc mới khi bạn ở trạng thái “Sẵn sàng”.</div>
         </div>
         <div className="flex gap-2">
           {(["Available", "Busy", "Off"] as Availability[]).map((a) => (
@@ -136,8 +141,8 @@ export function TechnicianTasksPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KpiCard label="Chờ nhận việc" value={counts.waiting} hint="Hãy nhận việc để bắt đầu" tone="amber" icon={ICONS.inbox} />
-        <KpiCard label="Đang thực hiện" value={counts.working} hint="Đã nhận / đang sửa" tone="purple" icon={ICONS.wrench} />
-        <KpiCard label="Đã xong (30 ngày)" value={counts.finished} hint="Hoàn thành hoặc không thành công" tone="emerald" icon={ICONS.check} />
+        <KpiCard label="Đang thực hiện" value={counts.working} hint="Đã nhận hoặc đang sửa" tone="purple" icon={ICONS.wrench} />
+        <KpiCard label="Đã xong trong 30 ngày" value={counts.finished} hint="Hoàn thành hoặc không thành công" tone="emerald" icon={ICONS.check} />
       </div>
 
       <ErrorBanner message={error} onClose={() => setError(null)} />
@@ -283,7 +288,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
               )}
             </>
           ) : (
-            <span className="text-[11px] italic text-[#8C9BA8]">Công việc đã kết thúc ({task.assignmentStatus}), không còn thao tác.</span>
+            <span className="text-[11px] italic text-[#8C9BA8]">{CLOSED_TASK_NOTE[task.assignmentStatus] ?? "Công việc đã kết thúc."}</span>
           )
         )
       }

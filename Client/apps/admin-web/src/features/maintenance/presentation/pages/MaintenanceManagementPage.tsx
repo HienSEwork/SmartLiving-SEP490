@@ -119,17 +119,16 @@ export function MaintenanceManagementPage() {
   return (
     <div className="space-y-6">
       <PageBanner
-        eyebrow="Vận hành & Kỹ thuật"
-        code="FE-10 • FE-11"
-        title="Tiếp nhận & Điều phối Bảo trì"
-        description="Xem yêu cầu sửa chữa của cư dân, phân công kỹ thuật viên phù hợp, giao lại hoặc huỷ phân công khi cần."
+        eyebrow="Vận hành & kỹ thuật"
+        title="Điều phối bảo trì"
+        description="Tiếp nhận yêu cầu sửa chữa từ cư dân, phân công kỹ thuật viên phù hợp và theo dõi tiến độ xử lý."
         actions={
           <>
             <Link to="/maintenance/history" className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
-              <Icon path={ICONS.history} className="h-4 w-4 text-[#126B57]" /> Lịch sử bảo trì (FE-13)
+              <Icon path={ICONS.history} className="h-4 w-4 text-[#126B57]" /> Lịch sử bảo trì
             </Link>
             <Link to="/technicians" className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
-              <Icon path={ICONS.users} className="h-4 w-4 text-[#126B57]" /> Kỹ thuật viên (FE-14)
+              <Icon path={ICONS.users} className="h-4 w-4 text-[#126B57]" /> Kỹ thuật viên
             </Link>
           </>
         }
@@ -200,7 +199,7 @@ export function MaintenanceManagementPage() {
                 })),
               ]}
             />
-            <input className={`${inputClass} mt-0 lg:w-72`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm mã, phòng, tiêu đề, cư dân, KTV..." />
+            <input className={`${inputClass} mt-0 lg:w-72`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm theo mã, phòng, tiêu đề, cư dân, kỹ thuật viên" />
           </div>
         )}
       </Card>
@@ -218,12 +217,12 @@ export function MaintenanceManagementPage() {
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
-                  <th className="px-4 py-3.5">Mã số & Vị trí</th>
+                  <th className="px-4 py-3.5">Mã & vị trí</th>
                   <th className="px-4 py-3.5">Nội dung sự cố</th>
                   <th className="px-4 py-3.5">Ưu tiên</th>
                   <th className="px-4 py-3.5">Kỹ thuật viên</th>
                   <th className="px-4 py-3.5">Trạng thái</th>
-                  <th className="px-4 py-3.5">Tạo / Cập nhật</th>
+                  <th className="px-4 py-3.5">Ngày tạo / cập nhật</th>
                   <th className="px-4 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
@@ -337,7 +336,7 @@ function toSummary(d: RequestDetail): RequestSummary {
   };
 }
 
-/** Owner actions allowed by the request state (BR-32: completed work cannot be reassigned or cancelled). */
+/** Owner actions allowed by the request state (completed work cannot be reassigned or cancelled). */
 export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess }: {
   detail: RequestDetail; onAssign: () => void; onReassign: () => void; onCancel: () => void; onAssess: () => void;
 }) {
@@ -349,7 +348,7 @@ export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess 
       {open && <Button size="sm" variant="danger" onClick={onCancel}>Huỷ phân công</Button>}
       {detail.status === "Completed" && !detail.assessment && <Button size="sm" onClick={onAssess}>Đánh giá chi phí</Button>}
       {!["Pending", "Completed"].includes(detail.status) && !open && (
-        <span className="text-[11px] italic text-[#8C9BA8]">Không có thao tác cho trạng thái “{STATUS_LABEL[detail.status]}”.</span>
+        <span className="text-[11px] italic text-[#8C9BA8]">Yêu cầu đang ở trạng thái “{STATUS_LABEL[detail.status]}”, không có thao tác khả dụng.</span>
       )}
     </>
   );

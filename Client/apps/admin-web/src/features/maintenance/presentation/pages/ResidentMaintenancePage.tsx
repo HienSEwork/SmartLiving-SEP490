@@ -78,9 +78,8 @@ export function ResidentMaintenancePage() {
     <div className="space-y-6">
       <PageBanner
         eyebrow="Cư dân"
-        code="FE-10 • FE-13"
         title="Yêu cầu sửa chữa của tôi"
-        description="Báo sự cố trong phòng bạn đang ở, đính kèm ảnh, theo dõi kỹ thuật viên xử lý và xem lại lịch sử sửa chữa."
+        description="Báo sự cố trong phòng bạn đang ở, đính kèm hình ảnh, theo dõi tiến độ xử lý và xem lại lịch sử sửa chữa."
         actions={
           <Button onClick={() => setCreating(true)}>
             <Icon path={ICONS.plus} className="h-4 w-4" /> Báo sự cố mới
@@ -89,9 +88,9 @@ export function ResidentMaintenancePage() {
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <KpiCard label="Đang chờ phân công" value={counts.pending} hint="Bạn còn sửa hoặc huỷ được" tone="blue" icon={ICONS.inbox} />
+        <KpiCard label="Đang chờ phân công" value={counts.pending} hint="Bạn vẫn có thể sửa hoặc huỷ" tone="blue" icon={ICONS.inbox} />
         <KpiCard label="Đang được xử lý" value={counts.progress} hint="Đã có kỹ thuật viên phụ trách" tone="amber" icon={ICONS.wrench} />
-        <KpiCard label="Đã hoàn thành" value={counts.done} hint="Đã sửa xong / đã đóng hồ sơ" tone="emerald" icon={ICONS.check} />
+        <KpiCard label="Đã hoàn thành" value={counts.done} hint="Đã sửa xong hoặc đã đóng hồ sơ" tone="emerald" icon={ICONS.check} />
       </div>
 
       <ErrorBanner message={error} onClose={() => setError(null)} />
@@ -143,7 +142,7 @@ export function ResidentMaintenancePage() {
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-[#60758A]">
                   <span className="flex items-center gap-2"><PriorityBadge priority={r.priority} /> Gửi lúc {formatDateTime(r.createdAt)}</span>
-                  <span>{r.technicianName ? <>KTV: <b className="text-[#102A43]">{r.technicianName}</b></> : "Chưa có kỹ thuật viên"}</span>
+                  <span>{r.technicianName ? <>Kỹ thuật viên: <b className="text-[#102A43]">{r.technicianName}</b></> : "Chưa có kỹ thuật viên"}</span>
                 </div>
               </button>
             ))}
@@ -194,7 +193,7 @@ export function ResidentMaintenancePage() {
                 {d.canCancel && <Button size="sm" variant="danger" onClick={() => setCancelTarget(d)}>Huỷ yêu cầu</Button>}
               </>
             ) : (
-              <span className="text-[11px] italic text-[#8C9BA8]">Yêu cầu đã được tiếp nhận xử lý nên không thể sửa hoặc huỷ.</span>
+              <span className="text-[11px] italic text-[#8C9BA8]">Yêu cầu đã được tiếp nhận xử lý nên không thể chỉnh sửa hoặc huỷ.</span>
             )
           }
         />

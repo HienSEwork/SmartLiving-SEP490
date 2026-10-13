@@ -87,17 +87,13 @@ export function Button({ children, onClick, type = "button", variant = "primary"
 }
 
 // ------------------------------------------------------------------ layout
-export function PageBanner({ eyebrow, code, title, description, actions }: {
-  eyebrow: string; code: string; title: string; description: string; actions?: ReactNode;
+export function PageBanner({ eyebrow, title, description, actions }: {
+  eyebrow: string; title: string; description: string; actions?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-          <span>{eyebrow}</span>
-          <span>•</span>
-          <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">{code}</span>
-        </div>
+        <div className="text-xs font-semibold uppercase tracking-wider text-[#18B878]">{eyebrow}</div>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">{title}</h1>
         <p className="mt-1 text-sm text-[#60758A]">{description}</p>
       </div>

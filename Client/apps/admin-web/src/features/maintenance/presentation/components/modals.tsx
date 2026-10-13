@@ -4,6 +4,7 @@ import {
   CATEGORIES,
   COST_PARTY_LABEL,
   PRIORITY_LABEL,
+  categoryLabel,
   describeError,
   type AssessmentForm,
   type CompleteForm,
@@ -113,7 +114,7 @@ export function AssignModal({ request, mode, currentTechnicianId, onClose, onSub
     >
       <div className="space-y-4">
         <ErrorBanner message={error} onClose={() => setError(null)} />
-        <Field label="Lọc theo chuyên môn" hint={`Chỉ hiện kỹ thuật viên đang hoạt động và sẵn sàng (BR-33). Gợi ý: ${request.category}`}>
+        <Field label="Lọc theo chuyên môn" hint={`Chỉ hiển thị kỹ thuật viên đang hoạt động và sẵn sàng nhận việc. Hạng mục của yêu cầu: ${categoryLabel(request.category)}.`}>
           <input className={inputClass} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: Plumbing, Electrical…" />
         </Field>
 
@@ -247,7 +248,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Huỷ</Button>
-          <Button busy={busy} onClick={submit}>Lưu đánh giá & đóng hồ sơ</Button>
+          <Button busy={busy} onClick={submit}>Lưu và đóng hồ sơ</Button>
         </>
       }
     >
@@ -334,7 +335,7 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
     <Modal
       wide
       title={editing ? `Sửa yêu cầu ${initial!.requestNo}` : "Báo sự cố mới"}
-      subtitle={editing ? "Chỉ sửa được khi yêu cầu còn chờ phân công (BR-31)." : "Yêu cầu được gửi tới chủ nhà của phòng bạn đang ở (BR-08)."}
+      subtitle={editing ? "Bạn chỉ có thể chỉnh sửa khi yêu cầu chưa được phân công." : "Yêu cầu sẽ được gửi tới chủ nhà của phòng bạn đang ở."}
       onClose={onClose}
       footer={
         <>
@@ -345,7 +346,7 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Hạng mục / thiết bị" required>
+        <Field label="Hạng mục thiết bị" required>
           <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
             {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
@@ -371,7 +372,7 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
             <span className="text-xs font-bold text-[#102A43]">Ảnh sự cố</span>
             <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
           </div>
-          <Field label="Mã chẩn đoán AI (tuỳ chọn)" hint="Dán Id kết quả chẩn đoán AI (FE-21) nếu bạn đã chạy trước đó.">
+          <Field label="Mã kết quả chẩn đoán AI (không bắt buộc)" hint="Nếu đã dùng tính năng chẩn đoán AI, dán mã kết quả vào đây để kỹ thuật viên tham khảo.">
             <input className={inputClass} value={aiDiagnosisId} onChange={(e) => setAiDiagnosisId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
           </Field>
         </>
@@ -440,7 +441,7 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
       return;
     }
     if (outcome === "Failed" && !failureReason.trim()) {
-      setError("Kết quả không thành công cần có lý do (BR-35).");
+      setError("Vui lòng nêu lý do khi sửa chữa không thành công.");
       return;
     }
     void run(() =>
