@@ -1,4 +1,5 @@
 using AutoMapper;
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -30,7 +31,7 @@ public sealed class MaintenanceTaskService(
     private const string Failed = "Failed";
 
     // ---------------------------------------------------------------- UC-55 View Assigned Tasks
-    public async Task<IReadOnlyList<MaintenanceTaskSummaryResponse>> ListMineAsync(MaintenanceActor actor,
+    public async Task<IReadOnlyList<MaintenanceTaskSummaryResponse>> ListMineAsync(Actor actor,
         MaintenanceTaskQuery query, CancellationToken cancellationToken)
     {
         var progress = OneOf(query.Status, TaskProgress.All, "status");
@@ -47,14 +48,14 @@ public sealed class MaintenanceTaskService(
     }
 
     // ---------------------------------------------------------------- UC-56 View Task Details
-    public async Task<MaintenanceTaskDetailResponse> GetAsync(MaintenanceActor actor, Guid taskId, CancellationToken cancellationToken)
+    public async Task<MaintenanceTaskDetailResponse> GetAsync(Actor actor, Guid taskId, CancellationToken cancellationToken)
     {
         var row = await GetMyTaskAsync(actor, taskId, cancellationToken);
         return await BuildDetailAsync(row, cancellationToken);
     }
 
     // ---------------------------------------------------------------- UC-57 Accept Maintenance Task
-    public async Task<MaintenanceTaskDetailResponse> AcceptAsync(MaintenanceActor actor, Guid taskId, CancellationToken cancellationToken)
+    public async Task<MaintenanceTaskDetailResponse> AcceptAsync(Actor actor, Guid taskId, CancellationToken cancellationToken)
     {
         var row = await GetMyTaskAsync(actor, taskId, cancellationToken);
         var (task, request) = await LoadOpenTaskAsync(row, cancellationToken);
@@ -78,7 +79,7 @@ public sealed class MaintenanceTaskService(
     }
 
     // ---------------------------------------------------------------- UC-58 Update Task Progress
-    public async Task<MaintenanceTaskDetailResponse> RecordProgressAsync(MaintenanceActor actor, Guid taskId,
+    public async Task<MaintenanceTaskDetailResponse> RecordProgressAsync(Actor actor, Guid taskId,
         TaskProgressRequest request, IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
     {
         var note = Required(request.Note, "note", "note", 1000);
@@ -103,7 +104,7 @@ public sealed class MaintenanceTaskService(
     }
 
     // ---------------------------------------------------------------- UC-59 Complete Maintenance Task
-    public async Task<MaintenanceTaskDetailResponse> CompleteAsync(MaintenanceActor actor, Guid taskId,
+    public async Task<MaintenanceTaskDetailResponse> CompleteAsync(Actor actor, Guid taskId,
         CompleteTaskRequest request, IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
     {
         var outcome = OneOf(request.Outcome, [Success, Failed], "outcome")
@@ -145,12 +146,12 @@ public sealed class MaintenanceTaskService(
     }
 
     // ---------------------------------------------------------------- helpers
-    private async Task<Technician> GetMyProfileAsync(MaintenanceActor actor, CancellationToken cancellationToken) =>
+    private async Task<Technician> GetMyProfileAsync(Actor actor, CancellationToken cancellationToken) =>
         await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken)
         ?? throw BusinessException.NotFound("technician profile");
 
     /// <summary>BR-34: a technician works only on tasks assigned to them.</summary>
-    private async Task<MaintenanceTaskRow> GetMyTaskAsync(MaintenanceActor actor, Guid taskId, CancellationToken cancellationToken)
+    private async Task<MaintenanceTaskRow> GetMyTaskAsync(Actor actor, Guid taskId, CancellationToken cancellationToken)
     {
         var technician = await GetMyProfileAsync(actor, cancellationToken);
         var row = await taskRepository.GetRowAsync(taskId, cancellationToken) ?? throw BusinessException.NotFound("task");

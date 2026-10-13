@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutoMapper;
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
@@ -30,7 +31,7 @@ public sealed class MaintenanceService(
     : MaintenanceServiceBase(requestRepository, eventRepository, notificationRepository, unitOfWork, clock), IMaintenanceService
 {
     // ---------------------------------------------------------------- UC-45 Create Maintenance Request
-    public async Task<MaintenanceRequestDetailResponse> CreateAsync(MaintenanceActor actor, CreateMaintenanceRequest request,
+    public async Task<MaintenanceRequestDetailResponse> CreateAsync(Actor actor, CreateMaintenanceRequest request,
         IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
     {
         var category = Required(request.Category, "category", "category", 50);
@@ -80,7 +81,7 @@ public sealed class MaintenanceService(
     }
 
     // ---------------------------------------------------------------- UC-46 View Maintenance Requests
-    public async Task<IReadOnlyList<MaintenanceRequestSummaryResponse>> ListAsync(MaintenanceActor actor,
+    public async Task<IReadOnlyList<MaintenanceRequestSummaryResponse>> ListAsync(Actor actor,
         MaintenanceRequestQuery query, CancellationToken cancellationToken)
     {
         var status = OneOf(query.Status, MaintenanceRequestStatus.All, "status");
@@ -101,7 +102,7 @@ public sealed class MaintenanceService(
     }
 
     // ---------------------------------------------------------------- UC-47 / UC-61 details
-    public async Task<MaintenanceRequestDetailResponse> GetDetailAsync(MaintenanceActor actor, Guid id, CancellationToken cancellationToken)
+    public async Task<MaintenanceRequestDetailResponse> GetDetailAsync(Actor actor, Guid id, CancellationToken cancellationToken)
     {
         var scope = await GetScopeAsync(id, cancellationToken);
         var assignments = await assignmentRepository.ListForRequestAsync(id, cancellationToken);
@@ -136,7 +137,7 @@ public sealed class MaintenanceService(
     }
 
     // ---------------------------------------------------------------- UC-48 Update Maintenance Request
-    public async Task<MaintenanceRequestDetailResponse> UpdateAsync(MaintenanceActor actor, Guid id, UpdateMaintenanceRequest request,
+    public async Task<MaintenanceRequestDetailResponse> UpdateAsync(Actor actor, Guid id, UpdateMaintenanceRequest request,
         CancellationToken cancellationToken)
     {
         var scope = await GetScopeAsync(id, cancellationToken);
@@ -170,7 +171,7 @@ public sealed class MaintenanceService(
     }
 
     // ---------------------------------------------------------------- UC-49 Cancel Maintenance Request
-    public async Task<MaintenanceRequestDetailResponse> CancelAsync(MaintenanceActor actor, Guid id, CancelMaintenanceRequest request,
+    public async Task<MaintenanceRequestDetailResponse> CancelAsync(Actor actor, Guid id, CancelMaintenanceRequest request,
         CancellationToken cancellationToken)
     {
         var scope = await GetScopeAsync(id, cancellationToken);
@@ -229,7 +230,7 @@ public sealed class MaintenanceService(
         return prefix + next.ToString("D4", CultureInfo.InvariantCulture);
     }
 
-    private async Task<bool> CanViewAsync(MaintenanceRequestScope scope, MaintenanceActor actor,
+    private async Task<bool> CanViewAsync(MaintenanceRequestScope scope, Actor actor,
         IReadOnlyList<MaintenanceAssignmentRow> assignments, CancellationToken cancellationToken)
     {
         switch (actor.Role)

@@ -2,9 +2,6 @@ using SmartLiving.Domain.Entities;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>Signed-in user performing a maintenance action (id from the <c>sub</c> claim, role from the <c>role</c> claim).</summary>
-public sealed record MaintenanceActor(Guid UserId, string Role);
-
 /// <summary>Image uploaded with a request, a progress update or a completion report. The caller owns <see cref="Content"/>.</summary>
 public sealed record UploadedFile(string FileName, string ContentType, long Length, Stream Content);
 

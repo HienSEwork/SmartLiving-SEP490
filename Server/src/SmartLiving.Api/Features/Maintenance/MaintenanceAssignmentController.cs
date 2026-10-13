@@ -21,14 +21,14 @@ public sealed class MaintenanceAssignmentController(IMaintenanceAssignmentServic
     [Authorize(Roles = AppRoles.OwnerOrAdmin)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<MaintenanceRequestSummaryResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Board([FromQuery] MaintenanceBoardQuery query, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await assignmentService.GetBoardAsync(User.GetMaintenanceActor(), query, cancellationToken)));
+        Ok(ApiResponse.Ok(await assignmentService.GetBoardAsync(User.GetActor(), query, cancellationToken)));
 
     /// <summary>UC-52 Assign Technician.</summary>
     [HttpPost("requests/{id:guid}/assign")]
     [Authorize(Roles = AppRoles.Owner)]
     [ProducesResponseType(typeof(ApiResponse<MaintenanceRequestDetailResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Assign(Guid id, AssignTechnicianRequest request, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await assignmentService.AssignAsync(User.GetMaintenanceActor(), id, request, cancellationToken),
+        Ok(ApiResponse.Ok(await assignmentService.AssignAsync(User.GetActor(), id, request, cancellationToken),
             "The technician has been assigned."));
 
     /// <summary>UC-53 Reassign Technician.</summary>
@@ -36,7 +36,7 @@ public sealed class MaintenanceAssignmentController(IMaintenanceAssignmentServic
     [Authorize(Roles = AppRoles.Owner)]
     [ProducesResponseType(typeof(ApiResponse<MaintenanceRequestDetailResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Reassign(Guid id, ReassignTechnicianRequest request, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await assignmentService.ReassignAsync(User.GetMaintenanceActor(), id, request, cancellationToken),
+        Ok(ApiResponse.Ok(await assignmentService.ReassignAsync(User.GetActor(), id, request, cancellationToken),
             "The request has been reassigned."));
 
     /// <summary>UC-54 Cancel Maintenance Assignment (the request returns to Pending).</summary>
@@ -44,6 +44,6 @@ public sealed class MaintenanceAssignmentController(IMaintenanceAssignmentServic
     [Authorize(Roles = AppRoles.Owner)]
     [ProducesResponseType(typeof(ApiResponse<MaintenanceRequestDetailResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Cancel(Guid id, CancelMaintenanceRequest? request, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await assignmentService.CancelAsync(User.GetMaintenanceActor(), id,
+        Ok(ApiResponse.Ok(await assignmentService.CancelAsync(User.GetActor(), id,
             request ?? new CancelMaintenanceRequest(null), cancellationToken), "The assignment has been cancelled."));
 }

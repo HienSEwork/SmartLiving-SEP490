@@ -29,7 +29,7 @@ public sealed class MaintenanceController(IMaintenanceService maintenanceService
         var request = new CreateMaintenanceRequest(form.RoomId, form.Category, form.Title, form.Description, form.Priority,
             form.PreferredTime, form.AiDiagnosisId);
         var result = await form.Images.WithUploadsAsync(images =>
-            maintenanceService.CreateAsync(User.GetMaintenanceActor(), request, images, cancellationToken));
+            maintenanceService.CreateAsync(User.GetActor(), request, images, cancellationToken));
         return StatusCode(StatusCodes.Status201Created, ApiResponse.Ok(result, "Your maintenance request has been submitted."));
     }
 
@@ -38,14 +38,14 @@ public sealed class MaintenanceController(IMaintenanceService maintenanceService
     [Authorize(Roles = Viewers)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<MaintenanceRequestSummaryResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] MaintenanceRequestQuery query, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await maintenanceService.ListAsync(User.GetMaintenanceActor(), query, cancellationToken)));
+        Ok(ApiResponse.Ok(await maintenanceService.ListAsync(User.GetActor(), query, cancellationToken)));
 
     /// <summary>UC-47 View Maintenance Request Details.</summary>
     [HttpGet("{id:guid}")]
     [Authorize(Roles = Viewers + "," + AppRoles.Technician)]
     [ProducesResponseType(typeof(ApiResponse<MaintenanceRequestDetailResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await maintenanceService.GetDetailAsync(User.GetMaintenanceActor(), id, cancellationToken)));
+        Ok(ApiResponse.Ok(await maintenanceService.GetDetailAsync(User.GetActor(), id, cancellationToken)));
 
     /// <summary>UC-48 Update Maintenance Request (only while Pending and unassigned).</summary>
     [HttpPut("{id:guid}")]
@@ -53,7 +53,7 @@ public sealed class MaintenanceController(IMaintenanceService maintenanceService
     [ProducesResponseType(typeof(ApiResponse<MaintenanceRequestDetailResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, UpdateMaintenanceRequest request, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await maintenanceService.UpdateAsync(User.GetMaintenanceActor(), id, request, cancellationToken),
+        Ok(ApiResponse.Ok(await maintenanceService.UpdateAsync(User.GetActor(), id, request, cancellationToken),
             "Your maintenance request has been updated."));
 
     /// <summary>UC-49 Cancel Maintenance Request (only while Pending).</summary>
@@ -62,7 +62,7 @@ public sealed class MaintenanceController(IMaintenanceService maintenanceService
     [ProducesResponseType(typeof(ApiResponse<MaintenanceRequestDetailResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Cancel(Guid id, CancelMaintenanceRequest? request, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await maintenanceService.CancelAsync(User.GetMaintenanceActor(), id,
+        Ok(ApiResponse.Ok(await maintenanceService.CancelAsync(User.GetActor(), id,
             request ?? new CancelMaintenanceRequest(null), cancellationToken), "Your maintenance request has been cancelled."));
 }
 

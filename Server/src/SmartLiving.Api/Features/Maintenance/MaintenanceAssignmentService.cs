@@ -1,4 +1,5 @@
 using AutoMapper;
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
@@ -22,7 +23,7 @@ public sealed class MaintenanceAssignmentService(
     : MaintenanceServiceBase(requestRepository, eventRepository, notificationRepository, unitOfWork, clock), IMaintenanceAssignmentService
 {
     // ---------------------------------------------------------------- UC-50 View Pending Maintenance Requests
-    public async Task<IReadOnlyList<MaintenanceRequestSummaryResponse>> GetBoardAsync(MaintenanceActor actor,
+    public async Task<IReadOnlyList<MaintenanceRequestSummaryResponse>> GetBoardAsync(Actor actor,
         MaintenanceBoardQuery query, CancellationToken cancellationToken)
     {
         var sortBy = OneOf(query.SortBy, ["priority", "createdAt"], "sortBy") ?? "priority";
@@ -46,7 +47,7 @@ public sealed class MaintenanceAssignmentService(
     }
 
     // ---------------------------------------------------------------- UC-52 Assign Technician
-    public async Task<MaintenanceRequestDetailResponse> AssignAsync(MaintenanceActor actor, Guid requestId,
+    public async Task<MaintenanceRequestDetailResponse> AssignAsync(Actor actor, Guid requestId,
         AssignTechnicianRequest request, CancellationToken cancellationToken)
     {
         var scope = await GetScopeAsync(requestId, cancellationToken);
@@ -78,7 +79,7 @@ public sealed class MaintenanceAssignmentService(
     }
 
     // ---------------------------------------------------------------- UC-53 Reassign Technician
-    public async Task<MaintenanceRequestDetailResponse> ReassignAsync(MaintenanceActor actor, Guid assignmentId,
+    public async Task<MaintenanceRequestDetailResponse> ReassignAsync(Actor actor, Guid assignmentId,
         ReassignTechnicianRequest request, CancellationToken cancellationToken)
     {
         var (current, scope) = await GetOwnedAssignmentAsync(actor, assignmentId, cancellationToken);
@@ -117,7 +118,7 @@ public sealed class MaintenanceAssignmentService(
     }
 
     // ---------------------------------------------------------------- UC-54 Cancel Maintenance Assignment
-    public async Task<MaintenanceRequestDetailResponse> CancelAsync(MaintenanceActor actor, Guid assignmentId,
+    public async Task<MaintenanceRequestDetailResponse> CancelAsync(Actor actor, Guid assignmentId,
         CancelMaintenanceRequest request, CancellationToken cancellationToken)
     {
         var (assignment, _) = await GetOwnedAssignmentAsync(actor, assignmentId, cancellationToken);
@@ -194,7 +195,7 @@ public sealed class MaintenanceAssignmentService(
     }
 
     private async Task<(MaintenanceAssignment Assignment, MaintenanceRequestScope Scope)> GetOwnedAssignmentAsync(
-        MaintenanceActor actor, Guid assignmentId, CancellationToken cancellationToken)
+        Actor actor, Guid assignmentId, CancellationToken cancellationToken)
     {
         var assignment = await assignmentRepository.GetByIdAsync(assignmentId, cancellationToken)
                          ?? throw BusinessException.NotFound("assignment");

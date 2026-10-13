@@ -20,20 +20,20 @@ public sealed class MaintenanceTaskController(IMaintenanceTaskService taskServic
     [HttpGet("mine")]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<MaintenanceTaskSummaryResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Mine([FromQuery] MaintenanceTaskQuery query, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await taskService.ListMineAsync(User.GetMaintenanceActor(), query, cancellationToken)));
+        Ok(ApiResponse.Ok(await taskService.ListMineAsync(User.GetActor(), query, cancellationToken)));
 
     /// <summary>UC-56 View Task Details.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<MaintenanceTaskDetailResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await taskService.GetAsync(User.GetMaintenanceActor(), id, cancellationToken)));
+        Ok(ApiResponse.Ok(await taskService.GetAsync(User.GetActor(), id, cancellationToken)));
 
     /// <summary>UC-57 Accept Maintenance Task.</summary>
     [HttpPost("{id:guid}/accept")]
     [ProducesResponseType(typeof(ApiResponse<MaintenanceTaskDetailResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Accept(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await taskService.AcceptAsync(User.GetMaintenanceActor(), id, cancellationToken), "Task accepted."));
+        Ok(ApiResponse.Ok(await taskService.AcceptAsync(User.GetActor(), id, cancellationToken), "Task accepted."));
 
     /// <summary>UC-58 Update Task Progress (multipart form: note and up to 5 photos).</summary>
     [HttpPost("{id:guid}/progress")]
@@ -44,7 +44,7 @@ public sealed class MaintenanceTaskController(IMaintenanceTaskService taskServic
     public async Task<IActionResult> Progress(Guid id, [FromForm] TaskProgressForm form, CancellationToken cancellationToken)
     {
         var result = await form.Images.WithUploadsAsync(images =>
-            taskService.RecordProgressAsync(User.GetMaintenanceActor(), id, new TaskProgressRequest(form.Note), images, cancellationToken));
+            taskService.RecordProgressAsync(User.GetActor(), id, new TaskProgressRequest(form.Note), images, cancellationToken));
         return Ok(ApiResponse.Ok(result, "Progress has been recorded."));
     }
 
@@ -58,7 +58,7 @@ public sealed class MaintenanceTaskController(IMaintenanceTaskService taskServic
     {
         var request = new CompleteTaskRequest(form.Outcome, form.Result, form.FailureReason, form.MaterialCost, form.LaborCost);
         var result = await form.Images.WithUploadsAsync(images =>
-            taskService.CompleteAsync(User.GetMaintenanceActor(), id, request, images, cancellationToken));
+            taskService.CompleteAsync(User.GetActor(), id, request, images, cancellationToken));
         return Ok(ApiResponse.Ok(result, "The task has been completed."));
     }
 }

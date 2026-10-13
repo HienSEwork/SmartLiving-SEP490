@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
@@ -40,10 +41,10 @@ public abstract class MaintenanceServiceBase(
         await requestRepository.GetScopeAsync(requestId, cancellationToken)
         ?? throw BusinessException.NotFound("maintenance request");
 
-    protected static bool IsOwnerOf(MaintenanceRequestScope scope, MaintenanceActor actor) =>
+    protected static bool IsOwnerOf(MaintenanceRequestScope scope, Actor actor) =>
         actor.Role == AppRoles.Owner && scope.OwnerId == actor.UserId;
 
-    protected static bool IsResidentOf(MaintenanceRequestScope scope, MaintenanceActor actor) =>
+    protected static bool IsResidentOf(MaintenanceRequestScope scope, Actor actor) =>
         actor.Role == AppRoles.Resident && scope.ResidentUserId == actor.UserId;
 
     /// <summary>Tracked request; callers have already checked the scope.</summary>

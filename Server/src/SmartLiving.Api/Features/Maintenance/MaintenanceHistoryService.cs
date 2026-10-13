@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutoMapper;
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
@@ -27,7 +28,7 @@ public sealed class MaintenanceHistoryService(
     private const decimal MaxAmount = 1_000_000_000_000m;
 
     // ---------------------------------------------------------------- UC-60 View Maintenance History
-    public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> ListAsync(MaintenanceActor actor,
+    public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> ListAsync(Actor actor,
         MaintenanceHistoryQuery query, CancellationToken cancellationToken)
     {
         var status = OneOf(query.Status, MaintenanceRequestStatus.All, "status");
@@ -49,11 +50,11 @@ public sealed class MaintenanceHistoryService(
     }
 
     // ---------------------------------------------------------------- UC-61 View Maintenance Record Details
-    public Task<MaintenanceRequestDetailResponse> GetRecordAsync(MaintenanceActor actor, Guid id, CancellationToken cancellationToken) =>
+    public Task<MaintenanceRequestDetailResponse> GetRecordAsync(Actor actor, Guid id, CancellationToken cancellationToken) =>
         maintenanceService.GetDetailAsync(actor, id, cancellationToken);
 
     // ---------------------------------------------------------------- UC-62 View Room and Equipment Maintenance History
-    public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> ListForRoomAsync(MaintenanceActor actor, Guid roomId,
+    public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> ListForRoomAsync(Actor actor, Guid roomId,
         string? category, CancellationToken cancellationToken)
     {
         var room = await roomRepository.GetByIdAsync(roomId, cancellationToken) ?? throw BusinessException.NotFound("room");
@@ -70,7 +71,7 @@ public sealed class MaintenanceHistoryService(
     }
 
     // ---------------------------------------------------------------- UC-63 View My Maintenance History
-    public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> ListMineAsync(MaintenanceActor actor,
+    public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> ListMineAsync(Actor actor,
         CancellationToken cancellationToken)
     {
         if (actor.Role != AppRoles.Technician)
@@ -105,7 +106,7 @@ public sealed class MaintenanceHistoryService(
     }
 
     // ---------------------------------------------------------------- UC-64 Record Maintenance Assessment
-    public async Task<MaintenanceRequestDetailResponse> RecordAssessmentAsync(MaintenanceActor actor, Guid id,
+    public async Task<MaintenanceRequestDetailResponse> RecordAssessmentAsync(Actor actor, Guid id,
         RecordAssessmentRequest request, CancellationToken cancellationToken)
     {
         var scope = await GetScopeAsync(id, cancellationToken);
