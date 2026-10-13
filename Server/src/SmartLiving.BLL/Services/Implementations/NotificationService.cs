@@ -258,4 +258,8 @@ public sealed partial class NotificationService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Push delivery of a {Type} notification to user {UserId} failed; the in-app notification is kept.")]
     private static partial void LogPushFailed(ILogger logger, Exception exception, string type, Guid userId);
+
+    public Task EnqueueSystemAsync(Guid userId, string title, string content, string referenceType, Guid referenceId, CancellationToken cancellationToken) =>
+        notificationRepository.AddAsync(new AppNotification(Guid.NewGuid(), userId, NotificationType.System,
+            title, content, referenceType, referenceId, clock.GetUtcNow().UtcDateTime), cancellationToken);
 }

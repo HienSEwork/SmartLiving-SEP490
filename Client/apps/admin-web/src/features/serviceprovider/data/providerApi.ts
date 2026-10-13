@@ -6,73 +6,6 @@ import type {
   ServiceOrderItem,
 } from "../domain/provider";
 
-const MOCK_PROVIDERS: ServiceProviderItem[] = [
-  {
-    id: "pv-01",
-    businessName: "Đại lý Nước Khoáng Tinh Khiết Lavie & Vĩnh Hảo",
-    phone: "02838991234",
-    address: "12 Quốc Hương, Thảo Điền, TP. Thủ Đức",
-    description: "Nhà phân phối chính hãng bình nước 19L/20L Lavie, Vĩnh Hảo, Ion Life. Cam kết giao tận cửa phòng trong 30 phút.",
-    status: "VERIFIED",
-    rating: 4.9,
-    reviewCount: 142,
-    activeServicesCount: 3,
-    operatingHours: "07:30 - 20:00 (Hàng ngày)",
-    verifiedAt: "2024-01-15T08:00:00Z",
-  },
-  {
-    id: "pv-02",
-    businessName: "Hệ Thống Giặt Sấy Wash & Wow Express",
-    phone: "0908123456",
-    address: "45 Xuân Thủy, Thảo Điền, TP. Thủ Đức",
-    description: "Chuyên giặt sấy sấy khô cao cấp bằng máy sấy công nghiệp Electrolux, nước giặt xả Comfort/Ariel chuẩn sạch khuẩn.",
-    status: "VERIFIED",
-    rating: 4.8,
-    reviewCount: 98,
-    activeServicesCount: 2,
-    operatingHours: "06:30 - 22:00",
-    verifiedAt: "2024-02-10T10:00:00Z",
-  },
-  {
-    id: "pv-03",
-    businessName: "Dịch Vụ Vệ Sinh Nhà Cửa & Căn Hộ GreenClean",
-    phone: "0934567890",
-    address: "88 Trần Não, P. An Khánh, TP. Thủ Đức",
-    description: "Dọn dẹp phòng định kỳ, tổng vệ sinh sâu bàn giao phòng, giặt đệm sofa bằng máy hơi nước nóng 140°C diệt ve bọ.",
-    status: "VERIFIED",
-    rating: 4.9,
-    reviewCount: 76,
-    activeServicesCount: 3,
-    operatingHours: "08:00 - 18:00",
-    verifiedAt: "2024-03-01T09:00:00Z",
-  },
-  {
-    id: "pv-04",
-    businessName: "Tiệm Cứu Hộ & Sửa Chữa Xe Máy Minh Toàn",
-    phone: "0977889900",
-    address: "32 Nguyễn Văn Hưởng, Thảo Điền",
-    description: "Cứu hộ vá xe không ruột tận hầm, thay nhớt Motul/Castrol chính hãng, kiểm tra ắc quy xe tay ga tại chỗ.",
-    status: "VERIFIED",
-    rating: 4.7,
-    reviewCount: 54,
-    activeServicesCount: 2,
-    operatingHours: "07:00 - 21:00",
-    verifiedAt: "2024-03-15T14:00:00Z",
-  },
-  {
-    id: "pv-05",
-    businessName: "Cửa hàng Thực Phẩm Sạch & Giao Nhanh Nông Xanh",
-    phone: "0918765432",
-    address: "15 Thảo Điền, TP. Thủ Đức",
-    description: "Rau củ chuẩn VietGAP, trái cây tươi miệt vườn, thịt heo CP, trứng gà sạch. Giao nhanh 15 phút.",
-    status: "PENDING",
-    rating: 4.5,
-    reviewCount: 19,
-    activeServicesCount: 1,
-    operatingHours: "06:00 - 20:30",
-  },
-];
-
 const MOCK_SERVICES: LocalServiceItem[] = [
   {
     id: "srv-01",
@@ -209,26 +142,26 @@ export const providerApi = {
         if (res.ok) {
           const json = await res.json();
           const list = json?.data ?? json;
-          if (Array.isArray(list) && list.length > 0) {
+          if (Array.isArray(list)) {
             return list.map((item: any, idx: number) => ({
               id: item.id || `pv-${idx}`,
               businessName: item.businessName || "Nhà cung cấp dịch vụ",
               phone: item.phone || "0900000000",
               address: item.address || "TP. Hồ Chí Minh",
               description: item.description,
-              status: (item.status as any) || "VERIFIED",
-              rating: 4.8,
-              reviewCount: 35,
-              activeServicesCount: 2,
-              operatingHours: "08:00 - 20:00",
+              status: item.status === "Approved" ? "VERIFIED" : item.status === "Suspended" ? "SUSPENDED" : "PENDING",
+              rating: 0,
+              reviewCount: 0,
+              activeServicesCount: 0,
+              operatingHours: item.operatingHours || "Chưa bổ sung",
             }));
           }
         }
       }
     } catch {
-      // Graceful fallback to mock data
+      throw new Error("Không thể tải nhà cung cấp. Vui lòng thử lại.");
     }
-    return MOCK_PROVIDERS;
+    throw new Error("Không thể tải nhà cung cấp. Vui lòng kiểm tra phiên đăng nhập.");
   },
 
   async listServices(token?: string | null): Promise<LocalServiceItem[]> {
@@ -240,7 +173,7 @@ export const providerApi = {
         if (res.ok) {
           const json = await res.json();
           const list = json?.data ?? json;
-          if (Array.isArray(list) && list.length > 0) {
+          if (Array.isArray(list)) {
             return list.map((item: any, idx: number) => ({
               id: item.id || `srv-${idx}`,
               providerId: item.providerId || "pv-01",
@@ -260,9 +193,9 @@ export const providerApi = {
         }
       }
     } catch {
-      // Graceful fallback to mock data
+      throw new Error("Không thể tải dịch vụ. Vui lòng thử lại.");
     }
-    return MOCK_SERVICES;
+    throw new Error("Không thể tải dịch vụ. Vui lòng kiểm tra phiên đăng nhập.");
   },
 
   async listOrders(): Promise<ServiceOrderItem[]> {
@@ -290,15 +223,4 @@ export const providerApi = {
     return newOrder;
   },
 
-  async registerProvider(payload: Omit<ServiceProviderItem, "id" | "rating" | "reviewCount" | "activeServicesCount">): Promise<ServiceProviderItem> {
-    const newProvider: ServiceProviderItem = {
-      ...payload,
-      id: `pv-${Date.now()}`,
-      rating: 5.0,
-      reviewCount: 1,
-      activeServicesCount: 1,
-    };
-    MOCK_PROVIDERS.unshift(newProvider);
-    return newProvider;
-  },
 };

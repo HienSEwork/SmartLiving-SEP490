@@ -33,4 +33,18 @@ public sealed class Room
         Id = id; MiniHouseId = miniHouseId; RoomCode = roomCode; Floor = floor; Area = area;
         MonthlyPrice = monthlyPrice; Capacity = capacity; CreatedAt = now; UpdatedAt = now;
     }
+
+    public void UpdateDetails(string roomCode, int? floor, decimal? area, decimal monthlyPrice, int capacity,
+        string? electricMeterCode, string? waterMeterCode, string? description, string status, DateTime now)
+    {
+        RoomCode = roomCode; Floor = floor; Area = area; MonthlyPrice = monthlyPrice; Capacity = capacity;
+        ElectricMeterCode = electricMeterCode; WaterMeterCode = waterMeterCode; Description = description;
+        Status = status; UpdatedAt = now;
+    }
+
+    public void Deactivate(DateTime now)
+    {
+        Status = RoomStatus.Inactive;
+        UpdatedAt = now;
+    }
 }
