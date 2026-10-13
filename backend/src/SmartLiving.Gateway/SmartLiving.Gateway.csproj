@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <PropertyGroup>
-    <RootNamespace>SmartLiving.Gateway</RootNamespace>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Yarp.ReverseProxy" Version="2.2.0" />
-  </ItemGroup>
-</Project>
