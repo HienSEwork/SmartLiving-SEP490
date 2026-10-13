@@ -1,8 +1,8 @@
 using SmartLiving.Api.Extensions;
 using SmartLiving.Api.Middlewares;
-using SmartLiving.BLL;
+using SmartLiving.Infrastructure;
 
-// Presentation layer. References the Business Logic Layer only; clients reach it through SmartLiving.Gateway.
+// Core API host: feature slices + infrastructure. Clients reach it only through SmartLiving.Gateway.
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
@@ -10,7 +10,8 @@ builder.Services.AddSwaggerWithJwt();
 builder.Services.AddJwtAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddAuthRateLimiting();
 builder.Services.AddGatewayIntegration(builder.Configuration);
-builder.Services.AddBusinessLogicLayer(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddFeatures(builder.Configuration);
 
 var app = builder.Build();
 
@@ -27,7 +28,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-await app.Services.InitializeBusinessLogicLayerAsync();
+await app.Services.InitializeInfrastructureAsync();
 
 app.Run();
 

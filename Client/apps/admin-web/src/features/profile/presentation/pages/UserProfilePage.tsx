@@ -1,53 +1,228 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { UserProfile } from "../../domain/entities/profile";
-import { fetchProfile } from "../../data/datasources/profileApi";
+import { useAuth } from "../../../auth";
+import {
+  AVATAR_RULE,
+  DOC_STATUS_LABELS,
+  DOC_TYPE_LABELS,
+  GENDER_LABELS,
+  IDENTITY_DOC_RULE,
+  isUnchanged,
+  PROFILE_RULES,
+  validateFile,
+  validateProfile,
+  type FieldErrors,
+  type Gender,
+  type IdentityDocType,
+  type IdentityDocument,
+  type UpdateProfileInput,
+  type UserProfile,
+} from "../../domain/entities/profile";
+import { profileApi, ProfileApiError } from "../../data/datasources/profileApi";
 
+type Toast = { kind: "success" | "error"; text: string };
+
+const inputClass =
+  "mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none";
+
+function errorText(error: unknown): string {
+  return error instanceof ProfileApiError ? error.message : "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
+}
+
+function toInput(profile: UserProfile): UpdateProfileInput {
+  return {
+    displayName: profile.displayName,
+    phone: profile.phone ?? "",
+    dateOfBirth: profile.dateOfBirth ?? "",
+    gender: profile.gender ?? "",
+    address: profile.address ?? "",
+  };
+}
+
+/** yyyy-MM-dd of today minus `years`, in local time (bounds of the date-of-birth picker). */
+function isoDateYearsAgo(years: number): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - years);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("vi-VN");
+}
+
+/** FE-02 Profile Management: UC-07 view, UC-08 update, UC-09 avatar, UC-10 identity documents (residents). */
 export function UserProfilePage() {
+  const { authFetch } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editName, setEditName] = useState("");
-  const [editPhone, setEditPhone] = useState("");
-  const [editAddress, setEditAddress] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
 
-  useEffect(() => {
-    fetchProfile().then((data) => {
-      setProfile(data);
-      setEditName(data.displayName);
-      setEditPhone(data.phone);
-      setEditAddress(data.address);
-    });
+  const [editOpen, setEditOpen] = useState(false);
+  const [form, setForm] = useState<UpdateProfileInput | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInput = useRef<HTMLInputElement>(null);
+
+  const showToast = useCallback((next: Toast) => {
+    setToast(next);
+    window.setTimeout(() => setToast(null), 3500);
   }, []);
 
-  if (!profile) return null;
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setProfile((await profileApi.get(authFetch)).data);
+    } catch (error) {
+      setLoadError(errorText(error));
+    }
+  }, [authFetch]);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
-    e.preventDefault();
-    setProfile({
-      ...profile,
-      displayName: editName,
-      phone: editPhone,
-      address: editAddress,
-    });
-    setIsEditModalOpen(false);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Stored avatars need the bearer token, so they are fetched as a blob and shown through an object URL.
+  useEffect(() => {
+    const url = profile?.avatarUrl;
+    if (!url) {
+      setAvatarSrc(null);
+      return;
+    }
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    profileApi
+      .avatarObjectUrl(authFetch, url)
+      .then((src) => {
+        if (src.startsWith("blob:")) objectUrl = src;
+        if (!cancelled) setAvatarSrc(src);
+      })
+      .catch(() => !cancelled && setAvatarSrc(null));
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [authFetch, profile?.avatarUrl]);
+
+  const openEdit = () => {
+    if (!profile) return;
+    setForm(toInput(profile));
+    setFieldErrors({});
+    setEditOpen(true);
   };
+
+  /** Updates one field and clears its error, so the message disappears as soon as the user fixes it. */
+  const edit = <K extends keyof UpdateProfileInput>(key: K, value: UpdateProfileInput[K]) => {
+    setForm((current) => (current ? { ...current, [key]: value } : current));
+    setFieldErrors((current) => ({ ...current, [key]: undefined }));
+  };
+
+  const closeEdit = () => {
+    setEditOpen(false); // AC-03: cancelling leaves the profile unchanged
+    setForm(null);
+  };
+
+  const saveProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!form) return;
+    const errors = validateProfile(form);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    if (profile && isUnchanged(profile, form)) {
+      closeEdit();
+      showToast({ kind: "success", text: "Không có thay đổi nào cần lưu." });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const { data, message } = await profileApi.update(authFetch, form);
+      setProfile(data);
+      closeEdit();
+      showToast({ kind: "success", text: message ?? "Cập nhật hồ sơ thành công." });
+    } catch (error) {
+      if (error instanceof ProfileApiError && error.field && error.field in form) {
+        setFieldErrors({ [error.field]: error.message });
+      } else {
+        showToast({ kind: "error", text: errorText(error) });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = ""; // choosing the same file again still triggers onChange
+    if (!file) return; // AC-03: the picker was cancelled
+    const invalid = validateFile(file, AVATAR_RULE);
+    if (invalid) {
+      showToast({ kind: "error", text: invalid });
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const { data, message } = await profileApi.updateAvatar(authFetch, file);
+      setProfile(data);
+      showToast({ kind: "success", text: message ?? "Cập nhật ảnh đại diện thành công." });
+    } catch (error) {
+      showToast({ kind: "error", text: errorText(error) });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  if (loadError) {
+    return (
+      <section className="mx-auto my-12 max-w-xl rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center shadow-sm">
+        <h2 className="text-lg font-bold text-[#102A43]">Không tải được hồ sơ</h2>
+        <p className="mt-2 text-sm text-[#60758A]">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-5 rounded-xl bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#15a26a]"
+        >
+          Thử lại
+        </button>
+      </section>
+    );
+  }
+
+  if (!profile) {
+    return <div className="p-8 text-center text-sm text-[#60758A]">Đang tải hồ sơ...</div>;
+  }
+
+  const initials = profile.displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(-2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
 
   return (
     <div className="space-y-6">
+      {toast && (
+        <div
+          role="status"
+          className={`fixed right-6 top-6 z-[60] rounded-xl px-4 py-3 text-xs font-bold shadow-lg ${
+            toast.kind === "success" ? "bg-[#18B878] text-white" : "bg-red-600 text-white"
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+
       {/* Top Banner */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Tài khoản & Hồ sơ</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-02</span>
           </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
-            Hồ sơ Cá nhân & Định danh
-          </h1>
-          <p className="mt-1 text-sm text-[#60758A]">
-            Thông tin tài khoản, tài liệu định danh căn cước công dân và liên kết bảo mật mật khẩu.
-          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Hồ sơ cá nhân</h1>
+          <p className="mt-1 text-sm text-[#60758A]">Thông tin tài khoản, ảnh đại diện và thông tin liên hệ của bạn.</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -55,166 +230,288 @@ export function UserProfilePage() {
             to="/account/password"
             className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] transition-all hover:bg-[#F4F8F6]"
           >
-            <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-            </svg>
-            Đổi Mật khẩu
+            Đổi mật khẩu
           </Link>
           <button
             type="button"
-            onClick={() => setIsEditModalOpen(true)}
+            onClick={openEdit}
             className="inline-flex items-center gap-2 rounded-xl bg-[#18B878] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#15a26a]"
           >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-            Chỉnh sửa Hồ sơ
+            Chỉnh sửa hồ sơ
           </button>
         </div>
       </div>
 
-      {/* Main Profile Info Card */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm text-center space-y-4">
+        {/* Avatar card (UC-09) */}
+        <div className="space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 text-center shadow-sm lg:col-span-4">
           <div className="relative mx-auto h-28 w-28">
-            <img
-              src={profile.avatarUrl}
-              alt={profile.displayName}
-              className="h-28 w-28 rounded-3xl object-cover border-4 border-[#DDF5EA] shadow-md"
-            />
-            <span className="absolute bottom-1 right-1 h-5 w-5 rounded-full border-2 border-white bg-[#18B878]"></span>
+            {avatarSrc ? (
+              <img
+                src={avatarSrc}
+                alt={profile.displayName}
+                className="h-28 w-28 rounded-3xl border-4 border-[#DDF5EA] object-cover shadow-md"
+              />
+            ) : (
+              <div className="flex h-28 w-28 items-center justify-center rounded-3xl border-4 border-[#DDF5EA] bg-[#EEF7F2] text-3xl font-bold text-[#126B57] shadow-md">
+                {initials || "?"}
+              </div>
+            )}
           </div>
+
+          <input ref={avatarInput} type="file" accept={AVATAR_RULE.types.join(",")} className="hidden" onChange={changeAvatar} />
+          <button
+            type="button"
+            disabled={uploadingAvatar}
+            onClick={() => avatarInput.current?.click()}
+            className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6] disabled:opacity-60"
+          >
+            {uploadingAvatar ? "Đang tải lên..." : "Đổi ảnh đại diện"}
+          </button>
+          <p className="text-[11px] text-[#8C9BA8]">{AVATAR_RULE.label}</p>
 
           <div>
             <h2 className="text-xl font-bold text-[#102A43]">{profile.displayName}</h2>
-            <p className="text-xs text-[#60758A] mt-0.5">{profile.email}</p>
-            <div className="mt-2 flex justify-center gap-2">
-              <span className="rounded-full bg-[#DDF5EA] px-3 py-1 text-xs font-bold text-[#126B57]">
-                Vai trò: {profile.role}
-              </span>
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                ● Đã xác thực
-              </span>
-            </div>
-          </div>
-
-          <div className="border-t border-slate-100 pt-4 text-left text-xs text-[#60758A] space-y-2">
-            <div>
-              <span className="font-bold text-[#102A43]">Số điện thoại: </span>
-              <span>{profile.phone}</span>
-            </div>
-            <div>
-              <span className="font-bold text-[#102A43]">Địa chỉ: </span>
-              <span>{profile.address}</span>
-            </div>
-            <div>
-              <span className="font-bold text-[#102A43]">Giới thiệu: </span>
-              <span>{profile.bio}</span>
-            </div>
+            <p className="mt-0.5 text-xs text-[#60758A]">{profile.email}</p>
+            <span className="mt-2 inline-block rounded-full bg-[#DDF5EA] px-3 py-1 text-xs font-bold text-[#126B57]">
+              Vai trò: {profile.role}
+            </span>
           </div>
         </div>
 
-        {/* Identity Documents / CCCD Card */}
-        <div className="lg:col-span-8 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm space-y-5">
-          <div className="flex items-center justify-between border-b border-[#E1E9E6] pb-4">
-            <div>
-              <h3 className="text-base font-bold text-[#102A43]">Hồ sơ Căn Cước Công Dân (CCCD)</h3>
-              <p className="text-xs text-[#60758A]">Tài liệu định danh điện tử gắn chip phục vụ quản lý lưu trú</p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              Xác thực Bộ Công An
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
-              <span className="text-[11px] font-bold uppercase text-[#60758A]">Số định danh cá nhân</span>
-              <p className="mt-1 font-mono text-base font-bold text-[#102A43]">{profile.identityNo}</p>
-            </div>
-            <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
-              <span className="text-[11px] font-bold uppercase text-[#60758A]">Ngày cấp</span>
-              <p className="mt-1 font-medium text-xs text-[#102A43]">{profile.identityIssuedDate}</p>
-            </div>
-            <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
-              <span className="text-[11px] font-bold uppercase text-[#60758A]">Nơi cấp</span>
-              <p className="mt-1 font-medium text-xs text-[#102A43]">{profile.identityIssuedPlace}</p>
-            </div>
-          </div>
-
-          {/* Simulated Card Preview */}
-          <div className="rounded-2xl border-2 border-dashed border-[#D5E5DD] bg-[#F4F8F6] p-6 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#18B878] shadow-sm">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
-              </svg>
-            </div>
-            <p className="mt-2 text-xs font-bold text-[#102A43]">Ảnh chụp CCCD 2 mặt đã được lưu trữ mã hóa</p>
-            <p className="mt-1 text-[11px] text-[#60758A]">
-              Tuân thủ quy định bảo vệ dữ liệu cá nhân Nghị định 13/2023/NĐ-CP
-            </p>
-          </div>
+        {/* Personal information (UC-07) */}
+        <div className="space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm lg:col-span-8">
+          <h3 className="border-b border-[#E1E9E6] pb-4 text-base font-bold text-[#102A43]">Thông tin cá nhân</h3>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Info label="Tên hiển thị" value={profile.displayName} />
+            <Info label="Email" value={profile.email} />
+            <Info label="Số điện thoại" value={profile.phone ?? "—"} />
+            <Info label="Ngày sinh" value={formatDate(profile.dateOfBirth)} />
+            <Info label="Giới tính" value={profile.gender ? GENDER_LABELS[profile.gender] : "—"} />
+            <Info label="Địa chỉ" value={profile.address ?? "—"} />
+          </dl>
         </div>
       </div>
 
-      {/* Edit Profile Modal */}
-      {isEditModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl animate-fade-in">
-            <h3 className="text-lg font-bold text-[#102A43]">Chỉnh sửa Thông tin Cá nhân</h3>
+      {profile.role === "RESIDENT" && <IdentityDocumentsCard showToast={showToast} />}
 
-            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
-              <div>
-                <label className="text-xs font-bold text-[#102A43]">Tên hiển thị *</label>
+      {/* Edit Profile Modal (UC-08) */}
+      {editOpen && form && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-[#102A43]">Chỉnh sửa thông tin cá nhân</h3>
+
+            <form onSubmit={saveProfile} noValidate className="mt-4 space-y-3">
+              <Field label="Tên hiển thị *" error={fieldErrors.displayName}>
                 <input
                   type="text"
-                  required
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
+                  maxLength={PROFILE_RULES.name.max}
+                  value={form.displayName}
+                  onChange={(e) => edit("displayName", e.target.value)}
+                  className={`${inputClass} ${fieldErrors.displayName ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
                 />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#102A43]">Số điện thoại</label>
+              </Field>
+              <Field label="Số điện thoại" error={fieldErrors.phone}>
                 <input
                   type="tel"
-                  value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
+                  maxLength={20}
+                  placeholder="0901234567"
+                  value={form.phone}
+                  onChange={(e) => edit("phone", e.target.value)}
+                  className={`${inputClass} ${fieldErrors.phone ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
                 />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Ngày sinh" error={fieldErrors.dateOfBirth}>
+                  <input
+                    type="date"
+                    value={form.dateOfBirth}
+                    min={isoDateYearsAgo(PROFILE_RULES.age.max)}
+                    max={isoDateYearsAgo(PROFILE_RULES.age.min)}
+                    onChange={(e) => edit("dateOfBirth", e.target.value)}
+                    className={`${inputClass} ${fieldErrors.dateOfBirth ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
+                  />
+                </Field>
+                <Field label="Giới tính" error={fieldErrors.gender}>
+                  <select
+                    value={form.gender}
+                    onChange={(e) => edit("gender", e.target.value as Gender | "")}
+                    className={`${inputClass} border-[#D5E5DD] focus:border-[#18B878]`}
+                  >
+                    <option value="">—</option>
+                    {(Object.keys(GENDER_LABELS) as Gender[]).map((g) => (
+                      <option key={g} value={g}>
+                        {GENDER_LABELS[g]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#102A43]">Địa chỉ thường trú</label>
+              <Field label="Địa chỉ" error={fieldErrors.address}>
                 <input
                   type="text"
-                  value={editAddress}
-                  onChange={(e) => setEditAddress(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
+                  maxLength={PROFILE_RULES.address.max}
+                  value={form.address}
+                  onChange={(e) => edit("address", e.target.value)}
+                  className={`${inputClass} ${fieldErrors.address ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
                 />
-              </div>
+              </Field>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-[#E1E9E6]">
+              <div className="flex justify-end gap-3 border-t border-[#E1E9E6] pt-3">
                 <button
                   type="button"
-                  onClick={() => setIsEditModalOpen(false)}
+                  onClick={closeEdit}
                   className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a]"
+                  disabled={saving}
+                  className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
                 >
-                  Lưu thay đổi
+                  {saving ? "Đang lưu..." : "Lưu thay đổi"}
                 </button>
               </div>
             </form>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
+      <dt className="text-[11px] font-bold uppercase text-[#60758A]">{label}</dt>
+      <dd className="mt-1 break-words text-sm font-medium text-[#102A43]">{value}</dd>
+    </div>
+  );
+}
+
+function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-xs font-bold text-[#102A43]">{label}</span>
+      {children}
+      {error && <span className="mt-1 block text-[11px] font-semibold text-red-600">{error}</span>}
+    </label>
+  );
+}
+
+/** UC-10 Upload Identity Documents (residents only; files are private and only shown to their owner). */
+function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => void }) {
+  const { authFetch } = useAuth();
+  const [documents, setDocuments] = useState<IdentityDocument[] | null>(null);
+  const [docType, setDocType] = useState<IdentityDocType>("IdCard");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    profileApi
+      .listIdentityDocuments(authFetch)
+      .then(({ data }) => setDocuments(data))
+      .catch((e) => {
+        setDocuments([]);
+        setError(errorText(e));
+      });
+  }, [authFetch]);
+
+  const atLimit = (documents?.length ?? 0) >= PROFILE_RULES.maxIdentityDocuments;
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const invalid = atLimit
+      ? `Bạn chỉ được lưu tối đa ${PROFILE_RULES.maxIdentityDocuments} giấy tờ.`
+      : validateFile(file, IDENTITY_DOC_RULE);
+    setError(invalid);
+    if (invalid || !file) return;
+    setUploading(true);
+    try {
+      const { data, message } = await profileApi.uploadIdentityDocument(authFetch, docType, file);
+      setDocuments((current) => [data, ...(current ?? [])]);
+      setFile(null);
+      if (fileInput.current) fileInput.current.value = "";
+      showToast({ kind: "success", text: message ?? "Tải giấy tờ thành công." });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
+      <div className="border-b border-[#E1E9E6] pb-4">
+        <h3 className="text-base font-bold text-[#102A43]">Giấy tờ định danh</h3>
+        <p className="text-xs text-[#60758A]">
+          Dùng để xác minh hợp đồng thuê. Tệp được lưu riêng tư, chỉ bạn xem được. Đã tải {documents?.length ?? 0}/
+          {PROFILE_RULES.maxIdentityDocuments} giấy tờ.
+        </p>
+      </div>
+
+      <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <label className="block">
+          <span className="text-xs font-bold text-[#102A43]">Loại giấy tờ</span>
+          <select
+            value={docType}
+            onChange={(e) => setDocType(e.target.value as IdentityDocType)}
+            className={`${inputClass} border-[#D5E5DD]`}
+          >
+            {(Object.keys(DOC_TYPE_LABELS) as IdentityDocType[]).map((t) => (
+              <option key={t} value={t}>
+                {DOC_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block flex-1">
+          <span className="text-xs font-bold text-[#102A43]">Tệp ({IDENTITY_DOC_RULE.label})</span>
+          <input
+            ref={fileInput}
+            type="file"
+            accept={IDENTITY_DOC_RULE.types.join(",")}
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="mt-1 block w-full text-xs text-[#60758A]"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={uploading || atLimit}
+          className="rounded-xl bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+        >
+          {uploading ? "Đang tải lên..." : atLimit ? "Đã đủ số lượng" : "Tải lên"}
+        </button>
+      </form>
+      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+
+      {documents === null ? (
+        <p className="text-sm text-[#60758A]">Đang tải danh sách...</p>
+      ) : documents.length === 0 ? (
+        <p className="text-sm text-[#60758A]">Bạn chưa tải lên giấy tờ nào.</p>
+      ) : (
+        <ul className="divide-y divide-[#E1E9E6]">
+          {documents.map((d) => (
+            <li key={d.id} className="flex items-center justify-between py-3 text-sm">
+              <div>
+                <p className="font-bold text-[#102A43]">{DOC_TYPE_LABELS[d.docType] ?? d.docType}</p>
+                <p className="text-[11px] text-[#8C9BA8]">
+                  {DOC_STATUS_LABELS[d.status] ?? d.status} · {formatDate(d.uploadedAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => profileApi.openIdentityDocument(authFetch, d.id).catch((e) => setError(errorText(e)))}
+                className="rounded-xl border border-[#D5E5DD] px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+              >
+                Xem tệp
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

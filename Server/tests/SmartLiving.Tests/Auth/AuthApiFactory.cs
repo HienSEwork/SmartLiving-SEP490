@@ -9,9 +9,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using SmartLiving.BLL.Integrations.Email;
-using SmartLiving.DAL.Context;
-using SmartLiving.DAL.Database;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Infrastructure;
+using SmartLiving.Infrastructure.Email;
+using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Tests.Auth;
 

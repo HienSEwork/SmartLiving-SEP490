@@ -1,5 +1,5 @@
-using SmartLiving.BLL.DTOs.Common;
-using SmartLiving.BLL.Exceptions;
+using SmartLiving.Api.Common;
+using SmartLiving.Domain.Exceptions;
 
 namespace SmartLiving.Api.Middlewares;
 

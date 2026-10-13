@@ -76,22 +76,18 @@ export function TechnicianRosterPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-            <span>Đội ngũ Vận hành</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-14</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Đội ngũ Kỹ thuật viên</h1>
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#18B878]">Vận hành & kỹ thuật</div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Đội ngũ kỹ thuật viên</h1>
           <p className="mt-1 text-sm text-[#60758A]">
-            Quản lý kỹ thuật viên của bạn: chuyên môn, liên hệ, trạng thái sẵn sàng, số việc đang mở và kích hoạt / ngưng hoạt động.
+            Quản lý chuyên môn, thông tin liên hệ, trạng thái sẵn sàng và khối lượng công việc của từng kỹ thuật viên.
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Link to="/maintenance" className={secondaryBtn}>Điều phối bảo trì (FE-11)</Link>
+          <Link to="/maintenance" className={secondaryBtn}>Điều phối bảo trì</Link>
           {isOwner && (
             <button type="button" onClick={() => setAdding(true)} className={primaryBtn}>
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M12 4v16m8-8H4" /></svg>
-              Thêm Kỹ thuật viên
+              Thêm kỹ thuật viên
             </button>
           )}
         </div>
@@ -99,8 +95,8 @@ export function TechnicianRosterPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Tổng kỹ thuật viên" value={stats.total} hint="Theo bộ lọc hiện tại" tone="text-[#102A43]" />
-        <Kpi label="Sẵn sàng nhận việc" value={stats.available} hint="Hiện trong danh sách phân công" tone="text-emerald-700" />
-        <Kpi label="Đang bận / nghỉ" value={stats.busy} hint="Tạm không nhận việc mới" tone="text-amber-700" />
+        <Kpi label="Sẵn sàng nhận việc" value={stats.available} hint="Có thể nhận việc mới" tone="text-emerald-700" />
+        <Kpi label="Đang bận hoặc nghỉ" value={stats.busy} hint="Tạm không nhận việc mới" tone="text-amber-700" />
         <Kpi label="Ngưng hoạt động" value={stats.inactive} hint="Ẩn khỏi danh sách phân công" tone="text-slate-600" />
       </div>
 
@@ -147,7 +143,7 @@ export function TechnicianRosterPage() {
                     </div>
                     <div>
                       <h3 className="text-base font-bold text-[#102A43]">{t.fullName}</h3>
-                      <p className="mt-0.5 text-xs text-[#60758A]">Hotline: {t.phone}</p>
+                      <p className="mt-0.5 text-xs text-[#60758A]">Điện thoại: {t.phone}</p>
                       <span className="mt-1 inline-block rounded-md bg-[#EEF7F2] px-2 py-0.5 text-[11px] font-bold text-[#126B57]">{t.specialty}</span>
                     </div>
                   </div>
@@ -317,7 +313,7 @@ function TechnicianFormModal({ initial, onClose, onSubmit }: {
   return (
     <Modal
       title={initial ? "Cập nhật kỹ thuật viên" : "Thêm kỹ thuật viên"}
-      subtitle={initial ? "Chỉ đổi thông tin vận hành; các phân công cũ vẫn giữ nguyên." : "Kỹ thuật viên thuộc danh sách của bạn (BR-33)."}
+      subtitle={initial ? "Thay đổi chỉ áp dụng cho thông tin liên hệ và chuyên môn; lịch sử phân công được giữ nguyên." : "Kỹ thuật viên sẽ được thêm vào đội ngũ của bạn."}
       onClose={onClose}
       footer={
         <>
@@ -342,7 +338,7 @@ function TechnicianFormModal({ initial, onClose, onSubmit }: {
         <label className="block text-xs font-bold text-[#102A43]">Email tài khoản SmartLiving (tuỳ chọn)
           <input type="email" className={inputClass} value={userEmail} onChange={(e) => setUserEmail(e.target.value)} placeholder="VD: technician@smartliving.local" />
           <span className="mt-1 block text-[11px] font-normal text-[#8C9BA8]">
-            Tài khoản phải có sẵn vai trò Kỹ thuật viên (BR-16). Không có tài khoản thì kỹ thuật viên chưa nhận việc được.
+            Tài khoản phải được quản trị viên cấp vai trò Kỹ thuật viên trước. Nếu chưa liên kết tài khoản, kỹ thuật viên sẽ chưa thể nhận việc.
           </span>
         </label>
       )}

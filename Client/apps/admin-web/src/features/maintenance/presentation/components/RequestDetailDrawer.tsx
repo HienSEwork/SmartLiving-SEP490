@@ -84,7 +84,7 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
           { label: "Cư dân báo", value: detail.resident.fullName },
           { label: "Thời gian mong muốn", value: formatDateTime(detail.preferredTime) },
           { label: "Cập nhật lần cuối", value: formatDateTime(detail.updatedAt) },
-          { label: "Hoàn thành / Đóng", value: `${formatDateTime(detail.completedAt)} / ${formatDateTime(detail.closedAt)}` },
+          { label: "Ngày hoàn thành / đóng hồ sơ", value: `${formatDateTime(detail.completedAt)} / ${formatDateTime(detail.closedAt)}` },
           ...(detail.cancelReason ? [{ label: "Lý do huỷ", value: detail.cancelReason }] : []),
         ]}
       />
@@ -134,7 +134,7 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
 
       {detail.assessment && (
         <section>
-          <SectionTitle>Đánh giá chi phí (BR-37)</SectionTitle>
+          <SectionTitle>Đánh giá chi phí</SectionTitle>
           <InfoGrid
             items={[
               { label: "Bên chịu chi phí", value: COST_PARTY_LABEL[detail.assessment.costParty] },

@@ -19,29 +19,29 @@ Task chỉ được bắt đầu sau khi module owner hoặc team lead xác nh�
 
 ## Quy tắc ownership
 
-Mỗi feature sở hữu một "lát" ở mỗi layer (xem [ARCHITECTURE.md](ARCHITECTURE.md)):
-`Api/Controllers/<F>Controller.cs`, `BLL/DTOs/<F>/`, `BLL/Services/*/I<F>Service.cs|<F>Service.cs`,
-`BLL/Mappings/<F>Profile.cs`, các model/configuration/repository của nó trong `DAL`, script `DB/migrations/V{n}_*`,
-và `Client/apps/*/src/features/<f>/`.
+Mỗi feature sở hữu đúng một thư mục ở mỗi project (xem [ARCHITECTURE.md](ARCHITECTURE.md)):
+`Server/src/SmartLiving.Api/Features/<Feature>/` (mọi use case + `Shared/`), `Domain/Entities/<Feature>/`,
+`Infrastructure/Persistence/Configurations/<Feature>/`, `Infrastructure/Repositories/<Feature>/`, script
+`DB/migrations/V{n}_*`, test `Server/tests/SmartLiving.Tests/<Feature>/` và `Client/apps/*/src/features/<f>/`.
 
-| Feature | `<F>` (controller / service / profile) | DAL models |
-|---|---|---|
-| Auth | `Auth` + `BLL/Security` | User, Role, AuthOtp, RefreshToken |
-| Profile | `Profile` | UserProfile, IdentityDocument |
-| Mini-House | `MiniHouse` | MiniHouse, MiniHouseDocument |
-| Room | `Room` | Room |
-| Resident | `Resident` | Resident |
-| Occupancy | `Occupancy` | Occupancy |
-| Contract | `Contract` | RentalContract |
-| Utility/Billing | `Utility`, `Billing` | UtilityTariff, MeterReading, Invoice, InvoiceItem |
-| Payment | `Payment` | MonthlyDue, Payment |
-| Maintenance | `Maintenance` | MaintenanceRequest/Attachment/Assignment/Task/Assessment |
-| Technician | `Technician` | Technician |
-| Discovery/GPS | `Discovery` + `BLL/Integrations/Maps` | — |
-| Service Provider | `ServiceProvider`, `LocalService` | ServiceProvider, LocalService, ServiceCategory |
-| Notification | `Notification` + `BLL/Integrations/Push` | AppNotification, NotificationPreference |
-| Administration | `Administration` | AuditLog (+ User read) |
-| AI | `Ai` + `BLL/Integrations/Ai`, `AI_System/app` | AiDiagnosis, AiAnomalyAlert |
+| Feature | `Features/…` (Api) | Entities / repositories | Integration dùng thêm |
+|---|---|---|---|
+| Auth | `Auth` | User, Role, AuthOtp, RefreshToken | `Infrastructure/Security`, `Infrastructure/Email` |
+| Profile | `Profiles` | UserProfile, IdentityDocument | `Infrastructure/Storage` |
+| Mini-House | `MiniHouses` | MiniHouse, MiniHouseDocument | |
+| Room | `Rooms` | Room | |
+| Resident | `Residents` | Resident | |
+| Occupancy | `Occupancies` | Occupancy | |
+| Contract | `Contracts` | RentalContract | |
+| Utility/Billing | `Utilities`, `Billing` | UtilityTariff, MeterReading, Invoice, InvoiceItem | |
+| Payment | `Payments` | MonthlyDue, Payment | |
+| Maintenance | `Maintenance` | MaintenanceRequest/Attachment/Assignment/Task/Event/Assessment | `Infrastructure/Storage` |
+| Technician | `Technicians` | Technician | |
+| Discovery/GPS | `Discovery` | — | `Infrastructure/Maps` |
+| Service Provider | `ServiceProviders`, `LocalServices` | ServiceProvider, LocalService, ServiceCategory | |
+| Notification | `Notifications` | AppNotification, NotificationPreference | `Infrastructure/Push` |
+| Administration | `Administration` | AuditLog (+ User read) | |
+| AI | `Ai` + `AI_System/app` | AiDiagnosis, AiAnomalyAlert | `Infrastructure/Ai` |
 
 Ví dụ: Hoài An đăng ký `Discovery/GPS` thì chỉ được code trong discovery và
 các file integration/config trực tiếp cần cho Google Maps. Không được sửa

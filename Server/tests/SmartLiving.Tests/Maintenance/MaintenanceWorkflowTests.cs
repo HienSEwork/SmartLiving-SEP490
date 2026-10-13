@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using SmartLiving.DAL.Models;
+using SmartLiving.Domain.Entities;
 using SmartLiving.Tests.Auth;
 using Xunit;
 

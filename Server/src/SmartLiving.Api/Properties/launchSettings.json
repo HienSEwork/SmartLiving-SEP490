@@ -3,7 +3,7 @@
     "SmartLiving.Api": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "applicationUrl": "http://localhost:5080",
+      "applicationUrl": "http://localhost:8080",
       "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
     }
   }

@@ -1,0 +1,255 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Tests.Auth;
+using Xunit;
+
+namespace SmartLiving.Tests.ServiceProvider;
+
+public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
+{
+    private readonly HttpClient _client = factory.CreateClient();
+    private static object Profile(decimal? latitude = 16.05m, decimal? longitude = 108.20m, string name = "Laundry") =>
+        new { businessName = name, phone = "0901234567", address = "48 Tran Hung Dao", latitude, longitude, description = "Test business", operatingHours = "08:00–20:00" };
+
+    private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, "/api/v1/" + path);
+        if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body != null) request.Content = JsonContent.Create(body);
+        return await _client.SendAsync(request);
+    }
+
+    private static async Task<JsonElement> Data(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
+
+    private async Task<string> Login(string email)
+    {
+        using var response = await Send(HttpMethod.Post, "auth/login", body: new { email, password = DatabaseInitializer.DemoPassword });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await Data(response)).GetProperty("accessToken").GetString()!;
+    }
+
+    private async Task<string> Provider()
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        db.Users.Add(new User(Guid.NewGuid(), email, "Provider", null, UserRoles.Provider,
+            DatabaseInitializer.DemoPasswordHash, UserStatus.Active, DateTime.UtcNow));
+        await db.SaveChangesAsync();
+        return await Login(email);
+    }
+
+    [Fact]
+    public async Task FullReviewWorkflowHidesServicesAndPreservesHistoryAndNotifications()
+    {
+        var token = await Provider();
+        var admin = await Login("admin@smartliving.local");
+        var resident = await Login("resident@smartliving.local");
+        var id = (await Data(await Send(HttpMethod.Post, "providers/me", token, Profile()))).GetProperty("id").GetGuid();
+        var serviceId = Guid.NewGuid();
+        Guid providerUser;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            providerUser = (await db.ServiceProviders.FindAsync(id))!.UserId;
+            var category = new ServiceCategory(Guid.NewGuid(), $"cat-{Guid.NewGuid():N}", "Laundry", null, 1);
+            db.ServiceCategories.Add(category);
+            var listing = new LocalService(serviceId, id, category.Id, "Laundry service", "Test", 10000, null, "08:00–20:00", DateTime.UtcNow);
+            db.LocalServices.Add(listing);
+            db.Entry(listing).Property(p => p.PublishStatus).CurrentValue = PublishStatus.Published;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{serviceId}", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, $"providers/{id}/review", token, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = false, reason = " " })).StatusCode);
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("status").GetString());
+        var rejected = await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = false, reason = "Bổ sung thông tin" });
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.Equal("Bổ sung thông tin", (await Data(rejected)).GetProperty("rejectReason").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", token, Profile(name: "Corrected Laundry"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        var approved = await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true });
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        Assert.Equal("Approved", (await Data(approved)).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"providers/{id}", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"local-services/{serviceId}", resident)).StatusCode);
+        Assert.Contains((await Data(await Send(HttpMethod.Get, "local-services", resident))).EnumerateArray(), p => p.GetProperty("id").GetGuid() == serviceId);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/deactivate", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{serviceId}", resident)).StatusCode);
+        Assert.DoesNotContain((await Data(await Send(HttpMethod.Get, "local-services", resident))).EnumerateArray(), p => p.GetProperty("id").GetGuid() == serviceId);
+        Assert.DoesNotContain((await Data(await Send(HttpMethod.Get, "providers", resident))).EnumerateArray(), p => p.GetProperty("id").GetGuid() == id);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            Assert.Equal(PublishStatus.Published, (await db.LocalServices.FindAsync(serviceId))!.PublishStatus);
+            var provider = (await db.ServiceProviders.FindAsync(id))!;
+            Assert.Equal(DatabaseInitializer.DemoIds.Admin, provider.ReviewedBy);
+            Assert.NotNull(provider.ReviewedAt);
+            var messages = await db.Set<AppNotification>().Where(n => n.ReferenceType == "ServiceProvider" && n.ReferenceId == id).ToListAsync();
+            Assert.Equal(2, messages.Count(n => n.UserId == DatabaseInitializer.DemoIds.Admin));
+            Assert.Equal(3, messages.Count(n => n.UserId == providerUser));
+        }
+        var ownMessages = await Send(HttpMethod.Get, "notifications", token);
+        Assert.Equal(HttpStatusCode.OK, ownMessages.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApprovedProfileChangesHidePublishedServicesUntilReviewedAgain()
+    {
+        var token = await Provider();
+        var admin = await Login("admin@smartliving.local");
+        var id = (await Data(await Send(HttpMethod.Post, "providers/me", token, Profile()))).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", token, Profile(name: "Changed approved profile"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"providers/{id}", token)).StatusCode);
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ProviderCanCreateReloadUpdateSubmitAndDeactivateOwnProfile()
+    {
+        var token = await Provider();
+        Assert.Equal(JsonValueKind.Null, (await Data(await Send(HttpMethod.Get, "providers/me", token))).ValueKind);
+        var created = await Send(HttpMethod.Post, "providers/me", token, Profile());
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await Data(created)).GetProperty("id").GetGuid();
+        Assert.Equal("Draft", (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("status").GetString());
+        Assert.Equal("08:00–20:00", (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("operatingHours").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me", token, Profile())).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", token, Profile(name: "Updated Laundry"))).StatusCode);
+        Assert.Equal("Updated Laundry", (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("businessName").GetString());
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", token))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, "providers/me", token, Profile())).StatusCode);
+        Assert.Equal("Suspended", (await Data(await Send(HttpMethod.Post, "providers/me/deactivate", token))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, "providers/me", token, Profile())).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/deactivate", token)).StatusCode);
+        using var scope = factory.Services.CreateScope();
+        Assert.True(await scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>().ServiceProviders.AnyAsync(p => p.Id == id));
+    }
+
+    [Fact]
+    public async Task DraftMayOmitCoordinatesButSubmissionRequiresThem()
+    {
+        var token = await Provider();
+        Assert.Equal(HttpStatusCode.Created, (await Send(HttpMethod.Post, "providers/me", token, Profile(null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal("Draft", (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData(91, 108)]
+    [InlineData(16, 181)]
+    public async Task InvalidCoordinatesDoNotPersist(int latitude, int longitude)
+    {
+        var token = await Provider();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me", token, Profile(latitude, longitude))).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await Data(await Send(HttpMethod.Get, "providers/me", token))).ValueKind);
+    }
+
+    [Fact]
+    public async Task InvalidFieldsAndPartialCoordinatesAreRejected()
+    {
+        var token = await Provider();
+        foreach (var body in new[] { Profile(name: " "), Profile(16, null),
+            new { businessName = "Laundry", phone = "abcdefgh", address = "Address", latitude = (decimal?)16, longitude = (decimal?)108, description = "Test" } })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me", token, body)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("demo@smartliving.local")]
+    [InlineData("resident@smartliving.local")]
+    [InlineData("technician@smartliving.local")]
+    [InlineData("admin@smartliving.local")]
+    public async Task OtherRolesCannotManageOwnProviderProfile(string email)
+    {
+        var token = await Login(email);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "providers/me", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "providers/me", token, Profile())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, "providers/me", token, Profile())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "providers/me/deactivate", token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnProfileIsolationAndPrivateVisibilityAreEnforced()
+    {
+        var first = await Provider();
+        var second = await Provider();
+        var id = (await Data(await Send(HttpMethod.Post, "providers/me", first, Profile()))).GetProperty("id").GetGuid();
+        Assert.Equal(JsonValueKind.Null, (await Data(await Send(HttpMethod.Get, "providers/me", second))).ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Put, "providers/me", second, Profile())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"providers/{id}", second)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, $"providers/{id}/deactivate", second)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "providers/me")).StatusCode);
+        var admin = await Login("admin@smartliving.local");
+        var management = await Send(HttpMethod.Get, "providers/management", admin);
+        Assert.Equal(HttpStatusCode.OK, management.StatusCode);
+        Assert.Contains((await Data(management)).EnumerateArray(), item => item.GetProperty("id").GetGuid() == id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "providers/management", second)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/deactivate", admin)).StatusCode);
+        Assert.Equal("Suspended", (await Data(await Send(HttpMethod.Get, "providers/me", first))).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task OperatingHoursHaveStorageLimitAndMayBeCleared()
+    {
+        var token = await Provider();
+        var invalid = new { businessName = "Laundry", phone = "0901234567", address = "Address", operatingHours = new string('x', 101) };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me", token, invalid)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Send(HttpMethod.Post, "providers/me", token, Profile())).StatusCode);
+        var updated = await Send(HttpMethod.Put, "providers/me", token, new { businessName = "Laundry", phone = "0901234567", address = "Address", operatingHours = " " });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("operatingHours").ValueKind);
+    }
+
+    [Fact]
+    public void OperatingHoursMigrationIsAdditiveAndEmbedded()
+    {
+        var script = Assert.Single(SqlMigrationRunner.LoadScripts(SqlMigrationRunner.MigrationKind), item => item.FileName == "V14_Provider_Operating_Hours.sql");
+        Assert.Contains("ALTER TABLE [ServiceProviders] ADD [OperatingHours] nvarchar(100) NULL", script.Sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP", script.Sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ApprovedMaterialEditRequiresReviewAndRejectedProfileCanResubmit()
+    {
+        var token = await Provider();
+        var id = (await Data(await Send(HttpMethod.Post, "providers/me", token, Profile()))).GetProperty("id").GetGuid();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var entity = await db.ServiceProviders.FindAsync(id);
+            db.Entry(entity!).Property(p => p.Status).CurrentValue = ProviderStatus.Approved;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"providers/{id}", token)).StatusCode);
+        Assert.Equal("Approved", (await Data(await Send(HttpMethod.Put, "providers/me", token, Profile()))).GetProperty("status").GetString());
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Put, "providers/me", token, Profile(name: "Changed")))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"providers/{id}", token)).StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var entity = await db.ServiceProviders.FindAsync(id);
+            db.Entry(entity!).Property(p => p.Status).CurrentValue = ProviderStatus.Rejected;
+            db.Entry(entity!).Property(p => p.RejectReason).CurrentValue = "Missing information";
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", token))).GetProperty("status").GetString());
+    }
+}

@@ -1,9 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using SmartLiving.DAL.Models;
-using SmartLiving.DAL.Context;
-using SmartLiving.DAL.Database;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure.Persistence.Database;
 using Xunit;
 
 namespace SmartLiving.Tests.Auth;

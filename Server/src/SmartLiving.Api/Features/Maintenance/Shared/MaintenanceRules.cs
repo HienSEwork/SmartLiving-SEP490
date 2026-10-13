@@ -1,0 +1,83 @@
+using SmartLiving.Api.Common;
+using SmartLiving.Domain.Constants;
+using SmartLiving.Domain.Exceptions;
+using SmartLiving.Infrastructure.Repositories;
+
+namespace SmartLiving.Api.Features.Maintenance;
+
+/// <summary>
+/// Rules shared by the maintenance use cases (FE-10 … FE-13): data scope (BR-05), image validation and
+/// Report 3 error messages.
+/// </summary>
+internal static class MaintenanceRules
+{
+    // Messages from Report 3 §5.3.
+    public static string Msg02(string label) => $"The {label} field is required.";
+    public const string Msg03 = "Invalid input. Please check again.";
+    public const string Msg04 = "This record already exists.";
+
+    public const int MaxImages = 5;
+    public const long MaxImageBytes = 5 * 1024 * 1024;
+    private static readonly HashSet<string> ImageTypes = new(StringComparer.OrdinalIgnoreCase) { "image/jpeg", "image/png", "image/webp" };
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
+
+    public static bool IsOwnerOf(MaintenanceRequestScope scope, Actor actor) =>
+        actor.Role == AppRoles.Owner && scope.OwnerId == actor.UserId;
+
+    public static bool IsResidentOf(MaintenanceRequestScope scope, Actor actor) =>
+        actor.Role == AppRoles.Resident && scope.ResidentUserId == actor.UserId;
+
+    public static void ValidateImages(IReadOnlyList<UploadedFile> images, string field)
+    {
+        if (images.Count > MaxImages)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG03", $"At most {MaxImages} images can be attached.", field);
+        }
+        foreach (var image in images)
+        {
+            if (image.Length is <= 0 or > MaxImageBytes
+                || !ImageTypes.Contains(image.ContentType)
+                || !ImageExtensions.Contains(Path.GetExtension(image.FileName)))
+            {
+                throw new BusinessException(ErrorKind.Validation, "MSG03",
+                    $"Images must be JPEG, PNG or WebP files of at most {MaxImageBytes / 1024 / 1024} MB.", field);
+            }
+        }
+    }
+
+    public static string Required(string? value, string field, string label, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02(label), field);
+        }
+        var trimmed = value.Trim();
+        return trimmed.Length > maxLength ? throw Invalid(field) : trimmed;
+    }
+
+    public static string? Optional(string? value, string field, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        var trimmed = value.Trim();
+        return trimmed.Length > maxLength ? throw Invalid(field) : trimmed;
+    }
+
+    /// <summary>Case-insensitive match against <paramref name="allowed"/>, returning the canonical spelling.</summary>
+    public static string? OneOf(string? value, IReadOnlyList<string> allowed, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        return allowed.FirstOrDefault(a => string.Equals(a, value.Trim(), StringComparison.OrdinalIgnoreCase))
+               ?? throw Invalid(field);
+    }
+
+    public static BusinessException Invalid(string field) => new(ErrorKind.Validation, "MSG03", Msg03, field);
+
+    public static BusinessException InvalidStatus(string action, string status) =>
+        new(ErrorKind.Conflict, "INVALID_STATUS", $"The request cannot be {action} while it is {status}.");
+}

@@ -253,7 +253,7 @@ export interface HistoryFilter {
 export const STATUS_LABEL: Record<RequestStatus, string> = {
   Pending: "Chờ phân công",
   Assigned: "Đã phân công",
-  Accepted: "KTV đã nhận",
+  Accepted: "Đã nhận việc",
   InProgress: "Đang sửa chữa",
   Completed: "Đã hoàn thành",
   Closed: "Đã đóng",

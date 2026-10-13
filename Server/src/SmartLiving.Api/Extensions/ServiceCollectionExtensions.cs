@@ -5,8 +5,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SmartLiving.Api.Middlewares;
-using SmartLiving.BLL.Security;
-using SmartLiving.BLL.Services.Interfaces;
+using SmartLiving.Infrastructure.Security;
 
 namespace SmartLiving.Api.Extensions;
 
@@ -75,8 +74,8 @@ public static class ServiceCollectionExtensions
                     OnTokenValidated = async context =>
                     {
                         var tokenId = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-                        var auth = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
-                        if (tokenId is null || await auth.IsAccessTokenRevokedAsync(tokenId, context.HttpContext.RequestAborted))
+                        var revoked = context.HttpContext.RequestServices.GetRequiredService<ITokenRevocationStore>();
+                        if (tokenId is null || await revoked.IsRevokedAsync(tokenId, context.HttpContext.RequestAborted))
                         {
                             context.Fail("Token has been revoked.");
                         }

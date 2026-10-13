@@ -1,0 +1,33 @@
+using SmartLiving.Api.Common;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Domain.Exceptions;
+
+namespace SmartLiving.Api.Features.Maintenance;
+
+public sealed class CancelMaintenanceRequestHandler(MaintenanceWorkflowService workflow, MaintenanceDetailService details)
+{
+    public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid id, CancelReasonRequest request,
+        CancellationToken cancellationToken)
+    {
+        var scope = await workflow.GetScopeAsync(id, cancellationToken);
+        if (!MaintenanceRules.IsResidentOf(scope, actor))
+        {
+            throw BusinessException.NotFound("maintenance request");
+        }
+        var reason = MaintenanceRules.Optional(request.Reason, "reason", 300);
+
+        var entity = await workflow.GetRequestAsync(id, cancellationToken);
+        if (entity.Status != MaintenanceRequestStatus.Pending)
+        {
+            throw MaintenanceRules.InvalidStatus("cancelled", entity.Status);
+        }
+
+        var from = entity.Status;
+        entity.Cancel(reason, workflow.Now);
+        await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Cancelled, from, reason, actor.UserId, cancellationToken);
+        await workflow.NotifyAsync(scope.OwnerId, "Yêu cầu sửa chữa đã hủy",
+            $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode} đã được cư dân hủy.", entity.Id, cancellationToken);
+        await workflow.SaveAsync(cancellationToken);
+        return await details.GetAsync(actor, id, cancellationToken);
+    }
+}

@@ -1,0 +1,83 @@
+using AutoMapper;
+using SmartLiving.Api.Common;
+using SmartLiving.Domain.Constants;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Domain.Exceptions;
+using SmartLiving.Infrastructure.Repositories;
+
+namespace SmartLiving.Api.Features.Maintenance;
+
+/// <summary>Full request details (UC-47, UC-61), returned by every use case that changes a request.</summary>
+public sealed class MaintenanceDetailService(
+    IMaintenanceRequestRepository requestRepository,
+    IMaintenanceEventRepository eventRepository,
+    IMaintenanceAssignmentRepository assignmentRepository,
+    IMaintenanceAttachmentRepository attachmentRepository,
+    IMaintenanceAssessmentRepository assessmentRepository,
+    IAiDiagnosisRepository aiDiagnosisRepository,
+    ITechnicianRepository technicianRepository,
+    MaintenanceWorkflowService workflow,
+    IMapper mapper)
+{
+    public async Task<MaintenanceRequestDetailResponse> GetAsync(Actor actor, Guid id, CancellationToken cancellationToken)
+    {
+        var scope = await workflow.GetScopeAsync(id, cancellationToken);
+        var assignments = await assignmentRepository.ListForRequestAsync(id, cancellationToken);
+        if (!await CanViewAsync(scope, actor, assignments, cancellationToken))
+        {
+            throw BusinessException.NotFound("maintenance request");
+        }
+
+        var request = (await requestRepository.FindAsync(r => r.Id == id, cancellationToken))[0];
+        var attachments = mapper.Map<List<MaintenanceAttachmentResponse>>(
+            (await attachmentRepository.FindAsync(a => a.RequestId == id, cancellationToken)).OrderBy(a => a.UploadedAt));
+        var diagnosis = (await aiDiagnosisRepository.FindAsync(d => d.RequestId == id, cancellationToken))
+            .OrderByDescending(d => d.CreatedAt).FirstOrDefault();
+        var assessment = await assessmentRepository.FindAsync(a => a.RequestId == id, cancellationToken) is [var assessed, ..] ? assessed : null;
+        var events = await eventRepository.ListForRequestAsync(id, cancellationToken);
+
+        var assignmentDtos = mapper.Map<List<MaintenanceAssignmentResponse>>(assignments);
+        var editable = MaintenanceRules.IsResidentOf(scope, actor) && request.Status == MaintenanceRequestStatus.Pending;
+        return new MaintenanceRequestDetailResponse(
+            request.Id, request.RequestNo, request.Category, request.Title, request.Description, request.Priority,
+            request.Status, request.PreferredTime, request.CancelReason, request.CreatedAt, request.UpdatedAt,
+            request.CompletedAt, request.ClosedAt,
+            new MaintenanceLocationResponse(scope.MiniHouseId, scope.MiniHouseName, scope.RoomId, scope.RoomCode),
+            new MaintenanceResidentResponse(scope.ResidentId, scope.ResidentName),
+            attachments.Where(a => a.EventId is null).ToList(),
+            diagnosis is null ? null : mapper.Map<AiDiagnosisSummaryResponse>(diagnosis),
+            assignmentDtos.LastOrDefault(a => a.Status == AssignmentStatus.Active),
+            assignmentDtos,
+            ToTimeline(events, attachments),
+            assessment is null ? null : mapper.Map<MaintenanceAssessmentResponse>(assessment),
+            editable, editable);
+    }
+
+    private async Task<bool> CanViewAsync(MaintenanceRequestScope scope, Actor actor,
+        IReadOnlyList<MaintenanceAssignmentRow> assignments, CancellationToken cancellationToken)
+    {
+        switch (actor.Role)
+        {
+            case AppRoles.Admin:
+                return true;
+            case AppRoles.Owner:
+                return MaintenanceRules.IsOwnerOf(scope, actor);
+            case AppRoles.Resident:
+                return MaintenanceRules.IsResidentOf(scope, actor);
+            case AppRoles.Technician:
+                var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken);
+                return technician is not null && assignments.Any(a => a.TechnicianId == technician.Id);
+            default:
+                return false;
+        }
+    }
+
+    private static List<MaintenanceEventResponse> ToTimeline(IReadOnlyList<MaintenanceEventRow> events,
+        IReadOnlyList<MaintenanceAttachmentResponse> attachments)
+    {
+        var byEvent = attachments.Where(a => a.EventId is not null).ToLookup(a => a.EventId!.Value);
+        return events.Select(e => new MaintenanceEventResponse(e.Id, e.AssignmentId, e.Action, e.FromStatus, e.ToStatus,
+                e.Note, e.ActorUserId, e.ActorName, e.ActorRole, e.CreatedAt, byEvent[e.Id].ToList()))
+            .ToList();
+    }
+}

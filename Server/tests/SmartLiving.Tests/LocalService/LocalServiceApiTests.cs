@@ -1,0 +1,194 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Tests.Auth;
+using Xunit;
+
+namespace SmartLiving.Tests.LocalServices;
+
+public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
+{
+    private readonly HttpClient client = factory.CreateClient();
+    private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, "/api/v1/" + path);
+        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        return await client.SendAsync(request);
+    }
+    private static async Task<JsonElement> Data(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("data");
+    private async Task<string> Login(string email)
+    {
+        var response = await Send(HttpMethod.Post, "auth/login", body: new { email, password = DatabaseInitializer.DemoPassword });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await Data(response)).GetProperty("accessToken").GetString()!;
+    }
+    private async Task<(string Token, Guid UserId, Guid ProfileId)> Provider(bool approved = true)
+    {
+        var email = $"fe18-{Guid.NewGuid():N}@example.com";
+        var userId = Guid.NewGuid(); var profileId = Guid.NewGuid();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        db.Users.Add(new User(userId, email, "Provider", null, UserRoles.Provider,
+            DatabaseInitializer.DemoPasswordHash, UserStatus.Active, DateTime.UtcNow));
+        var profile = new SmartLiving.Domain.Entities.ServiceProvider(profileId, userId, "FE18 shop", "0901234567", "Can Tho", 10m, 105m, DateTime.UtcNow);
+        if (approved) profile.Review(true, null, DatabaseInitializer.DemoIds.Admin, DateTime.UtcNow);
+        db.ServiceProviders.Add(profile); await db.SaveChangesAsync();
+        return (await Login(email), userId, profileId);
+    }
+    private async Task<Guid> Category(string admin)
+    {
+        var response = await Send(HttpMethod.Post, "local-services/categories", admin,
+            new { code = "CAT_" + Guid.NewGuid().ToString("N"), name = "Laundry", sortOrder = 1, isActive = true });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await Data(response)).GetProperty("id").GetGuid();
+    }
+    private static object Input(Guid categoryId, string name = "Same-day laundry", decimal? priceFrom = 10000,
+        decimal? priceTo = 20000, decimal? latitude = null, decimal? longitude = null, string? imageUrl = null) =>
+        new { categoryId, name, description = "Laundry service", priceFrom, priceTo, priceNote = "per kg", openingHours = "08:00-20:00", imageUrl, latitude, longitude };
+    private async Task<Guid> Create(string provider, Guid category)
+    {
+        var response = await Send(HttpMethod.Post, "local-services", provider, Input(category));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("Draft", (await Data(response)).GetProperty("publishStatus").GetString());
+        return (await Data(response)).GetProperty("id").GetGuid();
+    }
+    private async Task Approve(string provider, string admin, Guid id)
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider)).StatusCode);
+        var approved = await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true });
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        Assert.Equal("Unpublished", (await Data(approved)).GetProperty("publishStatus").GetString());
+    }
+    [Fact]
+    public async Task LifecyclePersistsReviewNotificationsAndHidesUnpublishedOrModifiedServices()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider();
+        var resident = await Login("resident@smartliving.local"); var category = await Category(admin);
+        var id = await Create(provider.Token, category);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}", resident)).StatusCode);
+        await Approve(provider.Token, admin, id);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        var detail = await Data(await Send(HttpMethod.Get, $"local-services/{id}", resident));
+        Assert.Equal(10m, detail.GetProperty("latitude").GetDecimal());
+        Assert.Equal(105m, detail.GetProperty("longitude").GetDecimal());
+        Assert.Contains((await Data(await Send(HttpMethod.Get, "local-services", resident))).EnumerateArray(), s => s.GetProperty("id").GetGuid() == id);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        // No-op update preserves approval. Material update must immediately hide the listing.
+        var same = await Data(await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category)));
+        Assert.Equal("Published", same.GetProperty("publishStatus").GetString());
+        var modified = await Data(await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category, "Updated laundry")));
+        Assert.Equal("Pending", modified.GetProperty("publishStatus").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}", resident)).StatusCode);
+        Assert.DoesNotContain((await Data(await Send(HttpMethod.Get, "local-services", resident))).EnumerateArray(), s => s.GetProperty("id").GetGuid() == id);
+        using var scope = factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var entity = await db.LocalServices.FindAsync(id);
+        Assert.Equal(DatabaseInitializer.DemoIds.Admin, entity!.ReviewedBy); Assert.NotNull(entity.ReviewedAt);
+        Assert.Contains(await db.Set<AppNotification>().Where(n => n.ReferenceId == id).ToListAsync(), n => n.UserId == provider.UserId && n.ReferenceType == "LocalService");
+    }
+    [Fact]
+    public async Task RejectionRequiresReasonAndProviderCanCorrectAndResubmit()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
+        var id = await Create(provider.Token, category);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = false, reason = " " })).StatusCode);
+        var rejected = await Data(await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = false, reason = "Bổ sung thông tin" }));
+        Assert.Equal("Bổ sung thông tin", rejected.GetProperty("rejectReason").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category, "Corrected"))).StatusCode);
+        await Approve(provider.Token, admin, id);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true })).StatusCode);
+    }
+    [Fact]
+    public async Task RolesAndOwnershipAreEnforced()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var other = await Provider();
+        var resident = await Login("resident@smartliving.local"); var category = await Category(admin); var id = await Create(provider.Token, category);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "local-services/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "local-services", resident, Input(category))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "local-services/management", provider.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, $"local-services/{id}/review", provider.Token, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "local-services/categories", provider.Token, new { code = "X", name = "X" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Put, $"local-services/{id}", other.Token, Input(category))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"local-services/{id}/submit", other.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"local-services/{id}/publish", other.Token, new { published = true })).StatusCode);
+        Assert.Empty((await Data(await Send(HttpMethod.Get, "local-services/me", other.Token))).EnumerateArray());
+    }
+    [Theory]
+    [InlineData("negative")]
+    [InlineData("reversed")]
+    [InlineData("precision")]
+    [InlineData("coordinate")]
+    [InlineData("image")]
+    [InlineData("name")]
+    [InlineData("category")]
+    public async Task InvalidInputDoesNotCreateListing(string invalid)
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
+        var body = invalid switch
+        {
+            "negative" => Input(category, priceTo: -1), "reversed" => Input(category, priceTo: 1),
+            "precision" => Input(category, priceFrom: 1.001m), "coordinate" => Input(category, latitude: 100m),
+            "image" => Input(category, imageUrl: "javascript:alert(1)"), "name" => Input(category, name: " "),
+            _ => Input(Guid.NewGuid())
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "local-services", provider.Token, body)).StatusCode);
+        Assert.Empty((await Data(await Send(HttpMethod.Get, "local-services/me", provider.Token))).EnumerateArray());
+    }
+    [Fact]
+    public async Task CategoriesEnforceUniqueCodeAndRetainUsedCategories()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
+        var original = (await Data(await Send(HttpMethod.Get, "local-services/categories", admin))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == category);
+        var code = original.GetProperty("code").GetString()!;
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "local-services/categories", admin, new { code = code.ToLowerInvariant(), name = "Duplicate", isActive = true })).StatusCode);
+        var id = await Create(provider.Token, category); await Approve(provider.Token, admin, id);
+        await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true });
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Delete, $"local-services/categories/{category}", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"local-services/categories/{category}", admin, new { code, name = "Laundry", sortOrder = 1, isActive = false })).StatusCode);
+        Assert.DoesNotContain((await Data(await Send(HttpMethod.Get, "local-services/categories", provider.Token))).EnumerateArray(), c => c.GetProperty("id").GetGuid() == category);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}", provider.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Other"))).StatusCode);
+        var unused = await Category(admin);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, $"local-services/categories/{unused}", admin)).StatusCode);
+    }
+    [Fact]
+    public async Task ProviderApprovalAndSuspensionGatePublishingWithoutRemovingHistory()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(false); var category = await Category(admin);
+        var id = await Create(provider.Token, category); await Approve(provider.Token, admin, id);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        await Send(HttpMethod.Post, "providers/me/submit", provider.Token);
+        await Send(HttpMethod.Post, $"providers/{provider.ProfileId}/review", admin, new { approved = true });
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        await Send(HttpMethod.Post, "providers/me/deactivate", provider.Token);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = false })).StatusCode);
+        Assert.Single((await Data(await Send(HttpMethod.Get, "local-services/me", provider.Token))).EnumerateArray());
+    }
+    [Fact]
+    public async Task DuplicateServiceNameWithinProviderIsRejected()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
+        await Create(provider.Token, category);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, " SAME-DAY LAUNDRY "))).StatusCode);
+    }
+}
+
+

@@ -43,7 +43,7 @@ hoặc trong task registry theo mẫu:
 Member: Hoài An
 Task: Nearby service discovery bằng GPS/Google Maps
 Feature scope: discovery
-Allowed paths: Client/.../features/discovery, Server/.../modules/discovery
+Allowed paths: Client/.../features/discovery, Server/src/SmartLiving.Api/Features/Discovery/**
 Out of scope: room, utility, maintenance, auth
 Expected files: controller, service, map adapter, UI page, tests
 Status: IN PROGRESS
@@ -77,9 +77,10 @@ Trước khi chỉnh sửa, agent phải xác định:
 Nếu user yêu cầu task `Auth`, scope mặc định chỉ gồm:
 
 ```text
-Server/src/SmartLiving.Api/Controllers/AuthController.cs
-Server/src/SmartLiving.BLL/{DTOs/Auth,Services/*/*AuthService.cs,Mappings/AuthProfile.cs,Security}/**
-Server/src/SmartLiving.DAL/Repositories/**/{User,AuthOtp,RefreshToken}Repository.cs  # nếu auth persistence đổi
+Server/src/SmartLiving.Api/Features/Auth/**                     # use case + Shared của Auth
+Server/src/SmartLiving.Infrastructure/Security/**                  # nếu đổi JWT / hash / thu hồi token
+Server/src/SmartLiving.Infrastructure/Repositories/Auth/**         # nếu auth persistence đổi
+Server/src/SmartLiving.Domain/Entities/Auth/**                     # nếu đổi entity User/AuthOtp/RefreshToken
 Server/src/SmartLiving.Api/appsettings*.json          # chỉ khi config cần
 Server/tests/**/Auth/**               # test liên quan
 ```
@@ -107,14 +108,18 @@ Kiến trúc bắt buộc (chi tiết: [ARCHITECTURE.md](ARCHITECTURE.md)); lệ
 
 - Client (admin-web, mobile) **chỉ gọi API Gateway** (`SmartLiving.Gateway`, `:8088`) qua
   `shared/api/gateway.ts`; không gọi thẳng Core API (`:8080`) hay AI System (`:8000`), không reference code backend.
-- Backend 3 layer, phụ thuộc một chiều `SmartLiving.Api → SmartLiving.BLL → SmartLiving.DAL`:
-  - Api: `Controllers/`, `Middlewares/`, `Extensions/` — controller chỉ inject `I<Feature>Service`.
-  - BLL: `DTOs/`, `Services/Interfaces`, `Services/Implementations`, `Mappings/` (AutoMapper Profile).
-  - DAL: `Models/`, `Context/`, `Configurations/`, `Repositories/`, `Database/`.
-- Cấm: controller dùng `DbContext`/repository/model; BLL trả model ra ngoài; DAL reference BLL/Api;
-  thêm project reference ngược chiều. `LayerDependencyTests` phải pass.
-- Feature chỉ được gọi feature khác qua service interface của BLL.
-- Không import trực tiếp repository/model của feature khác từ controller.
+- Backend **chia package theo feature (vertical slice)**, phụ thuộc một chiều
+  `SmartLiving.Api → SmartLiving.Infrastructure → SmartLiving.Domain`:
+  - Api: `Features/<Feature>/<UseCase>/` = `<UseCase>Endpoint` (chỉ HTTP, inject handler của mình) +
+    `<UseCase>Handler` (một `HandleAsync`) + request/response; `Features/<Feature>/Shared/` cho phần dùng chung
+    trong feature; `Common/`, `Middlewares/`, `Extensions/`.
+  - Infrastructure: `Persistence/` (DbContext, `Configurations/<Feature>/`, migration runner), `Repositories/<Feature>/`,
+    `Security/`, `Email/`, `Storage/`, `Push/`, `Maps/`, `Ai/`.
+  - Domain: `Entities/<Feature>/`, `Exceptions/`, `Constants/`.
+- Cấm: tạo lại thư mục chia theo loại kỹ thuật (`Controllers/`, `Services/`, `DTOs/`…); endpoint chứa nghiệp vụ;
+  trả entity ra API; Infrastructure/Domain reference ngược lên Api. `ArchitectureTests` và `OpenApiTests` phải pass.
+- Feature không dùng handler/service/DTO của feature khác; chỉ đi qua hợp đồng công khai đã khai báo trong
+  `ArchitectureTests` (hiện tại: `INotificationService`). Dữ liệu của feature khác đọc qua repository.
 - Code dùng chung phải thật sự generic mới được đặt vào `common`, `shared` hoặc
   `core`.
 - Không chuyển code sang shared chỉ để né giới hạn scope.
@@ -203,10 +208,10 @@ admin-web/.../minihouse/widgets/MiniHouseForm.tsx
 admin-web/.../minihouse/data/repositories/MiniHouseRepository.ts
 admin-web/src/shared/api/gateway.ts
 Server/src/SmartLiving.Gateway/appsettings.json                          # route /api/**
-Server/src/SmartLiving.Api/Controllers/MiniHouseController.cs
-Server/src/SmartLiving.BLL/Services/Implementations/MiniHouseService.cs
-Server/src/SmartLiving.BLL/Mappings/MiniHouseProfile.cs
-Server/src/SmartLiving.DAL/Repositories/Implementations/MiniHouseRepository.cs
+Server/src/SmartLiving.Api/Features/MiniHouses/<UseCase>/<UseCase>Endpoint.cs
+Server/src/SmartLiving.Api/Features/MiniHouses/<UseCase>/<UseCase>Handler.cs
+Server/src/SmartLiving.Api/Features/MiniHouses/Shared/MiniHouseProfile.cs
+Server/src/SmartLiving.Infrastructure/Repositories/MiniHouses/MiniHouseRepository.cs
 ```
 
 Nhưng nếu nguyên nhân là thiếu `onSubmit`, chỉ sửa page/form và test UI; không
@@ -217,7 +222,7 @@ Nhưng nếu nguyên nhân là thiếu `onSubmit`, chỉ sửa page/form và tes
 Cuối task phải báo ngắn gọn:
 
 ```text
-Scope: FE-01 Auth (Api/Controllers/AuthController, BLL AuthService, DAL UserRepository)
+Scope: FE-01 Auth (Features/Auth/ResetPassword, Shared/OtpService, Repositories/Auth/UserRepository)
 Files changed: 5
 Tests: dotnet test Server/SmartLiving.sln --filter "FullyQualifiedName~Auth"
 Out of scope: utility, maintenance, client

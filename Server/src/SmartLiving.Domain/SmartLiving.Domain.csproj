@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain: entities with their status constants and invariants, role names, business exceptions.
+       References no other project and no framework package. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="SmartLiving.Tests" />
+  </ItemGroup>
+</Project>

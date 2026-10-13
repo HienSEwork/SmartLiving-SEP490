@@ -1,0 +1,31 @@
+import { GATEWAY_API_URL } from "../../../shared/api/gateway";
+import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../domain/businessProfile";
+
+export function createBusinessProfileApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
+  async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal, resource = "providers"): Promise<T> {
+    const response = await authFetch(`${GATEWAY_API_URL}/${resource}${path}`, {
+      method, signal, headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const validationField = payload?.errors ? Object.keys(payload.errors)[0] : undefined;
+      throw new BusinessProfileError(payload?.message ?? (validationField ? payload.errors[validationField]?.[0] : null)
+        ?? "Không thể xử lý hồ sơ. Vui lòng kiểm tra phiên đăng nhập và thử lại.", payload?.field ?? validationField);
+    }
+    if (!payload?.success) throw new BusinessProfileError("Phản hồi hồ sơ không hợp lệ.");
+    return payload.data as T;
+  }
+  return {
+    mine: (signal?: AbortSignal) => request<BusinessProfile | null>("/me", "GET", undefined, signal),
+    create: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "POST", input),
+    update: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "PUT", input),
+    submit: () => request<BusinessProfile>("/me/submit", "POST"),
+    deactivate: () => request<BusinessProfile>("/me/deactivate", "POST"),
+    management: (signal?: AbortSignal) => request<BusinessProfile[]>("/management", "GET", undefined, signal),
+    deactivateById: (id: string) => request<BusinessProfile>(`/${encodeURIComponent(id)}/deactivate`, "POST"),
+    review: (id: string, approved: boolean, reason: string | null) => request<BusinessProfile>(`/${encodeURIComponent(id)}/review`, "POST", { approved, reason }),
+    notices: async (signal?: AbortSignal) => (await request<ProviderNotice[]>("", "GET", undefined, signal, "notifications"))
+      .filter(notice => notice.referenceType === "ServiceProvider"),
+  };
+}

@@ -1,5 +1,7 @@
 # ADR-0001: Modular monolith for the Core API
 
+Status: accepted; the internal layout is refined by [ADR-0002](0002-feature-based-vertical-slices.md).
+
 ## Decision
 
 Build the Core API as a modular monolith with strict feature boundaries, while

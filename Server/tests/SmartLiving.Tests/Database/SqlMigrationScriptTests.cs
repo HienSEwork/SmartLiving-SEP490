@@ -1,6 +1,5 @@
-﻿using SmartLiving.DAL.Context;
-using SmartLiving.DAL.Database;
-using SmartLiving.BLL.Security;
+﻿using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Infrastructure.Security;
 using Xunit;
 
 namespace SmartLiving.Tests.Database;
