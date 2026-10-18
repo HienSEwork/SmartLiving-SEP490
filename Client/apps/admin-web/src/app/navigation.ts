@@ -79,7 +79,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "External Services",
     description: "Nearby places and local service providers around your properties.",
     items: [
-      { to: "/discovery", label: "Nearby discovery", code: "FE-15 / FE-16", summary: "Places around a Mini-House on the map.", customPage: true },
+      { to: "/discovery", label: "Dịch vụ gần đây", code: "FE-15", summary: "Find published local services near your selected location.", roles: ["OWNER", "ADMIN", "RESIDENT"], customPage: true },
       { to: "/providers", label: "Service providers", code: "FE-17", summary: "Local businesses and their verification.", customPage: true },
       { to: "/local-services", label: "Local services", code: "FE-18", summary: "Published service listings and categories.", customPage: true },
     ],

@@ -1,42 +1,9 @@
-export type AmenityCategory =
-  | "BUS_METRO"
-  | "MART"
-  | "HOSPITAL"
-  | "COFFEE_WORK"
-  | "LAUNDRY"
-  | "EDUCATION"
-  | "BANK"
-  | "OTHER";
-
-export interface PropertyLocation {
-  id: string;
-  name: string;
-  code: string;
-  address: string;
-  district: string;
-  latitude: number;
-  longitude: number;
-  totalRooms: number;
+export interface DiscoveryService {
+  id: string; placeId: string; name: string; description: string | null; categoryId: string; categoryName: string;
+  providerId: string; providerName: string; phone: string; address: string;
+  priceFrom: number | null; priceTo: number | null; priceNote: string | null; openingHours: string | null;
+  imageUrl: string | null; latitude: number; longitude: number; distanceMeters: number | null; source: "SmartLiving";
 }
-
-export interface NearbyAmenity {
-  placeId: string;
-  name: string;
-  category: AmenityCategory;
-  address: string;
-  latitude: number;
-  longitude: number;
-  distanceMeters: number;
-  walkingMinutes: number;
-  source: "OpenStreetMap" | "GooglePlaces" | "SmartLivingVerified";
-  rating?: number;
-  isOpenNow?: boolean;
-  notes?: string;
-}
-
-export interface NearbySearchParams {
-  latitude: number;
-  longitude: number;
-  radiusMeters?: number;
-  category?: AmenityCategory | "ALL";
-}
+export interface NearbySearchParams { latitude: number; longitude: number; radiusMeters: number; keyword: string; categoryId: string }
+export interface DiscoveryCategory { id: string; name: string; isActive: boolean; sortOrder: number }
+export class DiscoveryError extends Error { constructor(message: string, public status: number, public field?: string) { super(message); } }

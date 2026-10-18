@@ -1,568 +1,151 @@
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../../auth";
-import { discoveryApi, PROPERTIES } from "../../data/discoveryApi";
-import type { PropertyLocation, NearbyAmenity, AmenityCategory } from "../../domain/discovery";
+import { discoveryApi } from "../../data/discoveryApi";
+import { DiscoveryError, type DiscoveryService, type DiscoveryCategory, type NearbySearchParams } from "../../domain/discovery";
 
-const CATEGORIES: { key: AmenityCategory | "ALL"; label: string; icon: string; color: string }[] = [
-  { key: "ALL", label: "Tất cả địa điểm", icon: "M4 6h16M4 12h16M4 18h7", color: "bg-slate-100 text-slate-800" },
-  { key: "BUS_METRO", label: "Giao thông & Metro", icon: "M8 7h8m-8 5h8m-4 5v2m-6 0h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v11a2 2 0 002 2z", color: "bg-blue-100 text-blue-800" },
-  { key: "MART", label: "Siêu thị & Chợ", icon: "M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z", color: "bg-emerald-100 text-emerald-800" },
-  { key: "HOSPITAL", label: "Y tế & Cấp cứu", icon: "M12 4v16m8-8H4", color: "bg-rose-100 text-rose-800" },
-  { key: "COFFEE_WORK", label: "Cà phê & Coworking", icon: "M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z", color: "bg-amber-100 text-amber-800" },
-  { key: "LAUNDRY", label: "Tiệm giặt sấy", icon: "M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z", color: "bg-cyan-100 text-cyan-800" },
-  { key: "EDUCATION", label: "Trường học & Đại học", icon: "M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14zm-4 6v-7.5l4-2.222", color: "bg-purple-100 text-purple-800" },
-  { key: "BANK", label: "Ngân hàng & ATM", icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z", color: "bg-indigo-100 text-indigo-800" },
-  { key: "OTHER", label: "Khác & Bãi xe", icon: "M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z", color: "bg-teal-100 text-teal-800" },
-];
+const fieldClass = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100";
+const buttonClass = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-[#123B35] disabled:opacity-50";
+const primaryClass = "rounded-lg bg-[#146C5C] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const panelClass = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+const money = (value: number | null) => value === null ? null : `${value.toLocaleString("vi-VN")} đ`;
+const price = (service: DiscoveryService) => service.priceFrom === null && service.priceTo === null ? "Liên hệ để biết giá"
+  : `${money(service.priceFrom) ?? "Đến"}${service.priceTo !== null ? `${service.priceFrom !== null ? " – " : " "}${money(service.priceTo)}` : " trở lên"}${service.priceNote ? ` / ${service.priceNote}` : ""}`;
+const distanceLabel = (value: number | null) => value === null ? "" : value < 1000 ? `${Math.round(value)} m` : `${(value / 1000).toFixed(2)} km`;
+const phoneLink = (phone: string) => { const number = phone.replace(/[^\d+]/g, ""); return /^\+?\d{8,15}$/.test(number) ? `tel:${number}` : null; };
+const imageLink = (url: string | null) => { try { const parsed = new URL(url ?? ""); return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : null; } catch { return null; } };
+const mapsLink = (s: DiscoveryService) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.latitude},${s.longitude}`)}`;
 
 export function NearbyDiscoveryPage() {
-  const { getAccessToken } = useAuth();
-  const [selectedProperty, setSelectedProperty] = useState<PropertyLocation>(PROPERTIES[0]);
-  const [radiusMeters, setRadiusMeters] = useState<number>(1000);
-  const [selectedCategory, setSelectedCategory] = useState<AmenityCategory | "ALL">("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [amenities, setAmenities] = useState<NearbyAmenity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activePin, setActivePin] = useState<NearbyAmenity | null>(null);
-
-  // Add landmark modal
-  const [isAddLandmarkOpen, setIsAddLandmarkOpen] = useState(false);
-  const [newLandmark, setNewLandmark] = useState({
-    name: "",
-    category: "OTHER" as AmenityCategory,
-    address: "",
-    distanceMeters: 250,
-    notes: "",
-  });
-
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+  const { authFetch } = useAuth();
+  const api = useMemo(() => discoveryApi(authFetch), [authFetch]);
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
+  const [radius, setRadius] = useState(1000);
+  const [keyword, setKeyword] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [categories, setCategories] = useState<DiscoveryCategory[]>([]);
+  const [categoryError, setCategoryError] = useState("");
+  const [categoryReload, setCategoryReload] = useState(0);
+  const [query, setQuery] = useState<NearbySearchParams | null>(null);
+  const [results, setResults] = useState<DiscoveryService[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [locationError, setLocationError] = useState("");
+  const [error, setError] = useState("");
+  const [invalidField, setInvalidField] = useState<string>();
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [selected, setSelected] = useState<DiscoveryService | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const detailController = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  const detailSection = useRef<HTMLElement | null>(null);
+  useEffect(() => { if (selected || detailError) detailSection.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [selected, detailError]);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; detailController.current?.abort(); }; }, []);
 
   useEffect(() => {
-    async function loadNearby() {
-      setLoading(true);
-      try {
-        const token = await getAccessToken();
-        const data = await discoveryApi.searchNearby(
-          {
-            latitude: selectedProperty.latitude,
-            longitude: selectedProperty.longitude,
-            radiusMeters,
-            category: selectedCategory,
-          },
-          token
-        );
-        setAmenities(data);
-      } catch (err) {
-        console.error("Failed to load nearby amenities", err);
-      } finally {
-        setLoading(false);
+    const controller = new AbortController(); setCategoryError("");
+    api.categories(controller.signal).then(value => { if (!controller.signal.aborted) setCategories(value); })
+      .catch(() => { if (!controller.signal.aborted) { setCategories([]); setCategoryError("Chưa tải được danh mục. Bạn vẫn có thể tìm tất cả dịch vụ."); } });
+    return () => controller.abort();
+  }, [api, categoryReload]);
+
+  useEffect(() => {
+    detailController.current?.abort(); setSelected(null); setDetailLoading(false); setDetailError("");
+    setResults([]); setLoadedAt(null); setError("");
+    if (!query) { setLoading(false); return; }
+    const controller = new AbortController(); setLoading(true); setInvalidField(undefined);
+    api.search(query, controller.signal).then(value => { if (!controller.signal.aborted) { setResults(value); setLoadedAt(new Date()); } })
+      .catch(e => { if (!controller.signal.aborted) { setError(e instanceof Error ? e.message : "Không thể tìm dịch vụ."); if (e instanceof DiscoveryError) setInvalidField(e.field); } })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [api, query]);
+
+  function search(event: FormEvent) {
+    event.preventDefault(); setLocationError(""); setInvalidField(undefined);
+    const lat = Number(latitude), lon = Number(longitude);
+    if (!latitude.trim() || !Number.isFinite(lat) || lat < -90 || lat > 90) { setLocationError("Nhập vĩ độ hợp lệ từ -90 đến 90."); return; }
+    if (!longitude.trim() || !Number.isFinite(lon) || lon < -180 || lon > 180) { setLocationError("Nhập kinh độ hợp lệ từ -180 đến 180."); return; }
+    setQuery({ latitude: lat, longitude: lon, radiusMeters: radius, keyword: keyword.trim(), categoryId });
+  }
+  function currentLocation() {
+    setLocationError("");
+    if (!navigator.geolocation) { setLocationError("Trình duyệt không hỗ trợ vị trí. Hãy nhập tọa độ thủ công."); return; }
+    setGpsBusy(true); setQuery(null);
+    navigator.geolocation.getCurrentPosition(position => {
+      if (!mounted.current) return;
+      const lat = Number(position.coords.latitude.toFixed(6)), lon = Number(position.coords.longitude.toFixed(6));
+      setLatitude(String(lat)); setLongitude(String(lon)); setGpsBusy(false);
+      setQuery({ latitude: lat, longitude: lon, radiusMeters: radius, keyword: keyword.trim(), categoryId });
+    }, failure => {
+      if (!mounted.current) return;
+      setGpsBusy(false); setLocationError(failure.code === 1 ? "Bạn chưa cho phép truy cập vị trí. Nhập tọa độ bên dưới hoặc cấp quyền rồi thử lại."
+        : "Chưa lấy được vị trí hiện tại. Hãy thử lại hoặc nhập tọa độ thủ công.");
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 });
+  }
+  async function openDetails(id: string) {
+    detailController.current?.abort(); const controller = new AbortController(); detailController.current = controller;
+    setSelected(null); setDetailLoading(true); setDetailError(""); setContactMessage("");
+    try { const service = await api.detail(id, controller.signal); if (!controller.signal.aborted) setSelected(service); }
+    catch (e) {
+      if (!controller.signal.aborted) {
+        setDetailError(e instanceof DiscoveryError && e.status === 404 ? "Dịch vụ không còn công khai hoặc đã ngừng hoạt động. Hãy làm mới kết quả."
+          : e instanceof Error ? e.message : "Không tải được chi tiết dịch vụ.");
+        if (e instanceof DiscoveryError && e.status === 404) setResults(value => value.filter(s => s.id !== id));
       }
-    }
-    loadNearby();
-  }, [selectedProperty, radiusMeters, selectedCategory, getAccessToken]);
+    } finally { if (!controller.signal.aborted) setDetailLoading(false); }
+  }
+  function closeDetails() { detailController.current?.abort(); setSelected(null); setDetailLoading(false); setDetailError(""); }
+  function position(service: DiscoveryService) {
+    if (!query) return { x: 160, y: 160 };
+    const deltaLongitude = ((service.longitude - query.longitude + 540) % 360) - 180;
+    const east = deltaLongitude * Math.cos(query.latitude * Math.PI / 180) * 111195;
+    const north = (service.latitude - query.latitude) * 111195;
+    return { x: 160 + Math.max(-135, Math.min(135, east / query.radiusMeters * 130)), y: 160 - Math.max(-135, Math.min(135, north / query.radiusMeters * 130)) };
+  }
 
-  const filteredAmenities = useMemo(() => {
-    return amenities.filter((a) => {
-      const matchSearch =
-        a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        a.address.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchSearch;
-    });
-  }, [amenities, searchQuery]);
-
-  const handleAddLandmark = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newLandmark.name || !newLandmark.address) return;
-    const added = await discoveryApi.addCustomLandmark(selectedProperty.id, {
-      name: newLandmark.name,
-      category: newLandmark.category,
-      address: newLandmark.address,
-      latitude: selectedProperty.latitude + 0.001,
-      longitude: selectedProperty.longitude + 0.001,
-      distanceMeters: Number(newLandmark.distanceMeters),
-      source: "SmartLivingVerified",
-      isOpenNow: true,
-      notes: newLandmark.notes,
-    });
-    setAmenities((prev) => [added, ...prev]);
-    setIsAddLandmarkOpen(false);
-    setNewLandmark({ name: "", category: "OTHER", address: "", distanceMeters: 250, notes: "" });
-    showToast(`Đã ghi nhận địa điểm lân cận: ${added.name}`);
-  };
-
-  // Convert amenity to circular radar coordinates (normalized 0-100% on SVG radar)
-  const getRadarPosition = (amenity: NearbyAmenity, idx: number) => {
-    // Generate deterministic angles based on index or coordinate offset
-    const angle = (idx * (360 / Math.max(amenities.length, 1)) * Math.PI) / 180;
-    // Normalize distance relative to selected radius (max radius = 85% of SVG radius to stay inside bounds)
-    const normDist = Math.min((amenity.distanceMeters / radiusMeters) * 85, 90);
-    // Center is (150, 150) in a 300x300 SVG viewBox
-    const x = 150 + Math.cos(angle) * (normDist * 1.3);
-    const y = 150 + Math.sin(angle) * (normDist * 1.3);
-    return { x, y };
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl bg-[#123B35] px-5 py-3.5 text-white shadow-2xl">
-          <svg className="h-5 w-5 text-[#20B982]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span className="text-sm font-semibold">{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#126B57]">
-            <span>KHÁM PHÁ TIỆN ÍCH NGOẠI KHU (FE-15 & FE-16)</span>
-            <span>•</span>
-            <span>GPS RADAR & LOCAL MAP ENGINE</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-black text-[#102A43] sm:text-3xl">
-            Tiện ích Lân cận & Bản đồ Định vị
-          </h1>
-          <p className="mt-1 text-sm text-[#60758A]">
-            Khảo sát mạng lưới trạm Metro, siêu thị, bệnh viện, trường học và địa điểm thiết yếu xung quanh tòa nhà Mini-House.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setIsAddLandmarkOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-[#18B878] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-[#15a26a] hover:shadow"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Ghim tiện ích mới
-          </button>
-        </div>
-      </div>
-
-      {/* Property Selector Bar */}
-      <div className="rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#DDF5EA] text-[#126B57]">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs font-bold uppercase text-[#60758A]">Tòa nhà đang chọn</div>
-              <div className="flex items-center gap-2">
-                <select
-                  value={selectedProperty.id}
-                  onChange={(e) => {
-                    const found = PROPERTIES.find((p) => p.id === e.target.value);
-                    if (found) setSelectedProperty(found);
-                  }}
-                  className="mt-0.5 rounded-lg border-none bg-transparent p-0 text-lg font-black text-[#102A43] focus:outline-none focus:ring-0 cursor-pointer hover:text-[#126B57]"
-                >
-                  {PROPERTIES.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="mt-0.5 text-xs text-[#60758A]">{selectedProperty.address}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              GPS: {selectedProperty.latitude.toFixed(4)}°N, {selectedProperty.longitude.toFixed(4)}°E
-            </div>
-
-            <div className="flex items-center gap-1 rounded-xl border border-[#E1E9E6] bg-slate-50 p-1">
-              {[500, 1000, 2000, 5000].map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setRadiusMeters(r)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                    radiusMeters === r
-                      ? "bg-[#123B35] text-white shadow-sm"
-                      : "text-[#60758A] hover:text-[#102A43]"
-                  }`}
-                >
-                  {r >= 1000 ? `${r / 1000}km` : `${r}m`}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Grid: Interactive Radar Map (Left) & Amenities Listing (Right) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Radar Map Sandbox */}
-        <div className="lg:col-span-6">
-          <div className="sticky top-6 overflow-hidden rounded-3xl border border-[#E1E9E6] bg-[#0E2924] p-6 text-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#1D4A41] pb-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-2.5 w-2.5 rounded-full bg-[#20B982] animate-ping"></span>
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#A3E5D0]">
-                  Radar Định Vị Vệ Tinh (Radius: {radiusMeters}m)
-                </span>
-              </div>
-              <span className="rounded bg-[#163E36] px-2 py-0.5 font-mono text-[10px] text-[#A3E5D0]">
-                {filteredAmenities.length} POI Pins
-              </span>
-            </div>
-
-            {/* Radar Screen Visual */}
-            <div className="relative my-4 flex aspect-square w-full items-center justify-center">
-              <svg className="h-full w-full max-w-[420px]" viewBox="0 0 300 300">
-                {/* Distance concentric circles */}
-                <circle cx="150" cy="150" r="130" fill="none" stroke="#1D4A41" strokeWidth="1" strokeDasharray="4 4" />
-                <circle cx="150" cy="150" r="95" fill="none" stroke="#1D4A41" strokeWidth="1" />
-                <circle cx="150" cy="150" r="60" fill="none" stroke="#1D4A41" strokeWidth="1" strokeDasharray="4 4" />
-                <circle cx="150" cy="150" r="25" fill="#163E36" fillOpacity="0.4" stroke="#20B982" strokeWidth="1.5" />
-
-                {/* Radar Grid Crosshairs */}
-                <line x1="150" y1="10" x2="150" y2="290" stroke="#1D4A41" strokeWidth="0.8" />
-                <line x1="10" y1="150" x2="290" y2="150" stroke="#1D4A41" strokeWidth="0.8" />
-
-                {/* Range Labels */}
-                <text x="154" y="275" fill="#75A89C" fontSize="8" fontFamily="monospace">
-                  {radiusMeters}m
-                </text>
-                <text x="154" y="240" fill="#75A89C" fontSize="8" fontFamily="monospace">
-                  {Math.round(radiusMeters * 0.66)}m
-                </text>
-                <text x="154" y="205" fill="#75A89C" fontSize="8" fontFamily="monospace">
-                  {Math.round(radiusMeters * 0.33)}m
-                </text>
-
-                {/* North Heading */}
-                <text x="150" y="20" fill="#20B982" fontSize="9" fontWeight="bold" textAnchor="middle">
-                  BẮC (N)
-                </text>
-
-                {/* Center Property Beacon */}
-                <circle cx="150" cy="150" r="6" fill="#20B982" className="animate-pulse" />
-                <circle cx="150" cy="150" r="12" fill="none" stroke="#20B982" strokeWidth="1.5" opacity="0.6" />
-
-                {/* Amenity Pins */}
-                {filteredAmenities.map((amenity, idx) => {
-                  const { x, y } = getRadarPosition(amenity, idx);
-                  const isSelected = activePin?.placeId === amenity.placeId;
-                  return (
-                    <g
-                      key={amenity.placeId}
-                      className="cursor-pointer transition-transform hover:scale-125"
-                      onClick={() => setActivePin(amenity)}
-                    >
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={isSelected ? 7 : 5}
-                        fill={isSelected ? "#F59E0B" : "#38BDF8"}
-                        stroke="#0E2924"
-                        strokeWidth="1.5"
-                      />
-                      {isSelected && (
-                        <circle cx={x} cy={y} r="10" fill="none" stroke="#F59E0B" strokeWidth="1" strokeDasharray="2 2" />
-                      )}
-                    </g>
-                  );
-                })}
-              </svg>
-
-              {/* Center Tooltip for Selected Property */}
-              <div className="pointer-events-none absolute bottom-3 left-3 rounded-xl bg-black/60 px-3 py-1.5 backdrop-blur-md">
-                <div className="text-[10px] font-bold text-[#A3E5D0]">TÂM ĐIỂM TÒA NHÀ</div>
-                <div className="text-xs font-semibold text-white">{selectedProperty.name}</div>
-              </div>
-            </div>
-
-            {/* Active Pin Details Drawer */}
-            {activePin ? (
-              <div className="rounded-2xl border border-[#20B982]/30 bg-[#163E36] p-4 text-white">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="inline-block rounded-md bg-[#20B982]/20 px-2 py-0.5 text-[11px] font-bold text-[#20B982]">
-                      {activePin.category}
-                    </span>
-                    <h4 className="mt-1 text-base font-black text-white">{activePin.name}</h4>
-                    <p className="mt-0.5 text-xs text-[#A3E5D0]">{activePin.address}</p>
-                  </div>
-                  <button
-                    onClick={() => setActivePin(null)}
-                    className="text-slate-400 hover:text-white"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="mt-3 flex items-center gap-4 text-xs font-medium text-[#D1EBE3]">
-                  <div className="flex items-center gap-1.5">
-                    <svg className="h-4 w-4 text-[#20B982]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                    </svg>
-                    <span>{activePin.distanceMeters} mét</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <svg className="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span>~{activePin.walkingMinutes} phút đi bộ</span>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex gap-2">
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      `${activePin.name}, ${activePin.address}`
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#20B982] py-2 text-xs font-bold text-[#0E2924] hover:bg-[#1caa76]"
-                  >
-                    Mở Google Maps dẫn đường
-                  </a>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-[#1D4A41] p-3 text-center text-xs text-[#75A89C]">
-                Nhấp vào các chấm xanh radar để xem thông tin chi tiết địa điểm.
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* POI Directory List */}
-        <div className="space-y-4 lg:col-span-6">
-          {/* Search & Category Pills */}
-          <div className="rounded-2xl border border-[#E1E9E6] bg-white p-4 shadow-sm">
-            <div className="relative">
-              <svg
-                className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <input
-                type="text"
-                placeholder="Tìm kiếm địa điểm, trạm xe buýt, trường học..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-xl border border-[#E1E9E6] py-2 pl-10 pr-4 text-sm text-[#102A43] placeholder-[#60758A] focus:border-[#18B878] focus:outline-none"
-              />
-            </div>
-
-            {/* Category horizontal pills */}
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat.key}
-                  onClick={() => setSelectedCategory(cat.key)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-all ${
-                    selectedCategory === cat.key
-                      ? "bg-[#126B57] text-white shadow-sm"
-                      : "bg-[#F4F8F6] text-[#60758A] hover:bg-[#E1E9E6] hover:text-[#102A43]"
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Cards List */}
-          <div className="space-y-3">
-            {loading ? (
-              <div className="rounded-2xl border border-[#E1E9E6] bg-white py-12 text-center text-sm text-[#60758A]">
-                Đang quét tiện ích xung quanh tọa độ...
-              </div>
-            ) : filteredAmenities.length === 0 ? (
-              <div className="rounded-2xl border border-[#E1E9E6] bg-white py-12 text-center text-sm text-[#60758A]">
-                Không tìm thấy tiện ích phù hợp trong bán kính {radiusMeters}m.
-              </div>
-            ) : (
-              filteredAmenities.map((amenity) => {
-                const isSelected = activePin?.placeId === amenity.placeId;
-                return (
-                  <div
-                    key={amenity.placeId}
-                    onClick={() => setActivePin(amenity)}
-                    className={`cursor-pointer rounded-2xl border bg-white p-4 shadow-sm transition-all hover:border-[#18B878] hover:shadow-md ${
-                      isSelected ? "border-[#18B878] ring-2 ring-[#18B878]/20" : "border-[#E1E9E6]"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-[#102A43]">{amenity.name}</h4>
-                          {amenity.source === "SmartLivingVerified" && (
-                            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[10px] font-bold text-[#126B57]">
-                              Đã xác minh
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs text-[#60758A]">{amenity.address}</p>
-                        {amenity.notes && (
-                          <div className="mt-1 text-[11px] text-[#126B57] font-medium">
-                            💡 {amenity.notes}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="text-right">
-                        <div className="text-sm font-black text-[#123B35]">
-                          {amenity.distanceMeters}m
-                        </div>
-                        <div className="text-[11px] text-[#60758A]">
-                          ~{amenity.walkingMinutes} phút đi bộ
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between border-t border-[#F4F8F6] pt-3 text-xs">
-                      <div className="flex items-center gap-2">
-                        {amenity.rating && (
-                          <span className="flex items-center gap-1 font-bold text-amber-600">
-                            ★ {amenity.rating}
-                          </span>
-                        )}
-                        <span className="text-[#60758A]">Nguồn: {amenity.source}</span>
-                      </div>
-
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                          `${amenity.name}, ${amenity.address}`
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="font-bold text-[#18B878] hover:underline"
-                      >
-                        Bản đồ →
-                      </a>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* MODAL: Add Custom Landmark */}
-      {isAddLandmarkOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#E1E9E6] pb-4">
-              <h3 className="text-lg font-black text-[#102A43]">Ghim tiện ích địa phương mới</h3>
-              <button
-                onClick={() => setIsAddLandmarkOpen(false)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleAddLandmark} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#60758A]">Tên địa điểm / tiện ích *</label>
-                <input
-                  type="text"
-                  required
-                  value={newLandmark.name}
-                  onChange={(e) => setNewLandmark({ ...newLandmark, name: e.target.value })}
-                  placeholder="Ví dụ: Bãi giữ xe ô tô 24/7 hẻm 48"
-                  className="mt-1 w-full rounded-xl border border-[#E1E9E6] px-3.5 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-[#60758A]">Phân loại *</label>
-                  <select
-                    value={newLandmark.category}
-                    onChange={(e) => setNewLandmark({ ...newLandmark, category: e.target.value as AmenityCategory })}
-                    className="mt-1 w-full rounded-xl border border-[#E1E9E6] bg-white px-3 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  >
-                    <option value="MART">Siêu thị & Chợ</option>
-                    <option value="BUS_METRO">Giao thông & Metro</option>
-                    <option value="HOSPITAL">Y tế & Cấp cứu</option>
-                    <option value="COFFEE_WORK">Cà phê & Coworking</option>
-                    <option value="LAUNDRY">Tiệm giặt sấy</option>
-                    <option value="BANK">Ngân hàng & ATM</option>
-                    <option value="OTHER">Bãi xe & Khác</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-[#60758A]">Khoảng cách (mét) *</label>
-                  <input
-                    type="number"
-                    required
-                    min={10}
-                    max={5000}
-                    value={newLandmark.distanceMeters}
-                    onChange={(e) => setNewLandmark({ ...newLandmark, distanceMeters: Number(e.target.value) })}
-                    className="mt-1 w-full rounded-xl border border-[#E1E9E6] px-3.5 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#60758A]">Địa chỉ cụ thể *</label>
-                <input
-                  type="text"
-                  required
-                  value={newLandmark.address}
-                  onChange={(e) => setNewLandmark({ ...newLandmark, address: e.target.value })}
-                  placeholder="Số nhà, tên đường, phường..."
-                  className="mt-1 w-full rounded-xl border border-[#E1E9E6] px-3.5 py-2 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#60758A]">Ghi chú cho cư dân</label>
-                <textarea
-                  rows={2}
-                  value={newLandmark.notes}
-                  onChange={(e) => setNewLandmark({ ...newLandmark, notes: e.target.value })}
-                  placeholder="Ví dụ: Có sạc xe điện, chủ bãi xe thân thiện..."
-                  className="mt-1 w-full rounded-xl border border-[#E1E9E6] p-3 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div className="mt-6 flex justify-end gap-3 border-t border-[#E1E9E6] pt-4">
-                <button
-                  type="button"
-                  onClick={() => setIsAddLandmarkOpen(false)}
-                  className="rounded-xl border border-[#E1E9E6] px-4 py-2 text-sm font-semibold text-[#102A43] hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[#18B878] px-5 py-2 text-sm font-bold text-white shadow transition-colors hover:bg-[#15a26a]"
-                >
-                  Lưu địa điểm
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  return <div className="space-y-5 text-[#123B35]">
+    <header><p className="text-sm font-semibold text-[#146C5C]">FE-15 · Dịch vụ địa phương</p><h1 className="mt-1 text-2xl font-bold">Khám phá dịch vụ gần bạn</h1><p className="mt-2 text-sm text-slate-600">Tìm dịch vụ đã công khai từ nhà cung cấp được duyệt trên SmartLiving.</p></header>
+    <section className={panelClass}>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-bold">Chọn vị trí tìm kiếm</h2><button type="button" className={buttonClass} disabled={gpsBusy} onClick={currentLocation}>{gpsBusy ? "Đang lấy vị trí…" : "Dùng vị trí hiện tại"}</button></div>
+      <p className="mt-2 text-sm text-slate-600">Bạn có thể nhập tọa độ thủ công nếu không dùng GPS. Vị trí chỉ dùng để tìm kiếm, không lưu vào hồ sơ.</p>
+      {locationError && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-amber-900">{locationError}</p>}
+      <form onSubmit={search} className="mt-4 space-y-4"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="text-sm">Vĩ độ *<input type="number" step="any" min="-90" max="90" required disabled={gpsBusy} aria-invalid={invalidField === "latitude"} className={fieldClass} placeholder="Ví dụ: 10.0305" value={latitude} onChange={e => setLatitude(e.target.value)} /></label>
+        <label className="text-sm">Kinh độ *<input type="number" step="any" min="-180" max="180" required disabled={gpsBusy} aria-invalid={invalidField === "longitude"} className={fieldClass} placeholder="Ví dụ: 105.7679" value={longitude} onChange={e => setLongitude(e.target.value)} /></label>
+        <label className="text-sm">Bán kính<select className={fieldClass} disabled={gpsBusy} value={radius} onChange={e => { const value = Number(e.target.value); setRadius(value); if (query) setQuery({ ...query, radiusMeters: value }); }}><option value={500}>500 m</option><option value={1000}>1 km</option><option value={2000}>2 km</option><option value={5000}>5 km</option></select></label>
+        <label className="text-sm sm:col-span-2">Từ khóa<input maxLength={100} className={fieldClass} placeholder="Tên dịch vụ, nhà cung cấp hoặc mô tả…" value={keyword} onChange={e => setKeyword(e.target.value)} /></label>
+        <label className="text-sm">Danh mục<select className={fieldClass} disabled={gpsBusy || !!categoryError} value={categoryId} onChange={e => { const value = e.target.value; setCategoryId(value); if (query) setQuery({ ...query, categoryId: value }); }}><option value="">Tất cả danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      </div><div className="flex flex-wrap items-center gap-3"><button className={primaryClass} disabled={gpsBusy || loading}>Tìm dịch vụ</button>
+        {query && <button type="button" className={buttonClass} disabled={loading || gpsBusy} onClick={() => setQuery({ ...query })}>Làm mới kết quả</button>}
+        <span className="text-sm text-slate-500">Kết quả sắp xếp theo khoảng cách tăng dần.</span></div></form>
+      {categoryError && <div role="alert" className="mt-3 text-sm text-amber-900">{categoryError} <button className="underline" onClick={() => setCategoryReload(v => v + 1)}>Tải lại danh mục</button></div>}
+    </section>
+    {!query ? <section className={panelClass}><h2 className="font-bold">Bắt đầu tìm dịch vụ</h2><p className="mt-2 text-sm text-slate-600">Chọn vị trí hiện tại hoặc nhập vĩ độ và kinh độ, sau đó bấm Tìm dịch vụ.</p></section>
+      : <section aria-live="polite" className={panelClass}><h2 className="text-lg font-bold">{loading ? "Đang tìm dịch vụ…" : error ? "Chưa tải được kết quả" : `${results.length} dịch vụ phù hợp`}</h2>
+        <p className="mt-1 text-sm text-slate-600">Tâm tìm kiếm: {query.latitude}, {query.longitude} · Bán kính {distanceLabel(query.radiusMeters)}{query.keyword ? ` · Từ khóa: ${query.keyword}` : ""}</p>
+        {loadedAt && !loading && !error && <p className="mt-1 text-xs text-slate-500">Tải lúc {loadedAt.toLocaleTimeString("vi-VN")} · Nguồn: dịch vụ đăng ký trên SmartLiving</p>}
+        {error && <div role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-red-800">{error}{invalidField && <p>Trường: {invalidField}</p>}<button className="mt-2 underline" onClick={() => setQuery({ ...query })}>Thử lại</button></div>}
+        {!loading && !error && results.length === 0 && <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm">Không tìm thấy dịch vụ phù hợp. Thử tăng bán kính, bỏ từ khóa hoặc chọn danh mục khác.</p>}
+        {!loading && !error && results.length > 0 && <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+          <ol className="space-y-3">{results.map((s, index) => <li key={s.id}><article className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold text-[#146C5C]">{index + 1}. {s.categoryName} · {distanceLabel(s.distanceMeters)}</p><h3 className="mt-1 text-lg font-bold">{s.name}</h3><p className="mt-1 text-sm">{s.providerName}</p></div><button className={buttonClass} onClick={() => void openDetails(s.id)}>Xem chi tiết</button></div><p className="mt-2 text-sm text-slate-600">{s.address}</p><p className="mt-2 text-sm font-semibold">{price(s)}</p>{s.openingHours && <p className="mt-1 text-sm text-slate-600">Giờ hoạt động: {s.openingHours}</p>}</article></li>)}</ol>
+          <aside className="w-full max-w-sm self-start rounded-xl bg-slate-50 p-3"><h3 className="text-sm font-bold">Sơ đồ vị trí tương đối</h3><p className="mt-1 text-xs text-slate-500">Bắc ở trên. Bấm số để xem dịch vụ. Đây là sơ đồ theo tọa độ, không phải bản đồ đường đi.</p>
+            <svg viewBox="0 0 320 320" className="mt-3 h-72 w-full" role="group" aria-label="Vị trí dịch vụ so với tâm tìm kiếm"><circle cx="160" cy="160" r="130" fill="white" stroke="#CBD5E1" /><circle cx="160" cy="160" r="65" fill="none" stroke="#E2E8F0" /><path d="M160 20V300M20 160H300" stroke="#E2E8F0" /><text x="160" y="14" textAnchor="middle" fontSize="12">Bắc</text><circle cx="160" cy="160" r="5" fill="#2563EB" />
+              {results.map((s, index) => { const p = position(s); return <g key={s.id} role="button" tabIndex={0} aria-label={`Xem ${s.name}`} onClick={() => void openDetails(s.id)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetails(s.id); } }} className="cursor-pointer"><circle cx={p.x} cy={p.y} r="12" fill="#146C5C" stroke="white" strokeWidth="2" /><text x={p.x} y={p.y + 4} textAnchor="middle" fontSize="10" fill="white">{index + 1}</text></g>; })}</svg><p className="text-xs text-slate-600">Chấm xanh dương: tâm tìm kiếm. Số xanh lá: dịch vụ trong danh sách.</p>
+          </aside>
+        </div>}
+      </section>}
+    {(selected || detailLoading || detailError) && <section ref={detailSection} aria-label="Chi tiết dịch vụ" className={panelClass}><div className="flex justify-between gap-3"><h2 className="text-xl font-bold">{selected?.name ?? "Chi tiết dịch vụ"}</h2><button className={buttonClass} onClick={closeDetails}>Đóng chi tiết</button></div>
+      {detailLoading && <p role="status" className="mt-3">Đang kiểm tra trạng thái và tải chi tiết…</p>}
+      {detailError && <p role="alert" className="mt-3 text-red-800">{detailError}</p>}
+      {selected && <><p className="mt-2 text-sm text-[#146C5C]">{selected.categoryName} · Nguồn SmartLiving</p><dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">{[["Nhà cung cấp", selected.providerName], ["Địa chỉ", selected.address], ["Mô tả", selected.description ?? "Chưa bổ sung"], ["Giá tham khảo", price(selected)], ["Giờ hoạt động", selected.openingHours ?? "Liên hệ nhà cung cấp"], ["Số điện thoại", selected.phone || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
+        <div className="mt-5 flex flex-wrap gap-3">{phoneLink(selected.phone) && <a className={primaryClass} href={phoneLink(selected.phone)!}>Gọi nhà cung cấp</a>}
+          {selected.phone && <button className={buttonClass} onClick={() => { void navigator.clipboard?.writeText(selected.phone).then(() => setContactMessage("Đã sao chép số điện thoại.")).catch(() => setContactMessage("Không sao chép được. Bạn có thể chọn số điện thoại ở trên để sao chép thủ công.")); if (!navigator.clipboard) setContactMessage("Hãy chọn số điện thoại ở trên để sao chép thủ công."); }}>Sao chép số điện thoại</button>}
+          <a href={mapsLink(selected)} target="_blank" rel="noreferrer" className={buttonClass}>Mở vị trí trên Google Maps</a>
+          {imageLink(selected.imageUrl) && <a href={imageLink(selected.imageUrl)!} target="_blank" rel="noreferrer" className={buttonClass}>Xem ảnh dịch vụ</a>}
+        </div>{contactMessage && <p role="status" className="mt-3 text-sm">{contactMessage}</p>}<p className="mt-3 text-xs text-slate-500">Nút gọi mở ứng dụng điện thoại của thiết bị; SmartLiving không tự thực hiện cuộc gọi. Giá và chất lượng dịch vụ do nhà cung cấp chịu trách nhiệm.</p></>}
+    </section>}
+    <p className="text-xs text-slate-500">Trang này hiển thị dịch vụ đăng ký trên SmartLiving. Địa điểm bên ngoài từ Google Places chưa được tích hợp.</p>
+  </div>;
 }

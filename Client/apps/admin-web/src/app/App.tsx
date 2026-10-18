@@ -177,12 +177,13 @@ function PortalLayout() {
   );
 }
 
-/** Residents and technicians see only their own maintenance screens (FE-10, FE-12) plus their account. */
+/** Self-service screens are restricted to their intended roles. */
 function SelfServiceRoutes({ role }: { role: string | undefined }) {
   const home = role === "TECHNICIAN" ? "/my-tasks" : "/my-maintenance";
   return (
     <Routes>
       {role === "RESIDENT" && <Route path="/my-maintenance" element={<ResidentMaintenancePage />} />}
+      {role === "RESIDENT" && <Route path="/discovery" element={<NearbyDiscoveryPage />} />}
       {role === "TECHNICIAN" && <Route path="/my-tasks" element={<TechnicianTasksPage />} />}
       <Route path="/notifications" element={<NotificationCenterPage />} />
       <Route path="/account/password" element={<ChangePasswordPage />} />
