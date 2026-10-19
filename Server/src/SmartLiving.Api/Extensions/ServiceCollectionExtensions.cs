@@ -39,6 +39,7 @@ public static class ServiceCollectionExtensions
                     Array.Empty<string>()
                 }
             });
+            o.SchemaFilter<SwaggerSeedDataSchemaFilter>();
         });
         return services;
     }
