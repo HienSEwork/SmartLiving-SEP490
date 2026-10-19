@@ -4,7 +4,7 @@ import { authApi } from "../../data/authApi";
 import { AuthError } from "../../domain/auth";
 import { errorMessage, useAuth } from "../AuthProvider";
 import { Alert, AuthShell, SubmitButton, TextField } from "../components";
-import { hasErrors, required, type FieldErrors } from "../validators";
+import { hasErrors, required, validateEmail, type FieldErrors } from "../validators";
 
 interface LocationState {
   from?: string;
@@ -26,7 +26,7 @@ export function LoginPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const next = { email: required(email, "email"), password: required(password, "password") };
+    const next = { email: validateEmail(email), password: required(password, "password") };
     setErrors(next);
     setFormError(undefined);
     if (hasErrors(next)) return;
@@ -45,7 +45,7 @@ export function LoginPage() {
       if (error instanceof AuthError && (error.field === "email" || error.field === "password")) {
         setErrors({ [error.field]: error.message });
       } else {
-        setFormError(errorMessage(error)); // MSG07, account locked, network …
+        setFormError(errorMessage(error)); // MSG07, account locked, rate limited, network …
       }
     } finally {
       setBusy(false);
@@ -68,12 +68,36 @@ export function LoginPage() {
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {state.flash && <Alert kind="success">{state.flash}</Alert>}
         {formError && <Alert>{formError}</Alert>}
-        <TextField label="Email" name="email" type="email" autoComplete="email" value={email}
-          onChange={(e) => setEmail(e.target.value)} error={errors.email} />
-        <TextField label="Password" name="password" type="password" autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} error={errors.password} />
-        <div className="text-right">
-          <Link to="/forgot-password" className="text-sm font-medium text-forest-700 hover:underline">
+        <TextField
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          autoFocus={!state.email}
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.email}
+        />
+        <TextField
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          autoFocus={!!state.email}
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.password}
+        />
+        <div className="flex items-center justify-between text-sm">
+          <Link to="/forgot-password" className="ml-auto font-medium text-forest-700 hover:underline">
             Forgot password?
           </Link>
         </div>

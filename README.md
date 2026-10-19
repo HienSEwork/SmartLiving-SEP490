@@ -19,6 +19,26 @@ package and dependency rules.
 
 ## Demo quick start
 
+### Run everything locally (Windows, SQL Server Express)
+
+Needs .NET 8 SDK, Node 20+ and SQL Server (Express is fine). From the repository root, in PowerShell:
+
+```powershell
+# once: point the API at your SQL Server (Windows login) and install the web client
+[Environment]::SetEnvironmentVariable("ConnectionStrings__SmartLiving",
+  "Server=localhost\SQLEXPRESS;Database=SmartLiving;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True", "User")
+npm install --prefix Client
+
+# every time (open a new terminal after the line above so it sees the variable)
+npm run backend      # terminal 1: Core API :8080 + API Gateway :8088, applies DB/migrations and demo seeds
+npm run client       # terminal 2: admin-web on http://localhost:5173
+```
+
+The database `SmartLiving` is created and upgraded automatically; demo accounts are in the table below. If the API
+stops with "was changed after it was applied", a migration you already ran was edited: drop the local database
+once and start again. If port 8080 is taken, run the API elsewhere and point the gateway to it with
+`ReverseProxy__Clusters__core__Destinations__d1__Address=http://localhost:<port>/`.
+
 ### Core API + API Gateway
 
 ```bash

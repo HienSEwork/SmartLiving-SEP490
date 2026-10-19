@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -25,6 +26,9 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>
 
     public CapturingEmailSender Emails { get; } = new();
 
+    /// <summary>Auth rate limit per IP; effectively unlimited unless a test checks the limiter.</summary>
+    public int RequestsPerMinutePerIp { get; init; } = 100_000;
+
     /// <summary>Clients behave like SmartLiving.Gateway: every request carries the gateway secret.</summary>
     protected override void ConfigureClient(HttpClient client)
     {
@@ -37,7 +41,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>
     {
         _connection.Open();
         builder.UseEnvironment("Testing");
-        builder.UseSetting("Auth:RequestsPerMinutePerIp", "100000");
+        builder.UseSetting("Auth:RequestsPerMinutePerIp", RequestsPerMinutePerIp.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Gateway:RequireGateway", "true");
         builder.UseSetting("Gateway:SharedSecret", GatewaySecret);
         builder.ConfigureTestServices(services =>
