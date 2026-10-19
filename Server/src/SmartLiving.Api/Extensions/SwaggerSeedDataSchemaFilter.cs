@@ -70,5 +70,33 @@ public sealed class SwaggerSeedDataSchemaFilter : ISchemaFilter
             };
             schema.Description = "Consumes the OTP, updates the password hash, unlocks any temporary lockout, and revokes all active sessions.";
         }
+        else if (context.Type == typeof(SendOtpRequest))
+        {
+            schema.Example = new OpenApiObject
+            {
+                ["email"] = new OpenApiString("hiennnce160354@fpt.edu.vn"),
+                ["purpose"] = new OpenApiString("EMAIL_VERIFICATION"),
+            };
+            schema.Description = "Issues and sends a 6-digit OTP code to the email. Purpose: 'EMAIL_VERIFICATION' or 'PASSWORD_RESET' (60s cooldown, 5 min expiry).";
+        }
+        else if (context.Type == typeof(VerifyEmailRequest))
+        {
+            schema.Example = new OpenApiObject
+            {
+                ["email"] = new OpenApiString("unverified@smartliving.local"),
+                ["code"] = new OpenApiString("123456"),
+            };
+            schema.Description = "Verifies the 6-digit email confirmation OTP, marks EmailVerifiedAt, and transitions account from UNVERIFIED to ACTIVE.";
+        }
+        else if (context.Type == typeof(ChangePasswordRequest))
+        {
+            schema.Example = new OpenApiObject
+            {
+                ["currentPassword"] = new OpenApiString("Demo@123"),
+                ["newPassword"] = new OpenApiString("NewPassword@456"),
+                ["confirmPassword"] = new OpenApiString("NewPassword@456"),
+            };
+            schema.Description = "Requires authenticated Bearer token. Verifies current password, updates to new password, revokes all other active device sessions, and returns a fresh session.";
+        }
     }
 }
