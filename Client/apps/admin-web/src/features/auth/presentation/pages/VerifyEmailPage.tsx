@@ -26,6 +26,8 @@ export function VerifyEmailPage() {
   );
   const [busy, setBusy] = useState(false);
 
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const next = { email: validateEmail(email), code: validateOtp(code) };
@@ -71,19 +73,45 @@ export function VerifyEmailPage() {
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
-        {knownEmail ? (
-          <p className="text-sm text-slate-600">
-            Code sent to <b>{email}</b>
-          </p>
+        {knownEmail && !isEditingEmail ? (
+          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+            <span>
+              Code sent to <b className="text-slate-900">{email}</b>
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsEditingEmail(true)}
+              className="text-xs font-semibold text-forest-700 hover:underline"
+            >
+              Change
+            </button>
+          </div>
         ) : (
-          <TextField label="Email" name="email" type="email" autoComplete="email" value={email}
-            onChange={(e) => setEmail(e.target.value)} error={errors.email} />
+          <TextField
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+            }}
+            error={errors.email}
+          />
         )}
-        <OtpField value={code} onChange={setCode} error={errors.code} />
+        <OtpField
+          value={code}
+          onChange={(val) => {
+            setCode(val);
+            if (errors.code) setErrors((prev) => ({ ...prev, code: undefined }));
+          }}
+          error={errors.code}
+        />
         <div className="text-right">
           <ResendButton onResend={resend} />
         </div>
-        <SubmitButton busy={busy}>Verify</SubmitButton>
+        <SubmitButton busy={busy}>Verify account</SubmitButton>
       </form>
     </AuthShell>
   );
