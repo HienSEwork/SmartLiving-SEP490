@@ -62,11 +62,34 @@ export function ResetPasswordPage() {
             )}
           </Alert>
         )}
-        <TextField label="New password" name="newPassword" type="password" autoComplete="new-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} error={errors.newPassword}
-          hint="At least 8 characters, including letters and numbers." />
-        <TextField label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password"
-          value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirmPassword} />
+        <TextField
+          label="New password"
+          name="newPassword"
+          type="password"
+          autoComplete="new-password"
+          autoFocus
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.newPassword) setErrors((prev) => ({ ...prev, newPassword: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.newPassword}
+          hint="At least 8 characters, including letters and numbers."
+        />
+        <TextField
+          label="Confirm new password"
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => {
+            setConfirm(e.target.value);
+            if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.confirmPassword}
+        />
         <SubmitButton busy={busy}>Reset password</SubmitButton>
       </form>
     </AuthShell>

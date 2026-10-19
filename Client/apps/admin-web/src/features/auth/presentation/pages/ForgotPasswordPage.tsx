@@ -44,8 +44,20 @@ export function ForgotPasswordPage() {
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && <Alert>{formError}</Alert>}
-        <TextField label="Email" name="email" type="email" autoComplete="email" value={email}
-          onChange={(e) => setEmail(e.target.value)} error={emailError} />
+        <TextField
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          autoFocus
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (emailError) setEmailError(undefined);
+            if (formError) setFormError(undefined);
+          }}
+          error={emailError}
+        />
         <SubmitButton busy={busy}>Send code</SubmitButton>
       </form>
 
@@ -86,7 +98,14 @@ function OtpPopup({ email, onClose, onVerified }: { email: string; onClose: () =
     <Modal title="Enter verification code" onClose={onClose}>
       <form className="space-y-4" onSubmit={verify} noValidate>
         <Alert kind="info">{notice}</Alert>
-        <OtpField value={code} onChange={setCode} error={error} />
+        <OtpField
+          value={code}
+          onChange={(val) => {
+            setCode(val);
+            if (error) setError(undefined);
+          }}
+          error={error}
+        />
         <div className="flex items-center justify-between">
           <button type="button" onClick={onClose} className="text-sm text-slate-500 hover:underline">
             Cancel

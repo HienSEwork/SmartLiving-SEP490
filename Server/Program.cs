@@ -34,9 +34,9 @@ internal static class Program
         var runApi = args.Length == 0 || args.Contains("api", StringComparer.OrdinalIgnoreCase) || args.Contains("all", StringComparer.OrdinalIgnoreCase);
         var runGateway = args.Length == 0 || args.Contains("gateway", StringComparer.OrdinalIgnoreCase) || args.Contains("all", StringComparer.OrdinalIgnoreCase);
 
-        Console.WriteLine($"  • Core API (:8080):     {(runApi ? "ENABLED" : "SKIPPED")}");
-        Console.WriteLine($"  • API Gateway (:8088):  {(runGateway ? "ENABLED" : "SKIPPED")}");
-        Console.WriteLine($"  • Swagger Gateway UI:   http://localhost:8088/swagger");
+        Console.WriteLine($"  • Core API (:8085):     {(runApi ? "ENABLED" : "SKIPPED")}");
+        Console.WriteLine($"  • API Gateway (:8089):  {(runGateway ? "ENABLED" : "SKIPPED")}");
+        Console.WriteLine($"  • Swagger Gateway UI:   http://localhost:8089/swagger");
         Console.WriteLine("==================================================================");
         Console.WriteLine("Press Ctrl+C to terminate all backend services.\n");
 
