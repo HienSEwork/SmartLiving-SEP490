@@ -129,6 +129,17 @@ public sealed class SwaggerSeedDataSchemaFilter : ISchemaFilter
             };
             schema.Description = "Cập nhật thông tin toà nhà Mini-House. Chỉ Owner sở hữu toà nhà hoặc Admin mới có quyền cập nhật.";
         }
+        else if (context.Type == typeof(UploadDocumentRequest))
+        {
+            schema.Example = new OpenApiObject
+            {
+                ["kind"] = new OpenApiString("Ownership"),
+                ["fileUrl"] = new OpenApiString("https://storage.smartliving.local/documents/so-do-nha-tro.pdf"),
+            };
+            schema.Description = "Đính kèm tài liệu pháp lý cho toà nhà. Kind có thể là: 'Ownership', 'BusinessLicense', 'FireSafety', 'Other'.";
+        }
     }
 }
+
+
 

@@ -451,3 +451,106 @@ export async function deleteMiniHouse(id: string, accessToken: string): Promise<
   return envelope.data;
 }
 
+export interface MiniHouseDocumentItem {
+  id: string;
+  miniHouseId: string;
+  kind: "Ownership" | "BusinessLicense" | "FireSafety" | "Other" | string;
+  fileUrl: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export async function fetchMiniHouseDocuments(
+  miniHouseId: string,
+  accessToken: string
+): Promise<MiniHouseDocumentItem[]> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to load documents");
+  }
+  return envelope.data;
+}
+
+export async function uploadMiniHouseDocument(
+  miniHouseId: string,
+  kind: string,
+  fileOrUrl: File | string,
+  accessToken: string
+): Promise<MiniHouseDocumentItem> {
+  let res: Response;
+
+  if (typeof fileOrUrl === "string") {
+    res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents/json`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ kind, fileUrl: fileOrUrl }),
+    });
+  } else {
+    const formData = new FormData();
+    formData.append("kind", kind);
+    formData.append("file", fileOrUrl);
+
+    res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: formData,
+    });
+  }
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to upload document");
+  }
+  return envelope.data;
+}
+
+export async function deleteMiniHouseDocument(
+  miniHouseId: string,
+  documentId: string,
+  accessToken: string
+): Promise<void> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents/${documentId}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to delete document");
+  }
+}
+
+export async function submitMiniHouseForVerification(
+  miniHouseId: string,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/submit-verification`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to submit for verification");
+  }
+  return envelope.data;
+}
+
+

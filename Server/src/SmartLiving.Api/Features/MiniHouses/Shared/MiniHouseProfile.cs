@@ -12,5 +12,8 @@ public sealed class MiniHouseProfile : Profile
         CreateMap<MiniHouse, MiniHouseResponse>()
             .ForCtorParam(nameof(MiniHouseResponse.RoomCount), o => o.MapFrom(_ => 0))
             .ForCtorParam(nameof(MiniHouseResponse.OccupiedRooms), o => o.MapFrom(_ => 0));
+
+        CreateMap<MiniHouseDocument, MiniHouseDocumentResponse>();
     }
 }
+
