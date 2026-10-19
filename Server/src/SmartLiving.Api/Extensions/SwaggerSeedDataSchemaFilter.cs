@@ -1,6 +1,7 @@
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using SmartLiving.Api.Features.Auth;
+using SmartLiving.Api.Features.MiniHouses;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace SmartLiving.Api.Extensions;
@@ -98,5 +99,36 @@ public sealed class SwaggerSeedDataSchemaFilter : ISchemaFilter
             };
             schema.Description = "Requires authenticated Bearer token. Verifies current password, updates to new password, revokes all other active device sessions, and returns a fresh session.";
         }
+        else if (context.Type == typeof(CreateMiniHouseRequest))
+        {
+            schema.Example = new OpenApiObject
+            {
+                ["name"] = new OpenApiString("SmartLiving Eco House Cần Thơ"),
+                ["address"] = new OpenApiString("123 Đường 30 Tháng 4, Xuân Khánh"),
+                ["ward"] = new OpenApiString("Xuân Khánh"),
+                ["district"] = new OpenApiString("Ninh Kiều"),
+                ["city"] = new OpenApiString("Cần Thơ"),
+                ["latitude"] = new OpenApiDouble(10.0299),
+                ["longitude"] = new OpenApiDouble(105.7706),
+                ["description"] = new OpenApiString("Toà nhà mini sinh thái hiện đại, trang bị năng lượng mặt trời và hệ thống quản lý phòng thông minh."),
+            };
+            schema.Description = "Tạo toà nhà Mini-House mới. Yêu cầu Bearer token của Owner hoặc Admin.";
+        }
+        else if (context.Type == typeof(UpdateMiniHouseRequest))
+        {
+            schema.Example = new OpenApiObject
+            {
+                ["name"] = new OpenApiString("SmartLiving Eco House Cần Thơ (Cập nhật)"),
+                ["address"] = new OpenApiString("123 Đường 30 Tháng 4, Xuân Khánh"),
+                ["ward"] = new OpenApiString("Xuân Khánh"),
+                ["district"] = new OpenApiString("Ninh Kiều"),
+                ["city"] = new OpenApiString("Cần Thơ"),
+                ["latitude"] = new OpenApiDouble(10.0299),
+                ["longitude"] = new OpenApiDouble(105.7706),
+                ["description"] = new OpenApiString("Toà nhà mini sinh thái đã nâng cấp thêm sân thượng và hệ thống camera 24/7."),
+            };
+            schema.Description = "Cập nhật thông tin toà nhà Mini-House. Chỉ Owner sở hữu toà nhà hoặc Admin mới có quyền cập nhật.";
+        }
     }
 }
+
