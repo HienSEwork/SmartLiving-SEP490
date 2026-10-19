@@ -1,14 +1,27 @@
 export type PropertyType = "all" | "minihouse" | "room" | "apartment";
 
-export type VerificationStatus = "VERIFIED" | "PENDING" | "REJECTED";
+export type VerificationStatus =
+  | "Draft"
+  | "Pending"
+  | "Verified"
+  | "Rejected"
+  | "VERIFIED"
+  | "PENDING"
+  | "REJECTED";
 
 export interface MiniHouse {
   id: string;
+  ownerId?: string;
   name: string;
   address: string;
+  ward?: string;
   district?: string;
   city?: string;
+  latitude?: number;
+  longitude?: number;
   verificationStatus: VerificationStatus;
+  rejectReason?: string;
+  status?: "Active" | "Inactive" | string;
   roomCount: number;
   occupiedRooms: number;
   image?: string;
@@ -16,7 +29,10 @@ export interface MiniHouse {
   tags?: string[];
   description?: string;
   amenities?: string[];
+  createdAt?: string;
+  updatedAt?: string;
 }
+
 
 export interface PropertyListingItem {
   id: string;

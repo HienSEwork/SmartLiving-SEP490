@@ -293,28 +293,86 @@ export async function fetchPropertyListings(): Promise<PropertyListingItem[]> {
   return FALLBACK_LISTINGS;
 }
 
-export async function fetchMiniHouses(): Promise<MiniHouse[]> {
+export interface MiniHouseFilters {
+  ownerId?: string;
+  city?: string;
+  district?: string;
+  search?: string;
+  status?: string;
+  myHouses?: boolean;
+}
+
+export interface CreateMiniHousePayload {
+  name: string;
+  address: string;
+  ward?: string;
+  district?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  description?: string;
+}
+
+export interface UpdateMiniHousePayload {
+  name: string;
+  address: string;
+  ward?: string;
+  district?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  description?: string;
+}
+
+export async function fetchMiniHouses(
+  filters?: MiniHouseFilters,
+  accessToken?: string
+): Promise<MiniHouse[]> {
   try {
-    const res = await fetch(`${GATEWAY_API_URL}/minihouses`);
+    const params = new URLSearchParams();
+    if (filters?.ownerId) params.append("ownerId", filters.ownerId);
+    if (filters?.city && filters.city !== "all") params.append("city", filters.city);
+    if (filters?.district) params.append("district", filters.district);
+    if (filters?.search) params.append("search", filters.search);
+    if (filters?.status && filters.status !== "all") params.append("status", filters.status);
+    if (filters?.myHouses) params.append("myHouses", "true");
+
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+
+    const res = await fetch(`${GATEWAY_API_URL}/minihouses${qs}`, { headers });
     if (res.ok) {
       const envelope = await res.json();
-      if (envelope.success && Array.isArray(envelope.data) && envelope.data.length > 0) {
+      if (envelope.success && Array.isArray(envelope.data)) {
         return envelope.data.map((item: any, idx: number) => {
           const fb = FALLBACK_MINIHOUSES[idx % FALLBACK_MINIHOUSES.length];
           return {
             id: item.id,
+            ownerId: item.ownerId,
             name: item.name,
             address: item.address,
+            ward: item.ward,
             district: item.district ?? fb.district,
             city: item.city ?? fb.city,
-            verificationStatus: item.verificationStatus ?? "VERIFIED",
-            roomCount: item.roomCount ?? fb.roomCount,
-            occupiedRooms: item.occupiedRooms ?? fb.occupiedRooms,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            verificationStatus: item.verificationStatus ?? "Draft",
+            rejectReason: item.rejectReason,
+            status: item.status ?? "Active",
+            roomCount: item.roomCount ?? 0,
+            occupiedRooms: item.occupiedRooms ?? 0,
             image: fb.image,
             priceFrom: fb.priceFrom,
             tags: fb.tags,
-            description: fb.description,
+            description: item.description ?? fb.description,
             amenities: fb.amenities,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
           };
         });
       }
@@ -324,3 +382,72 @@ export async function fetchMiniHouses(): Promise<MiniHouse[]> {
   }
   return FALLBACK_MINIHOUSES;
 }
+
+export async function getMiniHouseById(id: string, accessToken?: string): Promise<MiniHouse> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, { headers });
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to load Mini-House");
+  }
+  return envelope.data;
+}
+
+export async function createMiniHouse(
+  payload: CreateMiniHousePayload,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to create Mini-House");
+  }
+  return envelope.data;
+}
+
+export async function updateMiniHouse(
+  id: string,
+  payload: UpdateMiniHousePayload,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to update Mini-House");
+  }
+  return envelope.data;
+}
+
+export async function deleteMiniHouse(id: string, accessToken: string): Promise<string> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Failed to deactivate Mini-House");
+  }
+  return envelope.data;
+}
+
