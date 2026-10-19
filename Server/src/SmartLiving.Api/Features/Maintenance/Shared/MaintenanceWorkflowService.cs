@@ -7,19 +7,29 @@ using SmartLiving.Infrastructure.Storage;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
+/// <summary>Sensitive maintenance actions written to the audit log (BR-44).</summary>
+public static class MaintenanceAuditAction
+{
+    public const string RequestCancelled = "MAINTENANCE_REQUEST_CANCELLED";
+}
+
 /// <summary>
-/// Request scope, timeline (BR-36), notifications, images and saving with the RowVersion check, shared by the
-/// maintenance use cases.
+/// Request scope, timeline (BR-36), notifications, images, audit log and saving with the RowVersion check, shared by
+/// the maintenance use cases.
 /// </summary>
 public sealed class MaintenanceWorkflowService(
     IMaintenanceRequestRepository requestRepository,
     IMaintenanceEventRepository eventRepository,
     INotificationRepository notificationRepository,
     IMaintenanceAttachmentRepository attachmentRepository,
+    IAuditLogRepository auditLogRepository,
     IFileStorage fileStorage,
     IUnitOfWork unitOfWork,
+    IHttpContextAccessor httpContextAccessor,
     TimeProvider clock)
 {
+    private const int MaxCorrelationIdLength = 64;
+
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     // ---------------------------------------------------------------- data scope (BR-05)
@@ -62,6 +72,38 @@ public sealed class MaintenanceWorkflowService(
             await attachmentRepository.AddAsync(new MaintenanceAttachment(Guid.NewGuid(), requestId, stage, path,
                 image.ContentType.ToLowerInvariant(), uploadedBy, Now, eventId), cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Report photos (stage Report) of the request; NOT_FOUND when one of <paramref name="attachmentIds"/> is not one of
+    /// them, so technician photos and photos of other requests can never be removed through it.
+    /// </summary>
+    public async Task<IReadOnlyList<MaintenanceAttachment>> GetReportImagesAsync(Guid requestId,
+        IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken)
+    {
+        var images = await attachmentRepository.FindAsync(a => a.RequestId == requestId && a.Stage == AttachmentStage.Report,
+            cancellationToken);
+        return attachmentIds.Any(id => images.All(a => a.Id != id)) ? throw BusinessException.NotFound("image") : images;
+    }
+
+    /// <summary>Removes the database rows; the stored files are kept so the audit trail can still be investigated.</summary>
+    public void RemoveImages(IEnumerable<MaintenanceAttachment> images)
+    {
+        foreach (var image in images)
+        {
+            attachmentRepository.Remove(image);
+        }
+    }
+
+    // ---------------------------------------------------------------- audit log (BR-44)
+    /// <summary>Adds an audit entry saved with the use case's own unit of work, so it commits together with the change.</summary>
+    public Task AuditAsync(string action, MaintenanceRequest request, Guid actorUserId, string? detail,
+        CancellationToken cancellationToken)
+    {
+        var http = httpContextAccessor.HttpContext;
+        var correlationId = http?.TraceIdentifier is { Length: > MaxCorrelationIdLength } id ? id[..MaxCorrelationIdLength] : http?.TraceIdentifier;
+        return auditLogRepository.AddAsync(new AuditLog(Guid.NewGuid(), actorUserId, action, nameof(MaintenanceRequest),
+            request.Id.ToString(), detail, http?.Connection.RemoteIpAddress?.ToString(), correlationId, Now), cancellationToken);
     }
 
     // ---------------------------------------------------------------- saving

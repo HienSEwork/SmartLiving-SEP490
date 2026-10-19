@@ -200,6 +200,16 @@ export interface HistoryItem {
   closedAt: string | null;
 }
 
+/** Room the signed-in resident currently occupies and can report an issue for (UC-45, BR-08). */
+export interface ReportableRoom {
+  roomId: string;
+  roomCode: string;
+  floor: number | null;
+  miniHouseId: string;
+  miniHouseName: string;
+  address: string;
+}
+
 /** Technician as returned by /technicians (used by the assignment picker and the technician's own screen). */
 export interface TechnicianOption {
   id: string;
@@ -223,6 +233,8 @@ export interface RequestForm {
   /** ISO date-time (UTC) or empty. */
   preferredTime?: string;
   aiDiagnosisId?: string;
+  /** UC-48 only: report photos to delete; new photos are sent as files. */
+  removeAttachmentIds?: string[];
 }
 
 export interface CompleteForm {
@@ -332,7 +344,10 @@ export function categoryLabel(value: string): string {
   return CATEGORIES.find((c) => c.value.toLowerCase() === value.toLowerCase())?.label ?? value;
 }
 
-/** Client-side mirror of the server image rules (BR-31 attachments): JPEG / PNG / WebP, 5 MB, at most 5. */
+/** MSG01 (Report 3 §5.3): shown when a list or filter has no matching records. */
+export const MSG01 = "Không tìm thấy dữ liệu phù hợp.";
+
+/** Client-side mirror of the server image rules (BR-31 attachments): JPEG / PNG / WebP, 5 MB, at most 5 per request. */
 export const IMAGE_RULES = { maxFiles: 5, maxBytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] } as const;
 
 // ------------------------------------------------------------------ errors
@@ -383,6 +398,7 @@ const FIELD_LABEL: Record<string, string> = {
   priority: "mức ưu tiên",
   preferredTime: "thời gian mong muốn",
   images: "hình ảnh",
+  removeAttachmentIds: "ảnh cần xoá",
   technicianId: "kỹ thuật viên",
   scheduledAt: "lịch hẹn",
   note: "ghi chú",

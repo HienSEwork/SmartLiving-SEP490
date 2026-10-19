@@ -3,6 +3,7 @@ import {
   AVAILABILITY_LABEL,
   CATEGORIES,
   COST_PARTY_LABEL,
+  IMAGE_RULES,
   PRIORITY_LABEL,
   categoryLabel,
   describeError,
@@ -10,14 +11,17 @@ import {
   type CompleteForm,
   type CostParty,
   type Priority,
+  type ReportableRoom,
   type RequestDetail,
   type RequestForm,
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
 import {
+  AttachmentThumb,
   Button,
   ErrorBanner,
   Field,
+  ImageLightbox,
   ImagePicker,
   Loading,
   Modal,
@@ -300,6 +304,7 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
   onClose: () => void;
   onSubmit: (input: RequestForm, images: File[]) => Promise<void>;
 }) {
+  const api = useMaintenanceApi();
   const editing = !!initial;
   const [category, setCategory] = useState(initial?.category ?? "Electrical");
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -311,7 +316,49 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
   const { busy, error, setError, run } = useSubmit();
   const categories = CATEGORIES.some((c) => c.value === category) ? CATEGORIES : [{ value: category, label: category }, ...CATEGORIES];
 
+  // UC-45 / BR-08: the request is filed against a room the resident currently occupies.
+  const [rooms, setRooms] = useState<ReportableRoom[] | null>(editing ? [] : null);
+  const [roomId, setRoomId] = useState("");
+  useEffect(() => {
+    if (editing) return;
+    let cancelled = false;
+    api.reportableRooms()
+      .then((list) => {
+        if (cancelled) return;
+        setRooms(list);
+        if (list.length === 1) setRoomId(list[0].roomId);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setRooms([]);
+        setError(describeError(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, editing, setError]);
+  const noRoom = !editing && rooms !== null && rooms.length === 0;
+
+  // UC-48: report photos already stored, the ones marked for removal, and room left for new photos.
+  const stored = (initial?.attachments ?? []).filter((a) => a.stage === "Report");
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [preview, setPreview] = useState<string | null>(null);
+  const remaining = IMAGE_RULES.maxFiles - (stored.length - removed.length);
+  const toggleRemoved = (id: string) => {
+    const next = removed.includes(id) ? removed.filter((x) => x !== id) : [...removed, id];
+    // Undoing a removal must not push the total above the limit.
+    if (IMAGE_RULES.maxFiles - (stored.length - next.length) < images.length) {
+      setError(`Mỗi yêu cầu giữ tối đa ${IMAGE_RULES.maxFiles} ảnh. Hãy bỏ bớt ảnh mới trước.`);
+      return;
+    }
+    setRemoved(next);
+  };
+
   const submit = () => {
+    if (!editing && !roomId) {
+      setError(noRoom ? "Bạn chưa có phòng đang ở nên không thể báo sự cố." : "Vui lòng chọn phòng gặp sự cố.");
+      return;
+    }
     if (!title.trim() || !description.trim()) {
       setError("Vui lòng nhập tiêu đề và mô tả sự cố.");
       return;
@@ -319,12 +366,14 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
     void run(() =>
       onSubmit(
         {
+          roomId: editing ? undefined : roomId,
           category,
           title: title.trim(),
           description: description.trim(),
           priority,
           preferredTime: localInputToIso(preferredTime),
-          aiDiagnosisId: aiDiagnosisId.trim() || undefined,
+          aiDiagnosisId: editing ? undefined : aiDiagnosisId.trim() || undefined,
+          removeAttachmentIds: editing ? removed : undefined,
         },
         images,
       ),
@@ -340,11 +389,33 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Huỷ</Button>
-          <Button busy={busy} onClick={submit}>{editing ? "Lưu thay đổi" : "Gửi yêu cầu"}</Button>
+          <Button busy={busy} disabled={!editing && (rooms === null || noRoom)} onClick={submit}>
+            {editing ? "Lưu thay đổi" : "Gửi yêu cầu"}
+          </Button>
         </>
       }
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
+      {!editing && (
+        rooms === null ? (
+          <Loading text="Đang tải phòng bạn đang ở..." />
+        ) : noRoom ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            Bạn chưa có phòng nào đang ở (chưa nhận phòng hoặc đã trả phòng) nên chưa thể báo sự cố. Hãy liên hệ chủ nhà.
+          </p>
+        ) : (
+          <Field label="Phòng gặp sự cố" required hint={rooms.length === 1 ? "Phòng bạn đang ở." : "Bạn đang ở nhiều phòng, hãy chọn đúng phòng có sự cố."}>
+            <select className={inputClass} value={roomId} disabled={rooms.length === 1} onChange={(e) => setRoomId(e.target.value)}>
+              {rooms.length > 1 && <option value="">— Chọn phòng —</option>}
+              {rooms.map((r) => (
+                <option key={r.roomId} value={r.roomId}>
+                  Phòng {r.roomCode}{r.floor !== null ? ` (tầng ${r.floor})` : ""} • {r.miniHouseName}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Hạng mục thiết bị" required>
           <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -366,12 +437,35 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
       <Field label="Thời gian mong muốn kỹ thuật viên đến" hint="Không bắt buộc, phải là thời điểm trong tương lai.">
         <input type="datetime-local" className={inputClass} value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)} />
       </Field>
+      {editing && stored.length > 0 && (
+        <div>
+          <span className="text-xs font-bold text-[#102A43]">Ảnh đã gửi</span>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {stored.map((a) => {
+              const isRemoved = removed.includes(a.id);
+              return (
+                <AttachmentThumb key={a.id} requestId={initial!.id} attachment={a} dimmed={isRemoved} onOpen={setPreview}>
+                  <button
+                    type="button"
+                    onClick={() => toggleRemoved(a.id)}
+                    className={`absolute inset-x-0 bottom-0 py-0.5 text-[10px] font-bold text-white ${isRemoved ? "bg-slate-600" : "bg-rose-600/90"}`}
+                  >
+                    {isRemoved ? "Hoàn tác" : "Xoá"}
+                  </button>
+                </AttachmentThumb>
+              );
+            })}
+          </div>
+          {removed.length > 0 && <p className="mt-1 text-[11px] text-rose-600">{removed.length} ảnh sẽ bị xoá khi bạn lưu.</p>}
+          <ImageLightbox url={preview} onClose={() => setPreview(null)} />
+        </div>
+      )}
+      <div>
+        <span className="text-xs font-bold text-[#102A43]">{editing ? "Thêm ảnh mới" : "Ảnh sự cố"}</span>
+        <div className="mt-2"><ImagePicker files={images} onChange={setImages} max={remaining} /></div>
+      </div>
       {!editing && (
         <>
-          <div>
-            <span className="text-xs font-bold text-[#102A43]">Ảnh sự cố</span>
-            <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
-          </div>
           <Field label="Mã kết quả chẩn đoán AI (không bắt buộc)" hint="Nếu đã dùng tính năng chẩn đoán AI, dán mã kết quả vào đây để kỹ thuật viên tham khảo.">
             <input className={inputClass} value={aiDiagnosisId} onChange={(e) => setAiDiagnosisId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
           </Field>

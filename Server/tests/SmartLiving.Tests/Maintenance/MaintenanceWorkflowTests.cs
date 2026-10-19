@@ -2,7 +2,11 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Persistence.Database;
 using SmartLiving.Tests.Auth;
 using Xunit;
 
@@ -54,6 +58,35 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
 
     private async Task<JsonElement> CreateRequest(string title = "Máy lạnh không mát", string? priority = "High") =>
         await Data(await PostRequest(title: title, priority: priority), HttpStatusCode.Created);
+
+    /// <summary>UC-48 multipart PUT; <paramref name="removeAttachmentIds"/> are sent as repeated form fields.</summary>
+    private async Task<HttpResponseMessage> EditRequest(Guid id, string title, string priority = "Medium",
+        IEnumerable<Guid>? removeAttachmentIds = null, int images = 0, string? token = null)
+    {
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("Plumbing"), "category" },
+            { new StringContent(title), "title" },
+            { new StringContent("Nước chảy liên tục."), "description" },
+            { new StringContent(priority), "priority" },
+        };
+        foreach (var attachmentId in removeAttachmentIds ?? [])
+        {
+            form.Add(new StringContent(attachmentId.ToString()), "removeAttachmentIds");
+        }
+        for (var i = 0; i < images; i++)
+        {
+            var file = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)i]);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+            form.Add(file, "images", "photo.jpg");
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/maintenance/requests/{id}") { Content = form };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token ?? _resident);
+        return await _client.SendAsync(request);
+    }
+
+    private static List<Guid> ReportImageIds(JsonElement detail) =>
+        detail.GetProperty("attachments").EnumerateArray().Select(a => Id(a)).ToList();
 
     private static string NewPhone() => "09" + Random.Shared.Next(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
 
@@ -207,16 +240,14 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var created = await CreateRequest("Vòi nước rò rỉ", "Low");
         var id = Id(created);
 
-        var updated = await Data(await _client.Put($"/api/v1/maintenance/requests/{id}",
-            new { category = "Plumbing", title = "Vòi nước rò rỉ mạnh", description = "Nước chảy liên tục.", priority = "Medium" }, _resident));
+        var updated = await Data(await EditRequest(id, "Vòi nước rò rỉ mạnh"));
         Assert.Equal("Vòi nước rò rỉ mạnh", Str(updated, "title"));
         Assert.Equal("Medium", Str(updated, "priority"));
 
         var (technicianId, _) = await AddTechnician("Plumbing");
         await Assign(id, technicianId);
 
-        var locked = await _client.Put($"/api/v1/maintenance/requests/{id}",
-            new { category = "Plumbing", title = "Đổi nội dung", description = "Không được.", priority = "Low" }, _resident);
+        var locked = await EditRequest(id, "Đổi nội dung", "Low", images: 1);
         Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
         Assert.Equal("REQUEST_LOCKED", await Code(locked));
         var cancel = await _client.Post($"/api/v1/maintenance/requests/{id}/cancel", new { reason = "Tự sửa được." }, _resident);
@@ -238,6 +269,85 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var (technicianId, _) = await AddTechnician();
         var assign = await _client.Post($"/api/v1/maintenance/requests/{id}/assign", new { technicianId }, _owner);
         Assert.Equal(HttpStatusCode.Conflict, assign.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancellingARequestIsWrittenToTheAuditLog()
+    {
+        var created = await CreateRequest("Ổ cắm chập", "Medium");
+        var id = Id(created);
+
+        await Data(await _client.Post($"/api/v1/maintenance/requests/{id}/cancel", new { reason = "Đã tự xử lý." }, _resident));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var entry = Assert.Single(await db.AuditLogs.Where(a => a.EntityId == id.ToString()).ToListAsync());
+        Assert.Equal("MAINTENANCE_REQUEST_CANCELLED", entry.Action);
+        Assert.Equal(nameof(MaintenanceRequest), entry.EntityName);
+        Assert.Equal(DatabaseInitializer.DemoIds.Resident, entry.ActorUserId);
+        Assert.Contains(Str(created, "requestNo"), entry.Detail ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task EditReplacesReportImagesAndKeepsAtMostFive()
+    {
+        var created = await CreateRequest("Bồn rửa tắc", "Low");
+        var id = Id(created);
+        var original = Assert.Single(ReportImageIds(created));
+
+        // Remove the original photo and add two new ones.
+        var updated = await Data(await EditRequest(id, "Bồn rửa tắc nghẽn", removeAttachmentIds: [original], images: 2));
+        var kept = ReportImageIds(updated);
+        Assert.Equal(2, kept.Count);
+        Assert.DoesNotContain(original, kept);
+        var edit = updated.GetProperty("timeline").EnumerateArray().Last();
+        Assert.Equal(MaintenanceEventAction.Updated, Str(edit, "action"));
+        Assert.Equal("Thêm 2 ảnh, xoá 1 ảnh.", Str(edit, "note"));
+
+        // 2 kept + 4 new is more than 5.
+        var tooMany = await EditRequest(id, "Bồn rửa tắc nghẽn", images: 4);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        Assert.Equal("MSG03", await Code(tooMany));
+
+        // Only report photos of this request can be removed.
+        var otherRequest = ReportImageIds(await CreateRequest("Yêu cầu khác"))[0];
+        var foreign = await EditRequest(id, "Bồn rửa tắc nghẽn", removeAttachmentIds: [otherRequest]);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        var unchanged = await Data(await _client.Get($"/api/v1/maintenance/requests/{id}", _resident));
+        Assert.Equal(kept.Order(), ReportImageIds(unchanged).Order());
+    }
+
+    [Fact]
+    public async Task ResidentSeesOnlyTheRoomsTheyOccupy()
+    {
+        var rooms = await Data(await _client.Get("/api/v1/maintenance/requests/rooms", _resident));
+
+        var room = Assert.Single(rooms.EnumerateArray());
+        Assert.Equal(MaintenanceApiFactory.RoomA101, Id(room, "roomId"));
+        Assert.Equal("A101", Str(room, "roomCode"));
+        Assert.Equal("Riverside", Str(room, "miniHouseName"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get("/api/v1/maintenance/requests/rooms", _owner)).StatusCode);
+    }
+
+    [Fact]
+    public async Task RequestImagesAreStreamedOnlyToViewersOfTheRequest()
+    {
+        var created = await CreateRequest();
+        var path = $"/api/v1/maintenance/requests/{Id(created)}/attachments/{ReportImageIds(created)[0]}";
+
+        foreach (var viewer in new[] { _resident, _owner })
+        {
+            var response = await _client.Get(path, viewer);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x00], await response.Content.ReadAsByteArrayAsync());
+        }
+        var resident2 = await factory.TokenAsync(_client, MaintenanceApiFactory.Resident2Email);
+        var otherOwner = await factory.TokenAsync(_client, MaintenanceApiFactory.OtherOwnerEmail);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get(path, resident2)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get(path, otherOwner)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _client.Get($"/api/v1/maintenance/requests/{Id(created)}/attachments/{Guid.NewGuid()}", _resident)).StatusCode);
     }
 
     [Fact]

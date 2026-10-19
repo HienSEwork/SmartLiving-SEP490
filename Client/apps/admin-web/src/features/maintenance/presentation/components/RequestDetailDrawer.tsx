@@ -91,7 +91,7 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
 
       <section>
         <SectionTitle>Ảnh báo hỏng</SectionTitle>
-        <AttachmentList attachments={report} />
+        <AttachmentList attachments={report} requestId={detail.id} />
       </section>
 
       <section>
@@ -149,7 +149,7 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
 
       <section>
         <SectionTitle>Dòng thời gian xử lý</SectionTitle>
-        <Timeline events={detail.timeline} />
+        <Timeline events={detail.timeline} requestId={detail.id} />
       </section>
     </>
   );

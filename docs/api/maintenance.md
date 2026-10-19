@@ -6,10 +6,12 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 
 | Backlog | Method | Path | Role | Purpose |
 |---|---|---|---|---|
+| API-053 | GET | `/maintenance/requests/rooms` | Resident | UC-45 rooms the resident currently occupies (BR-08), to choose `roomId` |
 | API-053 | POST | `/maintenance/requests` | Resident | UC-45 report an issue (multipart: `roomId?`, `category`, `title`, `description`, `priority?`, `preferredTime?`, `aiDiagnosisId?`, `images[]`) |
 | API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests · owner: managed Mini-Houses |
 | API-055 | GET | `/maintenance/requests/{id}` | Resident, Owner, Admin, Technician | UC-47 report, images, AI diagnosis, assignments, timeline, assessment |
-| API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned |
+| API-055 | GET | `/maintenance/requests/{id}/attachments/{attachmentId}` | Resident, Owner, Admin, Technician | UC-47 image file (report, progress or completion photo) for the viewers of the request |
+| API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned (multipart: `category`, `title`, `description`, `priority?`, `preferredTime?`, `removeAttachmentIds[]`, `images[]`) |
 | API-057 | POST | `/maintenance/requests/{id}/cancel` | Resident | UC-49 cancel while Pending (`{ reason? }`) |
 | API-058 | GET | `/maintenance/board?miniHouseId=&priority=&sortBy=priority\|createdAt&sortDirection=asc\|desc` | Owner, Admin | UC-50 unassigned requests (`priority asc` = Urgent first, then oldest) |
 | API-059 | GET | `/technicians/available?specialty=` | Owner | UC-51 active + available technicians, least busy first |
@@ -32,7 +34,9 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-076 | PUT | `/technicians/me/availability` | Technician | UC-68 `{ availability: Available\|Busy\|Off }` |
 | API-077 | POST | `/technicians/{id}/status` | Owner | UC-69 `{ status: Active\|Inactive, phone?, specialty? }` (phone + specialty required to reactivate) |
 
-Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each. Enum values are case-insensitive.
+Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each; a request keeps at most 5 report photos after an edit.
+Enum values are case-insensitive. Stored images are private: clients load them through the attachment endpoint with
+the bearer token, never by `fileUrl`.
 
 ## Life cycle
 
@@ -49,7 +53,8 @@ Progress and completion photos are attached to their timeline entry.
 ## Business rules
 
 - BR-08 a resident reports only for a room they currently occupy (active occupancy); `roomId` may be omitted when there is exactly one.
-- BR-31 edit only while Pending and unassigned; cancel only while Pending. After assignment only technician notes are added.
+- BR-31 edit (text and report photos) only while Pending and unassigned; cancel only while Pending. After assignment only
+  technician notes are added. A cancellation is also written to the audit log (`MAINTENANCE_REQUEST_CANCELLED`, BR-44).
 - BR-32 / BR-33 only an active, available technician of the request owner's roster, with a SmartLiving login, can be assigned;
   completed work cannot be reassigned or cancelled; a technician with open assignments cannot be deactivated.
 - BR-34 a technician works only on their own active tasks and must accept before recording progress or completing.

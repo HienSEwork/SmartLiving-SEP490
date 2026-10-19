@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  MSG01,
   STATUS_LABEL,
   categoryLabel,
   describeError,
@@ -121,8 +122,10 @@ export function ResidentMaintenancePage() {
       {tab === "requests" ? (
         requests === null ? (
           <Card><Loading /></Card>
-        ) : visible.length === 0 ? (
+        ) : requests.length === 0 ? (
           <Card><EmptyState title="Bạn chưa có yêu cầu nào" hint="Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." /></Card>
+        ) : visible.length === 0 ? (
+          <Card><EmptyState title={MSG01} hint="Không có yêu cầu nào ở trạng thái đã chọn. Hãy chọn “Mọi trạng thái” để xem tất cả." /></Card>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {visible.map((r) => (
@@ -214,8 +217,8 @@ export function ResidentMaintenancePage() {
         <RequestFormModal
           initial={editTarget}
           onClose={() => setEditTarget(null)}
-          onSubmit={async (input) => {
-            await api.updateRequest(editTarget.id, input);
+          onSubmit={async (input, images) => {
+            await api.updateRequest(editTarget.id, input, images);
             setEditTarget(null);
             done(`Đã cập nhật ${editTarget.requestNo}.`);
           }}
