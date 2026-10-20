@@ -59,7 +59,7 @@ export function LoginPage() {
       footer={
         <>
           New property owner?{" "}
-          <Link to="/register" className="font-medium text-forest-700 hover:underline">
+          <Link to="/register" className="font-medium text-blue-700 hover:underline">
             Create an account
           </Link>
         </>
@@ -97,7 +97,7 @@ export function LoginPage() {
           error={errors.password}
         />
         <div className="flex items-center justify-between text-sm">
-          <Link to="/forgot-password" className="ml-auto font-medium text-forest-700 hover:underline">
+          <Link to="/forgot-password" className="ml-auto font-medium text-blue-700 hover:underline">
             Forgot password?
           </Link>
         </div>
