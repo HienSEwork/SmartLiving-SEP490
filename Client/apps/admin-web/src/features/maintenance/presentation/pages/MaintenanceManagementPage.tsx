@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
+  MSG01,
   PRIORITY_LABEL,
   STATUS_LABEL,
   categoryLabel,
@@ -209,8 +210,8 @@ export function MaintenanceManagementPage() {
           <Loading />
         ) : rows.length === 0 ? (
           <EmptyState
-            title={tab === "board" ? "Không có yêu cầu nào đang chờ phân công" : "Không có yêu cầu phù hợp"}
-            hint={tab === "board" ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
+            title={tab === "board" && !miniHouseId && !boardPriority ? "Không có yêu cầu nào đang chờ phân công" : MSG01}
+            hint={tab === "board" && !miniHouseId && !boardPriority ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -237,6 +238,9 @@ export function MaintenanceManagementPage() {
                     <td className="max-w-xs px-4 py-3">
                       <div className="font-bold text-[#102A43]">{r.title}</div>
                       <div className="text-[11px] text-[#60758A]">{categoryLabel(r.category)} • {r.residentName}</div>
+                      <div className={`mt-0.5 text-[10px] font-semibold ${r.reportImageCount > 0 ? "text-[#126B57]" : "text-[#8C9BA8]"}`}>
+                        {r.reportImageCount > 0 ? `${r.reportImageCount} ảnh đính kèm • bấm để xem` : "Không có ảnh"}
+                      </div>
                     </td>
                     <td className="px-4 py-3"><PriorityBadge priority={r.priority} /></td>
                     <td className="px-4 py-3">
@@ -299,7 +303,7 @@ export function MaintenanceManagementPage() {
         <ReasonModal
           danger
           title="Huỷ phân công"
-          subtitle={`${cancelTarget.requestNo} sẽ quay về “Chờ phân công” và ${cancelTarget.currentAssignment.technicianName} được thông báo.`}
+          subtitle={`${cancelTarget.requestNo} sẽ quay về “Chờ phân công”; ${cancelTarget.currentAssignment.technicianName} và cư dân được thông báo.`}
           label="Lý do huỷ phân công"
           confirmText="Huỷ phân công"
           onClose={() => setCancelTarget(null)}
@@ -333,6 +337,7 @@ function toSummary(d: RequestDetail): RequestSummary {
     miniHouseId: d.location.miniHouseId, miniHouseName: d.location.miniHouseName, residentName: d.resident.fullName,
     category: d.category, title: d.title, priority: d.priority, status: d.status, technicianId: null,
     technicianName: null, createdAt: d.createdAt, updatedAt: d.updatedAt, completedAt: d.completedAt,
+    reportImageCount: d.attachments.filter((a) => a.stage === "Report").length,
   };
 }
 

@@ -26,6 +26,8 @@ export interface RequestSummary {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  /** Photos the resident attached to the report. */
+  reportImageCount: number;
 }
 
 export interface Attachment {

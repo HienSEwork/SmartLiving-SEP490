@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Api.Features.Notifications;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -11,21 +12,27 @@ namespace SmartLiving.Api.Features.Maintenance;
 public static class MaintenanceAuditAction
 {
     public const string RequestCancelled = "MAINTENANCE_REQUEST_CANCELLED";
+    public const string AssignmentCancelled = "MAINTENANCE_ASSIGNMENT_CANCELLED";
 }
+
+/// <summary>Notification about a request, sent by <see cref="MaintenanceWorkflowService.DeliverAsync"/>; skipped when <see cref="UserId"/> is null (no login).</summary>
+public sealed record MaintenanceNotice(Guid? UserId, string Title, string Content);
 
 /// <summary>
 /// Request scope, timeline (BR-36), notifications, images, audit log and saving with the RowVersion check, shared by
 /// the maintenance use cases.
 /// </summary>
-public sealed class MaintenanceWorkflowService(
+public sealed partial class MaintenanceWorkflowService(
     IMaintenanceRequestRepository requestRepository,
     IMaintenanceEventRepository eventRepository,
     INotificationRepository notificationRepository,
+    INotificationService notificationService,
     IMaintenanceAttachmentRepository attachmentRepository,
     IAuditLogRepository auditLogRepository,
     IFileStorage fileStorage,
     IUnitOfWork unitOfWork,
     IHttpContextAccessor httpContextAccessor,
+    ILogger<MaintenanceWorkflowService> logger,
     TimeProvider clock)
 {
     private const int MaxCorrelationIdLength = 64;
@@ -52,7 +59,36 @@ public sealed class MaintenanceWorkflowService(
         return entry;
     }
 
-    /// <summary>In-app notification (FE-19); skipped when the recipient has no login.</summary>
+    /// <summary>
+    /// Sends the notices through FE-19 (<see cref="INotificationService"/>: the recipient's preferences, in-app and push)
+    /// <b>after</b> the business change has been committed. A delivery failure is logged and never undoes or fails the
+    /// action (CR12).
+    /// </summary>
+    public async Task DeliverAsync(Guid requestId, IEnumerable<MaintenanceNotice> notices, CancellationToken cancellationToken)
+    {
+        foreach (var notice in notices)
+        {
+            if (notice.UserId is not { } userId)
+            {
+                continue;
+            }
+            try
+            {
+                await notificationService.NotifyAsync(userId, NotificationType.Maintenance, notice.Title, notice.Content,
+                    nameof(MaintenanceRequest), requestId, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                LogNotificationFailed(logger, exception, requestId, userId);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Notification about maintenance request {RequestId} to user {UserId} failed; the change itself was committed.")]
+    private static partial void LogNotificationFailed(ILogger logger, Exception exception, Guid requestId, Guid userId);
+
+    /// <summary>In-app notification (FE-19) saved with the use case's own changes; skipped when the recipient has no login.</summary>
     public async Task NotifyAsync(Guid? userId, string title, string content, Guid requestId, CancellationToken cancellationToken)
     {
         if (userId is { } id)

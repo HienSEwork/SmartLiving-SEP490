@@ -13,7 +13,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-055 | GET | `/maintenance/requests/{id}/attachments/{attachmentId}` | Resident, Owner, Admin, Technician | UC-47 image file (report, progress or completion photo) for the viewers of the request |
 | API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned (multipart: `category`, `title`, `description`, `priority?`, `preferredTime?`, `removeAttachmentIds[]`, `images[]`) |
 | API-057 | POST | `/maintenance/requests/{id}/cancel` | Resident | UC-49 cancel while Pending (`{ reason? }`) |
-| API-058 | GET | `/maintenance/board?miniHouseId=&priority=&sortBy=priority\|createdAt&sortDirection=asc\|desc` | Owner, Admin | UC-50 unassigned requests (`priority asc` = Urgent first, then oldest) |
+| API-058 | GET | `/maintenance/board?miniHouseId=&priority=&sortBy=priority\|createdAt&sortDirection=asc\|desc` | Owner, Admin | UC-50 unassigned requests (`priority asc` = Urgent first, then oldest), each with `reportImageCount` |
 | API-059 | GET | `/technicians/available?specialty=` | Owner | UC-51 active + available technicians, least busy first |
 | API-060 | POST | `/maintenance/requests/{id}/assign` | Owner | UC-52 `{ technicianId, scheduledAt?, note? }` |
 | API-061 | POST | `/maintenance/assignments/{id}/reassign` | Owner | UC-53 `{ technicianId, scheduledAt?, note?, reason? }` |
@@ -64,7 +64,10 @@ Progress and completion photos are attached to their timeline entry.
   Owner → resident share 0 · Resident → resident pays all · Shared → `0 < residentShare < amount`.
 - BR-05 data scope: records outside the caller's scope answer `404 NOT_FOUND`.
 - Notifications (FE-19): owner on new/cancelled request, accept and completion; technician on assign, reassign and cancel;
-  resident on assign, accept, completion and on a resident cost share.
+  resident on assign, reassign, assignment cancellation, accept, completion and on a resident cost share.
+- FE-11 notifications go through `INotificationService` after the change is committed: the recipient's preferences
+  (UC-90) apply and a delivery failure is only logged, never undoing the assignment (CR12). Cancelling an assignment is
+  written to the audit log (`MAINTENANCE_ASSIGNMENT_CANCELLED`, BR-44).
 
 ## Errors
 

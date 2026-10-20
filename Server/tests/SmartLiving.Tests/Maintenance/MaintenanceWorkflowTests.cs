@@ -2,11 +2,14 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Infrastructure.Push;
 using SmartLiving.Tests.Auth;
 using Xunit;
 
@@ -463,6 +466,107 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Contains(board.EnumerateArray(), r => Id(r) == id);
         var accept = await _client.Post($"/api/v1/maintenance/tasks/{TaskId(assigned)}/accept", new { }, technician);
         Assert.Equal("TASK_CLOSED", await Code(accept));
+    }
+
+    /// <summary>Titles of the in-app notifications of <paramref name="token"/>'s user about <paramref name="requestId"/>.</summary>
+    private async Task<List<string>> NotificationTitles(string token, Guid requestId) =>
+        (await Data(await _client.Get("/api/v1/notifications", token))).EnumerateArray()
+            .Where(n => n.GetProperty("referenceId").ValueKind == JsonValueKind.String && Id(n, "referenceId") == requestId)
+            .Select(n => Str(n, "title"))
+            .ToList();
+
+    [Fact]
+    public async Task BoardShowsHowManyPhotosEachPendingRequestHas()
+    {
+        var id = Id(await Data(await PostRequest(title: "Board có ảnh", images: 3), HttpStatusCode.Created));
+
+        var board = await Data(await _client.Get("/api/v1/maintenance/board", _owner));
+
+        Assert.Equal(3, board.EnumerateArray().Single(r => Id(r) == id).GetProperty("reportImageCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task AssignmentChangesNotifyTheTechniciansAndTheResident()
+    {
+        var id = Id(await CreateRequest("Thông báo phân công"));
+        var (firstId, first) = await AddTechnician();
+        var (secondId, second) = await AddTechnician();
+
+        var assigned = await Assign(id, firstId);
+        Assert.Contains("Bạn được giao việc", await NotificationTitles(first, id));
+        Assert.Contains("Yêu cầu sửa chữa đã được phân công", await NotificationTitles(_resident, id));
+
+        var reassigned = await Data(await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/reassign",
+            new { technicianId = secondId }, _owner));
+        Assert.Contains("Công việc đã được chuyển giao", await NotificationTitles(first, id));
+        Assert.Contains("Bạn được giao việc", await NotificationTitles(second, id));
+        Assert.Contains("Đã đổi kỹ thuật viên phụ trách", await NotificationTitles(_resident, id));
+
+        await Data(await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(reassigned)}/cancel",
+            new { reason = "Chủ nhà tự sửa." }, _owner));
+        Assert.Contains("Công việc đã bị hủy phân công", await NotificationTitles(second, id));
+        Assert.Contains("Yêu cầu đang chờ phân công lại", await NotificationTitles(_resident, id));
+    }
+
+    [Fact]
+    public async Task CancellingAnAssignmentIsWrittenToTheAuditLog()
+    {
+        var created = await CreateRequest("Audit huỷ phân công");
+        var id = Id(created);
+        var (technicianId, _) = await AddTechnician();
+        var assigned = await Assign(id, technicianId);
+
+        await Data(await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/cancel",
+            new { reason = "Giao nhầm người." }, _owner));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var entry = Assert.Single(await db.AuditLogs
+            .Where(a => a.EntityId == id.ToString() && a.Action == "MAINTENANCE_ASSIGNMENT_CANCELLED").ToListAsync());
+        Assert.Equal(DatabaseInitializer.DemoIds.Owner, entry.ActorUserId);
+        Assert.Contains("Giao nhầm người.", entry.Detail ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task AssignmentNotificationsFollowTheRecipientsPreferences()
+    {
+        // Second resident turns off in-app maintenance notifications (UC-90).
+        var resident2 = await factory.TokenAsync(_client, MaintenanceApiFactory.Resident2Email);
+        await Data(await _client.Put("/api/v1/notifications/preferences",
+            new { preferences = new[] { new { type = "Maintenance", inApp = false, push = false, email = false } } }, resident2));
+        var id = Id(await Data(await PostRequest(token: resident2, title: "Không muốn nhận thông báo"), HttpStatusCode.Created));
+        var (technicianId, technician) = await AddTechnician();
+
+        await Assign(id, technicianId);
+
+        Assert.Empty(await NotificationTitles(resident2, id));
+        Assert.Contains("Bạn được giao việc", await NotificationTitles(technician, id));
+    }
+
+    [Fact]
+    public async Task PushFailureDoesNotUndoTheAssignment()
+    {
+        // CR12 (AC-05 of UC-52 / UC-53): the business action commits even when notification delivery fails.
+        using var failing = factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IPushSender>();
+            services.AddSingleton<IPushSender, FailingPushSender>();
+        }));
+        using var client = failing.CreateClient();
+        var id = Id(await CreateRequest("Push lỗi"));
+        var (technicianId, technician) = await AddTechnician();
+
+        var response = await client.Post($"/api/v1/maintenance/requests/{id}/assign", new { technicianId }, _owner);
+
+        var assigned = await Data(response);
+        Assert.Equal(MaintenanceRequestStatus.Assigned, Str(assigned, "status"));
+        Assert.Contains("Bạn được giao việc", await NotificationTitles(technician, id));
+    }
+
+    private sealed class FailingPushSender : IPushSender
+    {
+        public Task SendAsync(Guid userId, string title, string body, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("push provider unavailable");
     }
 
     // ------------------------------------------------------------------ FE-12 task rules

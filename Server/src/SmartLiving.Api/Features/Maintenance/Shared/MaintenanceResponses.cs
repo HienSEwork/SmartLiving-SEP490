@@ -2,11 +2,11 @@ using SmartLiving.Domain.Entities;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>Row of a request list (UC-46, UC-50).</summary>
+/// <summary>Row of a request list (UC-46, UC-50); <see cref="ReportImageCount"/> = photos the resident attached.</summary>
 public sealed record MaintenanceRequestSummaryResponse(
     Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, string ResidentName,
     string Category, string Title, string Priority, string Status, Guid? TechnicianId, string? TechnicianName,
-    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt);
+    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount);
 
 /// <summary>Full request (UC-47, UC-61): report, images, AI diagnosis, assignments, timeline and assessment.</summary>
 public sealed record MaintenanceRequestDetailResponse(
