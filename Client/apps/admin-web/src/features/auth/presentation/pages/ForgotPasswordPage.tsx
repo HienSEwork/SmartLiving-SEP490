@@ -37,7 +37,7 @@ export function ForgotPasswordPage() {
       title="Forgot password"
       subtitle="Enter your registered email. We will send you a code to reset your password."
       footer={
-        <Link to="/login" className="font-medium text-forest-700 hover:underline">
+        <Link to="/login" className="font-medium text-blue-700 hover:underline">
           Back to log in
         </Link>
       }

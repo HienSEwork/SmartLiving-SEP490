@@ -1,4 +1,4 @@
-export type OccupancyStatus = "ACTIVE" | "COMPLETED" | "TRANSFERRED" | "CANCELLED";
+export type OccupancyStatus = "ASSIGNED" | "ACTIVE" | "COMPLETED" | "TRANSFERRED";
 
 export interface HandoverChecklist {
   keysDelivered: number;
@@ -18,35 +18,36 @@ export interface OccupancyRecord {
   residentId: string;
   residentName: string;
   residentPhone: string;
+  residentIdentityNo?: string;
   checkInDate: string;
   checkOutDate?: string;
   isRepresentative: boolean;
+  tempResidenceNote?: string;
   status: OccupancyStatus;
   checklist?: HandoverChecklist;
 }
 
-export interface CheckInPayload {
+export interface AssignOccupancyPayload {
   roomId: string;
-  roomCode: string;
-  miniHouseName: string;
-  residentName: string;
-  residentPhone: string;
+  residentId: string;
   checkInDate: string;
   isRepresentative: boolean;
-  keysDelivered: number;
-  smartCardsDelivered: number;
-  acRemoteDelivered: boolean;
-  meterElectricityInitial: number;
-  meterWaterInitial: number;
-  roomConditionNote: string;
+  tempResidenceNote?: string;
+}
+
+export interface CheckInPayload {
+  checkInDate?: string;
+  tempResidenceNote?: string;
 }
 
 export interface CheckOutPayload {
-  occupancyId: string;
-  checkOutDate: string;
-  meterElectricityFinal: number;
-  meterWaterFinal: number;
-  damageDeductionAmount: number;
-  damageNote: string;
-  depositRefundAmount: number;
+  checkOutDate?: string;
+  note?: string;
+}
+
+export interface TransferPayload {
+  newRoomId: string;
+  transferDate?: string;
+  isRepresentative?: boolean;
+  note?: string;
 }

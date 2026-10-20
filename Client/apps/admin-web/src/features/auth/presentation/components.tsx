@@ -1,18 +1,67 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { BrandMark } from "../../../shared/ui/PublicChrome";
 import { OTP_LENGTH, OTP_RESEND_SECONDS } from "../domain/auth";
 
-/** Centered card used by every public auth screen. */
+const HIGHLIGHTS = [
+  "Quản lý toà nhà, phòng và cư dân tập trung",
+  "Hoá đơn điện nước, thanh toán minh bạch",
+  "Yêu cầu bảo trì và theo dõi tiến độ 24/7",
+];
+
+/** Split screen used by every public auth screen: brand panel on large screens, form card on the right. */
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f4f7f2] px-4 py-10">
-      <div className="w-full max-w-md">
-        <p className="text-center text-xs font-extrabold tracking-[0.16em] text-forest-700">SMARTLIVING</p>
-        <section className="mt-3 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
-          <div className="mt-6">{children}</div>
-        </section>
-        {footer && <div className="mt-4 text-center text-sm text-slate-600">{footer}</div>}
+    <main className="grid min-h-screen bg-slate-50 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <aside className="relative hidden overflow-hidden bg-[#0B1B3F] lg:block">
+        <img src="/assets/editorial-villa.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-900/90 via-[#0B1B3F]/80 to-blue-700/60" />
+        <div className="relative flex h-full flex-col justify-between p-10 xl:p-14">
+          <Link to="/" className="flex items-center gap-2.5 text-white">
+            <BrandMark className="h-10 w-10" />
+            <span className="text-xl font-extrabold tracking-tight">SmartLiving</span>
+          </Link>
+          <div>
+            <h2 className="max-w-md text-3xl font-extrabold leading-tight text-white xl:text-4xl">
+              Nền tảng quản lý nhà trọ thông minh
+            </h2>
+            <ul className="mt-6 space-y-3">
+              {HIGHLIGHTS.map((text) => (
+                <li key={text} className="flex items-center gap-3 text-sm text-blue-100">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-white">
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} aria-hidden="true">
+                      <path d="M5 12.5l4.5 4.5L19 7.5" />
+                    </svg>
+                  </span>
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="text-xs text-blue-200/80">Better Homes. Happier Lives.</p>
+        </div>
+      </aside>
+
+      <div className="flex flex-col px-4 py-8 sm:px-8">
+        <div className="flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2 lg:invisible">
+            <BrandMark className="h-8 w-8" />
+            <span className="text-base font-extrabold text-slate-900">SmartLiving</span>
+          </Link>
+          <Link to="/" className="text-sm font-medium text-slate-500 hover:text-blue-700">
+            ← Về trang chủ
+          </Link>
+        </div>
+        <div className="flex flex-1 items-center justify-center py-8">
+          <div className="w-full max-w-md">
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
+              {subtitle && <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>}
+              <div className="mt-6">{children}</div>
+            </section>
+            {footer && <div className="mt-5 text-center text-sm text-slate-600">{footer}</div>}
+          </div>
+        </div>
       </div>
     </main>
   );
@@ -42,10 +91,10 @@ export function TextField({ label, error, hint, id, type, showPasswordToggle, ..
           {...input}
           aria-invalid={!!error}
           aria-describedby={error ? `${fieldId}-error` : undefined}
-          className={`block w-full rounded-lg border px-3 py-2 text-slate-900 outline-none transition focus:ring-2 ${
+          className={`block w-full rounded-xl border px-3.5 py-2.5 text-slate-900 outline-none transition focus:ring-2 ${
             shouldToggle ? "pr-10" : ""
           } ${
-            error ? "border-red-400 focus:ring-red-200" : "border-slate-300 focus:border-forest-700 focus:ring-forest-100"
+            error ? "border-red-400 focus:ring-red-200" : "border-slate-300 focus:border-blue-500 focus:ring-blue-100"
           }`}
         />
         {shouldToggle && (
@@ -85,7 +134,7 @@ export function SubmitButton({ busy, children }: { busy: boolean; children: Reac
     <button
       type="submit"
       disabled={busy}
-      className="w-full rounded-lg bg-forest-900 px-4 py-2.5 font-semibold text-white transition hover:bg-forest-700 disabled:cursor-not-allowed disabled:opacity-60"
+      className="w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {busy ? "Please wait…" : children}
     </button>
@@ -138,7 +187,7 @@ export function ResendButton({ onResend }: { onResend: () => Promise<void> }) {
     <button
       type="button"
       disabled={seconds > 0 || busy}
-      className="text-sm font-medium text-forest-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+      className="text-sm font-medium text-blue-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
       onClick={async () => {
         setBusy(true);
         try {

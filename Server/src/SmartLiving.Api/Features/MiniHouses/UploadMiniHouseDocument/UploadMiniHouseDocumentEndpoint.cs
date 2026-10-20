@@ -6,8 +6,6 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.MiniHouses;
 
-public sealed record UploadDocumentRequest(string? Kind, string? FileUrl);
-
 /// <summary>FE-03 Upload verification document for Mini-House (owner: HienNN).</summary>
 [ApiController]
 [Tags("MiniHouses")]
@@ -38,25 +36,5 @@ public sealed class UploadMiniHouseDocumentEndpoint(UploadMiniHouseDocumentHandl
             cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, ApiResponse.Ok(doc, "Tài liệu đã được tải lên thành công."));
-    }
-
-    [HttpPost("json")]
-    [Consumes("application/json")]
-    [ProducesResponseType(typeof(ApiResponse<MiniHouseDocumentResponse>), StatusCodes.Status201Created)]
-    public async Task<IActionResult> HandleJson(
-        Guid id,
-        [FromBody] UploadDocumentRequest request,
-        CancellationToken cancellationToken)
-    {
-        var doc = await handler.HandleAsync(
-            id,
-            request.Kind,
-            request.FileUrl,
-            null,
-            User.GetUserId(),
-            User.IsInRole(AppRoles.Admin),
-            cancellationToken);
-
-        return StatusCode(StatusCodes.Status201Created, ApiResponse.Ok(doc, "Tài liệu đã được thêm thành công."));
     }
 }

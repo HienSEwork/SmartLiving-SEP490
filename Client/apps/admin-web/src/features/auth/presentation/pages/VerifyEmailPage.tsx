@@ -66,7 +66,7 @@ export function VerifyEmailPage() {
       title="Verify your email"
       subtitle="Enter the verification code we emailed you to activate your account."
       footer={
-        <Link to="/login" className="font-medium text-forest-700 hover:underline">
+        <Link to="/login" className="font-medium text-blue-700 hover:underline">
           Back to log in
         </Link>
       }
@@ -81,7 +81,7 @@ export function VerifyEmailPage() {
             <button
               type="button"
               onClick={() => setIsEditingEmail(true)}
-              className="text-xs font-semibold text-forest-700 hover:underline"
+              className="text-xs font-semibold text-blue-700 hover:underline"
             >
               Change
             </button>

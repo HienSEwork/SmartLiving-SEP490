@@ -15,7 +15,17 @@ public sealed class GetOccupancyByIdEndpoint(GetOccupancyByIdHandler handler) : 
 {
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<OccupancyResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Handle(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(id, cancellationToken)));
+    public async Task<IActionResult> Handle(Guid id, CancellationToken cancellationToken)
+    {
+        var occupancy = await handler.HandleAsync(
+            id,
+            User.GetUserId(),
+            User.IsInRole(AppRoles.Admin),
+            cancellationToken);
+
+        return Ok(ApiResponse.Ok(occupancy));
+    }
 }

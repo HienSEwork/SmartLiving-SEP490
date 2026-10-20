@@ -1,5 +1,3 @@
-export type PropertyType = "all" | "minihouse" | "room" | "apartment";
-
 export type VerificationStatus =
   | "Draft"
   | "Pending"
@@ -34,9 +32,18 @@ export interface MiniHouse {
 }
 
 
+export type ListingKind = "Mini-house" | "Room" | "Apartment";
+
+/** Vietnamese label of a listing kind, as shown on the public site. */
+export const LISTING_KIND_LABEL: Record<ListingKind, string> = {
+  "Mini-house": "Nhà trọ",
+  Room: "Phòng trọ",
+  Apartment: "Căn hộ",
+};
+
 export interface PropertyListingItem {
   id: string;
-  type: "Mini-house" | "Room" | "Apartment";
+  type: ListingKind;
   title: string;
   miniHouseName?: string;
   address: string;
@@ -44,8 +51,11 @@ export interface PropertyListingItem {
   city: string;
   beds: number;
   baths: number;
+  /** Floor area in m². */
   area: number;
+  /** Monthly rent in VND. */
   price: number;
+  /** Deposit in VND. */
   deposit: number;
   image: string;
   gallery: string[];
@@ -53,17 +63,12 @@ export interface PropertyListingItem {
   featured?: boolean;
   rating: number;
   reviewsCount: number;
-  ecoScore: number;
   amenities: string[];
   description: string;
+  host: { name: string; verified: boolean; rating: number; reviewsCount: number };
 }
 
-export interface PropertyFilterState {
-  keyword: string;
-  city: string;
-  type: PropertyType;
-  priceRange: [number, number];
-  beds: string;
-  amenities: string[];
-  sortBy: "recommended" | "price-asc" | "price-desc" | "area-desc";
-}
+export type PropertySort = "popular" | "price-asc" | "price-desc" | "area-desc";
+
+/** "4.500.000đ" */
+export const formatVnd = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
