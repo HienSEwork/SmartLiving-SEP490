@@ -258,7 +258,8 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
 
 /** Full content of one notification (the caller marks it read when it is opened). */
 function NotificationDetail({ item, onClose }: { item: NotificationItem; onClose: () => void }) {
-  const link = actionUrl(item);
+  const { user } = useAuth();
+  const link = actionUrl(item, user?.role);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

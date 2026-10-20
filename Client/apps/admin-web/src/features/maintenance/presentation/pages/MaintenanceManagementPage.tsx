@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   PRIORITY_LABEL,
@@ -57,6 +57,16 @@ export function MaintenanceManagementPage() {
   const [search, setSearch] = useState("");
 
   const [detailId, setDetailId] = useState<string | null>(null);
+  // `?request=<id>` (e.g. from a notification link) opens that request's detail directly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRequest = searchParams.get("request");
+  useEffect(() => {
+    if (linkedRequest) setDetailId(linkedRequest);
+  }, [linkedRequest]);
+  const closeDetail = () => {
+    setDetailId(null);
+    if (linkedRequest) setSearchParams({}, { replace: true });
+  };
   const [reloadKey, setReloadKey] = useState(0);
   const [assignTarget, setAssignTarget] = useState<RequestSummary | null>(null);
   const [reassignTarget, setReassignTarget] = useState<RequestDetail | null>(null);
@@ -265,7 +275,7 @@ export function MaintenanceManagementPage() {
         <RequestDetailDrawer
           load={() => api.getRequest(detailId)}
           reloadKey={reloadKey}
-          onClose={() => setDetailId(null)}
+          onClose={closeDetail}
           actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} />}
         />
       )}
