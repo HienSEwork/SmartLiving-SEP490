@@ -46,8 +46,13 @@ export interface AnnouncementResult {
   publishedAt: string;
 }
 
-/** Portal route that shows the record a notification refers to. */
-export function actionUrl(item: NotificationItem): string | null {
+/**
+ * Portal route that shows the record a notification refers to, for the viewer's role. Residents and technicians only
+ * have their own maintenance screens, so other references get no link for them.
+ */
+export function actionUrl(item: NotificationItem, role?: string): string | null {
+  if (role === "RESIDENT") return item.referenceType === "MaintenanceRequest" ? "/my-maintenance" : null;
+  if (role === "TECHNICIAN") return item.referenceType === "MaintenanceRequest" ? "/my-tasks" : null;
   switch (item.referenceType) {
     case "MaintenanceRequest":
       return "/maintenance";
