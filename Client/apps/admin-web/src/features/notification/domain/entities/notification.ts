@@ -46,16 +46,23 @@ export interface AnnouncementResult {
   publishedAt: string;
 }
 
+/** Query parameter that maintenance screens read to open a request's detail drawer directly. */
+export const MAINTENANCE_REQUEST_PARAM = "request";
+
 /**
- * Portal route that shows the record a notification refers to, for the viewer's role. Residents and technicians only
- * have their own maintenance screens, so other references get no link for them.
+ * Portal route that shows the record a notification refers to, for the viewer's role. Maintenance links carry the
+ * request id so the detail opens directly. Residents and technicians only have their own maintenance screens, so
+ * other references get no link for them.
  */
 export function actionUrl(item: NotificationItem, role?: string): string | null {
-  if (role === "RESIDENT") return item.referenceType === "MaintenanceRequest" ? "/my-maintenance" : null;
-  if (role === "TECHNICIAN") return item.referenceType === "MaintenanceRequest" ? "/my-tasks" : null;
+  const request = item.referenceType === "MaintenanceRequest" && item.referenceId
+    ? `?${MAINTENANCE_REQUEST_PARAM}=${encodeURIComponent(item.referenceId)}`
+    : "";
+  if (role === "RESIDENT") return item.referenceType === "MaintenanceRequest" ? `/my-maintenance${request}` : null;
+  if (role === "TECHNICIAN") return item.referenceType === "MaintenanceRequest" ? `/my-tasks${request}` : null;
   switch (item.referenceType) {
     case "MaintenanceRequest":
-      return "/maintenance";
+      return `/maintenance${request}`;
     case "MonthlyDue":
     case "Payment":
       return "/payments";
@@ -64,7 +71,8 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
     case "Contract":
       return "/contracts";
     case "MiniHouse":
-      return "/minihouses";
+      // Opens the Mini-House's documents & verification dialog.
+      return item.referenceId ? `/minihouses?house=${encodeURIComponent(item.referenceId)}` : "/minihouses";
     default:
       return null;
   }

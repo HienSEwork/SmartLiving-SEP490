@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   STATUS_LABEL,
   categoryLabel,
@@ -44,6 +45,16 @@ export function ResidentMaintenancePage() {
 
   const [creating, setCreating] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  // `?request=<id>` (e.g. from a notification link) opens that request's detail directly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRequest = searchParams.get("request");
+  useEffect(() => {
+    if (linkedRequest) setDetailId(linkedRequest);
+  }, [linkedRequest]);
+  const closeDetail = () => {
+    setDetailId(null);
+    if (linkedRequest) setSearchParams({}, { replace: true });
+  };
   const [reloadKey, setReloadKey] = useState(0);
   const [editTarget, setEditTarget] = useState<RequestDetail | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RequestDetail | null>(null);
@@ -185,7 +196,7 @@ export function ResidentMaintenancePage() {
         <RequestDetailDrawer
           load={() => api.getRequest(detailId)}
           reloadKey={reloadKey}
-          onClose={() => setDetailId(null)}
+          onClose={closeDetail}
           actions={(d) =>
             d.canEdit || d.canCancel ? (
               <>
