@@ -1,7 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 
-// Header and footer of the public site (landing, property catalogue, property detail).
+// Header and footer of the public company site. It only introduces SmartLiving and leads to sign-in / sign-up.
 // Pages pass the signed-in account in, so this file stays free of feature imports.
 
 export interface PublicAccount {
@@ -17,12 +17,19 @@ const PORTAL_HOME: Record<string, string> = {
   PROVIDER: "/provider-profile",
 };
 
+/** Portal start page of a signed-in role. */
+export function portalHome(role: string): string {
+  return PORTAL_HOME[role] ?? "/notifications";
+}
+
 const NAV = [
   { id: "home", label: "Trang chủ", to: "/" },
-  { id: "properties", label: "Nhà & Phòng", to: "/properties" },
-  { id: "services", label: "Dịch vụ", to: "/#services" },
-  { id: "about", label: "Về chúng tôi", to: "/#about" },
-] as const;
+  { id: "about", label: "Giới thiệu", to: "/#about" },
+  { id: "features", label: "Tính năng", to: "/#features" },
+  { id: "how", label: "Bắt đầu", to: "/#how" },
+  { id: "faq", label: "Hỏi đáp", to: "/#faq" },
+  { id: "contact", label: "Liên hệ", to: "/#contact" },
+];
 
 export function BrandMark({ className = "h-9 w-9" }: { className?: string }) {
   return (
@@ -40,16 +47,8 @@ function NavTarget({ to, ...rest }: { to: string; className: string; onClick?: (
   return to.includes("#") ? <a href={to} {...rest} /> : <Link to={to} {...rest} />;
 }
 
-export function PublicHeader({ active, account }: { active?: (typeof NAV)[number]["id"]; account?: PublicAccount }) {
-  const navigate = useNavigate();
-  const [query, setQuery] = useState("");
+export function PublicHeader({ active, account }: { active?: string; account?: PublicAccount }) {
   const [menuOpen, setMenuOpen] = useState(false);
-
-  function onSearch(event: FormEvent) {
-    event.preventDefault();
-    const q = query.trim();
-    navigate(q ? `/properties?q=${encodeURIComponent(q)}` : "/properties");
-  }
 
   const initials = account?.name.split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase();
 
@@ -75,26 +74,11 @@ export function PublicHeader({ active, account }: { active?: (typeof NAV)[number
           ))}
         </nav>
 
-        <form onSubmit={onSearch} className="ml-auto hidden max-w-xs flex-1 md:block" role="search">
-          <label className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 focus-within:border-blue-500 focus-within:bg-white">
-            <svg className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="M21 21l-4.3-4.3" />
-            </svg>
-            <span className="sr-only">Tìm kiếm</span>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm kiếm nhà, phòng, dịch vụ..."
-              className="w-full bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
-            />
-          </label>
-        </form>
 
-        <div className="ml-auto flex items-center gap-2 md:ml-0">
+        <div className="ml-auto flex items-center gap-2">
           {account ? (
             <Link
-              to={PORTAL_HOME[account.role] ?? "/notifications"}
+              to={portalHome(account.role)}
               className="flex items-center gap-2 rounded-full border border-slate-200 py-1 pl-1 pr-3 text-sm font-semibold text-slate-700 hover:border-blue-300"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">{initials}</span>
@@ -150,14 +134,16 @@ export function PublicFooter() {
           <BrandMark className="h-10 w-10" />
           <span>
             <span className="block text-lg font-extrabold text-white">SmartLiving</span>
-            <span className="block text-xs text-slate-400">Better Homes. Happier Lives.</span>
+            <span className="block text-xs text-slate-400">Phần mềm quản lý nhà trọ cho chủ trọ</span>
           </span>
         </Link>
         <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Liên kết chân trang">
-          <a href="/#about" className="hover:text-white">Về chúng tôi</a>
+          <a href="/#about" className="hover:text-white">Giới thiệu</a>
+          <a href="/#features" className="hover:text-white">Tính năng</a>
+          <a href="/#faq" className="hover:text-white">Hỏi đáp</a>
           <a href="/#terms" className="hover:text-white">Điều khoản sử dụng</a>
           <a href="/#privacy" className="hover:text-white">Chính sách bảo mật</a>
-          <a href="mailto:support@smartliving.local" className="hover:text-white">Liên hệ</a>
+          <a href="mailto:support@smartliving.local" className="hover:text-white">support@smartliving.local</a>
         </nav>
         <p className="text-xs text-slate-400">© {new Date().getFullYear()} SmartLiving. All rights reserved.</p>
       </div>

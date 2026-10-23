@@ -12,7 +12,7 @@ import {
   useAuth,
   VerifyEmailPage,
 } from "../features/auth";
-import { MiniHouseManagementPage, PropertiesPage, PropertyDetailPage } from "../features/minihouse";
+import { MiniHouseManagementPage } from "../features/minihouse";
 import { RoomManagementPage } from "../features/room";
 import { ResidentManagementPage } from "../features/resident";
 import { OccupancyManagementPage } from "../features/occupancy";
@@ -45,12 +45,9 @@ export function App() {
   return (
     <AuthProvider>
       <Routes>
-        {/* Public Landing Page for guests */}
+        {/* Public company landing page for property owners; the public room catalogue is retired */}
         <Route path="/" element={<ProviderHome />} />
-
-        {/* Public Property Discovery Catalog */}
-        <Route path="/properties" element={<PropertiesPage />} />
-        <Route path="/properties/:id" element={<PropertyDetailPage />} />
+        <Route path="/properties/*" element={<Navigate to="/" replace />} />
 
         {/* FE-01 public screens */}
         <Route path="/login" element={<RedirectIfAuthenticated><LoginPage /></RedirectIfAuthenticated>} />
