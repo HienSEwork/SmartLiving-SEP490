@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import {
   AuthProvider,
@@ -40,6 +41,7 @@ import { DashboardPage } from "./DashboardPage";
 import { FeatureFrame } from "./FeatureFrame";
 import { navForRole } from "./navigation";
 import { Sidebar } from "./Sidebar";
+import { Topbar } from "./Topbar";
 
 export function App() {
   return (
@@ -163,11 +165,13 @@ function PortalLayout() {
   // Only the screens of the user's role get a route, so a hidden item cannot be opened by typing its URL.
   const groups = navForRole(user?.role);
   const manages = !!user && MANAGEMENT_ROLES.includes(user.role);
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div className="min-h-screen bg-[#F4F8F6] text-[#102A43] antialiased">
-      <div className="mx-auto flex max-w-[1600px] gap-6 p-4 sm:p-5 lg:p-6">
-        <Sidebar />
-        <main className="min-w-0 flex-1 pb-10">
+    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+      <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <div className="lg:pl-[260px]">
+        <Topbar onOpenMenu={() => setMenuOpen(true)} />
+        <main className="mx-auto max-w-[1440px] p-4 pb-12 sm:p-6">
           {manages ? <ManagementRoutes groups={groups} /> : <SelfServiceRoutes role={user?.role} />}
         </main>
       </div>
@@ -192,15 +196,8 @@ function SelfServiceRoutes({ role }: { role: string | undefined }) {
 function ManagementRoutes({ groups }: { groups: ReturnType<typeof navForRole> }) {
   return (
     <Routes>
-      {/* Admin-only Dashboard */}
-      <Route
-        path="/dashboard"
-        element={
-          <AdminRoute>
-            <DashboardPage />
-          </AdminRoute>
-        }
-      />
+      {/* Overview dashboard of owners and admins */}
+      <Route path="/dashboard" element={<DashboardPage />} />
       {/* FE-03 Mini-Houses & FE-04 Rooms Management */}
       <Route path="/minihouses" element={<MiniHouseManagementPage />} />
       <Route path="/rooms" element={<RoomManagementPage />} />
@@ -258,10 +255,10 @@ function ManagementRoutes({ groups }: { groups: ReturnType<typeof navForRole> })
 function NotFound() {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-8">
-      <h2 className="text-2xl font-semibold text-slate-900">Page not found</h2>
-      <p className="mt-2 text-slate-500">This page does not exist or your role cannot open it.</p>
-      <Link to="/dashboard" className="mt-4 inline-block font-semibold text-forest-700 hover:underline">
-        Back to Dashboard
+      <h2 className="text-2xl font-semibold text-slate-900">Không tìm thấy trang</h2>
+      <p className="mt-2 text-slate-500">Trang không tồn tại hoặc vai trò của bạn không được truy cập.</p>
+      <Link to="/dashboard" className="mt-4 inline-block font-semibold text-blue-700 hover:underline">
+        Về trang Tổng quan
       </Link>
     </section>
   );

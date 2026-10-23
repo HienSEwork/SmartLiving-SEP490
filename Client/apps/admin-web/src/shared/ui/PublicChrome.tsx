@@ -11,7 +11,7 @@ export interface PublicAccount {
 
 const PORTAL_HOME: Record<string, string> = {
   ADMIN: "/dashboard",
-  OWNER: "/minihouses",
+  OWNER: "/dashboard",
   RESIDENT: "/my-maintenance",
   TECHNICIAN: "/my-tasks",
   PROVIDER: "/provider-profile",
