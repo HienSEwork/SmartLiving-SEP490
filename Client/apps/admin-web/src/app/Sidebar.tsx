@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { LogoutButton, MANAGEMENT_ROLES, useAuth } from "../features/auth";
-import { useUnreadNotificationCount } from "../features/notification";
-import { BrandMark } from "../shared/ui/PublicChrome";
+import { MANAGEMENT_ROLES, useAuth } from "../features/auth";
+import { BrandMark, Wordmark } from "../shared/ui/PublicChrome";
 import { navForRole, type NavGroupId } from "./navigation";
 
 function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
@@ -197,8 +196,10 @@ export const ROLE_LABEL: Record<string, string> = {
 /** Portal sidebar: fixed on large screens, a slide-in drawer below `lg` (opened from the top bar). */
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user } = useAuth();
-  const groups = navForRole(user?.role);
-  const unreadNotifications = useUnreadNotificationCount();
+  // Personal screens (profile, password, notifications) live in the avatar menu of the top bar.
+  const groups = navForRole(user?.role)
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.accountMenu) }))
+    .filter((group) => group.items.length > 0);
   const [collapsedGroups, setCollapsedGroups] = useState<Partial<Record<NavGroupId, boolean>>>({});
 
   const toggleGroup = (id: NavGroupId) => setCollapsedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -210,8 +211,6 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
         : "font-medium text-slate-400 hover:bg-white/5 hover:text-white"
     }`;
 
-  const initials = (user?.displayName ?? "SL").split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase();
-
   return (
     <>
       {open && <div className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" onClick={onClose} aria-hidden="true" />}
@@ -222,9 +221,9 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       >
         <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-white/10 px-5">
           <Link to="/" className="flex items-center gap-2.5" onClick={onClose}>
-            <BrandMark />
+            <BrandMark className="h-10 w-10" />
             <span>
-              <span className="block text-base font-extrabold leading-tight tracking-tight text-white">SmartLiving</span>
+              <Wordmark tone="dark" className="block text-base leading-tight" />
               <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Cổng chủ trọ</span>
             </span>
           </Link>
@@ -272,14 +271,6 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                       <NavLink key={item.to} to={item.to} end className={navItemClass}>
                         <ItemIcon to={item.to} group={group.id} />
                         <span className="truncate">{item.label}</span>
-                        {item.to === "/notifications" && unreadNotifications > 0 && (
-                          <span
-                            className="ml-auto flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold leading-none text-white"
-                            aria-label={`${unreadNotifications} thông báo chưa đọc`}
-                          >
-                            {unreadNotifications > 99 ? "99+" : unreadNotifications}
-                          </span>
-                        )}
                       </NavLink>
                     ))}
                   </div>
@@ -289,16 +280,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           })}
         </nav>
 
-        <div className="shrink-0 border-t border-white/10 p-3">
-          <div className="flex items-center gap-3 rounded-xl bg-white/5 p-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">{initials}</span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-white">{user?.displayName}</p>
-              <p className="truncate text-[11px] text-slate-400">{ROLE_LABEL[user?.role ?? ""] ?? user?.role}</p>
-            </div>
-          </div>
-          <LogoutButton className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-rose-300" />
-        </div>
+        <p className="shrink-0 border-t border-white/10 px-5 py-3 text-[11px] text-slate-500">© {new Date().getFullYear()} SmartLiving</p>
       </aside>
     </>
   );

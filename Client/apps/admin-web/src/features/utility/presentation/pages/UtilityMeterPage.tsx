@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { MeterReadingItem } from "../../domain/entities/utility";
 import { fetchMeterReadings } from "../../data/datasources/utilityApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function UtilityMeterPage() {
   const [readings, setReadings] = useState<MeterReadingItem[]>([]);
+  const readingPage = usePagination(readings, 20);
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState("2026-10");
-  const [selectedProperty, setSelectedProperty] = useState("SmartLiving Oasis Da Nang");
+  const [selectedProperty, setSelectedProperty] = useState("Nhà trọ Hải Châu Đà Nẵng");
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
 
   // Edit / Input state for quick modal
@@ -209,8 +211,8 @@ export function UtilityMeterPage() {
               onChange={(e) => setSelectedProperty(e.target.value)}
               className="mt-1 block rounded-xl border border-[#D5E5DD] py-2 px-3 text-xs font-bold text-[#102A43] focus:border-[#18B878] focus:outline-none"
             >
-              <option value="SmartLiving Oasis Da Nang">SmartLiving Oasis Da Nang (10 phòng)</option>
-              <option value="SmartLiving Skyline Saigon">SmartLiving Skyline Saigon (12 phòng)</option>
+              <option value="Nhà trọ Hải Châu Đà Nẵng">Nhà trọ Hải Châu Đà Nẵng (10 phòng)</option>
+              <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn (12 phòng)</option>
             </select>
           </div>
         </div>
@@ -230,6 +232,7 @@ export function UtilityMeterPage() {
         {loading ? (
           <div className="p-8 text-center text-sm text-[#60758A]">Đang tải dữ liệu chỉ số...</div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -244,7 +247,7 @@ export function UtilityMeterPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {readings.map((r) => (
+                {readingPage.items.map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
@@ -306,6 +309,8 @@ export function UtilityMeterPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={readingPage} unit="chỉ số" />
+          </>
         )}
       </div>
 

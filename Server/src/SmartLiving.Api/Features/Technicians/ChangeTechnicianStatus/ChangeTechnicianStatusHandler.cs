@@ -21,7 +21,7 @@ public sealed class ChangeTechnicianStatusHandler(
         var technician = await roster.GetOwnedAsync(actor, id, cancellationToken);
         if (technician.Status == status)
         {
-            throw new BusinessException(ErrorKind.Conflict, "INVALID_STATUS", $"The technician is already {status}.", "status");
+            throw new BusinessException(ErrorKind.Conflict, "INVALID_STATUS", $"Kỹ thuật viên đã ở trạng thái {status}.", "status");
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
@@ -31,7 +31,7 @@ public sealed class ChangeTechnicianStatusHandler(
             if (await assignmentRepository.AnyAsync(a => a.TechnicianId == id && a.Status == AssignmentStatus.Active, cancellationToken))
             {
                 throw new BusinessException(ErrorKind.Conflict, "TECHNICIAN_HAS_OPEN_TASKS",
-                    "The technician still has incomplete assignments. Reassign or cancel them first.");
+                    "Kỹ thuật viên vẫn còn việc chưa hoàn thành. Hãy chuyển hoặc huỷ các việc đó trước.");
             }
             technician.Deactivate(now);
         }

@@ -8,7 +8,7 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     id: "p1",
     type: "Apartment",
     title: "Căn hộ mini Quận 7",
-    miniHouseName: "SmartLiving Sunrise Q7",
+    miniHouseName: "Nhà trọ Bình Minh Quận 7",
     address: "12 Nguyễn Thị Thập, Tân Phú",
     district: "Quận 7",
     city: "TP.HCM",
@@ -32,7 +32,7 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     id: "p2",
     type: "Mini-house",
     title: "Nhà trọ gần ĐH Bách Khoa",
-    miniHouseName: "SmartLiving Bách Khoa",
+    miniHouseName: "Nhà trọ Bách Khoa",
     address: "268 Lý Thường Kiệt, Phường 14",
     district: "Quận 10",
     city: "TP.HCM",
@@ -56,7 +56,7 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     id: "p3",
     type: "Apartment",
     title: "Căn hộ dịch vụ cao cấp",
-    miniHouseName: "SmartLiving Residence",
+    miniHouseName: "Nhà trọ An Cư",
     address: "45 Phan Xích Long, Phường 2",
     district: "Phú Nhuận",
     city: "TP.HCM",
@@ -80,7 +80,7 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     id: "p4",
     type: "Room",
     title: "Phòng trọ full nội thất",
-    miniHouseName: "SmartLiving Bình Thạnh",
+    miniHouseName: "Nhà trọ Bình Thạnh",
     address: "120 Xô Viết Nghệ Tĩnh, Phường 21",
     district: "Bình Thạnh",
     city: "TP.HCM",
@@ -104,7 +104,7 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     id: "p5",
     type: "Room",
     title: "Phòng trọ sinh viên Ninh Kiều",
-    miniHouseName: "SmartLiving Cần Thơ",
+    miniHouseName: "Nhà trọ Cần Thơ",
     address: "56 Nguyễn Văn Cừ, An Khánh",
     district: "Ninh Kiều",
     city: "Cần Thơ",
@@ -146,11 +146,14 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
   },
 ];
 
+// Cover photos of a Mini-House: sharp building exteriors only (room photos belong to rooms), without baked-in text.
+// Five photos so neighbouring cards in a four-column grid rarely repeat.
 const HOUSE_IMAGES = [
-  "/assets/properties/garden-mini-house.jpg",
-  "/assets/properties/cozy-room-balcony.jpg",
-  "/assets/properties/modern-mini-house.jpg",
-  "/assets/properties/bright-room-campus.jpg",
+  "/assets/editorial-villa.jpg",
+  "/assets/houses/green-tower.jpg",
+  "/assets/lifestyle-garden.jpg",
+  "/assets/houses/city-towers.jpg",
+  "/assets/houses/city-blocks.jpg",
 ];
 
 export async function fetchPropertyListings(): Promise<PropertyListingItem[]> {
@@ -256,7 +259,7 @@ export async function getMiniHouseById(id: string, accessToken?: string): Promis
   const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, { headers });
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to load Mini-House");
+    throw new Error(envelope.message || "Không thể tải thông tin nhà trọ.");
   }
   return envelope.data;
 }
@@ -276,7 +279,7 @@ export async function createMiniHouse(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to create Mini-House");
+    throw new Error(envelope.message || "Không thể tạo nhà trọ.");
   }
   return envelope.data;
 }
@@ -297,7 +300,7 @@ export async function updateMiniHouse(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to update Mini-House");
+    throw new Error(envelope.message || "Không thể cập nhật nhà trọ.");
   }
   return envelope.data;
 }
@@ -312,7 +315,7 @@ export async function deleteMiniHouse(id: string, accessToken: string): Promise<
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to deactivate Mini-House");
+    throw new Error(envelope.message || "Không thể ngừng hoạt động nhà trọ.");
   }
   return envelope.data;
 }
@@ -339,7 +342,7 @@ export async function fetchMiniHouseDocuments(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to load documents");
+    throw new Error(envelope.message || "Không thể tải hồ sơ pháp lý.");
   }
   return envelope.data;
 }
@@ -377,7 +380,7 @@ export async function uploadMiniHouseDocument(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to upload document");
+    throw new Error(envelope.message || "Không thể tải lên tài liệu.");
   }
   return envelope.data;
 }
@@ -396,7 +399,7 @@ export async function deleteMiniHouseDocument(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to delete document");
+    throw new Error(envelope.message || "Không thể xoá tài liệu.");
   }
 }
 
@@ -414,9 +417,50 @@ export async function submitMiniHouseForVerification(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Failed to submit for verification");
+    throw new Error(envelope.message || "Không thể gửi duyệt nhà trọ.");
   }
   return envelope.data;
 }
 
 
+
+/** Administrator decision on a Mini-House waiting for verification; a reason is required when rejecting. */
+export async function reviewMiniHouse(
+  miniHouseId: string,
+  approved: boolean,
+  reason: string | undefined,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/review`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ approved, reason: reason?.trim() || null }),
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể xét duyệt nhà trọ.");
+  }
+  return envelope.data;
+}
+
+/** Brings a deactivated Mini-House back into operation. */
+export async function activateMiniHouse(miniHouseId: string, accessToken: string): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/activate`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể kích hoạt lại nhà trọ.");
+  }
+  return envelope.data;
+}

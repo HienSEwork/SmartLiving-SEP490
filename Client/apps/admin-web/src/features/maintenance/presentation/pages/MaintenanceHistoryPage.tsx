@@ -32,6 +32,7 @@ import {
   inputClass,
   useMaintenanceApi,
 } from "../components/ui";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Mode = "all" | "room";
 
@@ -46,6 +47,7 @@ export function MaintenanceHistoryPage() {
   const [roomId, setRoomId] = useState("");
   const [category, setCategory] = useState("");
   const [items, setItems] = useState<HistoryItem[] | null>(null);
+  const historyPage = usePagination(items ?? [], 15);
   const [scope, setScope] = useState<HistoryItem[]>([]); // unfiltered records: options of the pickers
   const [technicians, setTechnicians] = useState<TechnicianOption[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +128,7 @@ export function MaintenanceHistoryPage() {
         />
         {mode === "all" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <label className="text-[11px] font-bold text-[#60758A]">Mini-House
+            <label className="text-[11px] font-bold text-[#60758A]">Nhà trọ
               <select className={inputClass} value={filter.miniHouseId ?? ""} onChange={(e) => set({ miniHouseId: e.target.value || undefined, roomId: undefined })}>
                 <option value="">Tất cả</option>
                 {houses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -194,6 +196,7 @@ export function MaintenanceHistoryPage() {
             hint={mode === "room" && !roomId ? "Chỉ những phòng đã có hồ sơ bảo trì mới xuất hiện trong danh sách." : "Hãy thử thay đổi bộ lọc."}
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
@@ -208,7 +211,7 @@ export function MaintenanceHistoryPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {items.map((i) => (
+                {historyPage.items.map((i) => (
                   <tr key={i.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(i.id)}>
                     <td className="px-4 py-3 font-mono font-bold text-[#102A43]">{i.requestNo}</td>
                     <td className="px-4 py-3">
@@ -235,6 +238,8 @@ export function MaintenanceHistoryPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={historyPage} unit="hồ sơ bảo trì" />
+          </>
         )}
       </Card>
 

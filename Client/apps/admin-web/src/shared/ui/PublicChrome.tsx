@@ -31,13 +31,17 @@ const NAV = [
   { id: "contact", label: "Liên hệ", to: "/#contact" },
 ];
 
+/** SmartLiving logo mark (house + "S"), transparent so it sits on light and dark surfaces. */
 export function BrandMark({ className = "h-9 w-9" }: { className?: string }) {
+  return <img src="/brand/logo-mark.png" alt="" aria-hidden="true" className={`shrink-0 object-contain ${className}`} />;
+}
+
+/** Two-tone wordmark from the logo: "Smart" in brand navy (white on dark surfaces), "Living" in brand teal. */
+export function Wordmark({ tone = "light", className = "text-lg" }: { tone?: "light" | "dark"; className?: string }) {
   return (
-    <span className={`flex shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white ${className}`}>
-      <svg className="h-[60%] w-[60%]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-        <path d="M9.5 21.5v-6h5v6" />
-      </svg>
+    <span className={`font-extrabold tracking-tight ${className}`}>
+      <span className={tone === "dark" ? "text-white" : "text-[#004AA8]"}>Smart</span>
+      <span className="text-[#17C3A0]">Living</span>
     </span>
   );
 }
@@ -56,8 +60,8 @@ export function PublicHeader({ active, account }: { active?: string; account?: P
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex items-center gap-2.5">
-          <BrandMark />
-          <span className="text-lg font-extrabold tracking-tight text-slate-900">SmartLiving</span>
+          <BrandMark className="h-10 w-10" />
+          <Wordmark className="text-xl" />
         </Link>
 
         <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Điều hướng chính">
@@ -133,7 +137,7 @@ export function PublicFooter() {
         <Link to="/" className="flex items-center gap-3">
           <BrandMark className="h-10 w-10" />
           <span>
-            <span className="block text-lg font-extrabold text-white">SmartLiving</span>
+            <Wordmark tone="dark" className="block text-lg" />
             <span className="block text-xs text-slate-400">Phần mềm quản lý nhà trọ cho chủ trọ</span>
           </span>
         </Link>

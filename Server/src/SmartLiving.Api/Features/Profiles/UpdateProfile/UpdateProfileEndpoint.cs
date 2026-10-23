@@ -17,5 +17,5 @@ public sealed class UpdateProfileEndpoint(UpdateProfileHandler handler) : Contro
     [ProducesResponseType(typeof(ApiResponse<ProfileResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(UpdateProfileRequest request, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetUserId(), request, cancellationToken),
-            "Your profile has been updated."));
+            "Đã cập nhật hồ sơ."));
 }

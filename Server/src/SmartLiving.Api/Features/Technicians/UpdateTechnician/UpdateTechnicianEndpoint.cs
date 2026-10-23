@@ -21,5 +21,5 @@ public sealed class UpdateTechnicianEndpoint(UpdateTechnicianHandler handler) : 
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Handle(Guid id, UpdateTechnicianRequest request, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), id, request, cancellationToken),
-            "The technician has been updated."));
+            "Đã cập nhật kỹ thuật viên."));
 }

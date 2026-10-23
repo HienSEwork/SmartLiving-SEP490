@@ -90,7 +90,7 @@ public sealed class AuthSecurityTests(AuthApiFactory factory) : IClassFixture<Au
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
-        var entry = await db.AuditLogs.SingleAsync(a => a.Detail == $"Unknown email {email}");
+        var entry = await db.AuditLogs.SingleAsync(a => a.Detail == $"Email không tồn tại: {email}");
         Assert.Equal(AuthAuditAction.LoginFailed, entry.Action);
         Assert.Null(entry.ActorUserId);
     }
@@ -129,7 +129,7 @@ public sealed class AuthSecurityTests(AuthApiFactory factory) : IClassFixture<Au
 
         var response = await _client.Get("/api/v1/auth/me", access);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Contains("expired", (await Body(response)).GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("hết hạn", (await Body(response)).GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

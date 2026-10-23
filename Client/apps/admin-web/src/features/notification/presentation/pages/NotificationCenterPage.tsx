@@ -16,6 +16,7 @@ import {
 } from "../../domain/entities/notification";
 import { notificationApi, NotificationApiError, type MiniHouseOption } from "../../data/datasources/notificationApi";
 import { notifyNotificationsChanged } from "../useUnreadNotificationCount";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "inbox" | "preferences" | "announce";
 type Toast = { kind: "success" | "error"; text: string };
@@ -157,6 +158,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
     () => (items ?? []).filter((n) => (typeFilter === "ALL" || n.type === typeFilter) && (!unreadOnly || !n.isRead)),
     [items, typeFilter, unreadOnly],
   );
+  const notificationPage = usePagination(filtered, 10);
 
   if (loadError) {
     return (
@@ -209,8 +211,9 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
           <p className="text-sm font-semibold text-[#102A43]">Không có thông báo nào.</p>
         </div>
       ) : (
+        <>
         <ul className="space-y-3">
-          {filtered.map((item) => (
+          {notificationPage.items.map((item) => (
             <li
               key={item.id}
               role="button"
@@ -249,6 +252,8 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
             </li>
           ))}
         </ul>
+        <Pagination state={notificationPage} unit="thông báo" />
+        </>
       )}
 
       {selected && <NotificationDetail item={selected} onClose={() => setSelectedId(null)} />}
@@ -479,16 +484,16 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
   return (
     <form onSubmit={submit} noValidate className="max-w-2xl space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
       <p className="text-xs text-[#60758A]">
-        Thông báo được gửi tới tất cả cư dân đang ở trong Mini-House (ví dụ: cúp điện, lịch vệ sinh).
+        Thông báo được gửi tới tất cả cư dân đang ở trong nhà trọ (ví dụ: cúp điện, lịch vệ sinh).
       </p>
       <label className="block">
-        <span className="text-xs font-bold text-[#102A43]">Mini-House *</span>
+        <span className="text-xs font-bold text-[#102A43]">Nhà trọ *</span>
         <select
           value={form.miniHouseId}
           onChange={(e) => edit("miniHouseId", e.target.value)}
           className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("miniHouseId")}`}
         >
-          <option value="">{houses === null ? "Đang tải..." : "— Chọn Mini-House —"}</option>
+          <option value="">{houses === null ? "Đang tải..." : "— Chọn nhà trọ —"}</option>
           {houses?.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}

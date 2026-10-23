@@ -20,6 +20,6 @@ public sealed class LogoutEndpoint(LogoutHandler handler) : ControllerBase
     public async Task<IActionResult> Handle(LogoutRequest request, CancellationToken cancellationToken)
     {
         await handler.HandleAsync(User.GetCurrentSession(), request, cancellationToken);
-        return Ok(ApiResponse.Ok<object?>(null, "You have been logged out."));
+        return Ok(ApiResponse.Ok<object?>(null, "Bạn đã đăng xuất."));
     }
 }

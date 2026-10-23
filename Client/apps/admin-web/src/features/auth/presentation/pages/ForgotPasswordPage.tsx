@@ -34,11 +34,11 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Forgot password"
-      subtitle="Enter your registered email. We will send you a code to reset your password."
+      title="Quên mật khẩu"
+      subtitle="Nhập email đã đăng ký. Chúng tôi sẽ gửi mã để đặt lại mật khẩu."
       footer={
         <Link to="/login" className="font-medium text-blue-700 hover:underline">
-          Back to log in
+          Quay lại đăng nhập
         </Link>
       }
     >
@@ -58,7 +58,7 @@ export function ForgotPasswordPage() {
           }}
           error={emailError}
         />
-        <SubmitButton busy={busy}>Send code</SubmitButton>
+        <SubmitButton busy={busy}>Gửi mã</SubmitButton>
       </form>
 
       {otpOpen && (
@@ -95,7 +95,7 @@ function OtpPopup({ email, onClose, onVerified }: { email: string; onClose: () =
   }
 
   return (
-    <Modal title="Enter verification code" onClose={onClose}>
+    <Modal title="Nhập mã xác thực" onClose={onClose}>
       <form className="space-y-4" onSubmit={verify} noValidate>
         <Alert kind="info">{notice}</Alert>
         <OtpField
@@ -108,17 +108,17 @@ function OtpPopup({ email, onClose, onVerified }: { email: string; onClose: () =
         />
         <div className="flex items-center justify-between">
           <button type="button" onClick={onClose} className="text-sm text-slate-500 hover:underline">
-            Cancel
+            Huỷ
           </button>
           <ResendButton
             onResend={async () => {
               await authApi.sendOtp(email, "PASSWORD_RESET");
               setCode("");
-              setNotice(`A new code has been sent to ${email} if it is registered.`);
+              setNotice(`Nếu email ${email} đã đăng ký, mã mới đã được gửi.`);
             }}
           />
         </div>
-        <SubmitButton busy={busy}>Verify</SubmitButton>
+        <SubmitButton busy={busy}>Xác nhận</SubmitButton>
       </form>
     </Modal>
   );

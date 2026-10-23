@@ -23,6 +23,18 @@ public sealed class MiniHouseAccessService(IMiniHouseRepository miniHouseReposit
         return house;
     }
 
+    /// <summary>Legal documents are frozen while an administrator reviews them (verification Pending).</summary>
+    public static void EnsureDocumentsEditable(MiniHouse house)
+    {
+        if (house.VerificationStatus == VerificationStatus.Pending)
+        {
+            throw new BusinessException(
+                ErrorKind.Conflict,
+                "MINIHOUSE_UNDER_REVIEW",
+                "Hồ sơ đang chờ quản trị viên duyệt nên không thể thêm hoặc xoá tài liệu.");
+        }
+    }
+
     public async Task EnsureUniqueNameAsync(Guid ownerId, string name, Guid? excludeId, CancellationToken cancellationToken)
     {
         if (await miniHouseRepository.ExistsNameForOwnerAsync(ownerId, name, excludeId, cancellationToken))

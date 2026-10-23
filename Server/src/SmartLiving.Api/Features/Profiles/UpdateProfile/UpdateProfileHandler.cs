@@ -25,7 +25,7 @@ public sealed class UpdateProfileHandler(
     {
         if (request is null)
         {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", "The request body is required.");
+            throw new BusinessException(ErrorKind.Validation, "MSG02", "Thiếu dữ liệu gửi lên.");
         }
         var now = clock.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(now);
@@ -34,11 +34,11 @@ public sealed class UpdateProfileHandler(
         var displayName = ProfileValidation.CollapseSpaces(request.DisplayName);
         if (string.IsNullOrEmpty(displayName))
         {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", "The display name field is required.", "displayName");
+            throw new BusinessException(ErrorKind.Validation, "MSG02", "Vui lòng nhập tên hiển thị.", "displayName");
         }
         if (displayName.Length is < MinNameLength or > MaxNameLength)
         {
-            throw ProfileValidation.Invalid("displayName", $"Display name must be {MinNameLength}-{MaxNameLength} characters.");
+            throw ProfileValidation.Invalid("displayName", $"Tên hiển thị phải dài {MinNameLength}-{MaxNameLength} ký tự.");
         }
         if (!displayName.All(c => char.IsLetterOrDigit(c) || char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark || NameSymbols.Contains(c))
             || !displayName.Any(char.IsLetter))
@@ -57,17 +57,17 @@ public sealed class UpdateProfileHandler(
         {
             if (dob > today)
             {
-                throw ProfileValidation.Invalid("dateOfBirth", "Date of birth cannot be in the future.");
+                throw ProfileValidation.Invalid("dateOfBirth", "Ngày sinh không được ở tương lai.");
             }
             if (dob > today.AddYears(-MinAge) || dob < today.AddYears(-MaxAge))
             {
-                throw ProfileValidation.Invalid("dateOfBirth", $"Age must be between {MinAge} and {MaxAge} years.");
+                throw ProfileValidation.Invalid("dateOfBirth", $"Tuổi phải từ {MinAge} đến {MaxAge}.");
             }
         }
 
         var gender = string.IsNullOrWhiteSpace(request.Gender) ? null
             : Genders.FirstOrDefault(g => string.Equals(g, request.Gender.Trim(), StringComparison.OrdinalIgnoreCase))
-              ?? throw ProfileValidation.Invalid("gender", "Gender must be Male, Female or Other.");
+              ?? throw ProfileValidation.Invalid("gender", "Giới tính phải là Nam, Nữ hoặc Khác.");
 
         var address = ProfileValidation.CollapseSpaces(request.Address);
         if (string.IsNullOrEmpty(address))
@@ -76,11 +76,11 @@ public sealed class UpdateProfileHandler(
         }
         else if (address.Length is < MinAddressLength or > MaxAddressLength)
         {
-            throw ProfileValidation.Invalid("address", $"Address must be {MinAddressLength}-{MaxAddressLength} characters.");
+            throw ProfileValidation.Invalid("address", $"Địa chỉ phải dài {MinAddressLength}-{MaxAddressLength} ký tự.");
         }
         else if (address.Any(c => char.IsControl(c) || c is '<' or '>'))
         {
-            throw ProfileValidation.Invalid("address", "Address contains characters that are not allowed.");
+            throw ProfileValidation.Invalid("address", "Địa chỉ chứa ký tự không được phép.");
         }
 
         var user = await userRepository.GetByIdAsync(userId, cancellationToken)

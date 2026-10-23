@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createBusinessProfileApi } from "../../data/businessProfileApi";
 import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../../domain/businessProfile";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã duyệt", Rejected: "Bị từ chối", Suspended: "Ngừng hoạt động" };
 const empty = { businessName: "", phone: "", address: "", latitude: "", longitude: "", description: "", operatingHours: "" };
@@ -195,6 +196,7 @@ function ProviderAdministration() {
   }
   const visible = profiles.filter(profile => (statusFilter === "all" || profile.status === statusFilter)
     && `${profile.businessName} ${profile.phone} ${profile.address}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const profilePage = usePagination(visible, 10);
   return <main className="min-h-screen bg-[#F3F7F5] p-6 text-[#123B35]"><div className="mx-auto max-w-5xl space-y-5">
     <Link to="/dashboard" className="underline">Về Dashboard</Link>
     <button type="button" disabled={!!busy} onClick={() => void logout()} className="float-right rounded-lg border bg-white px-4 py-2">Đăng xuất</button>
@@ -207,7 +209,7 @@ function ProviderAdministration() {
     <label className="block">Trạng thái<select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="ml-3 rounded-lg border p-2"><option value="all">Tất cả</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     <button disabled={!!busy} onClick={() => setReload(value => value + 1)} className="underline">Làm mới danh sách</button>
     {loading ? <p role="status">Đang tải hồ sơ…</p> : visible.length === 0 ? <p>Không có hồ sơ phù hợp.</p> :
-      <div className="space-y-4">{visible.map(profile => <article key={profile.id} className="rounded-xl border bg-white p-5">
+      <div className="space-y-4">{profilePage.items.map(profile => <article key={profile.id} className="rounded-xl border bg-white p-5">
         <div className="flex flex-wrap justify-between gap-3"><h2 className="font-bold">{profile.businessName}</h2><span>{labels[profile.status]}</span></div>
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
           <div><dt className="text-slate-500">Điện thoại</dt><dd>{profile.phone}</dd></div>
@@ -227,6 +229,6 @@ function ProviderAdministration() {
           <button type="button" disabled={!!busy} onClick={() => setReviewTarget(null)} className="ml-3 underline">Hủy</button>
         </form>}
         {profile.status !== "Suspended" && <button disabled={!!busy} onClick={() => void deactivate(profile)} className="mt-4 rounded-lg border border-red-300 px-4 py-2 text-red-700 disabled:opacity-50">{busy === profile.id ? "Đang xử lý…" : "Ngừng hoạt động"}</button>}
-      </article>)}</div>}
+      </article>)}<Pagination state={profilePage} unit="hồ sơ" /></div>}
   </div></main>;
 }

@@ -22,5 +22,5 @@ public sealed class AddTechnicianEndpoint(AddTechnicianHandler handler) : Contro
     public async Task<IActionResult> Handle(CreateTechnicianRequest request, CancellationToken cancellationToken) =>
         StatusCode(StatusCodes.Status201Created,
             ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), request, cancellationToken),
-                "The technician has been added."));
+                "Đã thêm kỹ thuật viên."));
 }

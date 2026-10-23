@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ResidentItem, ResidentStatus, TemporaryResidenceStatus } from "../../domain/entities/resident";
 import { fetchResidents } from "../../data/datasources/residentApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function ResidentManagementPage() {
   const [residents, setResidents] = useState<ResidentItem[]>([]);
@@ -23,7 +24,7 @@ export function ResidentManagementPage() {
   const [newDob, setNewDob] = useState("");
   const [newGender, setNewGender] = useState<"MALE" | "FEMALE">("MALE");
   const [newHometown, setNewHometown] = useState("");
-  const [newMiniHouse, setNewMiniHouse] = useState("SmartLiving Oasis Da Nang");
+  const [newMiniHouse, setNewMiniHouse] = useState("Nhà trọ Hải Châu Đà Nẵng");
   const [newRoomCode, setNewRoomCode] = useState("103");
   const [newEmergencyName, setNewEmergencyName] = useState("");
   const [newEmergencyPhone, setNewEmergencyPhone] = useState("");
@@ -49,6 +50,7 @@ export function ResidentManagementPage() {
 
     return matchesSearch && matchesProp && matchesStatus && matchesTemp;
   });
+  const residentPage = usePagination(filteredResidents, 20);
 
   const totalResidents = residents.length;
   const verifiedCccd = residents.filter((r) => r.identityNo.length >= 9).length;
@@ -213,15 +215,15 @@ export function ResidentManagementPage() {
           </div>
 
           <div>
-            <label className="text-[11px] font-bold uppercase tracking-wider text-[#60758A]">Mini-House</label>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-[#60758A]">Nhà trọ</label>
             <select
               value={propertyFilter}
               onChange={(e) => setPropertyFilter(e.target.value)}
               className="mt-1 w-full rounded-xl border border-[#D5E5DD] py-2 px-3 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
             >
-              <option value="ALL">Tất cả Mini-House</option>
-              <option value="SmartLiving Oasis Da Nang">SmartLiving Oasis Da Nang</option>
-              <option value="SmartLiving Skyline Saigon">SmartLiving Skyline Saigon</option>
+              <option value="ALL">Tất cả nhà trọ</option>
+              <option value="Nhà trọ Hải Châu Đà Nẵng">Nhà trọ Hải Châu Đà Nẵng</option>
+              <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn</option>
             </select>
           </div>
 
@@ -264,6 +266,7 @@ export function ResidentManagementPage() {
             <p className="mt-1 text-xs text-[#60758A]">Vui lòng thử từ khóa tìm kiếm hoặc bộ lọc khác.</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -278,7 +281,7 @@ export function ResidentManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {filteredResidents.map((r) => (
+                {residentPage.items.map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
@@ -364,6 +367,8 @@ export function ResidentManagementPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={residentPage} unit="cư dân" />
+          </>
         )}
       </div>
 
@@ -548,14 +553,14 @@ export function ResidentManagementPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-[#102A43]">Tòa nhà Mini-House</label>
+                  <label className="text-xs font-bold text-[#102A43]">Nhà trọ</label>
                   <select
                     value={newMiniHouse}
                     onChange={(e) => setNewMiniHouse(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
                   >
-                    <option value="SmartLiving Oasis Da Nang">SmartLiving Oasis Da Nang</option>
-                    <option value="SmartLiving Skyline Saigon">SmartLiving Skyline Saigon</option>
+                    <option value="Nhà trọ Hải Châu Đà Nẵng">Nhà trọ Hải Châu Đà Nẵng</option>
+                    <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn</option>
                   </select>
                 </div>
 

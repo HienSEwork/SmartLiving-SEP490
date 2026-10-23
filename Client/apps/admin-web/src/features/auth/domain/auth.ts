@@ -65,12 +65,12 @@ export class AuthError extends Error {
 }
 
 export const MESSAGES = {
-  success: "Operation completed successfully.", // MSG05
-  confirm: "Are you sure you want to continue?", // MSG06
-  forbidden: "You do not have permission to perform this action.", // MSG10
-  unexpected: "An unexpected error occurred. Please try again later.", // MSG15
-  offline: "Cannot reach the SmartLiving server. Please check your connection and try again.",
-  sessionExpired: "Your session has expired. Please log in again.",
+  success: "Thao tác thành công.", // MSG05
+  confirm: "Bạn có chắc muốn tiếp tục?", // MSG06
+  forbidden: "Bạn không có quyền thực hiện thao tác này.", // MSG10
+  unexpected: "Đã có lỗi xảy ra. Vui lòng thử lại sau.", // MSG15
+  offline: "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.",
+  sessionExpired: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
 } as const;
 
 export function isSessionUsable(session: Session | null, now = Date.now()): session is Session {

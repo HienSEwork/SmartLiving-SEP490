@@ -5,7 +5,7 @@ namespace SmartLiving.Api.Features.Profiles;
 /// <summary>Text helpers and the MSG03 error shared by the FE-02 use cases.</summary>
 internal static class ProfileValidation
 {
-    private const string Msg03 = "Invalid input. Please check again.";
+    private const string Msg03 = "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.";
 
     /// <summary>0 + 9 digits, or +84 + 9 digits.</summary>
     public static bool IsValidPhone(string phone) =>

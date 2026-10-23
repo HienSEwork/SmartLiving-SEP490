@@ -40,6 +40,7 @@ import {
   inputClass,
   useMaintenanceApi,
 } from "../components/ui";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "tasks" | "history";
 const OPEN: TaskProgress[] = ["Assigned", "Accepted", "InProgress"];
@@ -57,7 +58,9 @@ export function TechnicianTasksPage() {
   const [progress, setProgress] = useState<TaskProgress | "">("");
   const [priority, setPriority] = useState<Priority | "">("");
   const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
+  const taskPage = usePagination(tasks ?? [], 10);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
+  const historyPage = usePagination(history ?? [], 15);
   const [profile, setProfile] = useState<TechnicianOption | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -176,8 +179,9 @@ export function TechnicianTasksPage() {
         ) : tasks.length === 0 ? (
           <Card><EmptyState title="Bạn chưa có công việc nào" hint="Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." /></Card>
         ) : (
+          <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {tasks.map((t) => (
+            {taskPage.items.map((t) => (
               <button key={t.id} type="button" onClick={() => setTaskId(t.id)} className="rounded-3xl border border-[#E1E9E6] bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -198,6 +202,8 @@ export function TechnicianTasksPage() {
               </button>
             ))}
           </div>
+          <Pagination state={taskPage} unit="công việc" />
+          </>
         )
       ) : (
         <Card className="overflow-hidden">
@@ -206,6 +212,7 @@ export function TechnicianTasksPage() {
           ) : history.length === 0 ? (
             <EmptyState title="Chưa có lịch sử công việc" />
           ) : (
+            <>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
                 <tr>
@@ -217,7 +224,7 @@ export function TechnicianTasksPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {history.map((h) => (
+                {historyPage.items.map((h) => (
                   <tr key={h.id}>
                     <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
                     <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
@@ -228,6 +235,8 @@ export function TechnicianTasksPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination state={historyPage} unit="hồ sơ bảo trì" />
+            </>
           )}
         </Card>
       )}

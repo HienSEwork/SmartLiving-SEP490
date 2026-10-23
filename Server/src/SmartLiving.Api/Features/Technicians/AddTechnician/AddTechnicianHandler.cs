@@ -51,11 +51,11 @@ public sealed class AddTechnicianHandler(
         if (user.Role != UserRoles.Technician)
         {
             throw new BusinessException(ErrorKind.Validation, "TECHNICIAN_ROLE_REQUIRED",
-                "The linked account does not have the Technician role. Ask an administrator to grant it first.", "userEmail");
+                "Tài khoản liên kết chưa có vai trò kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền trước.", "userEmail");
         }
         if (user.Status == UserStatus.Locked)
         {
-            throw new BusinessException(ErrorKind.Validation, "ACCOUNT_LOCKED", "The linked account is locked.", "userEmail");
+            throw new BusinessException(ErrorKind.Validation, "ACCOUNT_LOCKED", "Tài khoản liên kết đang bị khoá.", "userEmail");
         }
         if (await technicianRepository.AnyAsync(t => t.UserId == user.Id, cancellationToken))
         {

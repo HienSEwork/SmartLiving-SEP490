@@ -22,13 +22,13 @@ public sealed class ChangePasswordHandler(
         }
         if (!passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
         {
-            throw new BusinessException(ErrorKind.Validation, "INVALID_CURRENT_PASSWORD", "The current password is incorrect.", "currentPassword");
+            throw new BusinessException(ErrorKind.Validation, "INVALID_CURRENT_PASSWORD", "Mật khẩu hiện tại không đúng.", "currentPassword");
         }
         AuthRules.ValidateNewPassword(request.NewPassword, request.ConfirmPassword, "newPassword");
         if (request.NewPassword == request.CurrentPassword)
         {
             throw new BusinessException(ErrorKind.Validation, "PASSWORD_UNCHANGED",
-                "The new password must be different from the current password.", "newPassword");
+                "Mật khẩu mới phải khác mật khẩu hiện tại.", "newPassword");
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
@@ -36,7 +36,7 @@ public sealed class ChangePasswordHandler(
         // Every other device must sign in again; this device receives a fresh session.
         await sessions.RevokeAllRefreshTokensAsync(user.Id, now, cancellationToken);
         await sessions.RevokeAccessTokenAsync(session, cancellationToken);
-        await audit.RecordAsync(AuthAuditAction.PasswordChanged, user.Id, "Other sessions were signed out", cancellationToken);
+        await audit.RecordAsync(AuthAuditAction.PasswordChanged, user.Id, "Đã đăng xuất các phiên khác", cancellationToken);
         return await sessions.IssueAsync(user, cancellationToken);
     }
 }

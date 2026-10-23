@@ -19,20 +19,20 @@ public sealed class UploadIdentityDocumentHandler(
     public async Task<IdentityDocumentResponse> HandleAsync(Guid userId, string? docType, FileUpload file, CancellationToken cancellationToken)
     {
         var type = string.IsNullOrWhiteSpace(docType)
-            ? throw new BusinessException(ErrorKind.Validation, "MSG02", "The document type field is required.", "docType")
+            ? throw new BusinessException(ErrorKind.Validation, "MSG02", "Vui lòng chọn loại giấy tờ.", "docType")
             : DocTypes.FirstOrDefault(t => string.Equals(t, docType.Trim(), StringComparison.OrdinalIgnoreCase))
-              ?? throw ProfileValidation.Invalid("docType", "Document type must be IdCard, Passport, StudentCard or Other.");
+              ?? throw ProfileValidation.Invalid("docType", "Loại giấy tờ phải là CCCD, hộ chiếu, thẻ sinh viên hoặc khác.");
 
         var user = await userRepository.GetByIdAsync(userId, cancellationToken)
             ?? throw BusinessException.NotFound("user");
         if (user.Role != UserRoles.Resident)
         {
-            throw new BusinessException(ErrorKind.Forbidden, "MSG10", "You do not have permission to perform this action.");
+            throw new BusinessException(ErrorKind.Forbidden, "MSG10", "Bạn không có quyền thực hiện thao tác này.");
         }
         if (await identityDocumentRepository.CountAsync(d => d.UserId == userId, cancellationToken) >= MaxIdentityDocumentsPerUser)
         {
             throw new BusinessException(ErrorKind.Conflict, "IDENTITY_DOCUMENT_LIMIT",
-                $"You can upload at most {MaxIdentityDocumentsPerUser} identity documents.", "file");
+                $"Bạn chỉ được tải lên tối đa {MaxIdentityDocumentsPerUser} giấy tờ tuỳ thân.", "file");
         }
 
         var (content, kind) = await ProfileFiles.ReadValidatedAsync(file, ProfileFiles.MaxIdentityDocumentBytes,

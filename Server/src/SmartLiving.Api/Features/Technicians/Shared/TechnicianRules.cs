@@ -6,9 +6,9 @@ namespace SmartLiving.Api.Features.Technicians;
 internal static class TechnicianRules
 {
     // Messages from Report 3 §5.3.
-    public static string Msg02(string label) => $"The {label} field is required.";
-    public const string Msg03 = "Invalid input. Please check again.";
-    public const string Msg04 = "This record already exists.";
+    public static string Msg02(string label) => $"Vui lòng nhập {label}.";
+    public const string Msg03 = "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.";
+    public const string Msg04 = "Dữ liệu này đã tồn tại.";
 
     public static (string FullName, string Phone, string Specialty) ValidateInfo(string? fullName, string? phone, string? specialty)
     {

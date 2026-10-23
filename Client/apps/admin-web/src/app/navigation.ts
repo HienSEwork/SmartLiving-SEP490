@@ -5,7 +5,7 @@ const EVERY_PORTAL_ROLE: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHN
 // Single source of the portal's information architecture: the sidebar, the routes, the overview cards and the
 // breadcrumbs are all built from NAV_GROUPS. Add a screen here, not in several places.
 
-export type NavGroupId = "account" | "property" | "billing" | "operations" | "external";
+export type NavGroupId = "account" | "property" | "residents" | "billing" | "operations" | "external" | "system";
 
 export interface NavItem {
   to: string;
@@ -18,6 +18,8 @@ export interface NavItem {
   roles?: readonly Role[];
   /** The route renders its own page instead of the generic feature frame. */
   customPage?: boolean;
+  /** Personal screen opened from the avatar menu of the top bar, not listed in the sidebar. */
+  accountMenu?: boolean;
 }
 
 export interface NavGroup {
@@ -31,21 +33,27 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     id: "account",
     title: "Tài khoản",
-    description: "Hồ sơ, bảo mật, thông báo và quản trị người dùng.",
+    description: "Hồ sơ, bảo mật và thông báo (mở từ menu ảnh đại diện).",
     items: [
-      { to: "/profile", label: "Hồ sơ của tôi", code: "FE-02", summary: "Thông tin cá nhân, ảnh đại diện và giấy tờ tuỳ thân.", customPage: true },
-      { to: "/account/password", label: "Đổi mật khẩu", code: "FE-01", summary: "Cập nhật mật khẩu tài khoản.", roles: EVERY_PORTAL_ROLE, customPage: true },
-      { to: "/notifications", label: "Thông báo", code: "FE-19", summary: "Hoá đơn, thanh toán, bảo trì và thông báo chung.", roles: EVERY_PORTAL_ROLE, customPage: true },
-      { to: "/admin", label: "Quản trị người dùng", code: "FE-20", summary: "Tài khoản, vai trò, khoá tài khoản và nhật ký.", roles: ["ADMIN"], customPage: true },
+      { to: "/profile", label: "Hồ sơ của tôi", code: "FE-02", summary: "Thông tin cá nhân, ảnh đại diện và giấy tờ tuỳ thân.", customPage: true, accountMenu: true },
+      { to: "/account/password", label: "Đổi mật khẩu", code: "FE-01", summary: "Cập nhật mật khẩu tài khoản.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
+      { to: "/notifications", label: "Thông báo", code: "FE-19", summary: "Hoá đơn, thanh toán, bảo trì và thông báo chung.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
     ],
   },
   {
     id: "property",
-    title: "Nhà trọ & cư dân",
-    description: "Nhà trọ, phòng, cư dân, lưu trú và hợp đồng thuê.",
+    title: "Nhà trọ & phòng",
+    description: "Nhà trọ (toà nhà) và các phòng trọ bên trong.",
     items: [
-      { to: "/minihouses", label: "Nhà trọ", code: "FE-03", summary: "Danh sách nhà trọ, địa chỉ và xác minh.", customPage: true },
-      { to: "/rooms", label: "Phòng", code: "FE-04", summary: "Mã phòng, giá thuê, sức chứa và trạng thái.", customPage: true },
+      { to: "/minihouses", label: "Nhà trọ", code: "FE-03", summary: "Danh sách nhà trọ, địa chỉ, hồ sơ pháp lý và xác minh.", customPage: true },
+      { to: "/rooms", label: "Phòng trọ", code: "FE-04", summary: "Phòng của từng nhà trọ: mã phòng, giá thuê, sức chứa, trạng thái.", customPage: true },
+    ],
+  },
+  {
+    id: "residents",
+    title: "Cư dân & hợp đồng",
+    description: "Cư dân, nhận/trả phòng và hợp đồng thuê.",
+    items: [
       { to: "/residents", label: "Cư dân", code: "FE-05", summary: "Hồ sơ và liên hệ của cư dân.", customPage: true },
       { to: "/occupancy", label: "Lưu trú", code: "FE-06", summary: "Nhận phòng, trả phòng, chuyển phòng và người đại diện.", customPage: true },
       { to: "/contracts", label: "Hợp đồng thuê", code: "FE-22", summary: "Hợp đồng, tiền cọc, gia hạn và thanh lý.", customPage: true },
@@ -82,6 +90,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/discovery", label: "Khám phá lân cận", code: "FE-15 / FE-16", summary: "Địa điểm quanh nhà trọ trên bản đồ.", customPage: true },
       { to: "/providers", label: "Nhà cung cấp", code: "FE-17", summary: "Doanh nghiệp địa phương và xác minh.", customPage: true },
       { to: "/local-services", label: "Dịch vụ địa phương", code: "FE-18", summary: "Danh sách dịch vụ đã đăng và danh mục.", customPage: true },
+    ],
+  },
+  {
+    id: "system",
+    title: "Quản trị hệ thống",
+    description: "Người dùng, vai trò, khoá tài khoản và nhật ký bảo mật.",
+    items: [
+      { to: "/admin", label: "Quản trị người dùng", code: "FE-20", summary: "Tài khoản, vai trò, khoá tài khoản và nhật ký.", roles: ["ADMIN"], customPage: true },
     ],
   },
 ];

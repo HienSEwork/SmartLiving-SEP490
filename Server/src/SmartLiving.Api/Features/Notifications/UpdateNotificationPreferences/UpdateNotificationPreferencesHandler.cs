@@ -18,29 +18,29 @@ public sealed class UpdateNotificationPreferencesHandler(
         var types = NotificationRules.Types;
         if (request?.Preferences is not { Count: > 0 } items)
         {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", "The preferences field is required.", "preferences");
+            throw new BusinessException(ErrorKind.Validation, "MSG02", "Vui lòng gửi cài đặt thông báo.", "preferences");
         }
         if (items.Count > types.Length)
         {
-            throw NotificationRules.Invalid("preferences", $"At most {types.Length} preferences can be sent.");
+            throw NotificationRules.Invalid("preferences", $"Chỉ được gửi tối đa {types.Length} cài đặt.");
         }
         var changes = new Dictionary<string, NotificationPreferenceItem>();
         foreach (var item in items)
         {
             if (item is null)
             {
-                throw new BusinessException(ErrorKind.Validation, "MSG02", "Every preference must have a type and its channels.", "preferences");
+                throw new BusinessException(ErrorKind.Validation, "MSG02", "Mỗi cài đặt phải có loại thông báo và kênh nhận.", "preferences");
             }
             var type = types.FirstOrDefault(t => string.Equals(t, item.Type?.Trim(), StringComparison.OrdinalIgnoreCase))
                 ?? throw NotificationRules.Invalid("type", $"Unknown notification type. Allowed: {string.Join(", ", types)}.");
             if (!changes.TryAdd(type, item))
             {
-                throw NotificationRules.Invalid("type", $"The type {type} appears more than once.");
+                throw NotificationRules.Invalid("type", $"Loại {type} bị lặp lại.");
             }
             if (type == NotificationType.System && !item.InApp)
             {
                 // Account and security messages must always reach the user somewhere.
-                throw NotificationRules.Invalid("inApp", "System notifications are always shown in the app and cannot be turned off.");
+                throw NotificationRules.Invalid("inApp", "Thông báo hệ thống luôn hiển thị trong ứng dụng và không thể tắt.");
             }
         }
 
