@@ -59,10 +59,7 @@ export function App() {
         <Route path="/reset-password" element={<RedirectIfAuthenticated><ResetPasswordPage /></RedirectIfAuthenticated>} />
 
         {/* Protected Portal Routes */}
-        <Route path="/provider-profile" element={<ProviderProfileEntry />} />
-        <Route path="/providers" element={<ProviderEntry />} />
-        <Route path="/local-services" element={<LocalServiceEntry />} />
-        <Route path="/*" element={<RequireAuth><PortalLayout /></RequireAuth>} />
+        <Route path="/*" element={<PortalEntry />} />
       </Routes>
     </AuthProvider>
   );
@@ -73,26 +70,11 @@ function ProviderHome() {
   return user?.role === "PROVIDER" ? <Navigate to="/provider-profile" replace /> : <LandingPage />;
 }
 
-function ProviderEntry() {
-  const { user } = useAuth();
-  return user?.role === "PROVIDER" || user?.role === "ADMIN"
-    ? <ProviderProfileEntry /> : <RequireAuth><PortalLayout /></RequireAuth>;
-}
-
-function ProviderProfileEntry() {
-  const { user } = useAuth();
-  return <>
-    {(user?.role === "PROVIDER" || user?.role === "ADMIN") && <nav aria-label="Quản lý nhà cung cấp" className="bg-[#F3F7F5] px-4 pt-5 text-center">
-      <Link to="/local-services" className="inline-block rounded-lg bg-[#146C5C] px-4 py-2 text-sm font-semibold text-white">Quản lý dịch vụ (FE-18)</Link>
-    </nav>}
-    <BusinessProfilePage />
-  </>;
-}
-
-function LocalServiceEntry() {
-  const { user } = useAuth();
-  return user?.role === "PROVIDER" || user?.role === "ADMIN"
-    ? <LocalServiceManagementPage /> : <RequireAuth><PortalLayout /></RequireAuth>;
+function PortalEntry() {
+  const { status, user } = useAuth();
+  // Preserve the existing provider workspace without granting management routes.
+  return status === "authenticated" && user?.role === "PROVIDER"
+    ? <PortalLayout /> : <RequireAuth><PortalLayout /></RequireAuth>;
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
@@ -170,10 +152,22 @@ function PortalLayout() {
       <div className="mx-auto flex max-w-[1600px] gap-6 p-4 sm:p-5 lg:p-6">
         <Sidebar />
         <main className="min-w-0 flex-1 pb-10">
-          {manages ? <ManagementRoutes groups={groups} /> : <SelfServiceRoutes role={user?.role} />}
+          {user?.role === "PROVIDER" ? <ProviderRoutes />
+            : manages ? <ManagementRoutes groups={groups} /> : <SelfServiceRoutes role={user?.role} />}
         </main>
       </div>
     </div>
+  );
+}
+
+function ProviderRoutes() {
+  return (
+    <Routes>
+      <Route path="/providers" element={<BusinessProfilePage />} />
+      <Route path="/provider-profile" element={<Navigate to="/providers" replace />} />
+      <Route path="/local-services" element={<LocalServiceManagementPage />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   );
 }
 
@@ -193,6 +187,7 @@ function SelfServiceRoutes({ role }: { role: string | undefined }) {
 }
 
 function ManagementRoutes({ groups }: { groups: ReturnType<typeof navForRole> }) {
+  const { user } = useAuth();
   return (
     <Routes>
       {/* Admin-only Dashboard */}
@@ -242,8 +237,9 @@ function ManagementRoutes({ groups }: { groups: ReturnType<typeof navForRole> })
       <Route path="/discovery" element={<NearbyDiscoveryPage />} />
 
       {/* FE-17 Service Providers & FE-18 Local Services */}
-      <Route path="/providers" element={<LocalServicesHubPage initialTab="providers" />} />
-      <Route path="/local-services" element={<LocalServicesHubPage initialTab="services" />} />
+      {user?.role === "ADMIN" && <Route path="/provider-profile" element={<Navigate to="/providers" replace />} />}
+      <Route path="/providers" element={user?.role === "ADMIN" ? <BusinessProfilePage /> : <LocalServicesHubPage initialTab="providers" />} />
+      <Route path="/local-services" element={user?.role === "ADMIN" ? <LocalServiceManagementPage /> : <LocalServicesHubPage initialTab="services" />} />
 
       <Route path="/account/password" element={<ChangePasswordPage />} />
       {groups.flatMap((group) =>

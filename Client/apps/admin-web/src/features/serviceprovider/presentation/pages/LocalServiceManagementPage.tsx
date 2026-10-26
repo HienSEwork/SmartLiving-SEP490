@@ -14,7 +14,7 @@ const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const money = (value: number | null) => value === null ? "Chưa ghi giá" : `${value.toLocaleString("vi-VN")} đ`;
 
 export function LocalServiceManagementPage() {
-  const { status, user, authFetch, logout } = useAuth();
+  const { status, user, authFetch } = useAuth();
   const location = useLocation();
   const api = useMemo(() => createLocalServiceApi(authFetch), [authFetch]);
   const admin = user?.role === "ADMIN";
@@ -109,11 +109,9 @@ export function LocalServiceManagementPage() {
   if (status === "anonymous") return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (!admin && user?.role !== "PROVIDER") return <main className="p-8"><h1>Quản lý dịch vụ</h1><p>Trang này dành cho nhà cung cấp và quản trị viên.</p><Link to="/">Về trang chủ</Link></main>;
 
-  return <main className="min-h-screen bg-[#F3F7F5] px-4 py-8 text-[#123B35]"><div className="mx-auto max-w-6xl space-y-5">
+  return <section className="space-y-5 text-[#123B35]">
     <header className="flex flex-wrap items-center justify-between gap-4">
-      <div><Link to={admin ? "/dashboard" : "/provider-profile"} className="text-sm underline">{admin ? "Về Dashboard" : "Hồ sơ doanh nghiệp"}</Link>
-        <h1 className="mt-2 text-2xl font-bold">{admin ? "Quản lý và xét duyệt dịch vụ" : "Dịch vụ của tôi"}</h1><p className="mt-1 text-sm text-slate-600">FE-18 · {user?.email}</p></div>
-      <button className={button} disabled={busy} onClick={() => void logout()}>Đăng xuất</button>
+      <div><h1 className="text-2xl font-bold">{admin ? "Quản lý và xét duyệt dịch vụ" : "Dịch vụ của tôi"}</h1><p className="mt-1 text-sm text-slate-600">{user?.email}</p></div>
     </header>
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}{field && <p className="text-sm">Trường: {field}</p>}</div>}
     {message && <p role="status" className="rounded-xl bg-emerald-100 p-4">{message}</p>}
@@ -121,7 +119,7 @@ export function LocalServiceManagementPage() {
     {loading ? <p role="status">Đang tải dịch vụ…</p> : loadFailed ? <button className={button} onClick={() => setReload(v => v + 1)}>Thử tải lại</button> : <>
       {!admin && <section className={card}><p className="font-semibold">Tạo nháp → Gửi xét duyệt → Được duyệt → Công khai</p>
         <p className="mt-2 text-sm text-slate-600">Chỉ dịch vụ đã duyệt, thuộc hồ sơ đã duyệt và danh mục đang hoạt động mới hiển thị công khai. Sửa nội dung dịch vụ đã duyệt sẽ ẩn dịch vụ để xét duyệt lại.</p>
-        {!profile ? <p className="mt-2">Bạn cần <Link to="/provider-profile" className="underline">tạo hồ sơ doanh nghiệp</Link> trước.</p>
+        {!profile ? <p className="mt-2">Bạn cần <Link to="/providers" className="underline">tạo hồ sơ doanh nghiệp</Link> trước.</p>
           : suspended ? <p className="mt-2 text-red-700">Hồ sơ doanh nghiệp đã ngừng hoạt động. Bạn có thể xem lịch sử và ẩn dịch vụ đang công khai.</p>
           : profile.status !== "Approved" && <p className="mt-2 text-amber-800">Hồ sơ doanh nghiệp chưa được duyệt; bạn có thể chuẩn bị dịch vụ nhưng chưa thể công khai.</p>}
       </section>}
@@ -175,6 +173,6 @@ export function LocalServiceManagementPage() {
       </section>}
       {!admin && <section className={card}><h2 className="text-lg font-bold">Thông báo dịch vụ</h2>{noticeError && <p className="mt-2 text-amber-800">{noticeError}</p>}{notices.length === 0 ? <p className="mt-2 text-sm text-slate-600">Chưa có thông báo.</p> : <ul className="mt-3 space-y-3">{notices.slice(0, 10).map(n => <li key={n.id} className="rounded-lg bg-slate-50 p-3"><p className="font-semibold">{n.title}</p><p className="mt-1 text-sm">{n.content}</p></li>)}</ul>}</section>}
     </>}
-  </div></main>;
+  </section>;
 }
 

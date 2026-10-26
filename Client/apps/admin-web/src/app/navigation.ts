@@ -80,8 +80,8 @@ export const NAV_GROUPS: NavGroup[] = [
     description: "Nearby places and local service providers around your properties.",
     items: [
       { to: "/discovery", label: "Dịch vụ gần đây", code: "FE-15", summary: "Find published local services near your selected location.", roles: ["OWNER", "ADMIN", "RESIDENT"], customPage: true },
-      { to: "/providers", label: "Service providers", code: "FE-17", summary: "Local businesses and their verification.", customPage: true },
-      { to: "/local-services", label: "Local services", code: "FE-18", summary: "Published service listings and categories.", customPage: true },
+      { to: "/providers", label: "Service providers", code: "FE-17", summary: "Local businesses and their verification.", roles: ["OWNER", "ADMIN", "PROVIDER"], customPage: true },
+      { to: "/local-services", label: "Local services", code: "FE-18", summary: "Published service listings and categories.", roles: ["OWNER", "ADMIN", "PROVIDER"], customPage: true },
     ],
   },
 ];
@@ -89,7 +89,10 @@ export const NAV_GROUPS: NavGroup[] = [
 /** Groups with only the items the role may see; empty groups are dropped. */
 export function navForRole(role: Role | undefined): NavGroup[] {
   return NAV_GROUPS
-    .map((group) => ({ ...group, items: group.items.filter((item) => role !== undefined && (item.roles ?? MANAGEMENT_ROLES).includes(role)) }))
+    .map((group) => ({ ...group, items: group.items
+      .filter((item) => role !== undefined && (item.roles ?? MANAGEMENT_ROLES).includes(role))
+      .map((item) => role === "PROVIDER" && item.to === "/providers" ? { ...item, label: "Hồ sơ doanh nghiệp" }
+        : role === "PROVIDER" && item.to === "/local-services" ? { ...item, label: "Dịch vụ của tôi" } : item) }))
     .filter((group) => group.items.length > 0);
 }
 

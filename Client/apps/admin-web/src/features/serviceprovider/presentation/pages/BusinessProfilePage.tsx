@@ -8,7 +8,7 @@ const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã
 const empty = { businessName: "", phone: "", address: "", latitude: "", longitude: "", description: "", operatingHours: "" };
 
 export function BusinessProfilePage() {
-  const { status, user, authFetch, logout } = useAuth();
+  const { status, user, authFetch } = useAuth();
   const location = useLocation();
   const api = useMemo(() => createBusinessProfileApi(authFetch), [authFetch]);
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
@@ -75,11 +75,9 @@ export function BusinessProfilePage() {
   if (user?.role === "ADMIN") return <ProviderAdministration />;
   if (user?.role !== "PROVIDER") return <main className="p-8"><h1 className="text-xl font-bold">Hồ sơ doanh nghiệp</h1><p>Trang này dành cho tài khoản nhà cung cấp dịch vụ.</p><Link to="/">Về trang chủ</Link></main>;
 
-  return <main className="min-h-screen bg-[#F3F7F5] px-4 py-8 text-[#123B35]">
-    <div className="mx-auto max-w-3xl space-y-5">
+  return <section className="space-y-5 text-[#123B35]">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><Link to="/" className="text-sm underline">SmartLiving</Link><h1 className="mt-2 text-2xl font-bold">Hồ sơ doanh nghiệp của tôi</h1><p className="text-sm text-slate-600">FE-17 · {user.email}</p></div>
-        <button type="button" disabled={busy} onClick={() => void logout()} className="rounded-lg border bg-white px-4 py-2">Đăng xuất</button>
+        <div><h1 className="text-2xl font-bold">Hồ sơ doanh nghiệp của tôi</h1><p className="mt-1 text-sm text-slate-600">{user.email}</p></div>
       </header>
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}{field && <span className="block text-sm">Trường: {field}</span>}</div>}
       {message && <p role="status" className="rounded-xl bg-emerald-100 p-4">{message}</p>}
@@ -145,12 +143,11 @@ export function BusinessProfilePage() {
             <ul className="mt-3 space-y-3">{notices.slice(0, 10).map(notice => <li key={notice.id} className="border-t pt-3"><p className="font-medium">{notice.title}</p><p className="text-sm text-slate-600">{notice.content}</p></li>)}</ul>}
         </section>
       </>}
-    </div>
-  </main>;
+  </section>;
 }
 
 function ProviderAdministration() {
-  const { authFetch, logout } = useAuth();
+  const { authFetch } = useAuth();
   const api = useMemo(() => createBusinessProfileApi(authFetch), [authFetch]);
   const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -195,10 +192,8 @@ function ProviderAdministration() {
   }
   const visible = profiles.filter(profile => (statusFilter === "all" || profile.status === statusFilter)
     && `${profile.businessName} ${profile.phone} ${profile.address}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  return <main className="min-h-screen bg-[#F3F7F5] p-6 text-[#123B35]"><div className="mx-auto max-w-5xl space-y-5">
-    <Link to="/dashboard" className="underline">Về Dashboard</Link>
-    <button type="button" disabled={!!busy} onClick={() => void logout()} className="float-right rounded-lg border bg-white px-4 py-2">Đăng xuất</button>
-    <h1 className="text-2xl font-bold">FE-17 · Hồ sơ nhà cung cấp</h1>
+  return <section className="space-y-5 text-[#123B35]">
+    <h1 className="text-2xl font-bold">Hồ sơ nhà cung cấp</h1>
     <p>Xem hồ sơ, xét duyệt đăng ký và ngừng hoạt động nhà cung cấp.</p>
     <div className="grid grid-cols-3 gap-3">{[["Tổng hồ sơ", profiles.length], ["Chờ duyệt", profiles.filter(p => p.status === "Pending").length], ["Đã duyệt", profiles.filter(p => p.status === "Approved").length]].map(([label, count]) => <div key={label} className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">{label}</p><p className="text-2xl font-bold">{count}</p></div>)}</div>
     {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}<button disabled={!!busy} onClick={() => setReload(value => value + 1)} className="ml-4 underline">Tải lại</button></div>}
@@ -228,5 +223,5 @@ function ProviderAdministration() {
         </form>}
         {profile.status !== "Suspended" && <button disabled={!!busy} onClick={() => void deactivate(profile)} className="mt-4 rounded-lg border border-red-300 px-4 py-2 text-red-700 disabled:opacity-50">{busy === profile.id ? "Đang xử lý…" : "Ngừng hoạt động"}</button>}
       </article>)}</div>}
-  </div></main>;
+  </section>;
 }
