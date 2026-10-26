@@ -2,12 +2,14 @@ import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../../../auth";
 import { userAdminApi } from "../../data/userAdminApi";
 import type { UserAdminItem, SecurityAuditLog, UserRole, UserStatus, CreateUserPayload } from "../../domain/user-admin";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function UserAdminPage() {
   const { getAccessToken, user: currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<"users" | "audit">("users");
   const [users, setUsers] = useState<UserAdminItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<SecurityAuditLog[]>([]);
+  const auditPage = usePagination(auditLogs, 10);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -71,6 +73,7 @@ export function UserAdminPage() {
       return matchQuery && matchRole && matchStatus;
     });
   }, [users, searchQuery, roleFilter, statusFilter]);
+  const userPage = usePagination(filteredUsers, 20);
 
   // KPI Calculations
   const stats = useMemo(() => {
@@ -215,7 +218,7 @@ export function UserAdminPage() {
           <div className="text-xs font-bold uppercase text-[#60758A]">Đang hoạt động</div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-black text-emerald-600">{stats.active}</span>
-            <span className="text-xs text-[#60758A]">users</span>
+            <span className="text-xs text-[#60758A]">người dùng</span>
           </div>
         </div>
 
@@ -350,7 +353,7 @@ export function UserAdminPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredUsers.map((u) => {
+                    userPage.items.map((u) => {
                       const isSelf = currentUser?.email === u.email;
                       return (
                         <tr key={u.id} className="transition-colors hover:bg-[#F8FAF9]">
@@ -423,6 +426,7 @@ export function UserAdminPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination state={userPage} unit="người dùng" />
           </div>
         </div>
       ) : (
@@ -441,7 +445,7 @@ export function UserAdminPage() {
               </div>
             </div>
             <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-              Active Protection Engine
+              Đang bảo vệ
             </span>
           </div>
 
@@ -459,7 +463,7 @@ export function UserAdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E1E9E6]">
-                  {auditLogs.map((log) => (
+                  {auditPage.items.map((log) => (
                     <tr key={log.id} className="transition-colors hover:bg-[#F8FAF9]">
                       <td className="px-5 py-3.5 text-xs text-[#60758A] whitespace-nowrap">
                         {new Date(log.timestamp).toLocaleString("vi-VN", {
@@ -511,6 +515,7 @@ export function UserAdminPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination state={auditPage} unit="bản ghi" />
           </div>
         </div>
       )}

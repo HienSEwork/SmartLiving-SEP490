@@ -54,8 +54,8 @@ public sealed class CheckOutOccupancyHandler(
             occupancy.SetRepresentative(false, now);
         }
 
-        // Check if any other active occupants remain in this room
-        var remainingActiveCount = await occupancyRepository.CountActiveByRoomAsync(room.Id, cancellationToken);
+        // Other occupants still in the room; this stay is only changed in memory until SaveAsync.
+        var remainingActiveCount = await occupancyRepository.CountActiveByRoomAsync(room.Id, occupancy.Id, cancellationToken);
         if (remainingActiveCount == 0 && room.Status == RoomStatus.Occupied)
         {
             room.SetStatus(RoomStatus.Vacant, now);

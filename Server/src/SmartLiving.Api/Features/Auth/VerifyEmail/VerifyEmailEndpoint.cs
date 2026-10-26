@@ -20,6 +20,6 @@ public sealed class VerifyEmailEndpoint(VerifyEmailHandler handler) : Controller
     public async Task<IActionResult> Handle(VerifyEmailRequest request, CancellationToken cancellationToken)
     {
         await handler.HandleAsync(request, cancellationToken);
-        return Ok(ApiResponse.Ok<object?>(null, "Your email has been verified. You can now log in."));
+        return Ok(ApiResponse.Ok<object?>(null, "Đã xác thực email. Bạn có thể đăng nhập."));
     }
 }

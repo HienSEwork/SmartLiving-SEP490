@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { WEB_PORTAL_ROLES } from "../domain/auth";
 import { useAuth } from "./AuthProvider";
+import { portalHome } from "../../../shared/ui/PublicChrome";
 import { AuthShell } from "./components";
 
 /** Guards portal routes: anonymous users go to Login; roles served by the mobile app see a notice. */
@@ -10,7 +11,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
 
   if (status === "loading") {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading…</div>;
+    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Đang tải…</div>;
   }
   if (status === "anonymous" || !user) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
@@ -18,19 +19,19 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (!WEB_PORTAL_ROLES.includes(user.role)) {
     return (
       <AuthShell
-        title="Use the SmartLiving mobile app"
-        subtitle="The web portal is for Property Owners, Administrators, Residents and Technicians."
+        title="Vui lòng dùng ứng dụng SmartLiving trên điện thoại"
+        subtitle="Cổng web dành cho chủ trọ, quản trị viên, cư dân và kỹ thuật viên."
       >
         <p className="text-sm text-slate-600">
-          You are signed in as <b>{user.email}</b>. Local service providers use the
-          SmartLiving mobile app.
+          Bạn đang đăng nhập bằng <b>{user.email}</b>. Nhà cung cấp dịch vụ địa phương vui lòng
+          dùng ứng dụng SmartLiving trên điện thoại.
         </p>
         <button
           type="button"
           onClick={() => void logout()}
           className="mt-6 w-full rounded-lg border border-slate-300 px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-50"
         >
-          Log out
+          Đăng xuất
         </button>
       </AuthShell>
     );
@@ -40,7 +41,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
 /** Keeps signed-in users away from the public auth screens. */
 export function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   if (status === "loading") return null;
-  return status === "authenticated" ? <Navigate to="/" replace /> : <>{children}</>;
+  return status === "authenticated" && user ? <Navigate to={portalHome(user.role)} replace /> : <>{children}</>;
 }

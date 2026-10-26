@@ -6,7 +6,7 @@ const FALLBACK_CONTRACTS: RentalContractItem[] = [
     id: "ct-101",
     contractNo: "HDT-2025/DN-101",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r101",
     roomCode: "101",
     residentId: "res-001",
@@ -20,13 +20,13 @@ const FALLBACK_CONTRACTS: RentalContractItem[] = [
     paymentDueDay: 5,
     status: "ACTIVE",
     signedDate: "2024-12-28",
-    termsSummary: "Thuê căn hộ Mini-house 28m² đầy đủ nội thất; thanh toán trước ngày 5 hàng tháng; cọc 1 tháng bảo chứng.",
+    termsSummary: "Thuê phòng trọ 28m² đầy đủ nội thất; thanh toán trước ngày 5 hàng tháng; cọc 1 tháng bảo chứng.",
   },
   {
     id: "ct-102",
     contractNo: "HDT-2025/DN-102",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r102",
     roomCode: "102",
     residentId: "res-002",
@@ -46,7 +46,7 @@ const FALLBACK_CONTRACTS: RentalContractItem[] = [
     id: "ct-201",
     contractNo: "HDT-2024/DN-201",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r201",
     roomCode: "201",
     residentId: "res-003",
@@ -66,7 +66,7 @@ const FALLBACK_CONTRACTS: RentalContractItem[] = [
     id: "ct-204",
     contractNo: "HDT-2025/DN-204",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r204",
     roomCode: "204",
     residentId: "res-004",
@@ -86,7 +86,7 @@ const FALLBACK_CONTRACTS: RentalContractItem[] = [
     id: "ct-301",
     contractNo: "HDT-2024/DN-301",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r301",
     roomCode: "301",
     residentId: "res-005",
@@ -107,14 +107,14 @@ const FALLBACK_CONTRACTS: RentalContractItem[] = [
 export async function fetchContracts(): Promise<RentalContractItem[]> {
   try {
     const res = await fetch(`${GATEWAY_API_URL}/contracts`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
     const data = await res.json();
     if (Array.isArray(data?.data) && data.data.length > 0) {
       return data.data.map((c: any) => ({
         id: c.id,
         contractNo: c.contractNo || `HDT-${c.id.slice(0, 6)}`,
         miniHouseId: "mh-001",
-        miniHouseName: "SmartLiving Oasis Da Nang",
+        miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
         roomId: c.roomId,
         roomCode: "Phòng " + (c.roomId ? c.roomId.slice(-3) : "101"),
         residentId: c.residentId,

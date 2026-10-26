@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ContractStatus, RentalContractItem } from "../../domain/entities/contract";
 import { fetchContracts } from "../../data/datasources/contractApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function ContractManagementPage() {
   const [contracts, setContracts] = useState<RentalContractItem[]>([]);
@@ -16,7 +17,7 @@ export function ContractManagementPage() {
 
   // Form State
   const [newNo, setNewNo] = useState(`HDT-${new Date().getFullYear()}/DN-${Math.floor(100 + Math.random() * 900)}`);
-  const [newMiniHouse, setNewMiniHouse] = useState("SmartLiving Oasis Da Nang");
+  const [newMiniHouse, setNewMiniHouse] = useState("Nhà trọ Hải Châu Đà Nẵng");
   const [newRoomCode, setNewRoomCode] = useState("103");
   const [newResidentName, setNewResidentName] = useState("");
   const [newResidentPhone, setNewResidentPhone] = useState("");
@@ -44,6 +45,7 @@ export function ContractManagementPage() {
     const matchesStatus = statusFilter === "ALL" || c.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+  const contractPage = usePagination(filteredContracts, 20);
 
   const activeContracts = contracts.filter((c) => c.status === "ACTIVE" || c.status === "EXPIRING_SOON");
   const expiringSoon = contracts.filter((c) => c.status === "EXPIRING_SOON");
@@ -263,6 +265,7 @@ export function ContractManagementPage() {
             <p className="mt-1 text-xs text-[#60758A]">Thử tìm kiếm với số hợp đồng hoặc tên người thuê khác.</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -277,7 +280,7 @@ export function ContractManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {filteredContracts.map((c) => (
+                {contractPage.items.map((c) => (
                   <tr key={c.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="font-mono font-bold text-[#102A43]">{c.contractNo}</div>
@@ -353,6 +356,8 @@ export function ContractManagementPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={contractPage} unit="hợp đồng" />
+          </>
         )}
       </div>
 
@@ -387,7 +392,7 @@ export function ContractManagementPage() {
                   <h4 className="text-[11px] font-bold uppercase text-[#60758A]">BÊN CHO THUÊ (BÊN A)</h4>
                   <p className="mt-2 font-bold text-[#102A43]">Hệ thống Bất động sản SmartLiving</p>
                   <p className="text-[#60758A]">Hotline: 1900 8888</p>
-                  <p className="text-[#60758A]">Đại diện quản lý tòa nhà Mini-house</p>
+                  <p className="text-[#60758A]">Đại diện quản lý nhà trọ</p>
                 </div>
 
                 <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
@@ -531,14 +536,14 @@ export function ContractManagementPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-[#102A43]">Tòa nhà Mini-House</label>
+                  <label className="text-xs font-bold text-[#102A43]">Nhà trọ</label>
                   <select
                     value={newMiniHouse}
                     onChange={(e) => setNewMiniHouse(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
                   >
-                    <option value="SmartLiving Oasis Da Nang">SmartLiving Oasis Da Nang</option>
-                    <option value="SmartLiving Skyline Saigon">SmartLiving Skyline Saigon</option>
+                    <option value="Nhà trọ Hải Châu Đà Nẵng">Nhà trọ Hải Châu Đà Nẵng</option>
+                    <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn</option>
                   </select>
                 </div>
               </div>

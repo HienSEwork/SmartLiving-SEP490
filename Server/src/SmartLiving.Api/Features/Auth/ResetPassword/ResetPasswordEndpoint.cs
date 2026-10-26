@@ -20,6 +20,6 @@ public sealed class ResetPasswordEndpoint(ResetPasswordHandler handler) : Contro
     public async Task<IActionResult> Handle(ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         await handler.HandleAsync(request, cancellationToken);
-        return Ok(ApiResponse.Ok<object?>(null, "Your password has been reset. Please log in."));
+        return Ok(ApiResponse.Ok<object?>(null, "Đã đặt lại mật khẩu. Vui lòng đăng nhập."));
     }
 }

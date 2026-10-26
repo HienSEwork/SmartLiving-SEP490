@@ -115,7 +115,7 @@ export function AssignModal({ request, mode, currentTechnicianId, onClose, onSub
       <div className="space-y-4">
         <ErrorBanner message={error} onClose={() => setError(null)} />
         <Field label="Lọc theo chuyên môn" hint={`Chỉ hiển thị kỹ thuật viên đang hoạt động và sẵn sàng nhận việc. Hạng mục của yêu cầu: ${categoryLabel(request.category)}.`}>
-          <input className={inputClass} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: Plumbing, Electrical…" />
+          <input className={inputClass} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: điện, nước…" />
         </Field>
 
         <div>

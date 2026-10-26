@@ -29,6 +29,7 @@ import {
   formatDateTime,
   useMaintenanceApi,
 } from "../components/ui";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "requests" | "history";
 const IN_PROGRESS: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
@@ -40,6 +41,7 @@ export function ResidentMaintenancePage() {
   const [status, setStatus] = useState<RequestStatus | "ALL">("ALL");
   const [requests, setRequests] = useState<RequestSummary[] | null>(null);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
+  const historyPage = usePagination(history ?? [], 15);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -84,6 +86,7 @@ export function ResidentMaintenancePage() {
   }, [requests]);
 
   const visible = (requests ?? []).filter((r) => status === "ALL" || r.status === status);
+  const requestPage = usePagination(visible, 10);
 
   return (
     <div className="space-y-6">
@@ -135,8 +138,9 @@ export function ResidentMaintenancePage() {
         ) : visible.length === 0 ? (
           <Card><EmptyState title="Bạn chưa có yêu cầu nào" hint="Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." /></Card>
         ) : (
+          <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {visible.map((r) => (
+            {requestPage.items.map((r) => (
               <button
                 key={r.id}
                 type="button"
@@ -158,6 +162,8 @@ export function ResidentMaintenancePage() {
               </button>
             ))}
           </div>
+          <Pagination state={requestPage} unit="yêu cầu" />
+          </>
         )
       ) : (
         <Card className="overflow-hidden">
@@ -166,6 +172,7 @@ export function ResidentMaintenancePage() {
           ) : history.length === 0 ? (
             <EmptyState title="Chưa có lịch sử sửa chữa" />
           ) : (
+            <>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
                 <tr>
@@ -177,7 +184,7 @@ export function ResidentMaintenancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {history.map((h) => (
+                {historyPage.items.map((h) => (
                   <tr key={h.id} className="cursor-pointer hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(h.id)}>
                     <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
                     <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode}</div></td>
@@ -188,6 +195,8 @@ export function ResidentMaintenancePage() {
                 ))}
               </tbody>
             </table>
+            <Pagination state={historyPage} unit="hồ sơ bảo trì" />
+            </>
           )}
         </Card>
       )}

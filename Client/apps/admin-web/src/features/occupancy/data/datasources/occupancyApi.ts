@@ -54,7 +54,7 @@ export async function fetchOccupancies(filters?: {
       credentials: "omit",
     });
 
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
     const data = await res.json();
 
     if (Array.isArray(data?.data)) {
@@ -63,7 +63,7 @@ export async function fetchOccupancies(filters?: {
         roomId: o.roomId,
         roomCode: o.roomCode || (o.roomId ? `Phòng ${o.roomId.slice(-3)}` : "P.101"),
         miniHouseId: o.miniHouseId,
-        miniHouseName: o.miniHouseName || "SmartLiving Oasis",
+        miniHouseName: o.miniHouseName || "Nhà trọ Hải Châu Đà Nẵng",
         residentId: o.residentId,
         residentName: o.residentName || "Cư dân SmartLiving",
         residentPhone: o.residentPhone || "0900000000",

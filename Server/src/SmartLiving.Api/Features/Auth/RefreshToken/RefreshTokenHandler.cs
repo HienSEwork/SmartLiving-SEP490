@@ -31,7 +31,7 @@ public sealed class RefreshTokenHandler(
             {
                 // A rotated token was presented again: treat as theft and end every session of the user.
                 await sessions.RevokeAllRefreshTokensAsync(stored.UserId, now, cancellationToken);
-                await audit.RecordAsync(AuthAuditAction.TokenReuseDetected, stored.UserId, "Every session was signed out", cancellationToken);
+                await audit.RecordAsync(AuthAuditAction.TokenReuseDetected, stored.UserId, "Đã đăng xuất mọi phiên", cancellationToken);
                 await unitOfWork.SaveChangesAsync(cancellationToken);
             }
             throw InvalidRefreshToken();
@@ -54,5 +54,5 @@ public sealed class RefreshTokenHandler(
     }
 
     private static BusinessException InvalidRefreshToken() =>
-        new(ErrorKind.Unauthorized, "INVALID_REFRESH_TOKEN", "Your session has expired. Please log in again.");
+        new(ErrorKind.Unauthorized, "INVALID_REFRESH_TOKEN", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
 }

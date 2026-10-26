@@ -9,6 +9,7 @@ import type {
   ServiceCategory,
   ServiceOrderRequest,
 } from "../../domain/provider";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 interface Props {
   initialTab?: "services" | "providers" | "orders";
@@ -29,6 +30,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
   const [providers, setProviders] = useState<ServiceProviderItem[]>([]);
   const [services, setServices] = useState<LocalServiceItem[]>([]);
   const [orders, setOrders] = useState<ServiceOrderItem[]>([]);
+  const orderPage = usePagination(orders, 20);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
@@ -95,6 +97,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
       return matchCategory && matchSearch;
     });
   }, [services, selectedCategory, searchQuery]);
+  const servicePage = usePagination(filteredServices, 12);
 
   // Filtered Providers
   const filteredProviders = useMemo(() => {
@@ -106,6 +109,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
       );
     });
   }, [providers, searchQuery]);
+  const providerPage = usePagination(filteredProviders, 12);
 
   const handleOrderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,6 +257,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
 
       {/* TAB 1: Services Catalog */}
       {activeTab === "services" && (
+        <>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {loading ? (
             <div className="col-span-full py-16 text-center text-sm text-[#60758A]">
@@ -263,7 +268,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
               Không tìm thấy dịch vụ nào phù hợp với bộ lọc.
             </div>
           ) : (
-            filteredServices.map((service) => (
+            servicePage.items.map((service) => (
               <div
                 key={service.id}
                 className="flex flex-col justify-between rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-sm transition-all hover:border-[#18B878] hover:shadow-md"
@@ -343,12 +348,15 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
             ))
           )}
         </div>
+        <Pagination state={servicePage} unit="dịch vụ" />
+        </>
       )}
 
       {/* TAB 2: Verified Providers Directory */}
       {activeTab === "providers" && (
+        <>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {filteredProviders.map((provider) => (
+          {providerPage.items.map((provider) => (
             <div
               key={provider.id}
               className="flex flex-col justify-between rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-sm transition-all hover:shadow-md"
@@ -416,6 +424,8 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
             </div>
           ))}
         </div>
+        <Pagination state={providerPage} unit="nhà cung cấp" />
+        </>
       )}
 
       {/* TAB 3: Service Orders Tracker */}
@@ -434,7 +444,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {orders.map((ord) => (
+                {orderPage.items.map((ord) => (
                   <tr key={ord.id} className="transition-colors hover:bg-[#F8FAF9]">
                     <td className="px-5 py-3.5">
                       <div className="font-mono text-xs font-bold text-[#102A43]">{ord.id}</div>
@@ -483,6 +493,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
               </tbody>
             </table>
           </div>
+          <Pagination state={orderPage} unit="đơn dịch vụ" />
         </div>
       )}
 

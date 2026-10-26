@@ -13,15 +13,15 @@ export function LogoutButton({ className = "" }: { className?: string }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={className}>
-        Log out
+        Đăng xuất
       </button>
       {open && (
-        <Modal title="Log out" onClose={() => setOpen(false)}>
-          <p className="text-sm text-slate-600">Are you sure you want to log out?</p>
+        <Modal title="Đăng xuất" onClose={() => setOpen(false)}>
+          <p className="text-sm text-slate-600">Bạn có chắc muốn đăng xuất?</p>
           <div className="mt-6 flex justify-end gap-2">
             <button type="button" onClick={() => setOpen(false)}
               className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              Cancel
+              Huỷ
             </button>
             <button
               type="button"
@@ -29,11 +29,11 @@ export function LogoutButton({ className = "" }: { className?: string }) {
               onClick={async () => {
                 setBusy(true);
                 await logout();
-                navigate("/login", { replace: true, state: { flash: "You have been logged out." } });
+                navigate("/login", { replace: true, state: { flash: "Bạn đã đăng xuất." } });
               }}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
-              Log out
+              Đăng xuất
             </button>
           </div>
         </Modal>

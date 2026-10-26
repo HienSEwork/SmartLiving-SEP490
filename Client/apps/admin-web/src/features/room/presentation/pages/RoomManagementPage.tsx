@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createRoomApi } from "../../data/roomApi";
 import { RoomApiError, roomStatusLabels, type Room, type RoomHouse, type RoomInput, type RoomStatus } from "../../domain/room";
@@ -26,6 +26,8 @@ export function RoomManagementPage() {
   const api = useMemo(() => createRoomApi(authFetch), [authFetch]);
   const [houses, setHouses] = useState<RoomHouse[]>([]);
   const [houseId, setHouseId] = useState("");
+  // `?miniHouseId=` comes from "Xem phòng trọ" on a Mini-House card; it preselects that house once the list loads.
+  const linkedHouseId = useSearchParams()[0].get("miniHouseId");
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loadingHouses, setLoadingHouses] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -51,7 +53,7 @@ export function RoomManagementPage() {
     setLoadingHouses(true); setError(""); setModal(null); setRooms([]); setHouses([]); setHouseId("");
     api.houses(controller.signal).then((items) => {
       if (controller.signal.aborted) return;
-      setHouses(items); setHouseId(items[0]?.id ?? "");
+      setHouses(items); setHouseId(items.find((h) => h.id === linkedHouseId)?.id ?? items[0]?.id ?? "");
     }).catch((e) => { if (!controller.signal.aborted) setError(message(e)); })
       .finally(() => { if (!controller.signal.aborted) setLoadingHouses(false); });
     return () => controller.abort();
@@ -156,12 +158,12 @@ export function RoomManagementPage() {
     </label>;
   }
 
-  if (!allowed) return <section className="rounded-2xl bg-white p-8"><h1 className="text-xl font-bold">Quản lý phòng</h1>
+  if (!allowed) return <section className="rounded-2xl bg-white p-8"><h1 className="text-xl font-bold">Phòng trọ</h1>
     <p className="mt-3">Chức năng này dành cho tài khoản chủ trọ hoặc quản trị viên.</p><Link to="/" className="mt-4 inline-block text-emerald-700">Về trang chủ</Link></section>;
 
   return <div className="space-y-5 text-[#123B35]">
     <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E1E9E6] bg-white p-6">
-      <div><p className="text-xs text-slate-500">Quản lý nhà trọ / Phòng</p><h1 className="mt-1 text-2xl font-bold">Quản lý phòng</h1>
+      <div><p className="text-xs text-slate-500">Nhà trọ & phòng / Phòng trọ</p><h1 className="mt-1 text-2xl font-bold">Phòng trọ{houseName ? ` · ${houseName}` : ""}</h1>
         <p className="mt-2 text-sm text-slate-600">Thông tin phòng, giá thuê và sức chứa theo từng nhà trọ.</p></div>
       <button className={primaryClass} disabled={!houseId || loadingHouses || loading || opening} onClick={() => openForm("create")}>+ Thêm phòng</button>
     </header>

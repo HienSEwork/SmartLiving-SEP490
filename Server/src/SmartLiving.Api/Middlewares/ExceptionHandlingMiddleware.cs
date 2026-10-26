@@ -32,7 +32,7 @@ public sealed partial class ExceptionHandlingMiddleware(RequestDelegate next, IL
         {
             LogUnhandled(logger, exception, context.Request.Method, context.Request.Path);
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            await context.Response.WriteAsJsonAsync(ErrorResponse.From("INTERNAL_ERROR", "An unexpected error occurred. Please try again later."));
+            await context.Response.WriteAsJsonAsync(ErrorResponse.From("INTERNAL_ERROR", "Đã có lỗi xảy ra. Vui lòng thử lại sau."));
         }
     }
 

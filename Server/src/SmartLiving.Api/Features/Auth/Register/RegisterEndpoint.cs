@@ -23,8 +23,8 @@ public sealed class RegisterEndpoint(RegisterHandler handler) : ControllerBase
     {
         var result = await handler.HandleAsync(request, cancellationToken);
         var message = result.OtpSent
-            ? $"An OTP has been sent to {result.Email}."
-            : "Your account was created but the verification email could not be sent. Please request a new OTP.";
+            ? $"Đã gửi mã OTP tới {result.Email}."
+            : "Đã tạo tài khoản nhưng chưa gửi được email xác thực. Vui lòng yêu cầu mã OTP mới.";
         return StatusCode(StatusCodes.Status201Created, ApiResponse.Ok(result, message));
     }
 }

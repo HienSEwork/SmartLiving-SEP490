@@ -31,6 +31,7 @@ import {
   inputClass,
   useMaintenanceApi,
 } from "../components/ui";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "board" | "all";
 const ACTIVE: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
@@ -125,6 +126,7 @@ export function MaintenanceManagementPage() {
   }, [requests, status, search]);
 
   const rows = tab === "board" ? board : requests && filtered;
+  const rowPage = usePagination(rows ?? [], 15);
 
   return (
     <div className="space-y-6">
@@ -170,9 +172,9 @@ export function MaintenanceManagementPage() {
 
         {tab === "board" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="text-[11px] font-bold text-[#60758A]">Mini-House
+            <label className="text-[11px] font-bold text-[#60758A]">Nhà trọ
               <select className={inputClass} value={miniHouseId} onChange={(e) => setMiniHouseId(e.target.value)}>
-                <option value="">Tất cả Mini-House</option>
+                <option value="">Tất cả nhà trọ</option>
                 {miniHouses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
@@ -223,6 +225,7 @@ export function MaintenanceManagementPage() {
             hint={tab === "board" ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
@@ -237,7 +240,7 @@ export function MaintenanceManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {rows.map((r) => (
+                {rowPage.items.map((r) => (
                   <tr key={r.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(r.id)}>
                     <td className="px-4 py-3">
                       <div className="font-mono font-bold text-[#102A43]">{r.requestNo}</div>
@@ -268,6 +271,8 @@ export function MaintenanceManagementPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={rowPage} unit="yêu cầu" />
+          </>
         )}
       </Card>
 

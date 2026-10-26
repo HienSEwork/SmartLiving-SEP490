@@ -5,7 +5,7 @@ const EVERY_PORTAL_ROLE: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHN
 // Single source of the portal's information architecture: the sidebar, the routes, the overview cards and the
 // breadcrumbs are all built from NAV_GROUPS. Add a screen here, not in several places.
 
-export type NavGroupId = "account" | "property" | "billing" | "operations" | "external";
+export type NavGroupId = "account" | "property" | "residents" | "billing" | "operations" | "external" | "system";
 
 export interface NavItem {
   to: string;
@@ -18,6 +18,8 @@ export interface NavItem {
   roles?: readonly Role[];
   /** The route renders its own page instead of the generic feature frame. */
   customPage?: boolean;
+  /** Personal screen opened from the avatar menu of the top bar, not listed in the sidebar. */
+  accountMenu?: boolean;
 }
 
 export interface NavGroup {
@@ -30,58 +32,72 @@ export interface NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   {
     id: "account",
-    title: "Account & Users",
-    description: "Your profile, security and notifications; user administration.",
+    title: "Tài khoản",
+    description: "Hồ sơ, bảo mật và thông báo (mở từ menu ảnh đại diện).",
     items: [
-      { to: "/profile", label: "My profile", code: "FE-02", summary: "Personal information, avatar and identity documents.", roles: EVERY_PORTAL_ROLE, customPage: true },
-      { to: "/account/password", label: "Change password", code: "FE-01", summary: "Update the password of your account.", roles: EVERY_PORTAL_ROLE, customPage: true },
-      { to: "/notifications", label: "Notifications", code: "FE-19", summary: "Bills, payments, maintenance and announcements.", roles: EVERY_PORTAL_ROLE, customPage: true },
-      { to: "/admin", label: "User administration", code: "FE-20", summary: "Accounts, roles, locks and audit log.", roles: ["ADMIN"], customPage: true },
+      { to: "/profile", label: "Hồ sơ của tôi", code: "FE-02", summary: "Thông tin cá nhân, ảnh đại diện và giấy tờ tuỳ thân.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
+      { to: "/account/password", label: "Đổi mật khẩu", code: "FE-01", summary: "Cập nhật mật khẩu tài khoản.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
+      { to: "/notifications", label: "Thông báo", code: "FE-19", summary: "Hoá đơn, thanh toán, bảo trì và thông báo chung.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
     ],
   },
   {
     id: "property",
-    title: "Property Management",
-    description: "Mini-Houses, rooms, residents, occupancy and rental contracts.",
+    title: "Nhà trọ & phòng",
+    description: "Nhà trọ (toà nhà) và các phòng trọ bên trong.",
     items: [
-      { to: "/minihouses", label: "Mini-Houses", code: "FE-03", summary: "Properties, addresses and verification.", customPage: true },
-      { to: "/rooms", label: "Rooms", code: "FE-04", summary: "Room codes, prices, capacity and status.", customPage: true },
-      { to: "/residents", label: "Residents", code: "FE-05", summary: "Resident records and contacts.", customPage: true },
-      { to: "/occupancy", label: "Occupancy", code: "FE-06", summary: "Check-in, check-out, transfer and representatives.", customPage: true },
-      { to: "/contracts", label: "Rental contracts", code: "FE-22", summary: "Contracts, deposits, renewals and termination.", customPage: true },
+      { to: "/minihouses", label: "Nhà trọ", code: "FE-03", summary: "Danh sách nhà trọ, địa chỉ, hồ sơ pháp lý và xác minh.", customPage: true },
+      { to: "/rooms", label: "Phòng trọ", code: "FE-04", summary: "Phòng của từng nhà trọ: mã phòng, giá thuê, sức chứa, trạng thái.", customPage: true },
+    ],
+  },
+  {
+    id: "residents",
+    title: "Cư dân & hợp đồng",
+    description: "Cư dân, nhận/trả phòng và hợp đồng thuê.",
+    items: [
+      { to: "/residents", label: "Cư dân", code: "FE-05", summary: "Hồ sơ và liên hệ của cư dân.", customPage: true },
+      { to: "/occupancy", label: "Lưu trú", code: "FE-06", summary: "Nhận phòng, trả phòng, chuyển phòng và người đại diện.", customPage: true },
+      { to: "/contracts", label: "Hợp đồng thuê", code: "FE-22", summary: "Hợp đồng, tiền cọc, gia hạn và thanh lý.", customPage: true },
     ],
   },
   {
     id: "billing",
-    title: "Utilities & Billing",
-    description: "Electricity and water readings, invoices and monthly payments.",
+    title: "Tài chính",
+    description: "Chỉ số điện nước, hoá đơn và thanh toán hằng tháng.",
     items: [
-      { to: "/utility", label: "Meter readings", code: "FE-07 / FE-08", summary: "Electricity and water indexes per room and period.", customPage: true },
-      { to: "/billing", label: "Invoices", code: "FE-09", summary: "Tariffs and utility bills per room and period.", customPage: true },
-      { to: "/payments", label: "Monthly payments", code: "FE-23", summary: "Rent + utility dues and payment confirmation.", customPage: true },
+      { to: "/utility", label: "Chỉ số điện nước", code: "FE-07 / FE-08", summary: "Chỉ số điện, nước theo phòng và kỳ.", customPage: true },
+      { to: "/billing", label: "Hoá đơn", code: "FE-09", summary: "Đơn giá và hoá đơn theo phòng, theo kỳ.", customPage: true },
+      { to: "/payments", label: "Thanh toán", code: "FE-23", summary: "Tiền phòng + điện nước và xác nhận thanh toán.", customPage: true },
     ],
   },
   {
     id: "operations",
-    title: "Maintenance & AI",
-    description: "Repair requests, technicians and AI-assisted diagnosis.",
+    title: "Vận hành",
+    description: "Yêu cầu sửa chữa, kỹ thuật viên và chẩn đoán AI.",
     items: [
-      { to: "/maintenance", label: "Maintenance", code: "FE-10 / FE-11", summary: "Repair requests, pending board and technician assignment.", customPage: true },
-      { to: "/maintenance/history", label: "Maintenance history", code: "FE-13", summary: "Records, timelines, room history and cost assessment.", customPage: true },
-      { to: "/technicians", label: "Technicians", code: "FE-14", summary: "Technician roster, specialty and availability.", customPage: true },
-      { to: "/my-maintenance", label: "My repair requests", code: "FE-10 / FE-13", summary: "Report an issue in your room and follow its progress.", roles: ["RESIDENT"], customPage: true },
-      { to: "/my-tasks", label: "My tasks", code: "FE-12 / FE-14", summary: "Accept, update and complete the repairs assigned to you.", roles: ["TECHNICIAN"], customPage: true },
-      { to: "/ai", label: "AI diagnosis", code: "FE-21", summary: "Fault diagnosis and consumption anomaly alerts.", customPage: true },
+      { to: "/maintenance", label: "Bảo trì", code: "FE-10 / FE-11", summary: "Yêu cầu sửa chữa, bảng chờ xử lý và phân công.", customPage: true },
+      { to: "/maintenance/history", label: "Lịch sử bảo trì", code: "FE-13", summary: "Hồ sơ, tiến trình, lịch sử phòng và chi phí.", customPage: true },
+      { to: "/technicians", label: "Kỹ thuật viên", code: "FE-14", summary: "Danh sách, chuyên môn và lịch trống.", customPage: true },
+      { to: "/my-maintenance", label: "Yêu cầu sửa chữa", code: "FE-10 / FE-13", summary: "Báo sự cố trong phòng và theo dõi tiến độ.", roles: ["RESIDENT"], customPage: true },
+      { to: "/my-tasks", label: "Công việc của tôi", code: "FE-12 / FE-14", summary: "Nhận, cập nhật và hoàn thành việc được giao.", roles: ["TECHNICIAN"], customPage: true },
+      { to: "/ai", label: "Trợ lý AI", code: "FE-21", summary: "Chẩn đoán sự cố và cảnh báo tiêu thụ bất thường.", customPage: true },
     ],
   },
   {
     id: "external",
-    title: "External Services",
-    description: "Nearby places and local service providers around your properties.",
+    title: "Dịch vụ quanh khu",
+    description: "Địa điểm và nhà cung cấp dịch vụ quanh nhà trọ.",
     items: [
-      { to: "/discovery", label: "Nearby discovery", code: "FE-15 / FE-16", summary: "Places around a Mini-House on the map.", customPage: true },
-      { to: "/providers", label: "Service providers", code: "FE-17", summary: "Local businesses and their verification.", customPage: true },
-      { to: "/local-services", label: "Local services", code: "FE-18", summary: "Published service listings and categories.", customPage: true },
+      { to: "/discovery", label: "Khám phá lân cận", code: "FE-15 / FE-16", summary: "Địa điểm quanh nhà trọ trên bản đồ.", customPage: true },
+      { to: "/providers", label: "Nhà cung cấp", code: "FE-17", summary: "Doanh nghiệp địa phương và xác minh.", customPage: true },
+      { to: "/local-services", label: "Dịch vụ địa phương", code: "FE-18", summary: "Danh sách dịch vụ đã đăng và danh mục.", customPage: true },
+    ],
+  },
+  {
+    id: "system",
+    title: "Quản trị hệ thống",
+    description: "Người dùng, vai trò, khoá tài khoản và nhật ký bảo mật.",
+    items: [
+      { to: "/admin", label: "Quản trị người dùng", code: "FE-20", summary: "Tài khoản, vai trò, khoá tài khoản và nhật ký.", roles: ["ADMIN"], customPage: true },
     ],
   },
 ];

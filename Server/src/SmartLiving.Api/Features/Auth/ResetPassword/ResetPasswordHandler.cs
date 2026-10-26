@@ -28,7 +28,7 @@ public sealed class ResetPasswordHandler(
         user.ChangePasswordHash(passwordHasher.Hash(request.NewPassword), now);
         user.ResetFailedLogins();
         await sessions.RevokeAllRefreshTokensAsync(user.Id, now, cancellationToken);
-        await audit.RecordAsync(AuthAuditAction.PasswordReset, user.Id, "Every session was signed out", cancellationToken);
+        await audit.RecordAsync(AuthAuditAction.PasswordReset, user.Id, "Đã đăng xuất mọi phiên", cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

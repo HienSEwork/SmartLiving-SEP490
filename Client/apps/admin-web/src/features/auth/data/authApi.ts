@@ -46,7 +46,7 @@ async function call<T>(path: string, method: string, body?: unknown, accessToken
   const payload = (await response.json().catch(() => null)) as Envelope<T> | null;
   if (!response.ok) {
     if (response.status === 429) {
-      throw new AuthError(429, "TOO_MANY_REQUESTS", "Too many attempts. Please wait a minute and try again.");
+      throw new AuthError(429, "TOO_MANY_REQUESTS", "Bạn thử quá nhiều lần. Vui lòng đợi một phút rồi thử lại.");
     }
     throw new AuthError(
       response.status,

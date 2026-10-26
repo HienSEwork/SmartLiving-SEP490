@@ -1,6 +1,6 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { BrandMark } from "../../../shared/ui/PublicChrome";
+import { BrandMark, Wordmark } from "../../../shared/ui/PublicChrome";
 import { OTP_LENGTH, OTP_RESEND_SECONDS } from "../domain/auth";
 
 const HIGHLIGHTS = [
@@ -18,8 +18,8 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         <div className="absolute inset-0 bg-gradient-to-br from-blue-900/90 via-[#0B1B3F]/80 to-blue-700/60" />
         <div className="relative flex h-full flex-col justify-between p-10 xl:p-14">
           <Link to="/" className="flex items-center gap-2.5 text-white">
-            <BrandMark className="h-10 w-10" />
-            <span className="text-xl font-extrabold tracking-tight">SmartLiving</span>
+            <BrandMark className="h-11 w-11" />
+            <Wordmark tone="dark" className="text-xl" />
           </Link>
           <div>
             <h2 className="max-w-md text-3xl font-extrabold leading-tight text-white xl:text-4xl">
@@ -38,15 +38,15 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
               ))}
             </ul>
           </div>
-          <p className="text-xs text-blue-200/80">Better Homes. Happier Lives.</p>
+          <p className="text-xs text-blue-200/80">Phần mềm quản lý nhà trọ cho chủ trọ</p>
         </div>
       </aside>
 
       <div className="flex flex-col px-4 py-8 sm:px-8">
         <div className="flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2 lg:invisible">
-            <BrandMark className="h-8 w-8" />
-            <span className="text-base font-extrabold text-slate-900">SmartLiving</span>
+            <BrandMark className="h-9 w-9" />
+            <Wordmark className="text-base" />
           </Link>
           <Link to="/" className="text-sm font-medium text-slate-500 hover:text-blue-700">
             ← Về trang chủ
@@ -102,7 +102,7 @@ export function TextField({ label, error, hint, id, type, showPasswordToggle, ..
             type="button"
             tabIndex={-1}
             onClick={() => setShow((v) => !v)}
-            aria-label={show ? "Hide password" : "Show password"}
+            aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
             className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 focus:outline-none"
           >
             {show ? (
@@ -136,7 +136,7 @@ export function SubmitButton({ busy, children }: { busy: boolean; children: Reac
       disabled={busy}
       className="w-full rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
     >
-      {busy ? "Please wait…" : children}
+      {busy ? "Vui lòng chờ…" : children}
     </button>
   );
 }
@@ -158,7 +158,7 @@ export function Alert({ kind = "error", children }: { kind?: "error" | "success"
 export function OtpField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
   return (
     <TextField
-      label="Verification code"
+      label="Mã xác thực"
       name="code"
       inputMode="numeric"
       autoComplete="one-time-code"
@@ -167,7 +167,7 @@ export function OtpField({ value, onChange, error }: { value: string; onChange: 
       value={value}
       onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
       error={error}
-      hint={`Enter the ${OTP_LENGTH}-digit code sent to your email. It is valid for 5 minutes.`}
+      hint={`Nhập mã ${OTP_LENGTH} chữ số đã gửi tới email. Mã có hiệu lực trong 5 phút.`}
     />
   );
 }
@@ -198,7 +198,7 @@ export function ResendButton({ onResend }: { onResend: () => Promise<void> }) {
         }
       }}
     >
-      {seconds > 0 ? `Resend code in ${seconds}s` : "Resend code"}
+      {seconds > 0 ? `Gửi lại mã sau ${seconds}s` : "Gửi lại mã"}
     </button>
   );
 }

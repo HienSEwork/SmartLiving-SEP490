@@ -14,7 +14,8 @@ public sealed class DeleteMiniHouseDocumentHandler(
         bool isAdmin,
         CancellationToken cancellationToken)
     {
-        await access.GetManagedHouseAsync(miniHouseId, actorId, isAdmin, cancellationToken);
+        var house = await access.GetManagedHouseAsync(miniHouseId, actorId, isAdmin, cancellationToken);
+        MiniHouseAccessService.EnsureDocumentsEditable(house);
 
         var document = await documentRepository.GetByIdAsync(documentId, cancellationToken)
             ?? throw BusinessException.NotFound("MiniHouseDocument");

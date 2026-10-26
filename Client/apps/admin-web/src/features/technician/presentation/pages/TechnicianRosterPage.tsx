@@ -15,6 +15,7 @@ import {
   type TechnicianQuery,
   type TechnicianStatus,
 } from "../../domain/entities/technician";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 const inputClass =
   "mt-1 w-full rounded-xl border border-[#D5E5DD] bg-white p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none";
@@ -64,6 +65,7 @@ export function TechnicianRosterPage() {
   };
 
   const list = technicians ?? [];
+  const technicianPage = usePagination(list, 10);
   const stats = {
     total: list.length,
     available: list.filter((t) => t.status === "Active" && t.availability === "Available").length,
@@ -132,8 +134,9 @@ export function TechnicianRosterPage() {
           <p className="mt-1 text-xs text-[#60758A]">Thử đổi bộ lọc hoặc thêm kỹ thuật viên mới.</p>
         </div>
       ) : (
+        <>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {list.map((t) => (
+          {technicianPage.items.map((t) => (
             <div key={t.id} className={`flex flex-col justify-between rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm transition-all hover:shadow-md ${t.status === "Inactive" ? "opacity-70" : ""}`}>
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -176,6 +179,8 @@ export function TechnicianRosterPage() {
             </div>
           ))}
         </div>
+        <Pagination state={technicianPage} unit="kỹ thuật viên" />
+        </>
       )}
 
       {adding && (
@@ -331,7 +336,7 @@ function TechnicianFormModal({ initial, onClose, onSubmit }: {
         <span className="mt-1 block text-[11px] font-normal text-[#8C9BA8]">8–15 chữ số, không trùng với kỹ thuật viên khác của bạn.</span>
       </label>
       <label className="block text-xs font-bold text-[#102A43]">Chuyên môn *
-        <input className={inputClass} list="specialty-options" maxLength={80} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: Plumbing" />
+        <input className={inputClass} list="specialty-options" maxLength={80} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: Điện" />
         <datalist id="specialty-options">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s} />)}</datalist>
       </label>
       {!initial && (

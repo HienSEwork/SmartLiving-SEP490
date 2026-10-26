@@ -248,4 +248,85 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("MINIHOUSE_HAS_OCCUPIED_ROOMS", await Code(response));
     }
+
+    private async Task<HashSet<Guid>> ListedIds(string? token, string query = "")
+    {
+        using var response = await _client.Get($"/api/v1/minihouses{query}", token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await Body(response)).GetProperty("data").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToHashSet();
+    }
+
+    [Fact]
+    public async Task OwnerListsOnlyOwnHousesWhileAdminAndVisitorsSeeOthers()
+    {
+        var mine = await NewHouse(await Login());
+        var others = await NewHouse(await OtherOwnerToken());
+
+        var ownerView = await ListedIds(await Login());
+        Assert.Contains(mine, ownerView);
+        Assert.DoesNotContain(others, ownerView);
+
+        var adminView = await ListedIds(await Login("admin@smartliving.local"));
+        Assert.Contains(mine, adminView);
+        Assert.Contains(others, adminView);
+
+        Assert.Contains(others, await ListedIds(null));
+    }
+
+    [Fact]
+    public async Task AdminRejectsThenApprovesASubmittedHouse()
+    {
+        var owner = await Login();
+        var admin = await Login("admin@smartliving.local");
+        var id = await NewHouse(owner);
+        var reviewPath = $"/api/v1/minihouses/{id}/review";
+
+        using var notPending = await _client.Post(reviewPath, new { approved = true }, admin);
+        Assert.Equal(HttpStatusCode.Conflict, notPending.StatusCode);
+        Assert.Equal("MINIHOUSE_NOT_PENDING", await Code(notPending));
+
+        Assert.Equal(HttpStatusCode.Created, (await AddDocument(id, owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/minihouses/{id}/submit-verification", new { }, owner)).StatusCode);
+
+        // Documents are frozen while the administrator reviews them; only the administrator decides.
+        using var locked = await AddDocument(id, owner, "FireSafety");
+        Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
+        Assert.Equal("MINIHOUSE_UNDER_REVIEW", await Code(locked));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Post(reviewPath, new { approved = true }, owner)).StatusCode);
+
+        using var noReason = await _client.Post(reviewPath, new { approved = false, reason = "  " }, admin);
+        Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+
+        using var rejected = await _client.Post(reviewPath, new { approved = false, reason = "Thiếu giấy phép PCCC" }, admin);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        var rejectedHouse = (await Body(rejected)).GetProperty("data");
+        Assert.Equal("Rejected", rejectedHouse.GetProperty("verificationStatus").GetString());
+        Assert.Equal("Thiếu giấy phép PCCC", rejectedHouse.GetProperty("rejectReason").GetString());
+
+        // After a rejection the owner may complete the file and submit again.
+        Assert.Equal(HttpStatusCode.Created, (await AddDocument(id, owner, "FireSafety")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/minihouses/{id}/submit-verification", new { }, owner)).StatusCode);
+
+        using var approved = await _client.Post(reviewPath, new { approved = true }, admin);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        Assert.Equal("Verified", (await Body(approved)).GetProperty("data").GetProperty("verificationStatus").GetString());
+    }
+
+    [Fact]
+    public async Task DeactivatedHouseCanBeReactivatedByItsOwner()
+    {
+        var token = await Login();
+        var id = await NewHouse(token);
+        var activatePath = $"/api/v1/minihouses/{id}/activate";
+
+        using var alreadyActive = await _client.Post(activatePath, new { }, token);
+        Assert.Equal(HttpStatusCode.Conflict, alreadyActive.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/minihouses/{id}", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Post(activatePath, new { }, await OtherOwnerToken())).StatusCode);
+
+        using var activated = await _client.Post(activatePath, new { }, token);
+        Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
+        Assert.Equal("Active", (await Body(activated)).GetProperty("data").GetProperty("status").GetString());
+    }
 }
