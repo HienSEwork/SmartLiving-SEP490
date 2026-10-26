@@ -14,9 +14,11 @@ interface LocationState {
 }
 
 // DEMO ONLY: seeded accounts of DB/seeds/V1_Demo_Accounts.sql, shown in development builds or when
-// VITE_SHOW_DEMO_ACCOUNTS=true. Never enable it for a production deployment.
-const SHOW_DEMO_ACCOUNTS = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true";
-const DEMO_PASSWORD = "Demo@123";
+// VITE_SHOW_DEMO_ACCOUNTS=true. Never enable it for a production deployment. The password is read from
+// VITE_DEMO_PASSWORD (set it in the untracked .env.local) so no credential is committed.
+const DEMO_PASSWORD: string = import.meta.env.VITE_DEMO_PASSWORD ?? "";
+const SHOW_DEMO_ACCOUNTS =
+  !!DEMO_PASSWORD && (import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true");
 const DEMO_ACCOUNTS = [
   { email: "demo@smartliving.local", label: "Chủ trọ" },
   { email: "admin@smartliving.local", label: "Quản trị viên" },
@@ -27,7 +29,7 @@ const DEMO_ACCOUNTS = [
 function DemoAccounts({ onPick }: { onPick: (email: string) => void }) {
   return (
     <div className="mt-6 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3">
-      <p className="text-xs font-semibold text-amber-800">Tài khoản demo (chỉ dùng để trình diễn) · mật khẩu {DEMO_PASSWORD}</p>
+      <p className="text-xs font-semibold text-amber-800">Tài khoản demo (chỉ dùng để trình diễn) · bấm để điền sẵn</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {DEMO_ACCOUNTS.map((account) => (
           <button
