@@ -18,9 +18,10 @@ public sealed class OccupancyRepository(SmartLivingDbContext context)
             && (o.Status == OccupancyStatus.Assigned || o.Status == OccupancyStatus.Active)
             && (!excludeOccupancyId.HasValue || o.Id != excludeOccupancyId.Value), cancellationToken);
 
-    public async Task<int> CountActiveByRoomAsync(Guid roomId, CancellationToken cancellationToken) =>
+    public async Task<int> CountActiveByRoomAsync(Guid roomId, Guid? excludeOccupancyId, CancellationToken cancellationToken) =>
         await Set.CountAsync(o => o.RoomId == roomId
-            && (o.Status == OccupancyStatus.Assigned || o.Status == OccupancyStatus.Active), cancellationToken);
+            && (o.Status == OccupancyStatus.Assigned || o.Status == OccupancyStatus.Active)
+            && (!excludeOccupancyId.HasValue || o.Id != excludeOccupancyId.Value), cancellationToken);
 
     public async Task<IReadOnlyList<Occupancy>> ListByRoomAsync(Guid roomId, CancellationToken cancellationToken) =>
         await Set.AsNoTracking()

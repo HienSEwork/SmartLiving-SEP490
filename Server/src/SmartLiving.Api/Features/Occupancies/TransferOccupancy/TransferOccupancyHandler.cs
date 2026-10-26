@@ -53,19 +53,21 @@ public sealed class TransferOccupancyHandler(
             OccupancyValidation.ValidateNote(request.Note);
         }
 
+        // The new stay keeps the old one's phase: read it before the old stay is closed.
+        var targetStatus = oldOccupancy.Status == OccupancyStatus.Active ? OccupancyStatus.Active : OccupancyStatus.Assigned;
+
         // 1. Mark old occupancy as Transferred
         oldOccupancy.MarkTransferred(transferDate, now);
         oldOccupancy.SetRepresentative(false, now);
 
         // 2. Update old room status if no active occupants remain
-        var remainingActiveCount = await occupancyRepository.CountActiveByRoomAsync(oldRoom.Id, cancellationToken);
+        var remainingActiveCount = await occupancyRepository.CountActiveByRoomAsync(oldRoom.Id, oldOccupancy.Id, cancellationToken);
         if (remainingActiveCount == 0 && oldRoom.Status == RoomStatus.Occupied)
         {
             oldRoom.SetStatus(RoomStatus.Vacant, now);
         }
 
         // 3. Create new occupancy for the target room
-        var targetStatus = oldOccupancy.Status == OccupancyStatus.Active ? OccupancyStatus.Active : OccupancyStatus.Assigned;
         var note = OccupancyValidation.Clean(request.Note);
         var transferNote = string.IsNullOrWhiteSpace(note)
             ? $"Chuyển từ phòng {oldRoom.RoomCode}"
@@ -82,15 +84,17 @@ public sealed class TransferOccupancyHandler(
             targetStatus,
             now);
 
-        await occupancyRepository.AddAsync(newOccupancy, cancellationToken);
-
-        // 4. Update new room status
-        if (targetStatus == OccupancyStatus.Active && newRoom.Status == RoomStatus.Vacant)
+        // The old stay is saved closed before the new one is inserted (one current room per resident).
+        await access.SaveInOrderAsync(async () =>
         {
-            newRoom.SetStatus(RoomStatus.Occupied, now);
-        }
+            await occupancyRepository.AddAsync(newOccupancy, cancellationToken);
 
-        await access.SaveAsync(cancellationToken);
+            // 4. Update new room status
+            if (targetStatus == OccupancyStatus.Active && newRoom.Status == RoomStatus.Vacant)
+            {
+                newRoom.SetStatus(RoomStatus.Occupied, now);
+            }
+        }, cancellationToken);
         return newOccupancy.ToResponse(newRoom, newHouse, resident);
     }
 }

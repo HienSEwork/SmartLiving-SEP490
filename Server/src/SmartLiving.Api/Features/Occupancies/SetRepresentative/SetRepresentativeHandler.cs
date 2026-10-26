@@ -46,10 +46,18 @@ public sealed class SetRepresentativeHandler(
             {
                 rep.SetRepresentative(false, now);
             }
-        }
 
-        occupancy.SetRepresentative(request.IsRepresentative, now);
-        await access.SaveAsync(cancellationToken);
+            await access.SaveInOrderAsync(() =>
+            {
+                occupancy.SetRepresentative(true, now);
+                return Task.CompletedTask;
+            }, cancellationToken);
+        }
+        else
+        {
+            occupancy.SetRepresentative(false, now);
+            await access.SaveAsync(cancellationToken);
+        }
 
         return occupancy.ToResponse(room, house, resident);
     }

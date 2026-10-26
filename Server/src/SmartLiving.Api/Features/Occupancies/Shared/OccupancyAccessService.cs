@@ -56,7 +56,7 @@ public sealed class OccupancyAccessService(
         Guid? excludeOccupancyId,
         CancellationToken cancellationToken)
     {
-        var activeCount = await occupancyRepository.CountActiveByRoomAsync(room.Id, cancellationToken);
+        var activeCount = await occupancyRepository.CountActiveByRoomAsync(room.Id, excludeOccupancyId, cancellationToken);
         if (activeCount >= room.Capacity)
         {
             throw OccupancyValidation.RoomCapacityExceeded(room.Capacity);
@@ -88,11 +88,27 @@ public sealed class OccupancyAccessService(
         }
     }
 
-    public async Task SaveAsync(CancellationToken cancellationToken)
+    public Task SaveAsync(CancellationToken cancellationToken) =>
+        MapConflictsAsync(() => unitOfWork.SaveChangesAsync(cancellationToken));
+
+    /// <summary>
+    /// Saves the pending "release" changes (old representative cleared, old stay closed) before applying and saving
+    /// <paramref name="claim"/>, in one transaction. EF does not order updates by filtered unique indexes, so saving
+    /// both at once could hit UX_Occupancies_Representative or UX_Occupancies_CurrentResident.
+    /// </summary>
+    public Task SaveInOrderAsync(Func<Task> claim, CancellationToken cancellationToken) =>
+        MapConflictsAsync(() => unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            await claim();
+            await unitOfWork.SaveChangesAsync(ct);
+        }, cancellationToken));
+
+    private static async Task MapConflictsAsync(Func<Task> save)
     {
         try
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await save();
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {

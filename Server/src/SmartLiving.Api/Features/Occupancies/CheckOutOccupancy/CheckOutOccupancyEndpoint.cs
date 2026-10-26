@@ -14,7 +14,6 @@ namespace SmartLiving.Api.Features.Occupancies;
 public sealed class CheckOutOccupancyEndpoint(CheckOutOccupancyHandler handler) : ControllerBase
 {
     [HttpPost]
-    [HttpPatch]
     [ProducesResponseType(typeof(ApiResponse<OccupancyResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
