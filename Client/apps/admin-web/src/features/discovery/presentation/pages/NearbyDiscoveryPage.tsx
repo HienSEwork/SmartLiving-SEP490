@@ -1,25 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../../auth";
 import { discoveryApi } from "../../data/discoveryApi";
-import { DiscoveryError, type DiscoveryService, type DiscoveryCategory, type NearbySearchParams } from "../../domain/discovery";
+import { DiscoveryMap } from "../widgets/DiscoveryMap";
+import { DiscoveryError, type DiscoveryService, type DiscoveryCategory, type NearbySearchParams, type DiscoveryAddress, type DiscoveryLocation } from "../../domain/discovery";
 
-const fieldClass = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100";
-const buttonClass = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-[#123B35] disabled:opacity-50";
-const primaryClass = "rounded-lg bg-[#146C5C] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
-const panelClass = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
-const money = (value: number | null) => value === null ? null : `${value.toLocaleString("vi-VN")} đ`;
-const price = (service: DiscoveryService) => service.priceFrom === null && service.priceTo === null ? "Liên hệ để biết giá"
-  : `${money(service.priceFrom) ?? "Đến"}${service.priceTo !== null ? `${service.priceFrom !== null ? " – " : " "}${money(service.priceTo)}` : " trở lên"}${service.priceNote ? ` / ${service.priceNote}` : ""}`;
-const distanceLabel = (value: number | null) => value === null ? "" : value < 1000 ? `${Math.round(value)} m` : `${(value / 1000).toFixed(2)} km`;
-const phoneLink = (phone: string) => { const number = phone.replace(/[^\d+]/g, ""); return /^\+?\d{8,15}$/.test(number) ? `tel:${number}` : null; };
+const input = "w-full rounded-xl border border-[#D5E5DD] bg-white px-4 py-3 text-sm outline-none focus:border-[#18B878] focus:ring-2 focus:ring-[#18B878]/15 disabled:bg-slate-100";
+const button = "rounded-xl border border-[#D5E5DD] bg-white px-4 py-3 text-sm font-semibold text-[#123B35] transition hover:bg-[#F4F8F6] disabled:opacity-50";
+const primary = "rounded-xl bg-[#146C5C] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#105547] disabled:opacity-50";
+const panel = "rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm";
+const distance = (value: number | null) => value === null ? "" : value < 1000 ? `${Math.round(value)} m` : `${(value / 1000).toFixed(1)} km`;
+const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
+const price = (s: DiscoveryService) => s.priceFrom === null && s.priceTo === null ? "Liên hệ để biết giá"
+  : `${s.priceFrom !== null ? money(s.priceFrom) : "Đến"}${s.priceTo !== null ? ` ${s.priceFrom !== null ? "– " : ""}${money(s.priceTo)}` : " trở lên"}${s.priceNote ? ` / ${s.priceNote}` : ""}`;
+const phoneLink = (phone: string) => { const value = phone.replace(/[^\d+]/g, ""); return /^\+?\d{8,15}$/.test(value) ? `tel:${value}` : null; };
 const imageLink = (url: string | null) => { try { const parsed = new URL(url ?? ""); return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : null; } catch { return null; } };
-const mapsLink = (s: DiscoveryService) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.latitude},${s.longitude}`)}`;
 
 export function NearbyDiscoveryPage() {
   const { authFetch } = useAuth();
   const api = useMemo(() => discoveryApi(authFetch), [authFetch]);
-  const [latitude, setLatitude] = useState("");
-  const [longitude, setLongitude] = useState("");
+  const [center, setCenter] = useState<DiscoveryLocation | null>(null);
+  const [address, setAddress] = useState("");
+  const [addresses, setAddresses] = useState<DiscoveryAddress[]>([]);
+  const [addressBusy, setAddressBusy] = useState(false);
+  const [addressError, setAddressError] = useState("");
+  const [addressSearched, setAddressSearched] = useState(false);
   const [radius, setRadius] = useState(1000);
   const [keyword, setKeyword] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -32,17 +36,18 @@ export function NearbyDiscoveryPage() {
   const [gpsBusy, setGpsBusy] = useState(false);
   const [locationError, setLocationError] = useState("");
   const [error, setError] = useState("");
-  const [invalidField, setInvalidField] = useState<string>();
-  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [selected, setSelected] = useState<DiscoveryService | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [contactMessage, setContactMessage] = useState("");
+  const [mobileView, setMobileView] = useState<"list" | "map">("map");
   const detailController = useRef<AbortController | null>(null);
+  const addressController = useRef<AbortController | null>(null);
   const mounted = useRef(true);
-  const detailSection = useRef<HTMLElement | null>(null);
-  useEffect(() => { if (selected || detailError) detailSection.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [selected, detailError]);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; detailController.current?.abort(); }; }, []);
+  const locationVersion = useRef(0);
+  const filters = useRef({ radius, keyword, categoryId }); filters.current = { radius, keyword, categoryId };
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; locationVersion.current++; detailController.current?.abort(); addressController.current?.abort(); }; }, []);
 
   useEffect(() => {
     const controller = new AbortController(); setCategoryError("");
@@ -52,100 +57,133 @@ export function NearbyDiscoveryPage() {
   }, [api, categoryReload]);
 
   useEffect(() => {
-    detailController.current?.abort(); setSelected(null); setDetailLoading(false); setDetailError("");
-    setResults([]); setLoadedAt(null); setError("");
+    detailController.current?.abort(); setSelected(null); setSelectedId(null); setDetailLoading(false); setDetailError("");
+    setResults([]); setError("");
     if (!query) { setLoading(false); return; }
-    const controller = new AbortController(); setLoading(true); setInvalidField(undefined);
-    api.search(query, controller.signal).then(value => { if (!controller.signal.aborted) { setResults(value); setLoadedAt(new Date()); } })
-      .catch(e => { if (!controller.signal.aborted) { setError(e instanceof Error ? e.message : "Không thể tìm dịch vụ."); if (e instanceof DiscoveryError) setInvalidField(e.field); } })
+    const controller = new AbortController(); setLoading(true);
+    api.search(query, controller.signal).then(value => { if (!controller.signal.aborted) setResults(value); })
+      .catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Không thể tìm dịch vụ."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [api, query]);
 
-  function search(event: FormEvent) {
-    event.preventDefault(); setLocationError(""); setInvalidField(undefined);
-    const lat = Number(latitude), lon = Number(longitude);
-    if (!latitude.trim() || !Number.isFinite(lat) || lat < -90 || lat > 90) { setLocationError("Nhập vĩ độ hợp lệ từ -90 đến 90."); return; }
-    if (!longitude.trim() || !Number.isFinite(lon) || lon < -180 || lon > 180) { setLocationError("Nhập kinh độ hợp lệ từ -180 đến 180."); return; }
-    setQuery({ latitude: lat, longitude: lon, radiusMeters: radius, keyword: keyword.trim(), categoryId });
+  function chooseLocation(point: DiscoveryLocation) {
+    locationVersion.current++; setGpsBusy(false); setLocationError("");
+    addressController.current?.abort(); setAddressBusy(false); setAddresses([]); setAddressError(""); setAddressSearched(false);
+    setCenter(point); setAddress(point.label);
+    const latest = filters.current;
+    setQuery({ latitude: point.latitude, longitude: point.longitude, radiusMeters: latest.radius, keyword: latest.keyword.trim(), categoryId: latest.categoryId });
+  }
+  async function findAddress(event: FormEvent) {
+    event.preventDefault();
+    addressController.current?.abort(); const controller = new AbortController(); addressController.current = controller;
+    setAddressError(""); setAddresses([]); setAddressSearched(false);
+    if (address.trim().length < 3) { setAddressError("Nhập địa chỉ ít nhất 3 ký tự, ví dụ: Xuân Khánh, Cần Thơ."); return; }
+    setAddressBusy(true);
+    try { const found = await api.addresses(address.trim(), controller.signal); if (!controller.signal.aborted) { setAddresses(found); setAddressSearched(true); } }
+    catch (e) { if (!controller.signal.aborted) setAddressError(e instanceof Error ? e.message : "Chưa tìm được địa chỉ. Hãy chọn một điểm trên bản đồ."); }
+    finally { if (!controller.signal.aborted) setAddressBusy(false); }
   }
   function currentLocation() {
     setLocationError("");
-    if (!navigator.geolocation) { setLocationError("Trình duyệt không hỗ trợ vị trí. Hãy nhập tọa độ thủ công."); return; }
-    setGpsBusy(true); setQuery(null);
+    if (!navigator.geolocation) { setLocationError("Thiết bị chưa hỗ trợ định vị. Hãy tìm địa chỉ hoặc chọn một điểm trên bản đồ."); return; }
+    const version = ++locationVersion.current; setGpsBusy(true);
     navigator.geolocation.getCurrentPosition(position => {
-      if (!mounted.current) return;
-      const lat = Number(position.coords.latitude.toFixed(6)), lon = Number(position.coords.longitude.toFixed(6));
-      setLatitude(String(lat)); setLongitude(String(lon)); setGpsBusy(false);
-      setQuery({ latitude: lat, longitude: lon, radiusMeters: radius, keyword: keyword.trim(), categoryId });
-    }, failure => {
-      if (!mounted.current) return;
-      setGpsBusy(false); setLocationError(failure.code === 1 ? "Bạn chưa cho phép truy cập vị trí. Nhập tọa độ bên dưới hoặc cấp quyền rồi thử lại."
-        : "Chưa lấy được vị trí hiện tại. Hãy thử lại hoặc nhập tọa độ thủ công.");
+      if (!mounted.current || version !== locationVersion.current) return;
+      chooseLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude, label: "Vị trí hiện tại của bạn" });
+    }, () => {
+      if (!mounted.current || version !== locationVersion.current) return;
+      setGpsBusy(false); setLocationError("Chưa lấy được vị trí. Bạn có thể cấp quyền định vị, tìm địa chỉ hoặc chọn điểm trên bản đồ.");
     }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 });
+  }
+  function search(event: FormEvent) {
+    event.preventDefault();
+    if (!center) { setLocationError("Hãy tìm địa chỉ, dùng vị trí của bạn hoặc chọn một điểm trên bản đồ trước."); return; }
+    setQuery({ latitude: center.latitude, longitude: center.longitude, radiusMeters: radius, keyword: keyword.trim(), categoryId });
+  }
+  function filterCategory(value: string) {
+    setCategoryId(value); if (query) setQuery({ ...query, categoryId: value });
   }
   async function openDetails(id: string) {
     detailController.current?.abort(); const controller = new AbortController(); detailController.current = controller;
-    setSelected(null); setDetailLoading(true); setDetailError(""); setContactMessage("");
+    setSelectedId(id); setSelected(null); setDetailLoading(true); setDetailError(""); setContactMessage(""); setMobileView("list");
     try { const service = await api.detail(id, controller.signal); if (!controller.signal.aborted) setSelected(service); }
     catch (e) {
       if (!controller.signal.aborted) {
-        setDetailError(e instanceof DiscoveryError && e.status === 404 ? "Dịch vụ không còn công khai hoặc đã ngừng hoạt động. Hãy làm mới kết quả."
-          : e instanceof Error ? e.message : "Không tải được chi tiết dịch vụ.");
-        if (e instanceof DiscoveryError && e.status === 404) setResults(value => value.filter(s => s.id !== id));
+        setDetailError(e instanceof DiscoveryError && e.status === 404 ? "Dịch vụ đã ẩn hoặc ngừng hoạt động. Hãy làm mới kết quả." : "Chưa tải được chi tiết. Hãy thử chọn lại dịch vụ.");
+        if (e instanceof DiscoveryError && e.status === 404) { setResults(value => value.filter(s => s.id !== id)); setSelectedId(null); }
       }
     } finally { if (!controller.signal.aborted) setDetailLoading(false); }
   }
-  function closeDetails() { detailController.current?.abort(); setSelected(null); setDetailLoading(false); setDetailError(""); }
-  function position(service: DiscoveryService) {
-    if (!query) return { x: 160, y: 160 };
-    const deltaLongitude = ((service.longitude - query.longitude + 540) % 360) - 180;
-    const east = deltaLongitude * Math.cos(query.latitude * Math.PI / 180) * 111195;
-    const north = (service.latitude - query.latitude) * 111195;
-    return { x: 160 + Math.max(-135, Math.min(135, east / query.radiusMeters * 130)), y: 160 - Math.max(-135, Math.min(135, north / query.radiusMeters * 130)) };
+  function closeDetails() { detailController.current?.abort(); setSelected(null); setSelectedId(null); setDetailLoading(false); setDetailError(""); }
+  async function copyPhone(phone: string) {
+    try { await navigator.clipboard.writeText(phone); if (mounted.current) setContactMessage("Đã sao chép số điện thoại."); }
+    catch { if (mounted.current) setContactMessage("Bạn có thể chọn số điện thoại ở trên để sao chép thủ công."); }
   }
 
   return <div className="space-y-5 text-[#123B35]">
-    <header><p className="text-sm font-semibold text-[#146C5C]">FE-15 · Dịch vụ địa phương</p><h1 className="mt-1 text-2xl font-bold">Khám phá dịch vụ gần bạn</h1><p className="mt-2 text-sm text-slate-600">Tìm dịch vụ đã công khai từ nhà cung cấp được duyệt trên SmartLiving.</p></header>
-    <section className={panelClass}>
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-bold">Chọn vị trí tìm kiếm</h2><button type="button" className={buttonClass} disabled={gpsBusy} onClick={currentLocation}>{gpsBusy ? "Đang lấy vị trí…" : "Dùng vị trí hiện tại"}</button></div>
-      <p className="mt-2 text-sm text-slate-600">Bạn có thể nhập tọa độ thủ công nếu không dùng GPS. Vị trí chỉ dùng để tìm kiếm, không lưu vào hồ sơ.</p>
-      {locationError && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-amber-900">{locationError}</p>}
-      <form onSubmit={search} className="mt-4 space-y-4"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-sm">Vĩ độ *<input type="number" step="any" min="-90" max="90" required disabled={gpsBusy} aria-invalid={invalidField === "latitude"} className={fieldClass} placeholder="Ví dụ: 10.0305" value={latitude} onChange={e => setLatitude(e.target.value)} /></label>
-        <label className="text-sm">Kinh độ *<input type="number" step="any" min="-180" max="180" required disabled={gpsBusy} aria-invalid={invalidField === "longitude"} className={fieldClass} placeholder="Ví dụ: 105.7679" value={longitude} onChange={e => setLongitude(e.target.value)} /></label>
-        <label className="text-sm">Bán kính<select className={fieldClass} disabled={gpsBusy} value={radius} onChange={e => { const value = Number(e.target.value); setRadius(value); if (query) setQuery({ ...query, radiusMeters: value }); }}><option value={500}>500 m</option><option value={1000}>1 km</option><option value={2000}>2 km</option><option value={5000}>5 km</option></select></label>
-        <label className="text-sm sm:col-span-2">Từ khóa<input maxLength={100} className={fieldClass} placeholder="Tên dịch vụ, nhà cung cấp hoặc mô tả…" value={keyword} onChange={e => setKeyword(e.target.value)} /></label>
-        <label className="text-sm">Danh mục<select className={fieldClass} disabled={gpsBusy || !!categoryError} value={categoryId} onChange={e => { const value = e.target.value; setCategoryId(value); if (query) setQuery({ ...query, categoryId: value }); }}><option value="">Tất cả danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      </div><div className="flex flex-wrap items-center gap-3"><button className={primaryClass} disabled={gpsBusy || loading}>Tìm dịch vụ</button>
-        {query && <button type="button" className={buttonClass} disabled={loading || gpsBusy} onClick={() => setQuery({ ...query })}>Làm mới kết quả</button>}
-        <span className="text-sm text-slate-500">Kết quả sắp xếp theo khoảng cách tăng dần.</span></div></form>
-      {categoryError && <div role="alert" className="mt-3 text-sm text-amber-900">{categoryError} <button className="underline" onClick={() => setCategoryReload(v => v + 1)}>Tải lại danh mục</button></div>}
+    <header className="flex flex-wrap items-end justify-between gap-3"><div>
+      <p className="text-xs font-bold uppercase tracking-widest text-[#146C5C]">Tiện ích quanh nhà</p>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight">Dịch vụ gần bạn</h1>
+      <p className="mt-2 text-sm text-slate-500">Tìm đúng dịch vụ, kết nối ngay với nhà cung cấp trong khu vực.</p>
+    </div><span className="rounded-full bg-[#DDF5EA] px-3 py-2 text-xs font-semibold text-[#146C5C]">Dịch vụ trên SmartLiving</span></header>
+
+    <section className={panel} aria-label="Chọn khu vực tìm kiếm">
+      <form onSubmit={findAddress} className="flex flex-wrap items-end gap-3">
+        <label className="min-w-[180px] flex-1 text-sm font-semibold">Bạn muốn tìm quanh đâu?
+          <input className={`${input} mt-2`} maxLength={180} minLength={3} required placeholder="Nhập địa chỉ, phường hoặc thành phố…" value={address}
+            onChange={e => { addressController.current?.abort(); setAddressBusy(false); setAddress(e.target.value); setAddresses([]); setAddressSearched(false); setAddressError(""); }} />
+        </label>
+        <button className={primary} disabled={addressBusy}>{addressBusy ? "Đang tìm địa điểm…" : "Tìm địa điểm"}</button>
+        <button type="button" className={button} disabled={gpsBusy} onClick={currentLocation}>{gpsBusy ? "Đang định vị…" : "◎ Vị trí của tôi"}</button>
+      </form>
+      <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-slate-500"><p>Hoặc bấm một điểm trên bản đồ. Địa chỉ chỉ được tìm khi bạn bấm nút.</p><a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">Địa chỉ © OpenStreetMap contributors</a></div>
+      {addressError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{addressError}</p>}
+      {locationError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{locationError}</p>}
+      {addresses.length > 0 && <ul aria-label="Địa điểm tìm được" className="mt-3 divide-y rounded-xl border border-[#D5E5DD]">{addresses.map(item => <li key={item.id}><button type="button" onClick={() => chooseLocation(item)} className="w-full px-4 py-3 text-left text-sm hover:bg-[#F4F8F6]">{item.label}</button></li>)}</ul>}
+      {addressSearched && addresses.length === 0 && <p role="status" className="mt-3 text-sm text-slate-600">Chưa thấy địa chỉ này. Thử thêm tên tỉnh/thành phố hoặc chọn điểm trên bản đồ.</p>}
+      {center && <div className="mt-4 flex items-start gap-2 rounded-xl bg-[#F0F8F4] p-3 text-sm"><span className="text-[#146C5C]">●</span><p><span className="text-slate-500">Đang tìm quanh: </span><strong>{center.label}</strong></p></div>}
     </section>
-    {!query ? <section className={panelClass}><h2 className="font-bold">Bắt đầu tìm dịch vụ</h2><p className="mt-2 text-sm text-slate-600">Chọn vị trí hiện tại hoặc nhập vĩ độ và kinh độ, sau đó bấm Tìm dịch vụ.</p></section>
-      : <section aria-live="polite" className={panelClass}><h2 className="text-lg font-bold">{loading ? "Đang tìm dịch vụ…" : error ? "Chưa tải được kết quả" : `${results.length} dịch vụ phù hợp`}</h2>
-        <p className="mt-1 text-sm text-slate-600">Tâm tìm kiếm: {query.latitude}, {query.longitude} · Bán kính {distanceLabel(query.radiusMeters)}{query.keyword ? ` · Từ khóa: ${query.keyword}` : ""}</p>
-        {loadedAt && !loading && !error && <p className="mt-1 text-xs text-slate-500">Tải lúc {loadedAt.toLocaleTimeString("vi-VN")} · Nguồn: dịch vụ đăng ký trên SmartLiving</p>}
-        {error && <div role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-red-800">{error}{invalidField && <p>Trường: {invalidField}</p>}<button className="mt-2 underline" onClick={() => setQuery({ ...query })}>Thử lại</button></div>}
-        {!loading && !error && results.length === 0 && <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm">Không tìm thấy dịch vụ phù hợp. Thử tăng bán kính, bỏ từ khóa hoặc chọn danh mục khác.</p>}
-        {!loading && !error && results.length > 0 && <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <ol className="space-y-3">{results.map((s, index) => <li key={s.id}><article className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold text-[#146C5C]">{index + 1}. {s.categoryName} · {distanceLabel(s.distanceMeters)}</p><h3 className="mt-1 text-lg font-bold">{s.name}</h3><p className="mt-1 text-sm">{s.providerName}</p></div><button className={buttonClass} onClick={() => void openDetails(s.id)}>Xem chi tiết</button></div><p className="mt-2 text-sm text-slate-600">{s.address}</p><p className="mt-2 text-sm font-semibold">{price(s)}</p>{s.openingHours && <p className="mt-1 text-sm text-slate-600">Giờ hoạt động: {s.openingHours}</p>}</article></li>)}</ol>
-          <aside className="w-full max-w-sm self-start rounded-xl bg-slate-50 p-3"><h3 className="text-sm font-bold">Sơ đồ vị trí tương đối</h3><p className="mt-1 text-xs text-slate-500">Bắc ở trên. Bấm số để xem dịch vụ. Đây là sơ đồ theo tọa độ, không phải bản đồ đường đi.</p>
-            <svg viewBox="0 0 320 320" className="mt-3 h-72 w-full" role="group" aria-label="Vị trí dịch vụ so với tâm tìm kiếm"><circle cx="160" cy="160" r="130" fill="white" stroke="#CBD5E1" /><circle cx="160" cy="160" r="65" fill="none" stroke="#E2E8F0" /><path d="M160 20V300M20 160H300" stroke="#E2E8F0" /><text x="160" y="14" textAnchor="middle" fontSize="12">Bắc</text><circle cx="160" cy="160" r="5" fill="#2563EB" />
-              {results.map((s, index) => { const p = position(s); return <g key={s.id} role="button" tabIndex={0} aria-label={`Xem ${s.name}`} onClick={() => void openDetails(s.id)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetails(s.id); } }} className="cursor-pointer"><circle cx={p.x} cy={p.y} r="12" fill="#146C5C" stroke="white" strokeWidth="2" /><text x={p.x} y={p.y + 4} textAnchor="middle" fontSize="10" fill="white">{index + 1}</text></g>; })}</svg><p className="text-xs text-slate-600">Chấm xanh dương: tâm tìm kiếm. Số xanh lá: dịch vụ trong danh sách.</p>
-          </aside>
-        </div>}
-      </section>}
-    {(selected || detailLoading || detailError) && <section ref={detailSection} aria-label="Chi tiết dịch vụ" className={panelClass}><div className="flex justify-between gap-3"><h2 className="text-xl font-bold">{selected?.name ?? "Chi tiết dịch vụ"}</h2><button className={buttonClass} onClick={closeDetails}>Đóng chi tiết</button></div>
-      {detailLoading && <p role="status" className="mt-3">Đang kiểm tra trạng thái và tải chi tiết…</p>}
-      {detailError && <p role="alert" className="mt-3 text-red-800">{detailError}</p>}
-      {selected && <><p className="mt-2 text-sm text-[#146C5C]">{selected.categoryName} · Nguồn SmartLiving</p><dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">{[["Nhà cung cấp", selected.providerName], ["Địa chỉ", selected.address], ["Mô tả", selected.description ?? "Chưa bổ sung"], ["Giá tham khảo", price(selected)], ["Giờ hoạt động", selected.openingHours ?? "Liên hệ nhà cung cấp"], ["Số điện thoại", selected.phone || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
-        <div className="mt-5 flex flex-wrap gap-3">{phoneLink(selected.phone) && <a className={primaryClass} href={phoneLink(selected.phone)!}>Gọi nhà cung cấp</a>}
-          {selected.phone && <button className={buttonClass} onClick={() => { void navigator.clipboard?.writeText(selected.phone).then(() => setContactMessage("Đã sao chép số điện thoại.")).catch(() => setContactMessage("Không sao chép được. Bạn có thể chọn số điện thoại ở trên để sao chép thủ công.")); if (!navigator.clipboard) setContactMessage("Hãy chọn số điện thoại ở trên để sao chép thủ công."); }}>Sao chép số điện thoại</button>}
-          <a href={mapsLink(selected)} target="_blank" rel="noreferrer" className={buttonClass}>Mở vị trí trên Google Maps</a>
-          {imageLink(selected.imageUrl) && <a href={imageLink(selected.imageUrl)!} target="_blank" rel="noreferrer" className={buttonClass}>Xem ảnh dịch vụ</a>}
-        </div>{contactMessage && <p role="status" className="mt-3 text-sm">{contactMessage}</p>}<p className="mt-3 text-xs text-slate-500">Nút gọi mở ứng dụng điện thoại của thiết bị; SmartLiving không tự thực hiện cuộc gọi. Giá và chất lượng dịch vụ do nhà cung cấp chịu trách nhiệm.</p></>}
-    </section>}
-    <p className="text-xs text-slate-500">Trang này hiển thị dịch vụ đăng ký trên SmartLiving. Địa điểm bên ngoài từ Google Places chưa được tích hợp.</p>
+
+    <section className="space-y-4" aria-label="Lọc dịch vụ">
+      <form onSubmit={search} className="flex flex-wrap gap-3">
+        <label className="min-w-[180px] flex-1"><span className="sr-only">Từ khóa dịch vụ</span><input className={input} value={keyword} maxLength={100} onChange={e => setKeyword(e.target.value)} placeholder="Bạn cần giặt ủi, sửa chữa hay dịch vụ gì?" /></label>
+        <label><span className="sr-only">Bán kính</span><select className={input} value={radius} onChange={e => { const value = Number(e.target.value); setRadius(value); if (query) setQuery({ ...query, radiusMeters: value }); }}><option value={500}>Trong 500 m</option><option value={1000}>Trong 1 km</option><option value={2000}>Trong 2 km</option><option value={5000}>Trong 5 km</option></select></label>
+        <button className={primary} disabled={loading}>Tìm dịch vụ</button>
+      </form>
+      <div className="flex flex-wrap gap-2" aria-label="Danh mục dịch vụ"><button type="button" aria-pressed={!categoryId} onClick={() => filterCategory("")} className={!categoryId ? primary : button}>Tất cả</button>{categories.map(c => <button key={c.id} type="button" aria-pressed={categoryId === c.id} onClick={() => filterCategory(c.id)} className={categoryId === c.id ? primary : button}>{c.name}</button>)}</div>
+      {categoryError && <p role="alert" className="text-sm text-amber-800">{categoryError} <button className="underline" onClick={() => setCategoryReload(value => value + 1)}>Tải lại</button></p>}
+    </section>
+
+    <div className="flex gap-2 lg:hidden" aria-label="Chế độ xem"><button className={mobileView === "list" ? primary : button} aria-pressed={mobileView === "list"} onClick={() => setMobileView("list")}>Danh sách</button><button className={mobileView === "map" ? primary : button} aria-pressed={mobileView === "map"} onClick={() => setMobileView("map")}>Bản đồ</button></div>
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(280px,0.85fr)_minmax(0,1.3fr)]">
+      <div className={`min-w-0 space-y-4 lg:block ${mobileView === "list" ? "block" : "hidden"}`}>
+        {(selected || detailLoading || detailError) && <section className={panel} aria-label="Chi tiết dịch vụ">
+          <div className="flex items-start justify-between gap-3"><h2 className="text-xl font-bold">{selected?.name ?? "Chi tiết dịch vụ"}</h2><button className="text-sm underline" onClick={closeDetails}>Đóng</button></div>
+          {detailLoading && <p role="status" className="mt-3 text-sm">Đang tải chi tiết…</p>}
+          {detailError && <p role="alert" className="mt-3 text-sm text-red-700">{detailError}</p>}
+          {selected && <>
+            {imageLink(selected.imageUrl) && <img src={imageLink(selected.imageUrl)!} alt={selected.name} className="mt-4 h-40 w-full rounded-xl object-cover" onError={e => { e.currentTarget.hidden = true; }} />}
+            <p className="mt-3 text-sm font-semibold text-[#146C5C]">{selected.categoryName}</p><p className="mt-1 text-sm">{selected.providerName}</p>
+            <dl className="mt-4 space-y-3 text-sm">{[["Địa chỉ", selected.address], ["Giá tham khảo", price(selected)], ["Giờ hoạt động", selected.openingHours ?? "Liên hệ nhà cung cấp"], ["Mô tả", selected.description ?? "Chưa bổ sung"], ["Điện thoại", selected.phone || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
+            <div className="mt-5 flex flex-wrap gap-2">{phoneLink(selected.phone) && <a href={phoneLink(selected.phone)!} className={primary}>Gọi nhà cung cấp</a>}<a className={button} target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${selected.latitude},${selected.longitude}`)}`}>Chỉ đường</a>{selected.phone && <button className="text-sm underline" onClick={() => void copyPhone(selected.phone)}>Sao chép số điện thoại</button>}</div>
+            {contactMessage && <p role="status" className="mt-3 text-sm text-[#146C5C]">{contactMessage}</p>}
+          </>}
+        </section>}
+        <section className={panel} aria-live="polite">
+          <div className="flex items-start justify-between gap-2"><h2 className="text-lg font-bold">{!query ? "Khám phá quanh bạn" : loading ? "Đang tìm dịch vụ…" : error ? "Chưa tải được kết quả" : `${results.length} dịch vụ phù hợp`}</h2>{query && <button className="text-xs underline disabled:opacity-50" disabled={loading} onClick={() => setQuery({ ...query })}>Làm mới</button>}</div>
+          <p className="mt-2 text-xs text-slate-500">Gần nhất trước · Khoảng cách đường chim bay{query?.keyword ? ` · Từ khóa: ${query.keyword}` : ""}</p>
+          {!query && <p className="mt-5 rounded-xl bg-[#F4F8F6] p-4 text-sm text-slate-600">Tìm một địa chỉ, dùng vị trí của bạn hoặc chọn điểm trên bản đồ để xem dịch vụ gần đó.</p>}
+          {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-2 underline" onClick={() => setQuery(query ? { ...query } : null)}>Thử lại</button></div>}
+          {query && !loading && !error && results.length === 0 && <div className="mt-5 rounded-xl bg-[#F4F8F6] p-4 text-sm text-slate-600"><p>Chưa có dịch vụ phù hợp quanh vị trí này.</p><p className="mt-2">Thử tăng bán kính, đổi danh mục hoặc bỏ từ khóa.</p></div>}
+          {!loading && !error && <ol className="mt-4 space-y-3">{results.map(s => <li key={s.id}><article className={`rounded-xl border p-4 transition ${selectedId === s.id ? "border-[#18B878] bg-[#F0F8F4]" : "border-[#E1E9E6] hover:border-[#18B878]"}`}><div className="flex items-start justify-between gap-2"><span className="rounded-full bg-[#DDF5EA] px-2 py-1 text-xs font-semibold text-[#146C5C]">{s.categoryName}</span><span className="whitespace-nowrap text-xs text-slate-500">{distance(s.distanceMeters)}</span></div><h3 className="mt-3 font-bold">{s.name}</h3><p className="mt-1 text-sm text-slate-500">{s.providerName}</p><p className="mt-2 text-xs leading-relaxed text-slate-500">{s.address}</p><p className="mt-3 text-sm font-semibold">{price(s)}</p><button className="mt-3 text-sm font-bold text-[#146C5C] underline" onClick={() => void openDetails(s.id)}>Xem chi tiết</button></article></li>)}</ol>}
+        </section>
+      </div>
+      <div className={`min-w-0 lg:sticky lg:top-5 lg:block ${mobileView === "map" ? "block" : "hidden"}`}>
+        <DiscoveryMap center={center} radius={radius} services={results} selectedId={selectedId} onPick={chooseLocation} onSelect={id => void openDetails(id)} />
+        <p className="mt-3 px-1 text-xs leading-relaxed text-slate-500">Chấm xanh dương: vị trí tìm kiếm · Ghim xanh: nhà cung cấp · Số trên ghim: nhiều dịch vụ cùng địa điểm.</p>
+      </div>
+    </div>
+    <p className="text-xs leading-relaxed text-slate-500">Dịch vụ do nhà cung cấp đăng và được duyệt trên SmartLiving. Bản đồ đường phố không đồng nghĩa mọi cửa hàng trên bản đồ đều là đối tác của hệ thống.</p>
   </div>;
 }

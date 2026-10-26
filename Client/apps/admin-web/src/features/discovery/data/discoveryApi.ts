@@ -1,5 +1,5 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
-import { DiscoveryError, type DiscoveryService, type NearbySearchParams, type DiscoveryCategory } from "../domain/discovery";
+import { DiscoveryError, type DiscoveryService, type NearbySearchParams, type DiscoveryCategory, type DiscoveryAddress } from "../domain/discovery";
 
 export function discoveryApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
   async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -12,6 +12,7 @@ export function discoveryApi(authFetch: (input: string, init?: RequestInit) => P
     return payload.data as T;
   }
   return {
+    addresses: (query: string, signal?: AbortSignal) => request<DiscoveryAddress[]>(`discovery/addresses?${new URLSearchParams({ query })}`, signal),
     search: (params: NearbySearchParams, signal?: AbortSignal) => {
       const query = new URLSearchParams({ latitude: String(params.latitude), longitude: String(params.longitude), radiusMeters: String(params.radiusMeters) });
       if (params.keyword.trim()) query.set("keyword", params.keyword.trim());

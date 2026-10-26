@@ -6,4 +6,6 @@ export interface DiscoveryService {
 }
 export interface NearbySearchParams { latitude: number; longitude: number; radiusMeters: number; keyword: string; categoryId: string }
 export interface DiscoveryCategory { id: string; name: string; isActive: boolean; sortOrder: number }
+export interface DiscoveryLocation { latitude: number; longitude: number; label: string }
+export interface DiscoveryAddress extends DiscoveryLocation { id: string }
 export class DiscoveryError extends Error { constructor(message: string, public status: number, public field?: string) { super(message); } }

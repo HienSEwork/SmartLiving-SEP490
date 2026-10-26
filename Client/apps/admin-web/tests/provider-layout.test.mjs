@@ -8,7 +8,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 // Exercise the real App routes, role guard, Sidebar and feature page shells.
-// Only the session is a fixture; server rendering performs no API or DB writes.
+// Session is a fixture; the Leaflet DOM widget is tested in-browser rather than server-rendered.
+// These tests perform no API or DB writes.
 const appRoot = fileURLToPath(new URL("../", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "smartliving-provider-layout-"));
 after(async () => {
@@ -44,6 +45,7 @@ const result = await build({
         return renderToString(React.createElement(MemoryRouter, {initialEntries: [path]}, React.createElement(App)));
       }
       export {navForRole};
+      export {discoveryApi} from "./src/features/discovery/data/discoveryApi";
     `,
     resolveDir: appRoot,
     loader: "tsx",
@@ -54,13 +56,14 @@ const result = await build({
     name: "fixture-session",
     setup(builder) {
       builder.onResolve({ filter: /(?:^layout-test-session$|(?:^|\/)AuthProvider$)/ }, () => ({ path: "session", namespace: "fixture" }));
-      builder.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({ contents: sessionFixture, loader: "js" }));
+      builder.onResolve({ filter: /\/widgets\/DiscoveryMap$/ }, () => ({ path: "map", namespace: "fixture" }));
+      builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: args.path === "map" ? "export function DiscoveryMap() { return null; }" : sessionFixture, loader: "js" }));
     },
   }],
 });
 const bundlePath = join(temporary, "layout.cjs");
 await writeFile(bundlePath, result.outputFiles[0].contents);
-const { render, navForRole } = createRequire(import.meta.url)(bundlePath);
+const { render, navForRole, discoveryApi } = createRequire(import.meta.url)(bundlePath);
 
 for (const [role, path, heading] of [
   ["ADMIN", "/providers", "Hồ sơ nhà cung cấp"],
@@ -99,7 +102,7 @@ test("owner keeps the existing local-service catalogue in the portal", () => {
 test("resident discovery retains its sidebar without provider management links", () => {
   const html = render("RESIDENT", "/discovery");
   assert.match(html, /aria-label="Main Navigation"/);
-  assert.ok(html.includes("Khám phá dịch vụ gần bạn"));
+  assert.ok(html.includes("Dịch vụ gần bạn"));
   assert.ok(!html.includes('href="/providers"'));
   assert.ok(!html.includes('href="/local-services"'));
 });
@@ -111,4 +114,44 @@ test("anonymous users cannot render protected provider pages", () => {
     assert.ok(!html.includes("Hồ sơ doanh nghiệp của tôi"));
     assert.ok(!html.includes("Dịch vụ của tôi"));
   }
+});
+
+test("discovery offers address and GPS without coordinate inputs or invented results", () => {
+  const html = render("RESIDENT", "/discovery");
+  for (const label of ["Bạn muốn tìm quanh đâu?", "Tìm địa điểm", "Vị trí của tôi", "Danh sách", "Tìm dịch vụ"]) assert.ok(html.includes(label));
+  assert.ok(!html.includes('type="number"'));
+  assert.ok(!html.includes("Vĩ độ")); assert.ok(!html.includes("Kinh độ"));
+  assert.ok(!html.includes("Sơ đồ vị trí tương đối"));
+  assert.ok(html.includes("OpenStreetMap contributors"));
+  assert.ok(!html.includes("Giặt ủi Sạch Thơm"));
+});
+
+test("address lookup uses the shared gateway, encodes queries and forwards cancellation", async () => {
+  const calls = []; const abort = new AbortController();
+  const api = discoveryApi(async (url, options) => {
+    calls.push({ url, options });
+    return new Response(JSON.stringify({ success: true, data: [{ id: "node:42", label: "Cần Thơ", latitude: 10, longitude: 105 }] }));
+  });
+  assert.equal(calls.length, 0);
+  const addresses = await api.addresses("Xuân Khánh & Cần Thơ", abort.signal);
+  assert.equal(calls.length, 1);
+  const url = new URL(calls[0].url);
+  assert.equal(url.origin, "http://localhost:8088");
+  assert.equal(url.pathname, "/api/v1/discovery/addresses");
+  assert.equal(url.searchParams.get("query"), "Xuân Khánh & Cần Thơ");
+  assert.equal(calls[0].options.signal, abort.signal);
+  assert.equal(addresses[0].id, "node:42");
+});
+
+test("geocoder outage remains an error rather than a fabricated location", async () => {
+  const api = discoveryApi(async () => new Response(JSON.stringify({ success: false, message: "Chọn điểm trên bản đồ" }), { status: 503 }));
+  await assert.rejects(api.addresses("Cần Thơ"), error => error.status === 503 && error.message === "Chọn điểm trên bản đồ");
+});
+
+test("nearby search keeps coordinate, keyword, radius and category filters", async () => {
+  let target;
+  const api = discoveryApi(async url => { target = new URL(url); return new Response(JSON.stringify({ success: true, data: [] })); });
+  await api.search({ latitude: 10.0305, longitude: 105.7679, radiusMeters: 2000, keyword: "giặt", categoryId: "category-id" });
+  assert.equal(target.pathname, "/api/v1/discovery/nearby");
+  for (const [key, value] of Object.entries({ latitude: "10.0305", longitude: "105.7679", radiusMeters: "2000", keyword: "giặt", categoryId: "category-id" })) assert.equal(target.searchParams.get(key), value);
 });
