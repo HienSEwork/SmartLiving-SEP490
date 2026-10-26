@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AVAILABILITY_LABEL,
   PRIORITY_LABEL,
@@ -75,6 +76,18 @@ export function TechnicianTasksPage() {
     });
   }, [api, progress, priority]);
   useEffect(loadTasks, [loadTasks]);
+
+  // `?request=<id>` (e.g. from a notification link) opens the task of that maintenance request once tasks are loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRequest = searchParams.get("request");
+  useEffect(() => {
+    const task = linkedRequest ? tasks?.find((t) => t.requestId === linkedRequest) : undefined;
+    if (task) setTaskId(task.id);
+  }, [linkedRequest, tasks]);
+  const closeTask = () => {
+    setTaskId(null);
+    if (linkedRequest) setSearchParams({}, { replace: true });
+  };
 
   const loadSide = useCallback(() => {
     api.myHistory().then(setHistory).catch(() => setHistory([]));
@@ -241,7 +254,7 @@ export function TechnicianTasksPage() {
         </Card>
       )}
 
-      {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={() => setTaskId(null)} onChanged={done} />}
+      {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={closeTask} onChanged={done} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
   );

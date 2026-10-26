@@ -35,7 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Tài khoản",
     description: "Hồ sơ, bảo mật và thông báo (mở từ menu ảnh đại diện).",
     items: [
-      { to: "/profile", label: "Hồ sơ của tôi", code: "FE-02", summary: "Thông tin cá nhân, ảnh đại diện và giấy tờ tuỳ thân.", customPage: true, accountMenu: true },
+      { to: "/profile", label: "Hồ sơ của tôi", code: "FE-02", summary: "Thông tin cá nhân, ảnh đại diện và giấy tờ tuỳ thân.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
       { to: "/account/password", label: "Đổi mật khẩu", code: "FE-01", summary: "Cập nhật mật khẩu tài khoản.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
       { to: "/notifications", label: "Thông báo", code: "FE-19", summary: "Hoá đơn, thanh toán, bảo trì và thông báo chung.", roles: EVERY_PORTAL_ROLE, customPage: true, accountMenu: true },
     ],

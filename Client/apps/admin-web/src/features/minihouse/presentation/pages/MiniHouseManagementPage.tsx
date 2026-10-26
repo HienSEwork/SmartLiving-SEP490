@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth/presentation/AuthProvider";
 import {
@@ -264,6 +264,20 @@ export function MiniHouseManagementPage() {
     } finally {
       setLoadingDocs(false);
     }
+  }
+
+  // `?house=<id>` (e.g. from a notification link) opens that Mini-House's documents & verification once the list is loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedHouse = searchParams.get("house");
+  useEffect(() => {
+    const house = linkedHouse ? miniHouses.find((h) => h.id === linkedHouse) : undefined;
+    if (house && docsModalHouse?.id !== house.id) openDocsModal(house);
+    // openDocsModal is recreated each render; only react to the link and the loaded list.
+  }, [linkedHouse, miniHouses]);
+
+  function closeDocsModal() {
+    setDocsModalHouse(null);
+    if (linkedHouse) setSearchParams({}, { replace: true });
   }
 
   async function handleUploadDoc(e: FormEvent) {
@@ -823,7 +837,7 @@ export function MiniHouseManagementPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setDocsModalHouse(null)}
+                onClick={closeDocsModal}
                 className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 ✕
