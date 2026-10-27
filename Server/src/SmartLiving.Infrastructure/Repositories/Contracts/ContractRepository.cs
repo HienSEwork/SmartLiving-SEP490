@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 
@@ -6,4 +7,24 @@ namespace SmartLiving.Infrastructure.Repositories;
 public sealed class ContractRepository(SmartLivingDbContext context)
     : GenericRepository<RentalContract>(context), IContractRepository
 {
+    public Task<bool> HasOverlappingActiveAsync(Guid roomId, DateOnly startDate, DateOnly endDate, Guid? excludeId, CancellationToken cancellationToken) =>
+        Set.AnyAsync(c => c.RoomId == roomId && c.Status == ContractStatus.Active
+            && c.StartDate <= endDate && startDate <= c.EndDate
+            && (!excludeId.HasValue || c.Id != excludeId.Value), cancellationToken);
+
+    public Task<bool> HasActiveForRoomAsync(Guid roomId, CancellationToken cancellationToken) =>
+        Set.AnyAsync(c => c.RoomId == roomId && c.Status == ContractStatus.Active, cancellationToken);
+
+    public async Task<int> MaxSequenceForYearAsync(int year, CancellationToken cancellationToken)
+    {
+        var prefix = $"HD-{year}-";
+        var numbers = await Set.AsNoTracking()
+            .Where(c => c.ContractNo.StartsWith(prefix))
+            .Select(c => c.ContractNo)
+            .ToListAsync(cancellationToken);
+        return numbers
+            .Select(n => int.TryParse(n[prefix.Length..], out var seq) ? seq : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+    }
 }

@@ -98,8 +98,6 @@ export function PaymentConfirmationPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Cổng Thanh toán Tự động</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-23</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
             Sổ Quỹ & Đối Soát Thanh Toán
@@ -144,7 +142,7 @@ export function PaymentConfirmationPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-[#102A43]">{totalCollected.toLocaleString()} đ</div>
+          <div className="mt-3 text-2xl font-extrabold text-[#102A43]">{totalCollected.toLocaleString("vi-VN")} đ</div>
           <div className="mt-1 text-xs text-[#60758A]">Tiền thực tế đã vào tài khoản</div>
         </div>
 
@@ -291,7 +289,7 @@ export function PaymentConfirmationPage() {
 
                     <td className="py-3 px-4">
                       <div className="text-sm font-extrabold text-[#126B57]">
-                        {p.amount.toLocaleString()} đ
+                        {p.amount.toLocaleString("vi-VN")} đ
                       </div>
                     </td>
 

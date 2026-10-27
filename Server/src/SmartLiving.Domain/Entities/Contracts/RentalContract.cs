@@ -37,10 +37,35 @@ public sealed class RentalContract
 
     public RentalContract(Guid id, string contractNo, Guid miniHouseId, Guid roomId, Guid residentId,
         DateOnly startDate, DateOnly endDate, decimal monthlyRent, decimal depositAmount, int paymentDueDay,
-        Guid createdBy, DateTime now)
+        Guid createdBy, DateTime now, string? terms = null, Guid? renewedFromId = null, string status = ContractStatus.Draft)
     {
         Id = id; ContractNo = contractNo; MiniHouseId = miniHouseId; RoomId = roomId; ResidentId = residentId;
         StartDate = startDate; EndDate = endDate; MonthlyRent = monthlyRent; DepositAmount = depositAmount;
         PaymentDueDay = paymentDueDay; CreatedBy = createdBy; CreatedAt = now; UpdatedAt = now;
+        Terms = terms; RenewedFromId = renewedFromId; Status = status;
+    }
+
+    /// <summary>UC-104: the deposit has been received; the contract takes effect.</summary>
+    public void Activate(decimal depositAmount, DateTime now)
+    {
+        DepositAmount = depositAmount;
+        Status = ContractStatus.Active;
+        UpdatedAt = now;
+    }
+
+    /// <summary>UC-105: replaced by a successor contract.</summary>
+    public void MarkRenewed(DateTime now)
+    {
+        Status = ContractStatus.Renewed;
+        UpdatedAt = now;
+    }
+
+    /// <summary>UC-106: ended early with a reason; no new bills are issued under it.</summary>
+    public void Terminate(string reason, DateTime now)
+    {
+        Status = ContractStatus.Terminated;
+        TerminationReason = reason;
+        TerminatedAt = now;
+        UpdatedAt = now;
     }
 }

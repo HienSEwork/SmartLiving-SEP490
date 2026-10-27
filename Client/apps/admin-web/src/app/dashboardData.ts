@@ -44,7 +44,7 @@ export function useDashboardData() {
       const [houses, invoices, contracts, payments, requests] = await Promise.allSettled([
         fetchMiniHouses({ myHouses: true }, token),
         fetchInvoices(),
-        fetchContracts(),
+        token ? fetchContracts(token) : Promise.resolve([]),
         fetchPayments(),
         maintenance.listRequests(),
       ]);
@@ -101,7 +101,7 @@ function summarize({ houses, invoices, contracts, payments, requests }: Dashboar
 
   const expiringContracts = contracts
     .map((c) => ({ ...c, daysLeft: Math.ceil((Date.parse(c.endDate) - today.getTime()) / DAY_MS) }))
-    .filter((c) => c.status === "EXPIRING_SOON" || (c.status === "ACTIVE" && c.daysLeft >= 0 && c.daysLeft <= EXPIRY_WINDOW_DAYS))
+    .filter((c) => c.status === "ACTIVE" && c.daysLeft >= 0 && c.daysLeft <= EXPIRY_WINDOW_DAYS)
     .sort((a, b) => a.daysLeft - b.daysLeft);
 
   const openRequests = requests

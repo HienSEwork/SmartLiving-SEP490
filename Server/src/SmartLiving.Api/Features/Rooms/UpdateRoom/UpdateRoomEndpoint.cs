@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Rooms;
 [ApiController]
 [Tags("Rooms")]
 [Route("api/v1/rooms")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class UpdateRoomEndpoint(UpdateRoomHandler handler) : ControllerBase
 {

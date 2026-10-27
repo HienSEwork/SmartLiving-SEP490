@@ -79,7 +79,7 @@ export function BusinessProfilePage() {
   return <main className="min-h-screen bg-[#F3F7F5] px-4 py-8 text-[#123B35]">
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><Link to="/" className="text-sm underline">SmartLiving</Link><h1 className="mt-2 text-2xl font-bold">Hồ sơ doanh nghiệp của tôi</h1><p className="text-sm text-slate-600">FE-17 · {user.email}</p></div>
+        <div><Link to="/" className="text-sm underline">SmartLiving</Link><h1 className="mt-2 text-2xl font-bold">Hồ sơ doanh nghiệp của tôi</h1><p className="text-sm text-slate-600">{user.email}</p></div>
         <button type="button" disabled={busy} onClick={() => void logout()} className="rounded-lg border bg-white px-4 py-2">Đăng xuất</button>
       </header>
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}{field && <span className="block text-sm">Trường: {field}</span>}</div>}
@@ -198,9 +198,9 @@ function ProviderAdministration() {
     && `${profile.businessName} ${profile.phone} ${profile.address}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const profilePage = usePagination(visible, 10);
   return <main className="min-h-screen bg-[#F3F7F5] p-6 text-[#123B35]"><div className="mx-auto max-w-5xl space-y-5">
-    <Link to="/dashboard" className="underline">Về Dashboard</Link>
+    <Link to="/dashboard" className="underline">Về trang chính</Link>
     <button type="button" disabled={!!busy} onClick={() => void logout()} className="float-right rounded-lg border bg-white px-4 py-2">Đăng xuất</button>
-    <h1 className="text-2xl font-bold">FE-17 · Hồ sơ nhà cung cấp</h1>
+    <h1 className="text-2xl font-bold">Hồ sơ nhà cung cấp</h1>
     <p>Xem hồ sơ, xét duyệt đăng ký và ngừng hoạt động nhà cung cấp.</p>
     <div className="grid grid-cols-3 gap-3">{[["Tổng hồ sơ", profiles.length], ["Chờ duyệt", profiles.filter(p => p.status === "Pending").length], ["Đã duyệt", profiles.filter(p => p.status === "Approved").length]].map(([label, count]) => <div key={label} className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">{label}</p><p className="text-2xl font-bold">{count}</p></div>)}</div>
     {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}<button disabled={!!busy} onClick={() => setReload(value => value + 1)} className="ml-4 underline">Tải lại</button></div>}

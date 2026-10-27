@@ -1,15 +1,8 @@
-using AutoMapper;
-using SmartLiving.Domain.Exceptions;
-using SmartLiving.Infrastructure.Repositories;
-
 namespace SmartLiving.Api.Features.Contracts;
 
-public sealed class GetContractByIdHandler(IContractRepository contractRepository, IMapper mapper)
+/// <summary>UC-103 one contract inside the owner's scope.</summary>
+public sealed class GetContractByIdHandler(ContractService contracts)
 {
-    public async Task<ContractResponse> HandleAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var entity = await contractRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw BusinessException.NotFound("contract");
-        return mapper.Map<ContractResponse>(entity);
-    }
+    public async Task<ContractResponse> HandleAsync(Guid id, Guid ownerId, CancellationToken cancellationToken) =>
+        ContractService.ToResponse(await contracts.GetManagedAsync(id, ownerId, cancellationToken));
 }

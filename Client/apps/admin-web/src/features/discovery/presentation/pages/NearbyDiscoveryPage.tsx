@@ -122,7 +122,7 @@ export function NearbyDiscoveryPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#126B57]">
-            <span>KHÁM PHÁ TIỆN ÍCH NGOẠI KHU (FE-15 & FE-16)</span>
+            <span>KHÁM PHÁ TIỆN ÍCH NGOẠI KHU</span>
             <span>•</span>
             <span>GPS RADAR & LOCAL MAP ENGINE</span>
           </div>

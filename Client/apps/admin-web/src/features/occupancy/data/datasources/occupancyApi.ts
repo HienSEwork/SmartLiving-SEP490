@@ -63,7 +63,7 @@ export async function fetchOccupancies(filters?: {
         roomId: o.roomId,
         roomCode: o.roomCode || (o.roomId ? `Phòng ${o.roomId.slice(-3)}` : "P.101"),
         miniHouseId: o.miniHouseId,
-        miniHouseName: o.miniHouseName || "Nhà trọ Hải Châu Đà Nẵng",
+        miniHouseName: o.miniHouseName || "Nhà trọ Ninh Kiều",
         residentId: o.residentId,
         residentName: o.residentName || "Cư dân SmartLiving",
         residentPhone: o.residentPhone || "0900000000",

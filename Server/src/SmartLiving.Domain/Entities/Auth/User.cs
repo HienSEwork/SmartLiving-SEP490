@@ -126,12 +126,19 @@ public sealed class User
         UpdatedAt = now;
     }
 
-    /// <summary>UC-100: an administrator locks the account; existing sessions are revoked by the caller.</summary>
+    /// <summary>UC-93: an administrator locks the account; existing sessions are revoked by the caller.</summary>
     public void Lock(string reason, DateTime now)
     {
         Status = UserStatus.Locked;
         LockedAt = now;
         LockReason = reason.Trim();
+        UpdatedAt = now;
+    }
+
+    /// <summary>UC-94: an administrator moves the account to another built-in role; sessions are revoked by the caller.</summary>
+    public void ChangeRole(string role, DateTime now)
+    {
+        Role = role;
         UpdatedAt = now;
     }
 

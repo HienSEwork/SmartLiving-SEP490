@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Residents;
 [ApiController]
 [Tags("Residents")]
 [Route("api/v1/residents")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class GetResidentByIdEndpoint(GetResidentByIdHandler handler) : ControllerBase
 {

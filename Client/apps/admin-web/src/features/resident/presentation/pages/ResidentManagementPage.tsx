@@ -24,7 +24,7 @@ export function ResidentManagementPage() {
   const [newDob, setNewDob] = useState("");
   const [newGender, setNewGender] = useState<"MALE" | "FEMALE">("MALE");
   const [newHometown, setNewHometown] = useState("");
-  const [newMiniHouse, setNewMiniHouse] = useState("Nhà trọ Hải Châu Đà Nẵng");
+  const [newMiniHouse, setNewMiniHouse] = useState("Nhà trọ Ninh Kiều");
   const [newRoomCode, setNewRoomCode] = useState("103");
   const [newEmergencyName, setNewEmergencyName] = useState("");
   const [newEmergencyPhone, setNewEmergencyPhone] = useState("");
@@ -106,8 +106,6 @@ export function ResidentManagementPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Quản lý Tòa nhà & Phòng</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-05</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
             Danh sách Cư dân & Hồ sơ
@@ -125,7 +123,7 @@ export function ResidentManagementPage() {
             <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            Xem Hợp đồng (FE-22)
+            Xem Hợp đồng
           </Link>
           <button
             type="button"
@@ -222,7 +220,7 @@ export function ResidentManagementPage() {
               className="mt-1 w-full rounded-xl border border-[#D5E5DD] py-2 px-3 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
             >
               <option value="ALL">Tất cả nhà trọ</option>
-              <option value="Nhà trọ Hải Châu Đà Nẵng">Nhà trọ Hải Châu Đà Nẵng</option>
+              <option value="Nhà trọ Ninh Kiều">Nhà trọ Ninh Kiều</option>
               <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn</option>
             </select>
           </div>
@@ -469,7 +467,7 @@ export function ResidentManagementPage() {
             <div className="flex items-start justify-between border-b border-[#E1E9E6] pb-4">
               <div>
                 <h3 className="text-lg font-bold text-[#102A43]">Đăng ký Cư dân mới</h3>
-                <p className="text-xs text-[#60758A]">Nhập thông tin cá nhân và xếp phòng lưu trú theo chuẩn FE-05</p>
+                <p className="text-xs text-[#60758A]">Nhập thông tin cá nhân và xếp phòng lưu trú</p>
               </div>
               <button
                 type="button"
@@ -559,7 +557,7 @@ export function ResidentManagementPage() {
                     onChange={(e) => setNewMiniHouse(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
                   >
-                    <option value="Nhà trọ Hải Châu Đà Nẵng">Nhà trọ Hải Châu Đà Nẵng</option>
+                    <option value="Nhà trọ Ninh Kiều">Nhà trọ Ninh Kiều</option>
                     <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn</option>
                   </select>
                 </div>
