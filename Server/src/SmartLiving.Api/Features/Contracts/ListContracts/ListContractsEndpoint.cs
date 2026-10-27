@@ -15,6 +15,6 @@ public sealed class ListContractsEndpoint(ListContractsHandler handler) : Contro
 {
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ContractResponse>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Handle(CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(cancellationToken)));
+    public async Task<IActionResult> Handle([FromQuery] ListContractsQuery query, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await handler.HandleAsync(query, User.GetUserId(), cancellationToken)));
 }

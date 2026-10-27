@@ -15,7 +15,8 @@ public sealed class GetContractByIdEndpoint(GetContractByIdHandler handler) : Co
 {
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<ContractResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Handle(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(id, cancellationToken)));
+        Ok(ApiResponse.Ok(await handler.HandleAsync(id, User.GetUserId(), cancellationToken)));
 }

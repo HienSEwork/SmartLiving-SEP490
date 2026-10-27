@@ -84,8 +84,30 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         return id;
     }
 
-    private Task<HttpResponseMessage> CheckIn(string token, Guid id) =>
+    /// <summary>Check-in after making sure the room has an Active rental contract (BR-20).</summary>
+    private async Task<HttpResponseMessage> CheckIn(string token, Guid id)
+    {
+        await EnsureRoomContract(id);
+        return await CheckInWithoutContract(token, id);
+    }
+
+    private Task<HttpResponseMessage> CheckInWithoutContract(string token, Guid id) =>
         _client.Post($"/api/v1/occupancies/{id}/check-in", new { checkInDate = "2026-10-01" }, token);
+
+    private Task<int> EnsureRoomContract(Guid occupancyId) => Db(async db =>
+    {
+        var occupancy = await db.Occupancies.AsNoTracking().SingleOrDefaultAsync(o => o.Id == occupancyId);
+        if (occupancy is null || await db.Set<RentalContract>().AnyAsync(c => c.RoomId == occupancy.RoomId && c.Status == ContractStatus.Active))
+        {
+            return 0;
+        }
+        var room = await db.Rooms.AsNoTracking().SingleAsync(r => r.Id == occupancy.RoomId);
+        var house = await db.MiniHouses.AsNoTracking().SingleAsync(h => h.Id == room.MiniHouseId);
+        db.Add(new RentalContract(Guid.NewGuid(), $"T-{Guid.NewGuid():N}"[..20], room.MiniHouseId, room.Id, occupancy.ResidentId,
+            new DateOnly(2026, 9, 1), new DateOnly(2027, 8, 31), 3_000_000m, 3_000_000m, 5, house.OwnerId, DateTime.UtcNow,
+            status: ContractStatus.Active));
+        return await db.SaveChangesAsync();
+    });
 
     private Task<HttpResponseMessage> CheckOut(string token, Guid id, string date = "2026-10-20") =>
         _client.Post($"/api/v1/occupancies/{id}/check-out", new { checkOutDate = date, note = "Moved out" }, token);
@@ -253,6 +275,24 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         using var finished = await Transfer(token, id, (await Rooms(null, 2))[0]);
         Assert.Equal(HttpStatusCode.Conflict, finished.StatusCode);
         Assert.Equal("OCCUPANCY_NOT_TRANSFERABLE", await Code(finished));
+    }
+
+    [Fact]
+    public async Task CheckInNeedsAnActiveContractForTheRoom()
+    {
+        var token = await Login();
+        var room = (await Rooms(null, 2))[0];
+        var id = await NewOccupancy(token, room, await Resident());
+
+        using var refused = await CheckInWithoutContract(token, id);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("CONTRACT_REQUIRED", await Code(refused));
+        Assert.Equal("Vacant", await RoomStatus(room));
+
+        // One Active contract covers the room: the responsible resident and the roommates check in under it.
+        Assert.Equal(HttpStatusCode.OK, (await CheckIn(token, id)).StatusCode);
+        var roommate = await NewOccupancy(token, room, await Resident());
+        Assert.Equal(HttpStatusCode.OK, (await CheckInWithoutContract(token, roommate)).StatusCode);
     }
 
     [Fact]

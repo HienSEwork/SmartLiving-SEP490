@@ -1,13 +1,38 @@
-using AutoMapper;
-using SmartLiving.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Api.Features.Contracts;
 
-public sealed class ListContractsHandler(IContractRepository contractRepository, IMapper mapper)
+/// <summary>UC-103 contracts of the owner's Mini-Houses only (BR-05), newest first.</summary>
+public sealed class ListContractsHandler(SmartLivingDbContext context)
 {
-    public async Task<IReadOnlyList<ContractResponse>> HandleAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ContractResponse>> HandleAsync(ListContractsQuery query, Guid ownerId, CancellationToken cancellationToken)
     {
-        var entities = await contractRepository.GetAllAsync(cancellationToken);
-        return mapper.Map<List<ContractResponse>>(entities);
+        var rows = from c in context.Set<RentalContract>().AsNoTracking()
+                   join house in context.Set<MiniHouse>().AsNoTracking() on c.MiniHouseId equals house.Id
+                   join room in context.Set<Room>().AsNoTracking() on c.RoomId equals room.Id
+                   join resident in context.Set<Resident>().AsNoTracking() on c.ResidentId equals resident.Id
+                   where house.OwnerId == ownerId
+                   select new { c, house, room, resident };
+
+        if (!string.IsNullOrWhiteSpace(query.Status))
+        {
+            var status = query.Status.Trim();
+            rows = rows.Where(x => x.c.Status == status);
+        }
+        if (query.MiniHouseId is { } houseId) rows = rows.Where(x => x.c.MiniHouseId == houseId);
+        if (query.RoomId is { } roomId) rows = rows.Where(x => x.c.RoomId == roomId);
+        if (query.ResidentId is { } residentId) rows = rows.Where(x => x.c.ResidentId == residentId);
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = $"%{query.Search.Trim()}%";
+            rows = rows.Where(x => EF.Functions.Like(x.c.ContractNo, pattern)
+                || EF.Functions.Like(x.room.RoomCode, pattern)
+                || EF.Functions.Like(x.resident.FullName, pattern));
+        }
+
+        var list = await rows.OrderByDescending(x => x.c.CreatedAt).ToListAsync(cancellationToken);
+        return list.Select(x => ContractService.ToResponse(x.c, x.room, x.house, x.resident)).ToList();
     }
 }

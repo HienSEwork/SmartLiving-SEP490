@@ -2,12 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Occupancies;
 
 public sealed class CheckInOccupancyHandler(
     SmartLivingDbContext context,
     OccupancyAccessService access,
+    IContractRepository contracts,
     TimeProvider clock)
 {
     public async Task<OccupancyResponse> HandleAsync(
@@ -25,6 +27,15 @@ public sealed class CheckInOccupancyHandler(
                 ErrorKind.Conflict,
                 "OCCUPANCY_NOT_ASSIGNED",
                 $"Không thể nhận phòng khi trạng thái lưu trú là '{occupancy.Status}'. Chỉ có thể nhận phòng khi ở trạng thái 'Assigned'.");
+        }
+
+        // BR-20: check-in needs an Active rental contract for the room (FE-22); roommates live under that contract.
+        if (!await contracts.HasActiveForRoomAsync(occupancy.RoomId, cancellationToken))
+        {
+            throw new BusinessException(
+                ErrorKind.Conflict,
+                "CONTRACT_REQUIRED",
+                "Phòng chưa có hợp đồng thuê đang hiệu lực. Vui lòng lập và kích hoạt hợp đồng trước khi nhận phòng.");
         }
 
         var (room, house) = await access.AuthorizeRoomAsync(occupancy.RoomId, actorId, isAdmin, cancellationToken);

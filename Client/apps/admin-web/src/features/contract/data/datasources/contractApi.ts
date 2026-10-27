@@ -1,138 +1,98 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { RentalContractItem } from "../../domain/entities/contract";
+import type {
+  ActivateContractPayload,
+  ContractHistoryItem,
+  ContractResidentOption,
+  ContractRoomOption,
+  ContractStatus,
+  CreateContractPayload,
+  RenewContractPayload,
+  RentalContractItem,
+} from "../../domain/entities/contract";
 
-const FALLBACK_CONTRACTS: RentalContractItem[] = [
-  {
-    id: "ct-101",
-    contractNo: "HDT-2025/DN-101",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r101",
-    roomCode: "101",
-    residentId: "res-001",
-    residentName: "Nguyễn Văn An",
-    residentPhone: "0905123456",
-    residentCccd: "048099001234",
-    startDate: "2025-01-01",
-    endDate: "2026-12-31",
-    monthlyRent: 310,
-    depositAmount: 310,
-    paymentDueDay: 5,
-    status: "ACTIVE",
-    signedDate: "2024-12-28",
-    termsSummary: "Thuê phòng trọ 28m² đầy đủ nội thất; thanh toán trước ngày 5 hàng tháng; cọc 1 tháng bảo chứng.",
-  },
-  {
-    id: "ct-102",
-    contractNo: "HDT-2025/DN-102",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r102",
-    roomCode: "102",
-    residentId: "res-002",
-    residentName: "Trần Thị Bích",
-    residentPhone: "0914234567",
-    residentCccd: "048198005678",
-    startDate: "2025-02-15",
-    endDate: "2027-02-15",
-    monthlyRent: 330,
-    depositAmount: 330,
-    paymentDueDay: 5,
-    status: "ACTIVE",
-    signedDate: "2025-02-10",
-    termsSummary: "Thời hạn 24 tháng cố định giá thuê; miễn phí bảo dưỡng định kỳ máy lạnh; cọc 1 tháng.",
-  },
-  {
-    id: "ct-201",
-    contractNo: "HDT-2024/DN-201",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r201",
-    roomCode: "201",
-    residentId: "res-003",
-    residentName: "Lê Hoàng Cường",
-    residentPhone: "0988345678",
-    residentCccd: "079095009876",
-    startDate: "2024-11-20",
-    endDate: "2026-11-20",
-    monthlyRent: 320,
-    depositAmount: 320,
-    paymentDueDay: 5,
-    status: "EXPIRING_SOON",
-    signedDate: "2024-11-15",
-    termsSummary: "Hợp đồng còn dưới 60 ngày; cần gửi thông báo gia hạn hoặc bàn giao mặt bằng.",
-  },
-  {
-    id: "ct-204",
-    contractNo: "HDT-2025/DN-204",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r204",
-    roomCode: "204",
-    residentId: "res-004",
-    residentName: "Đoàn Quốc Em",
-    residentPhone: "0932456789",
-    residentCccd: "031097003421",
-    startDate: "2025-01-10",
-    endDate: "2027-01-10",
-    monthlyRent: 290,
-    depositAmount: 290,
-    paymentDueDay: 5,
-    status: "ACTIVE",
-    signedDate: "2025-01-05",
-    termsSummary: "Phòng ban công thoáng mát; trang bị smart lock vân tay; thanh toán qua cổng VietQR tự động.",
-  },
-  {
-    id: "ct-301",
-    contractNo: "HDT-2024/DN-301",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r301",
-    roomCode: "301",
-    residentId: "res-005",
-    residentName: "Bùi Minh Phúc",
-    residentPhone: "0977567890",
-    residentCccd: "001096007654",
-    startDate: "2024-10-31",
-    endDate: "2026-10-31",
-    monthlyRent: 520,
-    depositAmount: 520,
-    paymentDueDay: 5,
-    status: "EXPIRING_SOON",
-    signedDate: "2024-10-25",
-    termsSummary: "Căn hộ Penthouse mini; ban công sân vườn; cam kết giữ gìn cảnh quan cây xanh.",
-  },
-];
+// FE-22 calls through the API Gateway with the owner's token. Errors carry the Core API message.
 
-export async function fetchContracts(): Promise<RentalContractItem[]> {
+const OFFLINE = "Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."; // MSG15
+
+async function request<T>(path: string, token: string, init?: RequestInit): Promise<T> {
+  let res: Response;
   try {
-    const res = await fetch(`${GATEWAY_API_URL}/contracts`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((c: any) => ({
-        id: c.id,
-        contractNo: c.contractNo || `HDT-${c.id.slice(0, 6)}`,
-        miniHouseId: "mh-001",
-        miniHouseName: "Nhà trọ Ninh Kiều",
-        roomId: c.roomId,
-        roomCode: "Phòng " + (c.roomId ? c.roomId.slice(-3) : "101"),
-        residentId: c.residentId,
-        residentName: "Cư dân SmartLiving",
-        residentPhone: "0900000000",
-        residentCccd: "048099000000",
-        startDate: c.startDate,
-        endDate: c.endDate,
-        monthlyRent: Number(c.monthlyRent) || 300,
-        depositAmount: Number(c.depositAmount) || 300,
-        paymentDueDay: c.paymentDueDay || 5,
-        status: (c.status?.toUpperCase() as any) || "ACTIVE",
-        signedDate: c.startDate,
-        termsSummary: "Hợp đồng thuê nhà định kỳ ký điện tử bảo chứng.",
-      }));
-    }
-    return FALLBACK_CONTRACTS;
+    res = await fetch(`${GATEWAY_API_URL}${path}`, {
+      ...init,
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+    });
   } catch {
-    return FALLBACK_CONTRACTS;
+    throw new Error(OFFLINE);
   }
+  const envelope = await res.json().catch(() => null);
+  if (!res.ok || !envelope?.success) {
+    throw new Error(envelope?.message ?? OFFLINE);
+  }
+  return envelope.data as T;
 }
+
+type ContractDto = Omit<RentalContractItem, "status" | "miniHouseName" | "roomCode" | "residentName"> & {
+  status: string;
+  miniHouseName: string | null;
+  roomCode: string | null;
+  residentName: string | null;
+};
+
+const toItem = (c: ContractDto): RentalContractItem => ({
+  ...c,
+  miniHouseName: c.miniHouseName ?? "",
+  roomCode: c.roomCode ?? "",
+  residentName: c.residentName ?? "",
+  monthlyRent: Number(c.monthlyRent),
+  depositAmount: Number(c.depositAmount),
+  status: c.status.toUpperCase() as ContractStatus,
+});
+
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+export interface ContractFilters {
+  status?: string;
+  search?: string;
+}
+
+/** Contracts of the signed-in owner's Mini-Houses. */
+export async function fetchContracts(token: string, filters: ContractFilters = {}): Promise<RentalContractItem[]> {
+  const qs = new URLSearchParams();
+  if (filters.status) qs.set("status", filters.status);
+  if (filters.search?.trim()) qs.set("search", filters.search.trim());
+  const query = qs.toString();
+  return (await request<ContractDto[]>(`/contracts${query ? `?${query}` : ""}`, token)).map(toItem);
+}
+
+export const contractApi = {
+  get: async (token: string, id: string) => toItem(await request<ContractDto>(`/contracts/${id}`, token)),
+  history: (token: string, id: string) => request<ContractHistoryItem[]>(`/contracts/${id}/history`, token),
+  create: async (token: string, payload: CreateContractPayload) => toItem(await request<ContractDto>("/contracts", token, post(payload))),
+  activate: async (token: string, id: string, payload: ActivateContractPayload) =>
+    toItem(await request<ContractDto>(`/contracts/${id}/activate`, token, post(payload))),
+  renew: async (token: string, id: string, payload: RenewContractPayload) =>
+    toItem(await request<ContractDto>(`/contracts/${id}/renew`, token, post(payload))),
+  terminate: async (token: string, id: string, reason: string) =>
+    toItem(await request<ContractDto>(`/contracts/${id}/terminate`, token, post({ reason }))),
+
+  /** Active rooms of the owner, labelled with their Mini-House. */
+  async roomOptions(token: string): Promise<ContractRoomOption[]> {
+    const [houses, rooms] = await Promise.all([
+      request<{ id: string; name: string }[]>("/rooms/houses", token),
+      request<{ id: string; miniHouseId: string; roomCode: string; monthlyPrice: number; status: string }[]>("/rooms", token),
+    ]);
+    const names = new Map(houses.map((h) => [h.id, h.name]));
+    return rooms
+      .filter((r) => r.status !== "Inactive")
+      .map((r) => ({ ...r, monthlyPrice: Number(r.monthlyPrice), miniHouseName: names.get(r.miniHouseId) ?? "" }))
+      .sort((a, b) => a.miniHouseName.localeCompare(b.miniHouseName, "vi") || a.roomCode.localeCompare(b.roomCode, "vi"));
+  },
+
+  async residentOptions(token: string): Promise<ContractResidentOption[]> {
+    const residents = await request<{ id: string; fullName: string; phone: string | null; status: string }[]>("/residents", token);
+    return residents
+      .filter((r) => r.status === "Active")
+      .map(({ id, fullName, phone }) => ({ id, fullName, phone }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, "vi"));
+  },
+};
