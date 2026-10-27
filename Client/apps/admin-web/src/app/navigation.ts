@@ -1,11 +1,14 @@
 import type { Role } from "../features/auth";
 
-const EVERY_PORTAL_ROLE: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHNICIAN"];
+const EVERY_PORTAL_ROLE: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHNICIAN", "PROVIDER"];
 
 // Access follows the Permission Matrix of the backlog. The web app serves property owners and administrators
-// (Report 3, UI-2); residents, technicians and providers use the mobile app, so their web screens stay minimal.
+// (Report 3, UI-2); residents, technicians and service stations use the mobile app, so their web screens stay minimal.
 const OWNER: readonly Role[] = ["OWNER"];
 const ADMIN: readonly Role[] = ["ADMIN"];
+const PROVIDER: readonly Role[] = ["PROVIDER"];
+const RESIDENT: readonly Role[] = ["RESIDENT"];
+const ADMIN_AND_PROVIDER: readonly Role[] = ["ADMIN", "PROVIDER"];
 const OWNER_AND_ADMIN: readonly Role[] = ["OWNER", "ADMIN"];
 
 // Single source of the portal's information architecture: the sidebar, the routes, the overview cards and the
@@ -60,6 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Cư dân & hợp đồng",
     description: "Cư dân, nhận/trả phòng và hợp đồng thuê.",
     items: [
+      { to: "/my-home", label: "Phòng của tôi", code: "FE-05", summary: "Phòng ở, hợp đồng và khoản còn phải trả.", roles: RESIDENT, customPage: true },
       { to: "/residents", label: "Cư dân", code: "FE-05", summary: "Hồ sơ và liên hệ của cư dân.", roles: OWNER, customPage: true },
       { to: "/occupancy", label: "Lưu trú", code: "FE-06", summary: "Nhận phòng, trả phòng, chuyển phòng và người đại diện.", roles: OWNER, customPage: true },
       { to: "/contracts", label: "Hợp đồng thuê", code: "FE-22", summary: "Hợp đồng, tiền cọc, gia hạn và thanh lý.", roles: OWNER, customPage: true },
@@ -70,6 +74,9 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Tài chính",
     description: "Chỉ số điện nước, hoá đơn và thanh toán hằng tháng.",
     items: [
+      { to: "/my-bills", label: "Hoá đơn cần thanh toán", code: "FE-09 / FE-23", summary: "Tiền phòng và điện nước còn phải trả.", roles: RESIDENT, customPage: true },
+      { to: "/my-payments", label: "Lịch sử thanh toán", code: "FE-23", summary: "Các lần đã thanh toán và trạng thái xác nhận.", roles: RESIDENT, customPage: true },
+      { to: "/my-utilities", label: "Điện nước", code: "FE-07 / FE-08", summary: "Chỉ số điện, nước và hoá đơn của phòng.", roles: RESIDENT, customPage: true },
       { to: "/utility", label: "Chỉ số điện nước", code: "FE-07 / FE-08", summary: "Chỉ số điện, nước theo phòng và kỳ.", roles: OWNER, customPage: true },
       { to: "/billing", label: "Hoá đơn", code: "FE-09", summary: "Đơn giá và hoá đơn theo phòng, theo kỳ.", roles: OWNER, customPage: true },
       { to: "/payments", label: "Thanh toán", code: "FE-23", summary: "Tiền phòng + điện nước và xác nhận thanh toán.", roles: OWNER, customPage: true },
@@ -83,18 +90,19 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/maintenance", label: "Bảo trì", code: "FE-10 / FE-11", summary: "Yêu cầu sửa chữa, bảng chờ xử lý và phân công.", roles: OWNER, customPage: true },
       { to: "/maintenance/history", label: "Lịch sử bảo trì", code: "FE-13", summary: "Hồ sơ, tiến trình, lịch sử phòng và chi phí.", roles: OWNER, customPage: true },
       { to: "/technicians", label: "Kỹ thuật viên", code: "FE-14", summary: "Danh sách, chuyên môn và lịch trống.", roles: OWNER, customPage: true },
-      { to: "/my-maintenance", label: "Yêu cầu sửa chữa", code: "FE-10 / FE-13", summary: "Báo sự cố trong phòng và theo dõi tiến độ.", roles: ["RESIDENT"], customPage: true },
+      { to: "/my-maintenance", label: "Yêu cầu sửa chữa", code: "FE-10 / FE-13", summary: "Báo sự cố trong phòng và theo dõi tiến độ.", roles: RESIDENT, customPage: true },
       { to: "/my-tasks", label: "Công việc của tôi", code: "FE-12 / FE-14", summary: "Nhận, cập nhật và hoàn thành việc được giao.", roles: ["TECHNICIAN"], customPage: true },
       { to: "/ai", label: "Trợ lý AI", code: "FE-21", summary: "Chẩn đoán sự cố và cảnh báo tiêu thụ bất thường.", roles: OWNER, customPage: true },
     ],
   },
   {
     id: "external",
-    title: "Dịch vụ địa phương",
-    description: "Nhà cung cấp và dịch vụ đăng trên hệ thống.",
+    title: "Trạm dịch vụ",
+    description: "Trạm dịch vụ và dịch vụ đăng trên hệ thống.",
     items: [
-      { to: "/providers", label: "Nhà cung cấp", code: "FE-17", summary: "Doanh nghiệp địa phương và xác minh.", roles: ADMIN, customPage: true },
-      { to: "/local-services", label: "Dịch vụ địa phương", code: "FE-18", summary: "Danh sách dịch vụ đã đăng và danh mục.", roles: ADMIN, customPage: true },
+      { to: "/providers", label: "Trạm dịch vụ", code: "FE-17", summary: "Hồ sơ trạm dịch vụ, xét duyệt và ngừng hoạt động.", roles: ADMIN, customPage: true },
+      { to: "/provider-profile", label: "Hồ sơ trạm", code: "FE-17", summary: "Thông tin trạm dịch vụ và trạng thái xét duyệt.", roles: PROVIDER, customPage: true },
+      { to: "/local-services", label: "Dịch vụ địa phương", code: "FE-18", summary: "Danh sách dịch vụ đã đăng và danh mục.", roles: ADMIN_AND_PROVIDER, customPage: true },
     ],
   },
   {
@@ -118,7 +126,8 @@ export function navForRole(role: Role | undefined): NavGroup[] {
 export function homeForRole(role: Role | undefined): string {
   if (role === "ADMIN") return "/admin";
   if (role === "TECHNICIAN") return "/my-tasks";
-  if (role === "RESIDENT") return "/my-maintenance";
+  if (role === "RESIDENT") return "/my-home";
+  if (role === "PROVIDER") return "/provider-profile";
   return "/dashboard";
 }
 

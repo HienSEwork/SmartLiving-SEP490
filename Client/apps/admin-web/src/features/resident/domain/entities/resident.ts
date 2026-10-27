@@ -75,6 +75,18 @@ export interface ResidentDetail {
   contracts: ResidentContract[];
 }
 
+/** A room a new resident can move into (`GET /residents/rooms`). */
+export interface ResidentRoomOption {
+  roomId: string;
+  roomCode: string;
+  miniHouseId: string;
+  miniHouseName: string;
+  capacity: number;
+  occupants: number;
+  monthlyPrice: number;
+  hasRepresentative: boolean;
+}
+
 export interface SaveResidentPayload {
   fullName: string;
   identityNo: string;
@@ -87,4 +99,12 @@ export interface SaveResidentPayload {
   emergencyContactPhone?: string;
   /** Email of an existing Resident account to link. */
   accountEmail?: string;
+}
+
+/** A resident is added together with the room they move into. */
+export interface CreateResidentPayload extends SaveResidentPayload {
+  roomId: string;
+  /** yyyy-mm-dd */
+  checkInDate: string;
+  isRepresentative: boolean;
 }

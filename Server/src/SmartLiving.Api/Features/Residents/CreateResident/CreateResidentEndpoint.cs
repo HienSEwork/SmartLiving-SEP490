@@ -17,7 +17,7 @@ public sealed class CreateResidentEndpoint(CreateResidentHandler handler) : Cont
     [ProducesResponseType(typeof(ApiResponse<ResidentResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Handle(SaveResidentRequest request, CancellationToken cancellationToken) =>
+    public async Task<IActionResult> Handle(CreateResidentRequest request, CancellationToken cancellationToken) =>
         StatusCode(StatusCodes.Status201Created,
             ApiResponse.Ok(await handler.HandleAsync(request, User.GetUserId(), cancellationToken), "Đã thêm cư dân."));
 }

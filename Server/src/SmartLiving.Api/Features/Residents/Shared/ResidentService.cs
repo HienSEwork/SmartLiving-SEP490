@@ -91,6 +91,57 @@ public sealed partial class ResidentService(
             emergencyName, emergencyPhone, userId);
     }
 
+    /// <summary>The room a new resident moves into: in one of the owner's houses, in use and not full.</summary>
+    public async Task<Room> GetRoomForNewResidentAsync(Guid roomId, Guid ownerId, CancellationToken cancellationToken)
+    {
+        if (roomId == Guid.Empty) throw Required("roomId", "phòng ở");
+        var found = await (
+                from room in context.Set<Room>()
+                join house in context.Set<MiniHouse>() on room.MiniHouseId equals house.Id
+                where room.Id == roomId
+                select new { Room = room, house.OwnerId, HouseStatus = house.Status })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw BusinessException.NotFound("room");
+        if (found.OwnerId != ownerId)
+        {
+            throw new BusinessException(ErrorKind.Forbidden, "ROOM_ACCESS_DENIED", "Phòng này không thuộc nhà trọ của bạn.", "roomId");
+        }
+        if (found.Room.Status == RoomStatus.Inactive || found.HouseStatus != ActiveStatus.Active)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "ROOM_INACTIVE", "Phòng đã ngưng hoạt động, không thể xếp cư dân.", "roomId");
+        }
+        if (await CountOccupantsAsync(found.Room.Id, cancellationToken) >= found.Room.Capacity)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "ROOM_CAPACITY_EXCEEDED",
+                $"Phòng {found.Room.RoomCode} đã đủ {found.Room.Capacity} người.", "roomId");
+        }
+        return found.Room;
+    }
+
+    /// <summary>A former tenant of this owner, removed earlier, with the same identity number.</summary>
+    public async Task<Resident?> FindInactiveAsync(Guid ownerId, string? identityNo, CancellationToken cancellationToken)
+    {
+        var identity = Clean(identityNo);
+        return identity is null ? null : await context.Set<Resident>().FirstOrDefaultAsync(r => r.OwnerId == ownerId
+            && r.IdentityNo == identity && r.Status == ActiveStatus.Inactive, cancellationToken);
+    }
+
+    /// <summary>BR-23: one representative per room; the first person in an empty room becomes it.</summary>
+    public async Task<bool> ResolveRepresentativeAsync(Room room, bool requested, CancellationToken cancellationToken)
+    {
+        var hasRepresentative = await context.Set<Occupancy>().AnyAsync(o => o.RoomId == room.Id && o.IsRepresentative
+            && CurrentStay.Contains(o.Status), cancellationToken);
+        if (requested && hasRepresentative)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "REPRESENTATIVE_ALREADY_EXISTS",
+                $"Phòng {room.RoomCode} đã có người đại diện.", "isRepresentative");
+        }
+        return !hasRepresentative;
+    }
+
+    public Task<int> CountOccupantsAsync(Guid roomId, CancellationToken cancellationToken) =>
+        context.Set<Occupancy>().CountAsync(o => o.RoomId == roomId && CurrentStay.Contains(o.Status), cancellationToken);
+
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         try
@@ -140,7 +191,7 @@ public sealed partial class ResidentService(
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static BusinessException Required(string field, string label) =>
+    public static BusinessException Required(string field, string label) =>
         new(ErrorKind.Validation, "MSG02", $"Vui lòng nhập {label}.", field);
 
     private static BusinessException Invalid(string field, string message) => new(ErrorKind.Validation, "MSG03", message, field);

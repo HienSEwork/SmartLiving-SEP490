@@ -12,7 +12,10 @@ using Xunit;
 
 namespace SmartLiving.Tests.Residents;
 
-/// <summary>FE-05 add, view, update and remove residents (UC-21 … UC-24) in the owner's scope.</summary>
+/// <summary>
+/// FE-05 add, view, update and remove residents (UC-21 … UC-24) in the owner's scope. A resident is always added
+/// into a room and the record ends when they leave it, so an active resident never lives nowhere.
+/// </summary>
 public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixture<OccupancyApiFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
@@ -46,6 +49,7 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         return (id, email);
     });
 
+    /// <summary>A two-person room B201 in a new Mini-House of the owner.</summary>
     private Task<Guid> Room(Guid? ownerId = null) => Db(async db =>
     {
         var houseId = Guid.NewGuid();
@@ -57,18 +61,22 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         return room.Id;
     });
 
-    private Task<HttpResponseMessage> Create(string token, string? identityNo = null, string fullName = "Nguyễn Thị Hồng",
-        string? phone = "0912345678", string? accountEmail = null, string? gender = "Female") =>
-        _client.Post("/api/v1/residents", new { fullName, identityNo = identityNo ?? NewIdentity(), phone,
+    private async Task<HttpResponseMessage> Create(string token, string? identityNo = null, string fullName = "Nguyễn Thị Hồng",
+        string? phone = "0912345678", string? accountEmail = null, string? gender = "Female", Guid? roomId = null,
+        string? checkInDate = "2026-11-01", bool isRepresentative = false) =>
+        await _client.Post("/api/v1/residents", new { fullName, identityNo = identityNo ?? NewIdentity(), phone,
             email = "hong@example.com", dateOfBirth = "2003-05-12", gender, hometownAddress = "Vĩnh Long",
-            emergencyContactName = "Nguyễn Văn Bình", emergencyContactPhone = "0987654321", accountEmail }, token);
+            emergencyContactName = "Nguyễn Văn Bình", emergencyContactPhone = "0987654321", accountEmail,
+            roomId = roomId ?? await Room(), checkInDate, isRepresentative }, token);
 
-    private async Task<Guid> NewResident(string token, string? identityNo = null)
+    private async Task<Guid> NewResident(string token, string? identityNo = null, Guid? roomId = null)
     {
-        using var response = await Create(token, identityNo);
+        using var response = await Create(token, identityNo, roomId: roomId);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await Data(response)).GetProperty("id").GetGuid();
     }
+
+    private async Task<JsonElement> Detail(Guid id, string token) => await Data(await _client.Get($"/api/v1/residents/{id}", token));
 
     private async Task<HttpResponseMessage> Delete(string path, string token)
     {
@@ -78,7 +86,7 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
     }
 
     [Fact]
-    public async Task OwnerAddsViewsUpdatesAndRemovesAResident()
+    public async Task OwnerAddsAResidentIntoARoomThenViewsUpdatesAndRemovesThem()
     {
         var token = await Login();
         var identity = NewIdentity();
@@ -89,7 +97,11 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         Assert.Equal("Nguyễn Thị Hồng", resident.GetProperty("fullName").GetString());
         Assert.Equal(identity, resident.GetProperty("identityNo").GetString());
         Assert.Equal("Active", resident.GetProperty("status").GetString());
-        Assert.Equal(JsonValueKind.Null, resident.GetProperty("currentRoomCode").ValueKind);
+        // Added straight into the room, waiting for check-in; the first person of an empty room represents it.
+        Assert.Equal("B201", resident.GetProperty("currentRoomCode").GetString());
+        Assert.Equal("Assigned", resident.GetProperty("occupancyStatus").GetString());
+        var stay = Assert.Single((await Detail(id, token)).GetProperty("stays").EnumerateArray());
+        Assert.True(stay.GetProperty("isRepresentative").GetBoolean());
 
         var listed = await Data(await _client.Get($"/api/v1/residents?search={identity}", token));
         Assert.Equal(id, Assert.Single(listed.EnumerateArray()).GetProperty("id").GetGuid());
@@ -98,9 +110,12 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.Equal("Nguyễn Thị Hồng Nhung", (await Data(updated)).GetProperty("fullName").GetString());
 
+        // Not moved in yet: removal also releases the waiting room.
         using var removed = await Delete($"/api/v1/residents/{id}", token);
         Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
-        Assert.Equal("Inactive", (await Data(removed)).GetProperty("status").GetString());
+        var inactive = await Data(removed);
+        Assert.Equal("Inactive", inactive.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, inactive.GetProperty("currentRoomCode").ValueKind);
 
         // The record stays readable but can no longer be edited, removed again or given a room.
         Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/residents/{id}", token)).StatusCode);
@@ -130,7 +145,40 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
     }
 
     [Fact]
-    public async Task IdentityNumberIsUniquePerOwner()
+    public async Task AResidentCannotBeAddedWithoutAUsableRoom()
+    {
+        var token = await Login();
+
+        using var noRoom = await Create(token, roomId: Guid.Empty);
+        Assert.Equal(HttpStatusCode.BadRequest, noRoom.StatusCode);
+        Assert.Equal("roomId", await Field(noRoom));
+        using var noDate = await Create(token, checkInDate: null);
+        Assert.Equal(HttpStatusCode.BadRequest, noDate.StatusCode);
+        Assert.Equal("checkInDate", await Field(noDate));
+
+        var (otherOwner, _) = await NewUser(UserRoles.Owner);
+        using var theirRoom = await Create(token, roomId: await Room(otherOwner));
+        Assert.Equal(HttpStatusCode.Forbidden, theirRoom.StatusCode);
+        Assert.Equal("ROOM_ACCESS_DENIED", await Code(theirRoom));
+
+        // A two-person room takes two residents and only one representative.
+        var room = await Room();
+        await NewResident(token, roomId: room);
+        using var secondRepresentative = await Create(token, roomId: room, isRepresentative: true);
+        Assert.Equal("REPRESENTATIVE_ALREADY_EXISTS", await Code(secondRepresentative));
+        await NewResident(token, roomId: room);
+        using var full = await Create(token, roomId: room);
+        Assert.Equal(HttpStatusCode.Conflict, full.StatusCode);
+        Assert.Equal("ROOM_CAPACITY_EXCEEDED", await Code(full));
+
+        var rooms = await Data(await _client.Get("/api/v1/residents/rooms", token));
+        var listed = Assert.Single(rooms.EnumerateArray(), r => r.GetProperty("roomId").GetGuid() == room);
+        Assert.Equal(2, listed.GetProperty("occupants").GetInt32());
+        Assert.True(listed.GetProperty("hasRepresentative").GetBoolean());
+    }
+
+    [Fact]
+    public async Task IdentityNumberIsUniquePerOwnerAndAFormerTenantComesBack()
     {
         var token = await Login();
         var identity = NewIdentity();
@@ -146,11 +194,27 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         using var takeOver = await _client.Put($"/api/v1/residents/{second}", new { fullName = "Trần Văn Nam", identityNo = identity }, token);
         Assert.Equal("MSG04", await Code(takeOver));
 
-        // Another owner keeps their own list: the same person may rent from them too.
-        var (_, otherEmail) = await NewUser(UserRoles.Owner);
-        using var otherOwner = await Create(await Login(otherEmail), identity);
-        Assert.Equal(HttpStatusCode.Created, otherOwner.StatusCode);
-        Assert.NotEqual(first, (await Data(otherOwner)).GetProperty("id").GetGuid());
+        // A removed resident who rents again keeps one record with the earlier history.
+        Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/residents/{first}", token)).StatusCode);
+        using var back = await Create(token, identity, "Nguyễn Thị Hồng Nhung");
+        Assert.Equal(HttpStatusCode.Created, back.StatusCode);
+        var returned = await Data(back);
+        Assert.Equal(first, returned.GetProperty("id").GetGuid());
+        Assert.Equal("Active", returned.GetProperty("status").GetString());
+        Assert.Equal("Nguyễn Thị Hồng Nhung", returned.GetProperty("fullName").GetString());
+    }
+
+    [Fact]
+    public async Task AnotherOwnerMayRecordTheSamePerson()
+    {
+        var token = await Login();
+        var identity = NewIdentity();
+        var mine = await NewResident(token, identity);
+
+        var (otherOwner, otherEmail) = await NewUser(UserRoles.Owner);
+        using var theirs = await Create(await Login(otherEmail), identity, roomId: await Room(otherOwner));
+        Assert.Equal(HttpStatusCode.Created, theirs.StatusCode);
+        Assert.NotEqual(mine, (await Data(theirs)).GetProperty("id").GetGuid());
     }
 
     [Fact]
@@ -175,39 +239,49 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
     }
 
     [Fact]
-    public async Task RemovalWaitsForTheRoomAndTheContract()
+    public async Task ARentingResidentLeavesThroughCheckOut()
     {
         var token = await Login();
         var room = await Room();
-        var id = await NewResident(token);
+        var id = await NewResident(token, roomId: room);
+        var occupancy = (await Detail(id, token)).GetProperty("stays")[0].GetProperty("occupancyId").GetGuid();
 
-        using var assigned = await _client.Post("/api/v1/occupancies/assign",
-            new { roomId = room, residentId = id, checkInDate = "2026-11-01", isRepresentative = true }, token);
-        var occupancy = (await Data(assigned)).GetProperty("id").GetGuid();
         using var contract = await _client.Post("/api/v1/contracts", new { roomId = room, residentId = id, startDate = "2026-11-01",
             endDate = "2027-10-31", monthlyRent = 3_000_000m, depositAmount = 3_000_000m, paymentDueDay = 5 }, token);
         var contractId = (await Data(contract)).GetProperty("id").GetGuid();
-
-        var detail = await Data(await _client.Get($"/api/v1/residents/{id}", token));
-        Assert.Equal("B201", detail.GetProperty("resident").GetProperty("currentRoomCode").GetString());
-        Assert.Equal("Assigned", detail.GetProperty("resident").GetProperty("occupancyStatus").GetString());
-        Assert.Equal("Draft", detail.GetProperty("resident").GetProperty("contractStatus").GetString());
-        Assert.Single(detail.GetProperty("stays").EnumerateArray());
-        Assert.Single(detail.GetProperty("contracts").EnumerateArray());
-
-        Assert.Equal("RESIDENT_HAS_OCCUPANCY", await Code(await Delete($"/api/v1/residents/{id}", token)));
-        Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/occupancies/{occupancy}", token)).StatusCode);
+        Assert.Equal("Draft", (await Detail(id, token)).GetProperty("resident").GetProperty("contractStatus").GetString());
         Assert.Equal("RESIDENT_HAS_CONTRACT", await Code(await Delete($"/api/v1/residents/{id}", token)));
-        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/contracts/{contractId}/terminate", new { reason = "Không thuê nữa" }, token)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/residents/{id}", token)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/contracts/{contractId}/activate",
+            new { depositAmount = 3_000_000m, depositReceivedOn = "2026-10-20", paymentMethod = "Cash" }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-in", new { checkInDate = "2026-11-01" }, token)).StatusCode);
+        Assert.Equal("RESIDENT_HAS_OCCUPANCY", await Code(await Delete($"/api/v1/residents/{id}", token)));
+
+        // Leaving the room ends the resident record; the stay stays in the history.
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-out", new { checkOutDate = "2027-10-31" }, token)).StatusCode);
+        var detail = await Detail(id, token);
+        Assert.Equal("Inactive", detail.GetProperty("resident").GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("resident").GetProperty("currentRoomCode").ValueKind);
+        Assert.Equal("CheckedOut", Assert.Single(detail.GetProperty("stays").EnumerateArray()).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task CancellingTheWaitingRoomEndsTheResident()
+    {
+        var token = await Login();
+        var id = await NewResident(token);
+        var occupancy = (await Detail(id, token)).GetProperty("stays")[0].GetProperty("occupancyId").GetGuid();
+
+        Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/occupancies/{occupancy}", token)).StatusCode);
+        Assert.Equal("Inactive", (await Detail(id, token)).GetProperty("resident").GetProperty("status").GetString());
     }
 
     [Fact]
     public async Task OwnersSeeAndManageOnlyTheirOwnResidents()
     {
         var token = await Login();
-        var (_, otherEmail) = await NewUser(UserRoles.Owner);
-        var theirs = await NewResident(await Login(otherEmail));
+        var (otherOwner, otherEmail) = await NewUser(UserRoles.Owner);
+        var theirs = await NewResident(await Login(otherEmail), roomId: await Room(otherOwner));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get($"/api/v1/residents/{theirs}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Put($"/api/v1/residents/{theirs}", new { fullName = "X", identityNo = NewIdentity() }, token)).StatusCode);
@@ -231,6 +305,7 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
     {
         var token = await Login(email);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get("/api/v1/residents", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get("/api/v1/residents/rooms", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Create(token)).StatusCode);
     }
 

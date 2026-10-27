@@ -46,7 +46,7 @@ export function ResidentManagementPage() {
 
   const stats = useMemo(() => ({
     living: residents.filter((r) => r.occupancyStatus === "Active").length,
-    waiting: residents.filter((r) => r.status === "Active" && !r.currentRoomCode).length,
+    waiting: residents.filter((r) => r.occupancyStatus === "Assigned").length,
     linked: residents.filter((r) => r.userId).length,
   }), [residents]);
 
@@ -70,7 +70,7 @@ export function ResidentManagementPage() {
 
       <div className="grid grid-cols-3 gap-3">
         <Stat label="Đang ở" value={stats.living} />
-        <Stat label="Chưa có phòng" value={stats.waiting} />
+        <Stat label="Chờ nhận phòng" value={stats.waiting} />
         <Stat label="Đã liên kết app" value={stats.linked} />
       </div>
 
@@ -100,7 +100,7 @@ export function ResidentManagementPage() {
           <div className="space-y-2 p-4">{[1, 2, 3, 4].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
         ) : residents.length === 0 ? (
           <div className="px-6 py-14 text-center text-sm text-slate-500">
-            {search || status !== "Active" ? "Không có cư dân phù hợp với điều kiện tìm kiếm." : "Chưa có cư dân nào. Thêm cư dân để xếp phòng và lập hợp đồng."}
+            {search || status !== "Active" ? "Không có cư dân phù hợp với điều kiện tìm kiếm." : "Chưa có cư dân nào. Thêm cư dân vào phòng để lập hợp đồng và ghi chỉ số điện nước."}
           </div>
         ) : (
           <div className="overflow-x-auto">

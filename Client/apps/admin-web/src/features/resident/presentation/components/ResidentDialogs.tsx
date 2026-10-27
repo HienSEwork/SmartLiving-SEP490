@@ -10,6 +10,7 @@ import {
   type ResidentDetail,
   type ResidentGender,
   type ResidentItem,
+  type ResidentRoomOption,
   type SaveResidentPayload,
 } from "../../domain/entities/resident";
 
@@ -53,6 +54,8 @@ export function Dialog({ title, icon, children, onClose, wide = false }: {
 
 const EMPTY: SaveResidentPayload = { fullName: "", identityNo: "", phone: "", email: "", dateOfBirth: "", hometownAddress: "", emergencyContactName: "", emergencyContactPhone: "", accountEmail: "" };
 
+const today = () => new Date().toISOString().slice(0, 10);
+
 const fromItem = (r: ResidentItem): SaveResidentPayload => ({
   fullName: r.fullName,
   identityNo: r.identityNo,
@@ -74,8 +77,33 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
 }) {
   const { getAccessToken } = useAuth();
   const [form, setForm] = useState<SaveResidentPayload>(resident ? fromItem(resident) : EMPTY);
+  // A new resident always moves into a room; an existing one keeps the room managed in Lưu trú.
+  const [rooms, setRooms] = useState<ResidentRoomOption[]>([]);
+  const [roomsLoaded, setRoomsLoaded] = useState(!!resident);
+  const [roomId, setRoomId] = useState("");
+  const [checkInDate, setCheckInDate] = useState(today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; field: string | null }>();
+  useEffect(() => {
+    if (resident) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const list = await residentApi.rooms(token);
+        if (!cancelled) setRooms(list.filter((r) => r.occupants < r.capacity));
+      } catch (err) {
+        if (!cancelled) setError({ message: (err as Error).message, field: null });
+      } finally {
+        if (!cancelled) setRoomsLoaded(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [resident, getAccessToken]);
+
+  const selectedRoom = rooms.find((r) => r.roomId === roomId);
+
   const set = (key: keyof SaveResidentPayload) => (e: { target: { value: string } }) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));
     if (error?.field === key) setError(undefined);
@@ -88,7 +116,13 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
     try {
       const token = await getAccessToken();
       if (!token) return;
-      onSaved(resident ? await residentApi.update(token, resident.id, form) : await residentApi.create(token, form));
+      if (!resident && !roomId) {
+        setError({ message: "Vui lòng chọn phòng cho cư dân.", field: "roomId" });
+        return;
+      }
+      onSaved(resident
+        ? await residentApi.update(token, resident.id, form)
+        : await residentApi.create(token, { ...form, roomId, checkInDate, isRepresentative: false }));
     } catch (err) {
       setError({ message: (err as Error).message, field: err instanceof ResidentApiError ? err.field : null });
     } finally {
@@ -107,6 +141,37 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
   return (
     <Dialog title={resident ? "Sửa thông tin cư dân" : "Thêm cư dân"} icon={<UserPlus className="h-5 w-5 text-blue-600" />} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4 text-sm" noValidate>
+        {!resident && (
+          <section className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+            <h3 className="flex items-center gap-2 font-semibold text-slate-900"><BedDouble className="h-4 w-4 text-blue-600" aria-hidden="true" /> Phòng ở</h3>
+            {roomsLoaded && rooms.length === 0 ? (
+              <p className="text-slate-600">Chưa có phòng còn chỗ. Hãy thêm phòng trong mục Phòng trọ hoặc làm thủ tục trả phòng trước.</p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block font-medium text-slate-700 sm:col-span-2">
+                  Chọn phòng
+                  <select value={roomId} onChange={(e) => { setRoomId(e.target.value); if (error?.field === "roomId") setError(undefined); }}
+                    aria-invalid={error?.field === "roomId"} className={`${field} ${fieldTone(error?.field === "roomId")}`}>
+                    <option value="">{roomsLoaded ? "Chọn phòng còn chỗ" : "Đang tải phòng…"}</option>
+                    {rooms.map((r) => (
+                      <option key={r.roomId} value={r.roomId}>{r.miniHouseName} · {r.roomCode} ({r.occupants}/{r.capacity} người)</option>
+                    ))}
+                  </select>
+                  {error?.field === "roomId" && <span className="mt-1 block text-xs font-normal text-rose-600">{error.message}</span>}
+                </label>
+                <label className="block font-medium text-slate-700">
+                  Ngày vào ở
+                  <input type="date" value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} aria-invalid={error?.field === "checkInDate"}
+                    className={`${field} ${fieldTone(error?.field === "checkInDate")}`} />
+                  {error?.field === "checkInDate" && <span className="mt-1 block text-xs font-normal text-rose-600">{error.message}</span>}
+                </label>
+                <p className="self-end pb-2 text-xs text-slate-500">
+                  {selectedRoom?.hasRepresentative ? "Phòng đã có người đại diện." : "Người đầu tiên của phòng sẽ là người đại diện."}
+                </p>
+              </div>
+            )}
+          </section>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {input("fullName", "Họ và tên", { required: true, maxLength: 150, autoFocus: true })}
           {input("identityNo", "Số CCCD", { required: true, inputMode: "numeric", maxLength: 12, placeholder: "12 chữ số" })}
@@ -256,7 +321,7 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
       {confirmRemove && r && (
         <Dialog title={`Ngưng hoạt động ${r.fullName}?`} icon={<UserMinus className="h-5 w-5 text-rose-600" />} onClose={() => setConfirmRemove(false)}>
           <p className="text-sm text-slate-600">
-            Cư dân sẽ không còn trong danh sách xếp phòng và lập hợp đồng. Lịch sử lưu trú, hoá đơn và sửa chữa vẫn được giữ lại.
+            Phòng đang chờ của cư dân sẽ được trả lại. Cư dân đã vào ở thì cần làm thủ tục trả phòng. Lịch sử lưu trú, hoá đơn và sửa chữa vẫn được giữ lại.
           </p>
           {removeError && <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{removeError}</p>}
           <div className="mt-6 flex justify-end gap-2 text-sm">

@@ -25,7 +25,7 @@ export function UserAdminPage() {
       <header>
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Quản trị hệ thống</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Quản lý tài khoản và vai trò, duyệt hồ sơ nhà trọ và nhà cung cấp, tra cứu nhật ký thao tác nhạy cảm.
+          Quản lý tài khoản và vai trò, duyệt hồ sơ nhà trọ và trạm dịch vụ, tra cứu nhật ký thao tác nhạy cảm.
         </p>
       </header>
 

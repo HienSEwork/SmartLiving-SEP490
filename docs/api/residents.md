@@ -5,11 +5,18 @@ An owner reaches only the residents they created (BR-05, BR-16); another owner's
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/rooms` | Rooms of the owner's active houses that can take a new resident, with `occupants`, `capacity`, `hasRepresentative` |
 | GET | `?search=&status=` | UC-22 list by name; `search` matches name, phone or identity number; `status` `Active` / `Inactive` |
 | GET | `/{id}` | UC-22 detail `{ resident, stays, contracts }`: occupancy history and contracts, newest first |
-| POST | `/` | UC-21 add a resident (no room yet) |
+| POST | `/` | UC-21 add a resident **into a room** (`roomId`, `checkInDate`); the stay starts as `Assigned` |
 | PUT | `/{id}` | UC-23 update an Active resident; occupancy and contracts are not changed here |
-| DELETE | `/{id}` | UC-24 remove: the resident becomes `Inactive`, history stays |
+| DELETE | `/{id}` | UC-24 remove: the resident becomes `Inactive`, history stays; a waiting (`Assigned`) room is released |
+
+A resident always has a room: POST creates the resident and the `Assigned` occupancy in one step (the first person of an
+empty room becomes its representative, BR-23), and the record becomes `Inactive` when the stay ends (check-out or a
+cancelled assignment). Adding someone again with the identity number of a former tenant reactivates that record.
+POST also checks the room: owner's own (`403 ROOM_ACCESS_DENIED`), in use (`409 ROOM_INACTIVE`), not full
+(`409 ROOM_CAPACITY_EXCEEDED`).
 
 Body of POST / PUT: `fullName`, `identityNo` (required), `phone`, `email`, `dateOfBirth`, `gender` (`Male` / `Female` /
 `Other`), `hometownAddress`, `emergencyContactName`, `emergencyContactPhone`, `accountEmail` (optional link to an
@@ -26,8 +33,8 @@ Resident body adds `userId`, `accountEmail`, `status` and where the resident liv
 - Identity number is unique **per owner** (`409 MSG04`, field `identityNo`); another owner may record the same person.
 - `accountEmail` must belong to a Resident account (`400`, field `accountEmail`) not already linked to another active
   resident of the same owner (`409 MSG04`).
-- Removal is refused while the resident has a room (`409 RESIDENT_HAS_OCCUPANCY`: check out or cancel the assignment)
-  or a Draft / Active contract (`409 RESIDENT_HAS_CONTRACT`) — BR-17. An inactive resident cannot be edited
+- Removal is refused while the resident lives in the room (`409 RESIDENT_HAS_OCCUPANCY`: check out first) or has a
+  Draft / Active contract (`409 RESIDENT_HAS_CONTRACT`) — BR-17. An inactive resident cannot be edited
   (`RESIDENT_INACTIVE`) or removed again (`RESIDENT_ALREADY_INACTIVE`).
 - Occupancy (FE-06) now also enforces BR-19 on assignment: the resident must belong to the house owner
   (`403 RESIDENT_ACCESS_DENIED`) and be Active (`409 RESIDENT_INACTIVE`).

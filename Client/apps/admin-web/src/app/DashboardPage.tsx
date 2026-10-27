@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../features/auth";
 import type { InvoiceStatus } from "../features/billing";
 import { PRIORITY_LABEL, STATUS_LABEL, type Priority } from "../features/maintenance";
-import { formatVnd } from "../features/minihouse";
+import { formatAmount, formatVnd } from "../features/minihouse";
 import { periodLabel, useDashboardData, type DashboardSummary, type MonthRevenue, type Source } from "./dashboardData";
 
 // Owner / admin overview (CRM-style): headline KPIs, revenue trend, occupancy, and the work queues that need
@@ -47,8 +47,8 @@ export function DashboardPage() {
         <KpiCard
           loading={loading}
           label={`Đã thu ${periodLabel(summary.period)}`}
-          value={formatCompact(summary.collectedThisPeriod)}
-          detail={`${summary.collectionRate}% trên ${formatCompact(summary.billedThisPeriod)} đã lập hoá đơn`}
+          value={formatVnd(summary.collectedThisPeriod)}
+          detail={`${summary.collectionRate}% trên ${formatVnd(summary.billedThisPeriod)} đã lập hoá đơn`}
           progress={summary.collectionRate}
           to="/payments"
           error={failed.includes("invoices")}
@@ -56,7 +56,7 @@ export function DashboardPage() {
         <KpiCard
           loading={loading}
           label="Công nợ cần thu"
-          value={formatCompact(summary.unpaidAmount)}
+          value={formatVnd(summary.unpaidAmount)}
           detail={`${summary.unpaid.length} hoá đơn · ${summary.overdueCount} quá hạn`}
           tone={summary.overdueCount ? "critical" : undefined}
           to="/billing"
@@ -283,7 +283,7 @@ function KpiCard({ loading, label, value, detail, progress, tone, to, error }: {
         <p className="mt-3 text-sm text-rose-600">Không tải được dữ liệu</p>
       ) : (
         <>
-          <p className="mt-2 text-3xl font-extrabold tabular-nums tracking-tight text-slate-900">{value}</p>
+          <p className={`mt-2 font-extrabold tabular-nums tracking-tight text-slate-900 [overflow-wrap:anywhere] ${value.length > 13 ? "text-xl" : value.length > 10 ? "text-2xl" : "text-3xl"}`}>{value}</p>
           {progress !== undefined && (
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
               <div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.min(progress, 100)}%` }} />
@@ -303,6 +303,8 @@ function RevenueChart({ data }: { data: MonthRevenue[] }) {
   const [asTable, setAsTable] = useState(false);
   const max = niceMax(Math.max(...data.map((m) => m.collected + m.outstanding), 1));
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
+  // The y-axis shows full amounts, so its gutter grows with the longest label.
+  const gutter = Math.max(...ticks.map((t) => formatAmount(t).length)) * 7 + 12;
 
   return (
     <div>
@@ -338,14 +340,14 @@ function RevenueChart({ data }: { data: MonthRevenue[] }) {
           </tbody>
         </table>
       ) : (
-        <div className="relative h-64 pl-12">
+        <div className="relative h-64" style={{ paddingLeft: gutter }}>
           {/* Recessive grid and y-axis labels */}
           {ticks.map((t) => (
-            <div key={t} className="absolute left-12 right-0 border-t border-slate-100" style={{ bottom: `${32 + (t / max) * 224}px` }}>
-              <span className="absolute -left-12 -translate-y-1/2 text-[11px] tabular-nums text-slate-400">{formatAxis(t)}</span>
+            <div key={t} className="absolute right-0 border-t border-slate-100" style={{ left: gutter, bottom: `${32 + (t / max) * 224}px` }}>
+              <span className="absolute -translate-y-1/2 pr-2 text-right text-[11px] tabular-nums text-slate-400" style={{ left: -gutter, width: gutter }}>{formatAmount(t)}</span>
             </div>
           ))}
-          <div className="absolute inset-y-0 left-12 right-0 flex items-stretch gap-3 sm:gap-6">
+          <div className="absolute inset-y-0 right-0 flex items-stretch gap-3 sm:gap-6" style={{ left: gutter }}>
             {data.map((m, i) => {
               const total = m.collected + m.outstanding;
               return (
@@ -507,18 +509,6 @@ function PriorityBadge({ priority }: { priority: Priority }) {
 }
 
 /* ---------- Formatting ---------- */
-
-function formatCompact(value: number) {
-  if (value >= 1e9) return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
-  if (value >= 1e6) return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
-  return formatVnd(value);
-}
-
-function formatAxis(value: number) {
-  if (value === 0) return "0";
-  if (value >= 1e9) return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ`;
-  return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
-}
 
 /** Round the axis maximum up to 1, 2, 2.5 or 5 × 10ⁿ so the gridlines land on readable values. */
 function niceMax(value: number) {

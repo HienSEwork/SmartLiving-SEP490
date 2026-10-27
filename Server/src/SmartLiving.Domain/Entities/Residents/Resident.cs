@@ -48,4 +48,11 @@ public sealed class Resident
         Status = ActiveStatus.Inactive;
         UpdatedAt = now;
     }
+
+    /// <summary>A former tenant added again: the same record comes back so earlier stays and contracts stay together.</summary>
+    public void Reactivate(DateTime now)
+    {
+        Status = ActiveStatus.Active;
+        UpdatedAt = now;
+    }
 }

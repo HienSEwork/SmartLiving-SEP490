@@ -1,5 +1,5 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { ResidentDetail, ResidentItem, SaveResidentPayload } from "../../domain/entities/resident";
+import type { CreateResidentPayload, ResidentDetail, ResidentItem, ResidentRoomOption, SaveResidentPayload } from "../../domain/entities/resident";
 
 // FE-05 calls through the API Gateway with the owner's token. Errors carry the Core API message and field.
 
@@ -30,7 +30,7 @@ async function request<T>(path: string, token: string, init?: RequestInit): Prom
 }
 
 /** Empty strings become absent so the API treats optional fields as not given. */
-const clean = (payload: SaveResidentPayload) =>
+const clean = (payload: SaveResidentPayload | CreateResidentPayload) =>
   Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, typeof v === "string" && !v.trim() ? undefined : v]));
 
 export interface ResidentFilters {
@@ -48,7 +48,8 @@ export async function fetchResidents(token: string, filters: ResidentFilters = {
 
 export const residentApi = {
   get: (token: string, id: string) => request<ResidentDetail>(`/residents/${id}`, token),
-  create: (token: string, payload: SaveResidentPayload) =>
+  rooms: (token: string) => request<ResidentRoomOption[]>("/residents/rooms", token),
+  create: (token: string, payload: CreateResidentPayload) =>
     request<ResidentItem>("/residents", token, { method: "POST", body: JSON.stringify(clean(payload)) }),
   update: (token: string, id: string, payload: SaveResidentPayload) =>
     request<ResidentItem>(`/residents/${id}`, token, { method: "PUT", body: JSON.stringify(clean(payload)) }),
