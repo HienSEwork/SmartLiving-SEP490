@@ -1,96 +1,119 @@
+// FE-23 Monthly Payment Management — HTTP data source for /api/v1/dues and /api/v1/payments (through the API Gateway only).
+
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { PaymentTransactionItem } from "../../domain/entities/payment";
+import {
+  parseAmount,
+  type Due,
+  type DueDetail,
+  type DueFilter,
+  type GenerateDuesResult,
+  type PaymentFilter,
+  type ReportPaymentInput,
+  type PaymentRecord,
+  type RecordPaymentInput,
+} from "../../domain/entities/payment";
 
-const FALLBACK_PAYMENTS: PaymentTransactionItem[] = [
-  {
-    id: "tx-001",
-    transactionRef: "MBB-9872149",
-    invoiceNo: "INV-202610-101",
-    roomId: "r101",
-    roomCode: "101",
-    residentName: "Nguyễn Văn An",
-    residentPhone: "0905123456",
-    amount: 8377500,
-    paymentMethod: "VIETQR",
-    status: "SUCCESS",
-    paidAt: "2026-10-03 09:14:22",
-    confirmedAt: "2026-10-03 09:14:25",
-    confirmedBy: "Hệ thống VietQR Webhook (Tự động)",
-    bankName: "MB Bank",
-    accountNumber: "0905123456",
-  },
-  {
-    id: "tx-002",
-    transactionRef: "MBB-9872150",
-    invoiceNo: "INV-202610-102",
-    roomId: "r102",
-    roomCode: "102",
-    residentName: "Trần Thị Bích",
-    residentPhone: "0914234567",
-    amount: 8980000,
-    paymentMethod: "VIETQR",
-    status: "SUCCESS",
-    paidAt: "2026-10-04 14:30:10",
-    confirmedAt: "2026-10-04 14:30:12",
-    confirmedBy: "Hệ thống VietQR Webhook (Tự động)",
-    bankName: "MB Bank",
-    accountNumber: "0905123456",
-  },
-  {
-    id: "tx-003",
-    transactionRef: "CASH-20261001",
-    invoiceNo: "INV-202609-301",
-    roomId: "r301",
-    roomCode: "301",
-    residentName: "Bùi Minh Phúc",
-    residentPhone: "0977567890",
-    amount: 5000000,
-    paymentMethod: "CASH",
-    status: "SUCCESS",
-    paidAt: "2026-10-01 16:45:00",
-    confirmedAt: "2026-10-01 17:00:00",
-    confirmedBy: "Quản lý tòa nhà (Thu trực tiếp)",
-  },
-  {
-    id: "tx-004",
-    transactionRef: "VCB-8839120",
-    invoiceNo: "INV-202610-201",
-    roomId: "r201",
-    roomCode: "201",
-    residentName: "Lê Hoàng Cường",
-    residentPhone: "0988345678",
-    amount: 9430000,
-    paymentMethod: "BANK_TRANSFER",
-    status: "PENDING",
-    paidAt: "2026-10-05 08:20:15",
-    bankName: "Vietcombank",
-  },
-];
+/** `useAuth().authFetch`: adds the bearer token and refreshes it once on 401. */
+export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export async function fetchPayments(): Promise<PaymentTransactionItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_API_URL}/payments`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((p: any) => ({
-        id: p.id,
-        transactionRef: p.referenceCode || `TX-${p.id.slice(0, 6)}`,
-        invoiceNo: `INV-202610-${p.monthlyDueId ? p.monthlyDueId.slice(0, 3) : "101"}`,
-        roomId: "r101",
-        roomCode: "101",
-        residentName: "Cư dân SmartLiving",
-        residentPhone: "0900000000",
-        amount: Number(p.amount) || 5000000,
-        paymentMethod: (p.method?.toUpperCase() as any) || "VIETQR",
-        status: (p.status?.toUpperCase() as any) || "SUCCESS",
-        paidAt: p.paidAt || new Date().toISOString(),
-        confirmedAt: p.confirmedAt,
-        confirmedBy: "Hệ thống SmartLiving",
-      }));
-    }
-    return FALLBACK_PAYMENTS;
-  } catch {
-    return FALLBACK_PAYMENTS;
+/** Error returned by the Core API (`code` follows the Report 3 message list: MSG02, MSG03, MSG10 …). */
+export class PaymentApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly field: string | null = null,
+  ) {
+    super(message);
+    this.name = "PaymentApiError";
   }
 }
+
+const MSG15 = "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
+const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+
+type Payload<T> = { data: T; message: string | null; code?: string; field?: string | null; errors?: Record<string, string[]> };
+
+async function send(authFetch: AuthFetch, path: string, method: string, body?: unknown): Promise<Response> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  // FormData sets its own multipart boundary; JSON bodies need the header.
+  if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
+  const content = body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body);
+  try {
+    return await authFetch(`${GATEWAY_API_URL}/${path}`, { method, headers, body: content });
+  } catch {
+    throw new PaymentApiError(0, "NETWORK", OFFLINE);
+  }
+}
+
+async function failure(response: Response): Promise<PaymentApiError> {
+  const payload = (await response.json().catch(() => null)) as Payload<unknown> | null;
+  if (response.status === 403) return new PaymentApiError(403, "MSG10", "Bạn không có quyền thực hiện thao tác này.");
+  if (response.status === 413) return new PaymentApiError(413, "MSG03", "Biên lai quá lớn (tối đa 5 MB).", "evidence");
+  // ASP.NET rejects malformed input before the API code runs and answers with ProblemDetails ({ errors }).
+  if (payload?.errors) return new PaymentApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
+  return new PaymentApiError(response.status, payload?.code ?? `HTTP_${response.status}`, payload?.message ?? MSG15, payload?.field ?? null);
+}
+
+async function call<T>(authFetch: AuthFetch, path: string, method = "GET", body?: unknown): Promise<{ data: T; message: string | null }> {
+  const response = await send(authFetch, path, method, body);
+  if (!response.ok) throw await failure(response);
+  const payload = (await response.json().catch(() => null)) as Payload<T> | null;
+  return { data: payload?.data as T, message: payload?.message ?? null };
+}
+
+function query(params: Record<string, string>): string {
+  const search = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export const paymentApi = {
+  /** UC-107 */
+  listDues: (authFetch: AuthFetch, filter: DueFilter) =>
+    call<Due[]>(authFetch, `dues${query({ period: filter.period, status: filter.status === "open" ? "" : filter.status, miniHouseId: filter.miniHouseId })}`),
+
+  getDue: (authFetch: AuthFetch, id: string) => call<DueDetail>(authFetch, `dues/${id}`),
+
+  /** UC-108 (owner) */
+  recordPayment: (authFetch: AuthFetch, dueId: string, input: RecordPaymentInput) =>
+    call<DueDetail>(authFetch, `dues/${dueId}/payments`, "POST", {
+      amount: parseAmount(input.amount),
+      method: input.method,
+      referenceCode: input.method === "BankTransfer" ? input.referenceCode.trim() || null : null,
+      paidAt: input.paidAt ? new Date(input.paidAt).toISOString() : null,
+    }),
+
+  /** UC-109 (owner) */
+  confirmPayment: (authFetch: AuthFetch, paymentId: string) => call<DueDetail>(authFetch, `payments/${paymentId}/confirm`, "POST", {}),
+  rejectPayment: (authFetch: AuthFetch, paymentId: string, reason: string) =>
+    call<DueDetail>(authFetch, `payments/${paymentId}/reject`, "POST", { reason: reason.trim() }),
+
+  /** UC-110 */
+  listPayments: (authFetch: AuthFetch, filter: PaymentFilter) =>
+    call<PaymentRecord[]>(authFetch, `payments${query({ period: filter.period, status: filter.status, miniHouseId: filter.miniHouseId })}`),
+
+  /** Owner: dues of a period for every active contract (contracts that already have one are skipped). */
+  generateDues: (authFetch: AuthFetch, period: string) => call<GenerateDuesResult>(authFetch, "dues/generate", "POST", { period }),
+
+  /** Resident: reports a payment (full or partial, transfer or cash, optional receipt); pending until the owner confirms. */
+  reportPayment: (authFetch: AuthFetch, due: Due, input: ReportPaymentInput) => {
+    const form = new FormData();
+    form.append("amount", String(input.option === "full" ? due.payableAmount : parseAmount(input.amount)));
+    form.append("method", input.method);
+    if (input.method === "BankTransfer" && input.referenceCode.trim()) form.append("referenceCode", input.referenceCode.trim());
+    if (input.paidAt) form.append("paidAt", new Date(input.paidAt).toISOString());
+    if (input.evidence) form.append("evidence", input.evidence, input.evidence.name);
+    return call<DueDetail>(authFetch, `dues/${due.id}/payment-reports`, "POST", form);
+  },
+
+  /** Resident: withdraws a report the owner has not handled yet. */
+  cancelReport: (authFetch: AuthFetch, paymentId: string) => call<DueDetail>(authFetch, `payments/${paymentId}`, "DELETE"),
+
+  /** The receipt attached to a payment (owner of the house or the resident). */
+  evidence: async (authFetch: AuthFetch, paymentId: string): Promise<Blob> => {
+    const response = await send(authFetch, `payments/${paymentId}/evidence`, "GET");
+    if (!response.ok) throw await failure(response);
+    return response.blob();
+  },
+};

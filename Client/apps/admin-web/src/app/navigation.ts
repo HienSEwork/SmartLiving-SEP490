@@ -33,7 +33,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Account & Users",
     description: "Your profile, security and notifications; user administration.",
     items: [
-      { to: "/profile", label: "My profile", code: "FE-02", summary: "Personal information, avatar and identity documents.", customPage: true },
+      { to: "/profile", label: "My profile", code: "FE-02", summary: "Personal information, avatar and identity documents.", roles: EVERY_PORTAL_ROLE, customPage: true },
       { to: "/account/password", label: "Change password", code: "FE-01", summary: "Update the password of your account.", roles: EVERY_PORTAL_ROLE, customPage: true },
       { to: "/notifications", label: "Notifications", code: "FE-19", summary: "Bills, payments, maintenance and announcements.", roles: EVERY_PORTAL_ROLE, customPage: true },
       { to: "/admin", label: "User administration", code: "FE-20", summary: "Accounts, roles, locks and audit log.", roles: ["ADMIN"], customPage: true },
@@ -58,7 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/utility", label: "Meter readings", code: "FE-07 / FE-08", summary: "Electricity and water indexes per room and period.", customPage: true },
       { to: "/billing", label: "Invoices", code: "FE-09", summary: "Tariffs and utility bills per room and period.", customPage: true },
-      { to: "/payments", label: "Monthly payments", code: "FE-23", summary: "Rent + utility dues and payment confirmation.", customPage: true },
+      { to: "/payments", label: "Monthly payments", code: "FE-23", summary: "Rent + utility dues and payment confirmation.", roles: ["OWNER", "RESIDENT"], customPage: true },
     ],
   },
   {

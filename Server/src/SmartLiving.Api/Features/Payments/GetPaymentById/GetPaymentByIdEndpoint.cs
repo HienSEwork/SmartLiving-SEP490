@@ -5,11 +5,11 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Payments;
 
-/// <summary>FE-23 Get payment by id (owner: PhucNV).</summary>
+/// <summary>FE-23 UC-110 one payment of the caller's scope (owner: AnNCH).</summary>
 [ApiController]
 [Tags("Payments")]
 [Route("api/v1/payments")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner + "," + AppRoles.Resident)]
 [Produces("application/json")]
 public sealed class GetPaymentByIdEndpoint(GetPaymentByIdHandler handler) : ControllerBase
 {
@@ -17,5 +17,5 @@ public sealed class GetPaymentByIdEndpoint(GetPaymentByIdHandler handler) : Cont
     [ProducesResponseType(typeof(ApiResponse<PaymentResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Handle(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(id, cancellationToken)));
+        Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), id, cancellationToken)));
 }

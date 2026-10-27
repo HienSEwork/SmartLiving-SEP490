@@ -9,7 +9,10 @@ public static class MonthlyDueStatus
     public const string Cancelled = "Cancelled";
 }
 
-/// <summary>Amount due for a contract and period: rent plus issued utilities (FE-23, BR-48).</summary>
+/// <summary>
+/// Amount due for a contract and period (FE-23, BR-48): rent plus issued utilities plus other charges.
+/// <see cref="TotalAmount"/> always equals the sum of the three parts. An overdue due keeps its amount (no late fee).
+/// </summary>
 public sealed class MonthlyDue
 {
     public Guid Id { get; private set; }
@@ -23,6 +26,8 @@ public sealed class MonthlyDue
     public decimal PaidAmount { get; private set; }
     public DateOnly DueDate { get; private set; }
     public string Status { get; private set; } = MonthlyDueStatus.Unpaid;
+    /// <summary>When the "due soon" reminder was sent (sent once).</summary>
+    public DateTime? ReminderSentAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -35,5 +40,40 @@ public sealed class MonthlyDue
         Id = id; ContractId = contractId; InvoiceId = invoiceId; PeriodMonth = periodMonth; RentAmount = rentAmount;
         UtilityAmount = utilityAmount; OtherAmount = otherAmount; TotalAmount = rentAmount + utilityAmount + otherAmount;
         DueDate = dueDate; CreatedAt = now; UpdatedAt = now;
+    }
+
+    /// <summary>Amount still to be paid (never negative).</summary>
+    public decimal Outstanding() => Math.Max(0, TotalAmount - PaidAmount);
+
+    /// <summary>Records that the "due soon" reminder was sent.</summary>
+    public void MarkReminderSent(DateTime now) => ReminderSentAt = now;
+
+    /// <summary>UC-108 / UC-109: adds a confirmed payment and recalculates the status.</summary>
+    public void ApplyPayment(decimal amount, DateOnly today, DateTime now)
+    {
+        PaidAmount += amount;
+        RefreshStatus(today, now);
+    }
+
+    /// <summary>
+    /// BR-48 status rule: Paid when fully paid; Overdue when the due date has passed and money is still owed;
+    /// otherwise PartiallyPaid or Unpaid. Returns true when the due has just become Overdue.
+    /// </summary>
+    public bool RefreshStatus(DateOnly today, DateTime now)
+    {
+        if (Status == MonthlyDueStatus.Cancelled)
+        {
+            return false;
+        }
+        var previous = Status;
+        Status = PaidAmount >= TotalAmount ? MonthlyDueStatus.Paid
+            : today > DueDate ? MonthlyDueStatus.Overdue
+            : PaidAmount > 0 ? MonthlyDueStatus.PartiallyPaid
+            : MonthlyDueStatus.Unpaid;
+        if (Status != previous)
+        {
+            UpdatedAt = now;
+        }
+        return Status == MonthlyDueStatus.Overdue && previous != MonthlyDueStatus.Overdue;
     }
 }

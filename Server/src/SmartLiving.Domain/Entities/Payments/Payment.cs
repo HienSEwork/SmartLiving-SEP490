@@ -39,4 +39,25 @@ public sealed class Payment
         Id = id; MonthlyDueId = monthlyDueId; Amount = amount; Method = method; ReferenceCode = referenceCode;
         PaidAt = paidAt; RecordedBy = recordedBy; CreatedAt = now;
     }
+
+    /// <summary>Private storage path of the transfer receipt the resident attached.</summary>
+    public void AttachEvidence(string storagePath) => EvidenceUrl = storagePath;
+
+    /// <summary>UC-109: the managing owner confirms the money was received (BR-48).</summary>
+    public void Confirm(Guid confirmedBy, DateTime now)
+    {
+        Status = PaymentStatus.Confirmed;
+        ConfirmedBy = confirmedBy;
+        ConfirmedAt = now;
+        RejectReason = null;
+    }
+
+    /// <summary>UC-109: the managing owner rejects a payment that was not received.</summary>
+    public void Reject(Guid rejectedBy, string reason, DateTime now)
+    {
+        Status = PaymentStatus.Rejected;
+        ConfirmedBy = rejectedBy;
+        ConfirmedAt = now;
+        RejectReason = reason;
+    }
 }
