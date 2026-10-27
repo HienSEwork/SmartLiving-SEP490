@@ -1,3 +1,4 @@
+using SmartLiving.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartLiving.Api.Common;
@@ -8,7 +9,7 @@ namespace SmartLiving.Api.Features.Discovery;
 [ApiController]
 [Tags("Discovery")]
 [Route("api/v1/discovery/nearby")]
-[Authorize]
+[Authorize(Roles = AppRoles.Resident)]
 [Produces("application/json")]
 public sealed class SearchNearbyEndpoint(SearchNearbyHandler handler) : ControllerBase
 {

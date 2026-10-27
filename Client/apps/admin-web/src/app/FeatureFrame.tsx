@@ -29,8 +29,7 @@ export function PageHeader({ group, item }: Props) {
         <span aria-hidden="true">›</span>
         <span className="text-slate-700">{item.label}</span>
       </nav>
-      <p className="mt-4 text-xs font-bold tracking-[0.16em] text-forest-700">{item.code}</p>
-      <h2 className="mt-1 text-2xl font-semibold text-slate-900">{item.label}</h2>
+      <h2 className="mt-4 text-2xl font-semibold text-slate-900">{item.label}</h2>
       <p className="mt-2 text-slate-500">{item.summary}</p>
     </header>
   );

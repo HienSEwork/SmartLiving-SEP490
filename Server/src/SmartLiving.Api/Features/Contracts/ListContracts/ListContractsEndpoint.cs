@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Contracts;
 [ApiController]
 [Tags("Contracts")]
 [Route("api/v1/contracts")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class ListContractsEndpoint(ListContractsHandler handler) : ControllerBase
 {

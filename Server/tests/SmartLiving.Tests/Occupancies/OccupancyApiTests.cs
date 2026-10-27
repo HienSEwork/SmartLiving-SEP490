@@ -287,14 +287,14 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task OwnerCannotTouchAnotherOwnersOccupanciesButAdminCan()
+    public async Task OwnerCannotTouchAnotherOwnersOccupancies()
     {
         var token = await Login();
-        var admin = await Login("admin@smartliving.local");
+        var otherEmail = $"{Guid.NewGuid():N}@example.com";
         var otherOwner = await Db(async db =>
         {
             var id = Guid.NewGuid();
-            db.Users.Add(new User(id, $"{id:N}@example.com", "Other owner", null, UserRoles.Owner,
+            db.Users.Add(new User(id, otherEmail, "Other owner", null, UserRoles.Owner,
                 DatabaseInitializer.DemoPasswordHash, UserStatus.Active, DateTime.UtcNow));
             await db.SaveChangesAsync();
             return id;
@@ -303,22 +303,22 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         var resident = await Resident(otherOwner);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Assign(token, room, resident)).StatusCode);
-        var id = await NewOccupancy(admin, room, resident);
+        var id = await NewOccupancy(await Login(otherEmail), room, resident);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get($"/api/v1/occupancies/{id}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CheckIn(token, id)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Cancel(token, id)).StatusCode);
         var mine = await Data(await _client.Get("/api/v1/occupancies", token));
         Assert.DoesNotContain(mine.EnumerateArray(), o => o.GetProperty("id").GetGuid() == id);
-
-        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/occupancies/{id}", admin)).StatusCode);
     }
 
+    /// <summary>Permission Matrix FE-06: occupancy is owner-only, administrators included in the refusal.</summary>
     [Theory]
+    [InlineData("admin@smartliving.local")]
     [InlineData("resident@smartliving.local")]
     [InlineData("technician@smartliving.local")]
     [InlineData("provider@smartliving.local")]
-    public async Task NonManagementRolesCannotUseOccupancyRoutes(string email)
+    public async Task OnlyOwnersCanUseOccupancyRoutes(string email)
     {
         var token = await Login(email);
         var id = Guid.NewGuid();

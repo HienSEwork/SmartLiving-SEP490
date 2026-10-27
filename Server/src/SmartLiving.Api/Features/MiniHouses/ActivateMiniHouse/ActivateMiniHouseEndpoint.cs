@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.MiniHouses;
 [ApiController]
 [Tags("MiniHouses")]
 [Route("api/v1/minihouses/{id:guid}/activate")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class ActivateMiniHouseEndpoint(ActivateMiniHouseHandler handler) : ControllerBase
 {

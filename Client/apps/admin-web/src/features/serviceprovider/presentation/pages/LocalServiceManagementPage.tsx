@@ -113,8 +113,8 @@ export function LocalServiceManagementPage() {
 
   return <main className="min-h-screen bg-[#F3F7F5] px-4 py-8 text-[#123B35]"><div className="mx-auto max-w-6xl space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-4">
-      <div><Link to={admin ? "/dashboard" : "/provider-profile"} className="text-sm underline">{admin ? "Về Dashboard" : "Hồ sơ doanh nghiệp"}</Link>
-        <h1 className="mt-2 text-2xl font-bold">{admin ? "Quản lý và xét duyệt dịch vụ" : "Dịch vụ của tôi"}</h1><p className="mt-1 text-sm text-slate-600">FE-18 · {user?.email}</p></div>
+      <div><Link to={admin ? "/dashboard" : "/provider-profile"} className="text-sm underline">{admin ? "Về trang chính" : "Hồ sơ doanh nghiệp"}</Link>
+        <h1 className="mt-2 text-2xl font-bold">{admin ? "Quản lý và xét duyệt dịch vụ" : "Dịch vụ của tôi"}</h1><p className="mt-1 text-sm text-slate-600">{user?.email}</p></div>
       <button className={button} disabled={busy} onClick={() => void logout()}>Đăng xuất</button>
     </header>
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}{field && <p className="text-sm">Trường: {field}</p>}</div>}

@@ -139,7 +139,7 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#126B57]">
-            <span>HỆ THỐNG DỊCH VỤ NGOẠI KHU (FE-17 & FE-18)</span>
+            <span>HỆ THỐNG DỊCH VỤ NGOẠI KHU</span>
             <span>•</span>
             <span>LOCAL COMMERCE & ESSENTIAL SERVICES</span>
           </div>

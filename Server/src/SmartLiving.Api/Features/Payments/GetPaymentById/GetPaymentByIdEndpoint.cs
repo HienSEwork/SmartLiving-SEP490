@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Payments;
 [ApiController]
 [Tags("Payments")]
 [Route("api/v1/payments")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class GetPaymentByIdEndpoint(GetPaymentByIdHandler handler) : ControllerBase
 {

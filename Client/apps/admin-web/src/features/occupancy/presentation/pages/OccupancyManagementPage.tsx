@@ -61,7 +61,7 @@ export function OccupancyManagementPage() {
       roomId: `r-${ciRoom}`,
       roomCode: ciRoom,
       miniHouseId: "mh-001",
-      miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
+      miniHouseName: "Nhà trọ Ninh Kiều",
       residentId: `res-${Date.now()}`,
       residentName: ciName,
       residentPhone: ciPhone,
@@ -98,7 +98,7 @@ export function OccupancyManagementPage() {
           checklist: o.checklist
             ? {
                 ...o.checklist,
-                roomConditionNote: `${o.checklist.roomConditionNote} | Trả phòng: Điện cuối ${coFinalElec}, Nước cuối ${coFinalWater}. Trừ cọc: ${coDeduction.toLocaleString()}đ (${coDeductionReason || "Không"}).`,
+                roomConditionNote: `${o.checklist.roomConditionNote} | Trả phòng: Điện cuối ${coFinalElec}, Nước cuối ${coFinalWater}. Trừ cọc: ${coDeduction.toLocaleString("vi-VN")}đ (${coDeductionReason || "Không"}).`,
               }
             : undefined,
         };
@@ -115,16 +115,11 @@ export function OccupancyManagementPage() {
       {/* Top Banner */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-            <span>Quản lý Bàn giao & Lưu trú</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-06</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
-            Nghiệp vụ Nhận phòng & Trả phòng
+          <h1 className="text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
+            Lưu trú
           </h1>
           <p className="mt-1 text-sm text-[#60758A]">
-            Kiểm soát biên bản bàn giao chìa khóa, chốt chỉ số công tơ điện/nước ban đầu và thủ tục thanh lý hoàn cọc.
+            Cư dân đang ở từng phòng: gán phòng, nhận phòng, trả phòng, chuyển phòng và người đại diện.
           </p>
         </div>
 
@@ -136,7 +131,7 @@ export function OccupancyManagementPage() {
             <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
             </svg>
-            Sơ đồ Phòng (FE-04)
+            Danh sách phòng
           </Link>
           <button
             type="button"

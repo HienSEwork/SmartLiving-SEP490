@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { ContractStatus, RentalContractItem } from "../../domain/entities/contract";
 import { fetchContracts } from "../../data/datasources/contractApi";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { formatVnd } from "../../../minihouse";
 
 export function ContractManagementPage() {
   const [contracts, setContracts] = useState<RentalContractItem[]>([]);
@@ -17,7 +18,7 @@ export function ContractManagementPage() {
 
   // Form State
   const [newNo, setNewNo] = useState(`HDT-${new Date().getFullYear()}/DN-${Math.floor(100 + Math.random() * 900)}`);
-  const [newMiniHouse, setNewMiniHouse] = useState("Nhà trọ Hải Châu Đà Nẵng");
+  const [newMiniHouse, setNewMiniHouse] = useState("Nhà trọ Ninh Kiều");
   const [newRoomCode, setNewRoomCode] = useState("103");
   const [newResidentName, setNewResidentName] = useState("");
   const [newResidentPhone, setNewResidentPhone] = useState("");
@@ -114,8 +115,6 @@ export function ContractManagementPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Hợp đồng & Pháp lý</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-22</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
             Quản lý Hợp đồng Thuê Nhà
@@ -133,7 +132,7 @@ export function ContractManagementPage() {
             <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
-            Cư dân (FE-05)
+            Cư dân
           </Link>
           <button
             type="button"
@@ -185,7 +184,7 @@ export function ContractManagementPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-3xl font-extrabold text-blue-700">${totalDeposit.toLocaleString()}</div>
+          <div className="mt-3 text-3xl font-extrabold text-blue-700">{formatVnd(totalDeposit)}</div>
           <div className="mt-1 text-xs text-[#60758A]">Được giữ bảo chứng an toàn</div>
         </div>
 
@@ -308,10 +307,10 @@ export function ContractManagementPage() {
 
                     <td className="py-3 px-4">
                       <div className="font-bold text-[#102A43]">
-                        ${c.monthlyRent} <span className="text-[11px] font-normal text-[#60758A]">/ tháng</span>
+                        {formatVnd(c.monthlyRent)} <span className="text-[11px] font-normal text-[#60758A]">/ tháng</span>
                       </div>
                       <div className="text-[11px] text-blue-700 font-semibold">
-                        Cọc: ${c.depositAmount}
+                        Cọc: {formatVnd(c.depositAmount)}
                       </div>
                     </td>
 
@@ -410,11 +409,11 @@ export function ContractManagementPage() {
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div>
                     <span className="text-[#60758A]">Giá thuê hàng tháng:</span>
-                    <p className="font-bold text-[#102A43]">${selectedContract.monthlyRent} / tháng</p>
+                    <p className="font-bold text-[#102A43]">{formatVnd(selectedContract.monthlyRent)} / tháng</p>
                   </div>
                   <div>
                     <span className="text-[#60758A]">Tiền đặt cọc bảo chứng:</span>
-                    <p className="font-bold text-blue-700">${selectedContract.depositAmount}</p>
+                    <p className="font-bold text-blue-700">{formatVnd(selectedContract.depositAmount)}</p>
                   </div>
                   <div>
                     <span className="text-[#60758A]">Hạn đóng tiền thuê:</span>
@@ -542,7 +541,7 @@ export function ContractManagementPage() {
                     onChange={(e) => setNewMiniHouse(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
                   >
-                    <option value="Nhà trọ Hải Châu Đà Nẵng">Nhà trọ Hải Châu Đà Nẵng</option>
+                    <option value="Nhà trọ Ninh Kiều">Nhà trọ Ninh Kiều</option>
                     <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn</option>
                   </select>
                 </div>
@@ -655,7 +654,7 @@ export function ContractManagementPage() {
                 </div>
                 <div className="mt-2 text-xs text-[#126B57]">
                   Tổng thanh toán ban đầu (1 tháng tiền nhà + 1 tháng cọc):{" "}
-                  <b className="text-[#102A43]">${newRent + newDeposit}</b>
+                  <b className="text-[#102A43]">{formatVnd(newRent + newDeposit)}</b>
                 </div>
               </div>
 

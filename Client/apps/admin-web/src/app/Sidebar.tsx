@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { MANAGEMENT_ROLES, useAuth } from "../features/auth";
+import { useAuth } from "../features/auth";
 import { BrandMark, Wordmark } from "../shared/ui/PublicChrome";
-import { navForRole, type NavGroupId } from "./navigation";
+import { canSeeOverview, navForRole, type NavGroupId } from "./navigation";
 
 function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
   const iconProps = {
@@ -235,7 +235,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
         </div>
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4 [scrollbar-color:#334155_transparent]" aria-label="Điều hướng chính" onClick={onClose}>
-          {user && MANAGEMENT_ROLES.includes(user.role) && (
+          {canSeeOverview(user?.role) && (
             <NavLink to="/dashboard" end className={navItemClass}>
               <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="7" height="9" rx="1.5" />

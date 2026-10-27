@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Occupancies;
 [ApiController]
 [Tags("Occupancies")]
 [Route("api/v1/occupancies/{id:guid}/check-out")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class CheckOutOccupancyEndpoint(CheckOutOccupancyHandler handler) : ControllerBase
 {

@@ -142,7 +142,7 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
-    public async Task OwnerCannotManageAnotherOwnersHouseButAdminCan()
+    public async Task OwnerCannotManageAnotherOwnersHouseAndAdminOnlyViewsIt()
     {
         var owner = await Login();
         var id = await NewHouse(await OtherOwnerToken());
@@ -155,8 +155,13 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
         var mine = (await Body(await _client.Get("/api/v1/minihouses?myHouses=true", owner))).GetProperty("data");
         Assert.DoesNotContain(mine.EnumerateArray(), h => h.GetProperty("id").GetGuid() == id);
 
+        // Permission Matrix: administrators view houses and their documents (UC-12, UC-15) but never create,
+        // edit or deactivate them (UC-11, UC-13, UC-14 are owner-only).
         var admin = await Login("admin@smartliving.local");
-        Assert.Equal(HttpStatusCode.OK, (await Update(id, admin, UniqueName())).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/minihouses/{id}/documents", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Create(admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Update(id, admin, UniqueName())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Delete($"/api/v1/minihouses/{id}", admin)).StatusCode);
     }
 
     [Theory]

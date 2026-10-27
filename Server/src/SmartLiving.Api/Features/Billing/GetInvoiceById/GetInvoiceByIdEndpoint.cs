@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Billing;
 [ApiController]
 [Tags("Billing")]
 [Route("api/v1/invoices")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class GetInvoiceByIdEndpoint(GetInvoiceByIdHandler handler) : ControllerBase
 {
