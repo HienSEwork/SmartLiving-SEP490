@@ -5,7 +5,7 @@ import { userAdminApi } from "../../data/userAdminApi";
 import { DOCUMENT_KIND_LABEL, type PendingReview, type ReviewDocument } from "../../domain/user-admin";
 import { ConfirmDialog, EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
 
-const KIND_LABEL = { minihouse: "Nhà trọ", provider: "Nhà cung cấp dịch vụ" } as const;
+const KIND_LABEL = { minihouse: "Nhà trọ", provider: "Trạm dịch vụ" } as const;
 
 /** UC-95 Review Property and Provider Verification: approve or reject what is waiting, oldest first. */
 export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => void; onCount: (count: number) => void }) {

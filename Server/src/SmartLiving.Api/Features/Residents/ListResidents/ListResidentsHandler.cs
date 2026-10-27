@@ -1,13 +1,28 @@
-using AutoMapper;
-using SmartLiving.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Api.Features.Residents;
 
-public sealed class ListResidentsHandler(IResidentRepository residentRepository, IMapper mapper)
+/// <summary>UC-22 residents of the signed-in owner only (BR-05, BR-16), by name.</summary>
+public sealed class ListResidentsHandler(SmartLivingDbContext context, ResidentService residents)
 {
-    public async Task<IReadOnlyList<ResidentResponse>> HandleAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ResidentResponse>> HandleAsync(ListResidentsQuery query, Guid ownerId, CancellationToken cancellationToken)
     {
-        var entities = await residentRepository.GetAllAsync(cancellationToken);
-        return mapper.Map<List<ResidentResponse>>(entities);
+        var rows = context.Set<Resident>().AsNoTracking().Where(r => r.OwnerId == ownerId);
+        if (!string.IsNullOrWhiteSpace(query.Status))
+        {
+            var status = query.Status.Trim();
+            rows = rows.Where(r => r.Status == status);
+        }
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = $"%{query.Search.Trim()}%";
+            rows = rows.Where(r => EF.Functions.Like(r.FullName, pattern)
+                || (r.Phone != null && EF.Functions.Like(r.Phone, pattern))
+                || EF.Functions.Like(r.IdentityNo, pattern));
+        }
+        var list = await rows.OrderBy(r => r.FullName).ToListAsync(cancellationToken);
+        return await residents.ToResponsesAsync(list, cancellationToken);
     }
 }

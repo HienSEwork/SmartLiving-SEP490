@@ -16,7 +16,7 @@ import {
 } from "../features/auth";
 import { MiniHouseManagementPage } from "../features/minihouse";
 import { RoomManagementPage } from "../features/room";
-import { ResidentManagementPage } from "../features/resident";
+import { ResidentHomePage, ResidentManagementPage } from "../features/resident";
 import { OccupancyManagementPage } from "../features/occupancy";
 import { ContractManagementPage } from "../features/contract";
 import { UtilityMeterPage } from "../features/utility";
@@ -33,7 +33,6 @@ import { AiDiagnosisPage } from "../features/ai";
 import { UserProfilePage } from "../features/profile";
 import { NotificationCenterPage } from "../features/notification";
 import { UserAdminPage } from "../features/administration";
-import { LocalServicesHubPage } from "../features/serviceprovider";
 import { BusinessProfilePage } from "../features/serviceprovider/presentation/pages/BusinessProfilePage";
 import { LocalServiceManagementPage } from "../features/serviceprovider/presentation/pages/LocalServiceManagementPage";
 import { LandingPage } from "../pages/LandingPage";
@@ -59,9 +58,6 @@ export function App() {
         <Route path="/reset-password" element={<RedirectIfAuthenticated><ResetPasswordPage /></RedirectIfAuthenticated>} />
 
         {/* Protected Portal Routes */}
-        <Route path="/provider-profile" element={<ProviderProfileEntry />} />
-        <Route path="/providers" element={<ProviderEntry />} />
-        <Route path="/local-services" element={<LocalServiceEntry />} />
         <Route path="/*" element={<RequireAuth><PortalLayout /></RequireAuth>} />
       </Routes>
     </AuthProvider>
@@ -71,28 +67,6 @@ export function App() {
 function ProviderHome() {
   const { user } = useAuth();
   return user?.role === "PROVIDER" ? <Navigate to="/provider-profile" replace /> : <LandingPage />;
-}
-
-function ProviderEntry() {
-  const { user } = useAuth();
-  return user?.role === "PROVIDER" || user?.role === "ADMIN"
-    ? <ProviderProfileEntry /> : <RequireAuth><PortalLayout /></RequireAuth>;
-}
-
-function ProviderProfileEntry() {
-  const { user } = useAuth();
-  return <>
-    {(user?.role === "PROVIDER" || user?.role === "ADMIN") && <nav aria-label="Quản lý nhà cung cấp" className="bg-[#F3F7F5] px-4 pt-5 text-center">
-      <Link to="/local-services" className="inline-block rounded-lg bg-[#146C5C] px-4 py-2 text-sm font-semibold text-white">Quản lý dịch vụ</Link>
-    </nav>}
-    <BusinessProfilePage />
-  </>;
-}
-
-function LocalServiceEntry() {
-  const { user } = useAuth();
-  return user?.role === "PROVIDER" || user?.role === "ADMIN"
-    ? <LocalServiceManagementPage /> : <RequireAuth><PortalLayout /></RequireAuth>;
 }
 
 function PortalLayout() {
@@ -114,13 +88,22 @@ function PortalLayout() {
   );
 }
 
-/** Residents and technicians see only their own maintenance screens (FE-10, FE-12) plus their account (FE-01, FE-02, FE-19). */
-function SelfServiceRoutes({ role }: { role: string | undefined }) {
-  const home = role === "TECHNICIAN" ? "/my-tasks" : "/my-maintenance";
+/**
+ * Residents and technicians see only their own maintenance screens (FE-10, FE-12), service stations their profile
+ * and services (FE-17, FE-18); everyone also has their account (FE-01, FE-02, FE-19).
+ */
+function SelfServiceRoutes({ role }: { role: Role | undefined }) {
+  const home = homeForRole(role);
   return (
     <Routes>
+      {role === "RESIDENT" && <Route path="/my-home" element={<ResidentHomePage />} />}
+      {role === "RESIDENT" && <Route path="/my-bills" element={<ResidentHomePage initialTab="bills" />} />}
+      {role === "RESIDENT" && <Route path="/my-payments" element={<ResidentHomePage initialTab="payments" />} />}
+      {role === "RESIDENT" && <Route path="/my-utilities" element={<ResidentHomePage initialTab="utilities" />} />}
       {role === "RESIDENT" && <Route path="/my-maintenance" element={<ResidentMaintenancePage />} />}
       {role === "TECHNICIAN" && <Route path="/my-tasks" element={<TechnicianTasksPage />} />}
+      {role === "PROVIDER" && <Route path="/provider-profile" element={<BusinessProfilePage />} />}
+      {role === "PROVIDER" && <Route path="/local-services" element={<LocalServiceManagementPage />} />}
       <Route path="/profile" element={<UserProfilePage />} />
       <Route path="/notifications" element={<NotificationCenterPage />} />
       <Route path="/account/password" element={<ChangePasswordPage />} />
@@ -148,8 +131,8 @@ function ManagementRoutes({ groups, role }: { groups: ReturnType<typeof navForRo
     "/notifications": <NotificationCenterPage />,
     "/account/password": <ChangePasswordPage />,
     "/admin": <UserAdminPage />,
-    "/providers": <LocalServicesHubPage initialTab="providers" />,
-    "/local-services": <LocalServicesHubPage initialTab="services" />,
+    "/providers": <BusinessProfilePage />,
+    "/local-services": <LocalServiceManagementPage />,
   };
   const items = groups.flatMap((group) => group.items.map((item) => ({ group, item })));
   return (

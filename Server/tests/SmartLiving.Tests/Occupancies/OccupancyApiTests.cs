@@ -155,9 +155,12 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         Assert.Equal("2026-10-20", after.GetProperty("checkOutDate").GetString());
         Assert.False(after.GetProperty("isRepresentative").GetBoolean());
 
-        // The last occupant left, so the room is vacant again and the resident can be housed elsewhere.
+        // The last occupant left, so the room is vacant again. Leaving also ends the resident record: renting
+        // again means adding the resident anew (FE-05), not assigning the old record.
         Assert.Equal("Vacant", await RoomStatus(room));
-        Assert.Equal(HttpStatusCode.Created, (await Assign(token, room, resident)).StatusCode);
+        using var again = await Assign(token, room, resident);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal("RESIDENT_INACTIVE", (await Body(again)).GetProperty("code").GetString());
     }
 
     [Fact]

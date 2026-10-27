@@ -122,6 +122,19 @@ function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
           <path d="M12 7v5l4 2" />
         </svg>
       );
+    case "/my-home":
+      return (
+        <svg {...iconProps}>
+          <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
+          <path d="M9 21v-6h6v6" />
+        </svg>
+      );
+    case "/my-bills":
+      return <ItemIcon to="/billing" group={group} />;
+    case "/my-payments":
+      return <ItemIcon to="/payments" group={group} />;
+    case "/my-utilities":
+      return <ItemIcon to="/utility" group={group} />;
     case "/my-maintenance":
       return (
         <svg {...iconProps}>
@@ -190,7 +203,15 @@ export const ROLE_LABEL: Record<string, string> = {
   ADMIN: "Quản trị viên",
   RESIDENT: "Cư dân",
   TECHNICIAN: "Kỹ thuật viên",
-  PROVIDER: "Nhà cung cấp",
+  PROVIDER: "Trạm dịch vụ",
+};
+
+/** Name of the portal under the logo and at the start of the breadcrumb. */
+export const PORTAL_NAME: Record<string, string> = {
+  ADMIN: "Quản trị",
+  PROVIDER: "Cổng trạm dịch vụ",
+  RESIDENT: "Cổng cư dân",
+  TECHNICIAN: "Cổng kỹ thuật viên",
 };
 
 /** Portal sidebar: fixed on large screens, a slide-in drawer below `lg` (opened from the top bar). */
@@ -224,7 +245,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             <BrandMark className="h-10 w-10" />
             <span>
               <Wordmark tone="dark" className="block text-base leading-tight" />
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Cổng chủ trọ</span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{PORTAL_NAME[user?.role ?? ""] ?? "Cổng chủ trọ"}</span>
             </span>
           </Link>
           <button type="button" onClick={onClose} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden" aria-label="Đóng menu">

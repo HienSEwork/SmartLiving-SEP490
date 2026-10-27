@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   OWNER: "Chủ trọ",
   RESIDENT: "Cư dân",
   TECHNICIAN: "Kỹ thuật viên",
-  PROVIDER: "Nhà cung cấp dịch vụ",
+  PROVIDER: "Trạm dịch vụ",
 };
 
 export const STATUS_LABEL: Record<UserStatus, string> = {
