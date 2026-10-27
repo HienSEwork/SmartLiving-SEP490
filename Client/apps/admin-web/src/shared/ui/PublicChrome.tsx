@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { Menu, X } from "lucide-react";
 
 // Header and footer of the public company site. It only introduces SmartLiving and leads to sign-in / sign-up.
 // Pages pass the signed-in account in, so this file stays free of feature imports.
@@ -57,7 +58,7 @@ export function PublicHeader({ active, account }: { active?: string; account?: P
   const initials = account?.name.split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-white/60 bg-white/70 shadow-[0_1px_0_rgba(11,31,68,0.04)] backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex items-center gap-2.5">
           <BrandMark className="h-10 w-10" />
@@ -105,15 +106,13 @@ export function PublicHeader({ active, account }: { active?: string; account?: P
             aria-label="Mở menu"
             aria-expanded={menuOpen}
           >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
+            {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
           </button>
         </div>
       </div>
 
       {menuOpen && (
-        <nav className="border-t border-slate-100 bg-white px-4 py-3 lg:hidden" aria-label="Điều hướng di động">
+        <nav className="border-t border-white/60 px-4 py-3 lg:hidden" aria-label="Điều hướng di động">
           {NAV.map((item) => (
             <NavTarget
               key={item.id}
