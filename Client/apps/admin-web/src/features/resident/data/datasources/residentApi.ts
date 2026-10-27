@@ -1,186 +1,56 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { ResidentItem } from "../../domain/entities/resident";
+import type { ResidentDetail, ResidentItem, SaveResidentPayload } from "../../domain/entities/resident";
 
-const FALLBACK_RESIDENTS: ResidentItem[] = [
-  {
-    id: "res-001",
-    fullName: "Nguyễn Văn An",
-    identityNo: "048099001234",
-    phone: "0905123456",
-    email: "nguyenvanan.dn@gmail.com",
-    dateOfBirth: "1999-05-14",
-    gender: "MALE",
-    hometown: "Quảng Nam",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r101",
-    roomCode: "101",
-    isRepresentative: true,
-    startDate: "2025-01-01",
-    emergencyContact: {
-      name: "Nguyễn Văn Hùng",
-      relationship: "Bố",
-      phone: "0905987654",
-    },
-    tempResidenceStatus: "COMPLETED",
-    status: "ACTIVE",
-    avatarUrl: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=160&q=80",
-  },
-  {
-    id: "res-002",
-    fullName: "Trần Thị Bích",
-    identityNo: "048198005678",
-    phone: "0914234567",
-    email: "bich.tran@techcorp.vn",
-    dateOfBirth: "1998-11-20",
-    gender: "FEMALE",
-    hometown: "Vĩnh Long",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r102",
-    roomCode: "102",
-    isRepresentative: true,
-    startDate: "2025-02-15",
-    emergencyContact: {
-      name: "Trần Văn Tùng",
-      relationship: "Anh trai",
-      phone: "0914876543",
-    },
-    tempResidenceStatus: "COMPLETED",
-    status: "ACTIVE",
-    avatarUrl: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=160&q=80",
-  },
-  {
-    id: "res-003",
-    fullName: "Lê Hoàng Cường",
-    identityNo: "079095009876",
-    phone: "0988345678",
-    email: "cuong.lehoang@fpt.edu.vn",
-    dateOfBirth: "1995-03-08",
-    gender: "MALE",
-    hometown: "Thừa Thiên Huế",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r201",
-    roomCode: "201",
-    isRepresentative: true,
-    startDate: "2024-11-20",
-    emergencyContact: {
-      name: "Lê Thị Mai",
-      relationship: "Mẹ",
-      phone: "0988112233",
-    },
-    tempResidenceStatus: "COMPLETED",
-    status: "ACTIVE",
-    avatarUrl: "https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=160&q=80",
-  },
-  {
-    id: "res-004",
-    fullName: "Đoàn Quốc Em",
-    identityNo: "031097003421",
-    phone: "0932456789",
-    email: "doan.quocem@outlook.com",
-    dateOfBirth: "1997-08-25",
-    gender: "MALE",
-    hometown: "An Giang",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r204",
-    roomCode: "204",
-    isRepresentative: true,
-    startDate: "2025-01-10",
-    emergencyContact: {
-      name: "Đoàn Văn Chiến",
-      relationship: "Bố",
-      phone: "0932998877",
-    },
-    tempResidenceStatus: "PENDING",
-    status: "ACTIVE",
-    avatarUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=160&q=80",
-  },
-  {
-    id: "res-005",
-    fullName: "Bùi Minh Phúc",
-    identityNo: "001096007654",
-    phone: "0977567890",
-    email: "phuc.bm@designlab.io",
-    dateOfBirth: "1996-12-05",
-    gender: "MALE",
-    hometown: "Sóc Trăng",
-    miniHouseId: "mh-001",
-    miniHouseName: "Nhà trọ Ninh Kiều",
-    roomId: "r301",
-    roomCode: "301",
-    isRepresentative: true,
-    startDate: "2024-10-31",
-    emergencyContact: {
-      name: "Bùi Đức Thịnh",
-      relationship: "Bố",
-      phone: "0977334455",
-    },
-    tempResidenceStatus: "COMPLETED",
-    status: "ACTIVE",
-    avatarUrl: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=160&q=80",
-  },
-  {
-    id: "res-006",
-    fullName: "Võ Thảo Linh",
-    identityNo: "079199008899",
-    phone: "0903678901",
-    email: "thaolinh.vo@gmail.com",
-    dateOfBirth: "1999-09-17",
-    gender: "FEMALE",
-    hometown: "TP. Hồ Chí Minh",
-    miniHouseId: "mh-002",
-    miniHouseName: "Nhà trọ Bình Thạnh Sài Gòn",
-    roomId: "r-sg-102",
-    roomCode: "102",
-    isRepresentative: true,
-    startDate: "2025-02-01",
-    emergencyContact: {
-      name: "Võ Minh Trí",
-      relationship: "Anh trai",
-      phone: "0903112233",
-    },
-    tempResidenceStatus: "PENDING",
-    status: "PENDING_VERIFICATION",
-    avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=160&q=80",
-  },
-];
+// FE-05 calls through the API Gateway with the owner's token. Errors carry the Core API message and field.
 
-export async function fetchResidents(): Promise<ResidentItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_API_URL}/residents`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((r: any) => ({
-        id: r.id,
-        userId: r.userId,
-        fullName: r.fullName,
-        identityNo: r.identityNo,
-        phone: r.phone || "",
-        email: r.email || "",
-        dateOfBirth: r.dateOfBirth,
-        gender: "MALE",
-        hometown: "Việt Nam",
-        miniHouseId: "mh-001",
-        miniHouseName: "Nhà trọ Ninh Kiều",
-        roomId: "r101",
-        roomCode: "101",
-        isRepresentative: true,
-        startDate: "2025-01-01",
-        emergencyContact: {
-          name: "Người thân",
-          relationship: "Gia đình",
-          phone: r.phone || "",
-        },
-        tempResidenceStatus: "COMPLETED",
-        status: (r.status?.toUpperCase() as any) || "ACTIVE",
-      }));
-    }
-    return FALLBACK_RESIDENTS;
-  } catch {
-    return FALLBACK_RESIDENTS;
+const OFFLINE = "Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."; // MSG15
+
+/** Error of the Core API; `field` names the invalid input when there is one. */
+export class ResidentApiError extends Error {
+  constructor(message: string, public readonly field: string | null = null) {
+    super(message);
   }
 }
+
+async function request<T>(path: string, token: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${GATEWAY_API_URL}${path}`, {
+      ...init,
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+    });
+  } catch {
+    throw new ResidentApiError(OFFLINE);
+  }
+  const envelope = await res.json().catch(() => null);
+  if (!res.ok || !envelope?.success) {
+    throw new ResidentApiError(envelope?.message ?? OFFLINE, envelope?.field ?? null);
+  }
+  return envelope.data as T;
+}
+
+/** Empty strings become absent so the API treats optional fields as not given. */
+const clean = (payload: SaveResidentPayload) =>
+  Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, typeof v === "string" && !v.trim() ? undefined : v]));
+
+export interface ResidentFilters {
+  search?: string;
+  status?: string;
+}
+
+export async function fetchResidents(token: string, filters: ResidentFilters = {}): Promise<ResidentItem[]> {
+  const qs = new URLSearchParams();
+  if (filters.search?.trim()) qs.set("search", filters.search.trim());
+  if (filters.status) qs.set("status", filters.status);
+  const query = qs.toString();
+  return request<ResidentItem[]>(`/residents${query ? `?${query}` : ""}`, token);
+}
+
+export const residentApi = {
+  get: (token: string, id: string) => request<ResidentDetail>(`/residents/${id}`, token),
+  create: (token: string, payload: SaveResidentPayload) =>
+    request<ResidentItem>("/residents", token, { method: "POST", body: JSON.stringify(clean(payload)) }),
+  update: (token: string, id: string, payload: SaveResidentPayload) =>
+    request<ResidentItem>(`/residents/${id}`, token, { method: "PUT", body: JSON.stringify(clean(payload)) }),
+  deactivate: (token: string, id: string) => request<ResidentItem>(`/residents/${id}`, token, { method: "DELETE" }),
+};

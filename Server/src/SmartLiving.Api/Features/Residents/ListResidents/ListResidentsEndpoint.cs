@@ -5,7 +5,7 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Residents;
 
-/// <summary>FE-05 List residents (owner: LocTT).</summary>
+/// <summary>FE-05 List residents (owner: LocTT, done by HienNN).</summary>
 [ApiController]
 [Tags("Residents")]
 [Route("api/v1/residents")]
@@ -15,6 +15,6 @@ public sealed class ListResidentsEndpoint(ListResidentsHandler handler) : Contro
 {
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ResidentResponse>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Handle(CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(cancellationToken)));
+    public async Task<IActionResult> Handle([FromQuery] ListResidentsQuery query, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await handler.HandleAsync(query, User.GetUserId(), cancellationToken)));
 }

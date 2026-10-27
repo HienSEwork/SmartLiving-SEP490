@@ -89,7 +89,7 @@ export const contractApi = {
   },
 
   async residentOptions(token: string): Promise<ContractResidentOption[]> {
-    const residents = await request<{ id: string; fullName: string; phone: string | null; status: string }[]>("/residents", token);
+    const residents = await request<{ id: string; fullName: string; phone: string | null; status: string }[]>("/residents?status=Active", token);
     return residents
       .filter((r) => r.status === "Active")
       .map(({ id, fullName, phone }) => ({ id, fullName, phone }))
