@@ -10,6 +10,7 @@ import {
   type HistoryFilter,
   type HistoryItem,
   type Priority,
+  type ReportableRoom,
   type RequestDetail,
   type RequestForm,
   type RequestStatus,
@@ -60,13 +61,33 @@ function json(method: string, body: unknown): RequestInit {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-function form(fields: Record<string, string | number | undefined | null>, images: File[]): RequestInit {
+type FormFields = Record<string, string | number | string[] | undefined | null>;
+
+/** Multipart body; array values become repeated fields (e.g. `removeAttachmentIds`). */
+function form(fields: FormFields, images: File[], method = "POST"): RequestInit {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined && value !== null && value !== "") data.append(key, String(value));
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null && item !== "") data.append(key, String(item));
+    }
   }
   for (const image of images) data.append("images", image, image.name);
-  return { method: "POST", body: data };
+  return { method, body: data };
+}
+
+/** Private image of a request as a Blob (the bearer token cannot be sent by a plain `<img src>`). */
+async function sendForBlob(authFetch: AuthFetch, url: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await authFetch(url);
+  } catch {
+    throw new MaintenanceApiError(0, "NETWORK", "Cannot reach the SmartLiving server.");
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { code?: string; message?: string } | null;
+    throw new MaintenanceApiError(response.status, payload?.code ?? `HTTP_${response.status}`, payload?.message ?? `HTTP ${response.status}`);
+  }
+  return response.blob();
 }
 
 /** Typed client of the maintenance endpoints (API-053 … API-072) plus the technician calls the screens need. */
@@ -74,24 +95,36 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
   const get = <T,>(path: string, query?: Query) => send<T>(authFetch, withQuery(path, query));
   const post = <T,>(path: string, body: unknown = {}) => send<T>(authFetch, withQuery(path), json("POST", body));
   const put = <T,>(path: string, body: unknown) => send<T>(authFetch, withQuery(path), json("PUT", body));
-  const postForm = <T,>(path: string, fields: Record<string, string | number | undefined | null>, images: File[]) =>
+  const postForm = <T,>(path: string, fields: FormFields, images: File[]) =>
     send<T>(authFetch, withQuery(path), form(fields, images));
 
   return {
     // FE-10 requests
+    reportableRooms: () => get<ReportableRoom[]>("/maintenance/requests/rooms"),
     listRequests: (query: { status?: RequestStatus | ""; priority?: Priority | "" } = {}) =>
       get<RequestSummary[]>("/maintenance/requests", query),
     getRequest: (id: string) => get<RequestDetail>(`/maintenance/requests/${id}`),
+    attachmentBlob: (requestId: string, attachmentId: string) =>
+      sendForBlob(authFetch, withQuery(`/maintenance/requests/${requestId}/attachments/${attachmentId}`)),
     createRequest: (input: RequestForm, images: File[]) =>
-      postForm<RequestDetail>("/maintenance/requests", { ...input }, images),
-    updateRequest: (id: string, input: RequestForm) =>
-      put<RequestDetail>(`/maintenance/requests/${id}`, {
+      postForm<RequestDetail>("/maintenance/requests", {
+        roomId: input.roomId,
         category: input.category,
         title: input.title,
         description: input.description,
         priority: input.priority,
-        preferredTime: input.preferredTime || null,
-      }),
+        preferredTime: input.preferredTime,
+        aiDiagnosisId: input.aiDiagnosisId,
+      }, images),
+    updateRequest: (id: string, input: RequestForm, images: File[]) =>
+      send<RequestDetail>(authFetch, withQuery(`/maintenance/requests/${id}`), form({
+        category: input.category,
+        title: input.title,
+        description: input.description,
+        priority: input.priority,
+        preferredTime: input.preferredTime,
+        removeAttachmentIds: input.removeAttachmentIds,
+      }, images, "PUT")),
     cancelRequest: (id: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/requests/${id}/cancel`, { reason: reason || null }),
 
@@ -137,7 +170,8 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
     assess: (id: string, input: AssessmentForm) =>
       post<RequestDetail>(`/maintenance/history/${id}/assessment`, {
         costParty: input.costParty,
-        amount: input.amount ?? null,
+        materialCost: input.materialCost ?? null,
+        laborCost: input.laborCost ?? null,
         residentShare: input.residentShare ?? null,
         note: input.note || null,
       }),

@@ -9,10 +9,21 @@ namespace SmartLiving.Api.Features.Technicians;
 public sealed class ChangeTechnicianStatusHandler(
     ITechnicianRepository technicianRepository,
     IMaintenanceAssignmentRepository assignmentRepository,
+    IAuditLogRepository auditLogRepository,
     TechnicianRosterService roster,
     IUnitOfWork unitOfWork,
+    IHttpContextAccessor httpContextAccessor,
     TimeProvider clock)
 {
+    /// <summary>Audit actions of UC-69 (BR-44).</summary>
+    public const string DeactivatedAction = "TECHNICIAN_DEACTIVATED";
+    public const string ReactivatedAction = "TECHNICIAN_REACTIVATED";
+    private const int MaxCorrelationIdLength = 64;
+
+    /// <exception cref="BusinessException">
+    /// MSG02/MSG03 invalid input, NOT_FOUND outside the owner's roster, INVALID_STATUS when unchanged,
+    /// TECHNICIAN_HAS_OPEN_TASKS (BR-32), MSG04 duplicate phone on reactivation.
+    /// </exception>
     public async Task<TechnicianDetailResponse> HandleAsync(Actor actor, Guid id, ChangeTechnicianStatusRequest request,
         CancellationToken cancellationToken)
     {
@@ -54,6 +65,14 @@ public sealed class ChangeTechnicianStatusHandler(
             technician.UpdateInfo(fullName, phone, specialty, now);
             technician.Activate(now);
         }
+
+        // UC-69 AC-01: the status change is written to the audit log and committed together with it.
+        var http = httpContextAccessor.HttpContext;
+        var correlationId = http?.TraceIdentifier is { Length: > MaxCorrelationIdLength } trace ? trace[..MaxCorrelationIdLength] : http?.TraceIdentifier;
+        await auditLogRepository.AddAsync(new AuditLog(Guid.NewGuid(), actor.UserId,
+            status == ActiveStatus.Inactive ? DeactivatedAction : ReactivatedAction, nameof(Technician), technician.Id.ToString(),
+            $"{technician.FullName} ({technician.Phone}, {technician.Specialty})", http?.Connection.RemoteIpAddress?.ToString(),
+            correlationId, now), cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await roster.GetDetailAsync(actor, id, cancellationToken);
     }

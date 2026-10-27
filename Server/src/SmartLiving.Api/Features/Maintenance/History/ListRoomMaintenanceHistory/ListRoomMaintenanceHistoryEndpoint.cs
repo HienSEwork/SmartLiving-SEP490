@@ -5,12 +5,15 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>FE-13 UC-62 View Room and Equipment Maintenance History; <c>category</c> narrows to one equipment type (owner: PhucNV).</summary>
+/// <summary>
+/// FE-13 UC-62 View Room and Equipment Maintenance History; <c>category</c> narrows to one equipment type. Owners see their
+/// rooms, residents the room they occupy, technicians the rooms they were assigned work in (owner: PhucNV).
+/// </summary>
 [ApiController]
 [Tags("Maintenance")]
 [Route("api/v1/maintenance/history")]
 [Authorize]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.OwnerOrAdmin + "," + AppRoles.Resident + "," + AppRoles.Technician)]
 [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
 [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
 [Produces("application/json")]

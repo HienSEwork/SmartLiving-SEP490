@@ -6,12 +6,14 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 
 | Backlog | Method | Path | Role | Purpose |
 |---|---|---|---|---|
+| API-053 | GET | `/maintenance/requests/rooms` | Resident | UC-45 rooms the resident currently occupies (BR-08), to choose `roomId` |
 | API-053 | POST | `/maintenance/requests` | Resident | UC-45 report an issue (multipart: `roomId?`, `category`, `title`, `description`, `priority?`, `preferredTime?`, `aiDiagnosisId?`, `images[]`) |
 | API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests · owner: managed Mini-Houses |
 | API-055 | GET | `/maintenance/requests/{id}` | Resident, Owner, Admin, Technician | UC-47 report, images, AI diagnosis, assignments, timeline, assessment |
-| API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned |
+| API-055 | GET | `/maintenance/requests/{id}/attachments/{attachmentId}` | Resident, Owner, Admin, Technician | UC-47 image file (report, progress or completion photo) for the viewers of the request |
+| API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned (multipart: `category`, `title`, `description`, `priority?`, `preferredTime?`, `removeAttachmentIds[]`, `images[]`) |
 | API-057 | POST | `/maintenance/requests/{id}/cancel` | Resident | UC-49 cancel while Pending (`{ reason? }`) |
-| API-058 | GET | `/maintenance/board?miniHouseId=&priority=&sortBy=priority\|createdAt&sortDirection=asc\|desc` | Owner, Admin | UC-50 unassigned requests (`priority asc` = Urgent first, then oldest) |
+| API-058 | GET | `/maintenance/board?miniHouseId=&priority=&sortBy=priority\|createdAt&sortDirection=asc\|desc` | Owner, Admin | UC-50 unassigned requests (`priority asc` = Urgent first, then oldest), each with `reportImageCount` |
 | API-059 | GET | `/technicians/available?specialty=` | Owner | UC-51 active + available technicians, least busy first |
 | API-060 | POST | `/maintenance/requests/{id}/assign` | Owner | UC-52 `{ technicianId, scheduledAt?, note? }` |
 | API-061 | POST | `/maintenance/assignments/{id}/reassign` | Owner | UC-53 `{ technicianId, scheduledAt?, note?, reason? }` |
@@ -20,19 +22,21 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-064 | GET | `/maintenance/tasks/{id}` | Technician | UC-56 request, images, AI diagnosis, location, progress notes |
 | API-065 | POST | `/maintenance/tasks/{id}/accept` | Technician | UC-57 |
 | API-066 | POST | `/maintenance/tasks/{id}/progress` | Technician | UC-58 multipart: `note`, `images[]` |
-| API-067 | POST | `/maintenance/tasks/{id}/complete` | Technician | UC-59 multipart: `outcome` (Success\|Failed), `result`, `failureReason` (Failed), `materialCost?`, `laborCost?`, `images[]` |
+| API-067 | POST | `/maintenance/tasks/{id}/complete` | Technician | UC-59 multipart: `outcome` (Success\|Failed), `result`, `failureReason` (Failed), `materialCost?` (materials the technician paid for, optional), `images[]` |
 | API-068 | GET | `/maintenance/history?miniHouseId=&roomId=&technicianId=&status=&from=&to=` | Owner, Admin | UC-60 (`from`/`to` = creation date, inclusive) |
 | API-069 | GET | `/maintenance/history/{id}` | Owner, Admin | UC-61 full timeline with actor and timestamp |
-| API-070 | GET | `/rooms/{id}/maintenance-history?category=` | Owner, Admin | UC-62 room (and equipment category) history with outcome |
+| API-070 | GET | `/rooms/{id}/maintenance-history?category=` | Owner, Admin, Resident, Technician | UC-62 room (and equipment category) history with outcome; resident: the room they occupy · technician: rooms they were assigned work in |
 | API-071 | GET | `/maintenance/history/mine` | Resident, Technician | UC-63 own requests / handled tasks |
-| API-072 | POST | `/maintenance/history/{id}/assessment` | Owner | UC-64 `{ costParty: Owner\|Resident\|Shared, amount?, residentShare?, note? }` |
+| API-072 | POST | `/maintenance/history/{id}/assessment` | Owner | UC-64 `{ costParty: Owner\|Resident\|Shared, materialCost?, laborCost?, residentShare?, note? }` |
 | API-073 | POST | `/technicians` | Owner | UC-65 `{ fullName, phone, specialty, userEmail? }` |
 | API-074 | GET | `/technicians?search=&specialty=&status=&availability=`, `/technicians/{id}` | Owner, Admin | UC-66 list (with open-task count) and details (with open assignments) |
 | API-075 | PUT | `/technicians/{id}` | Owner | UC-67 `{ fullName, phone, specialty }` |
 | API-076 | PUT | `/technicians/me/availability` | Technician | UC-68 `{ availability: Available\|Busy\|Off }` |
 | API-077 | POST | `/technicians/{id}/status` | Owner | UC-69 `{ status: Active\|Inactive, phone?, specialty? }` (phone + specialty required to reactivate) |
 
-Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each. Enum values are case-insensitive.
+Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each; a request keeps at most 5 report photos after an edit.
+Enum values are case-insensitive. Stored images are private: clients load them through the attachment endpoint with
+the bearer token, never by `fileUrl`.
 
 ## Life cycle
 
@@ -49,17 +53,25 @@ Progress and completion photos are attached to their timeline entry.
 ## Business rules
 
 - BR-08 a resident reports only for a room they currently occupy (active occupancy); `roomId` may be omitted when there is exactly one.
-- BR-31 edit only while Pending and unassigned; cancel only while Pending. After assignment only technician notes are added.
+- BR-31 edit (text and report photos) only while Pending and unassigned; cancel only while Pending. After assignment only
+  technician notes are added. A cancellation is also written to the audit log (`MAINTENANCE_REQUEST_CANCELLED`, BR-44).
 - BR-32 / BR-33 only an active, available technician of the request owner's roster, with a SmartLiving login, can be assigned;
   completed work cannot be reassigned or cancelled; a technician with open assignments cannot be deactivated.
 - BR-34 a technician works only on their own active tasks and must accept before recording progress or completing.
 - BR-35 completion needs a result note; a failed outcome also needs a failure reason. The request becomes Completed either way.
 - BR-36 history shows who did what and when; residents and technicians see only their own records.
-- BR-37 one assessment per completed request. Without `amount`, the technician's material + labour cost is used.
+- BR-37 one assessment per completed request. Cost = materials + labour approved by the owner: `materialCost` defaults to
+  what the technician reported having paid (the owner may correct it; the report itself is kept), `laborCost` defaults to 0.
+  The technician does not report labour; the owner agrees it with them.
   Owner → resident share 0 · Resident → resident pays all · Shared → `0 < residentShare < amount`.
 - BR-05 data scope: records outside the caller's scope answer `404 NOT_FOUND`.
 - Notifications (FE-19): owner on new/cancelled request, accept and completion; technician on assign, reassign and cancel;
-  resident on assign, accept, completion and on a resident cost share.
+  resident on assign, reassign, assignment cancellation, accept, completion and on a resident cost share.
+- FE-11, FE-12 (accept, complete) and FE-13 (resident cost share) notifications go through `INotificationService` after the change is committed: the recipient's preferences
+  (UC-90) apply and a delivery failure is only logged, never undoing the assignment (CR12). Cancelling an assignment is
+  written to the audit log (`MAINTENANCE_ASSIGNMENT_CANCELLED`, BR-44), and so are technician status changes
+  (`TECHNICIAN_DEACTIVATED`, `TECHNICIAN_REACTIVATED`, UC-69).
+- The resident cost share (BR-37) is recorded on the assessment only; it is not posted to the monthly dues (FE-23) yet.
 
 ## Errors
 

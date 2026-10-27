@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   CATEGORIES,
+  MSG01,
   STATUS_LABEL,
   categoryLabel,
   describeError,
@@ -192,7 +193,7 @@ export function MaintenanceHistoryPage() {
           <Loading />
         ) : items.length === 0 ? (
           <EmptyState
-            title={mode === "room" && !roomId ? "Chọn một phòng để xem lịch sử" : "Không có hồ sơ phù hợp"}
+            title={mode === "room" && !roomId ? "Chọn một phòng để xem lịch sử" : MSG01}
             hint={mode === "room" && !roomId ? "Chỉ những phòng đã có hồ sơ bảo trì mới xuất hiện trong danh sách." : "Hãy thử thay đổi bộ lọc."}
           />
         ) : (
