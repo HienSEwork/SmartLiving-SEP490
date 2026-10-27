@@ -3,6 +3,8 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createBusinessProfileApi } from "../../data/businessProfileApi";
 import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../../domain/businessProfile";
+import { providerPoint } from "../../domain/providerLocation";
+import { BusinessLocationPicker } from "../widgets/BusinessLocationPicker";
 
 const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã duyệt", Rejected: "Bị từ chối", Suspended: "Ngừng hoạt động" };
 const empty = { businessName: "", phone: "", address: "", latitude: "", longitude: "", description: "", operatingHours: "" };
@@ -61,6 +63,9 @@ export function BusinessProfilePage() {
 
   function save(event: FormEvent) {
     event.preventDefault();
+    if (profile?.status === "Approved" && !providerPoint(form)) {
+      setError("Vui lòng chọn lại vị trí doanh nghiệp trên bản đồ trước khi lưu hồ sơ đã duyệt."); setField("address"); return;
+    }
     const input: BusinessProfileInput = { ...form, latitude: form.latitude.trim() === "" ? null : Number(form.latitude),
       longitude: form.longitude.trim() === "" ? null : Number(form.longitude), description: form.description.trim() || null,
       operatingHours: form.operatingHours.trim() || null };
@@ -101,35 +106,37 @@ export function BusinessProfilePage() {
           </div>
           <dl className="mt-5 grid gap-5 sm:grid-cols-2">
             {[["Điện thoại", profile.phone], ["Địa chỉ", profile.address], ["Giờ hoạt động", profile.operatingHours || "Chưa bổ sung"],
-              ["Tọa độ", profile.latitude !== null ? `${profile.latitude}, ${profile.longitude}` : "Chưa bổ sung"],
               ["Mô tả", profile.description || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-sm text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap">{value}</dd></div>)}
           </dl>
+          <div className="mt-5"><BusinessLocationPicker value={form} onChange={() => {}} search={api.addresses} readOnly /></div>
         </section>}
         <section className="space-y-4 rounded-2xl border bg-white p-6" aria-busy={busy}>
         {(!profile || editing) && <form onSubmit={save}>
           <fieldset disabled={busy || !editable} className="space-y-4">
             {([
               ["businessName", "Tên doanh nghiệp", 150, true], ["phone", "Số điện thoại", 20, true],
-              ["address", "Địa chỉ", 300, true], ["latitude", "Vĩ độ (-90 đến 90)", undefined, false],
-              ["longitude", "Kinh độ (-180 đến 180)", undefined, false],
-              ["operatingHours", "Giờ hoạt động (ví dụ 08:00–20:00)", 100, false],
             ] as const).map(([key, label, maxLength, required]) => <label key={key} className="block text-sm font-medium" htmlFor={key}>
               {label}{required ? " *" : ""}<input id={key} name={key} value={form[key]} required={required} maxLength={maxLength}
-                type={key === "phone" ? "tel" : key === "latitude" || key === "longitude" ? "number" : "text"}
-                min={key === "latitude" ? -90 : key === "longitude" ? -180 : undefined}
-                max={key === "latitude" ? 90 : key === "longitude" ? 180 : undefined} step="0.000001"
+                type={key === "phone" ? "tel" : "text"}
                 aria-invalid={field?.toLowerCase() === key.toLowerCase()}
                 onChange={event => setForm(value => ({ ...value, [key]: event.target.value }))}
                 className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
             </label>)}
+            <BusinessLocationPicker value={form} disabled={busy || !editable} invalid={!!field && ["address", "latitude", "longitude"].includes(field.toLowerCase())} search={api.addresses}
+              onChange={value => { setForm(current => ({ ...current, ...value })); setField(undefined); setError(""); }} />
+            <label className="block text-sm font-medium" htmlFor="operatingHours">Giờ hoạt động (ví dụ 08:00–20:00)
+              <input id="operatingHours" maxLength={100} value={form.operatingHours} onChange={event => setForm(value => ({ ...value, operatingHours: event.target.value }))} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
+            </label>
             <label className="block text-sm font-medium" htmlFor="description">Mô tả<textarea id="description" maxLength={2000} rows={4} value={form.description} onChange={event => setForm(value => ({ ...value, description: event.target.value }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-3 disabled:bg-slate-100" /></label>
-            <p className="text-sm text-slate-600">Tọa độ có thể để trống khi tạo nháp; cần nhập cả vĩ độ và kinh độ trước khi gửi duyệt.</p>
             {editable && <button type="submit" className="rounded-lg bg-[#126B57] px-5 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang xử lý…" : profile ? "Lưu thay đổi" : "Tạo hồ sơ nháp"}</button>}
             {profile && <button type="button" disabled={busy} onClick={() => { adopt(profile); setError(""); setField(undefined); }} className="ml-3 rounded-lg border px-4 py-3">Hủy chỉnh sửa</button>}
           </fieldset>
         </form>}
           {profile && <div className="flex flex-wrap gap-3 border-t pt-4">
-            {(profile.status === "Draft" || profile.status === "Rejected") && <button type="button" disabled={busy || dirty} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className="rounded-lg bg-[#126B57] px-4 py-2 text-white disabled:opacity-50">Gửi duyệt</button>}
+            {(profile.status === "Draft" || profile.status === "Rejected") && <>
+              <button type="button" disabled={busy || dirty || !providerPoint(form)} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className="rounded-lg bg-[#126B57] px-4 py-2 text-white disabled:opacity-50">Gửi duyệt</button>
+              {!providerPoint(form) && <p className="w-full text-sm text-amber-800">Chọn vị trí trên bản đồ trong phần chỉnh sửa và lưu hồ sơ trước khi gửi duyệt.</p>}
+            </>}
             {profile.status !== "Suspended" && <button type="button" disabled={busy} onClick={() => {
               if (window.confirm("Ngừng hoạt động hồ sơ doanh nghiệp? Hồ sơ sẽ bị ẩn, dữ liệu lịch sử được giữ lại."))
                 void execute(api.deactivate, "Đã ngừng hoạt động hồ sơ.");

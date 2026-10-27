@@ -46,6 +46,12 @@ const result = await build({
       }
       export {navForRole};
       export {discoveryApi} from "./src/features/discovery/data/discoveryApi";
+      export {createBusinessProfileApi} from "./src/features/serviceprovider/data/businessProfileApi";
+      export {placeProviderPin, providerPoint, changeProviderAddress} from "./src/features/serviceprovider/domain/providerLocation";
+      import {BusinessLocationPicker} from "./src/features/serviceprovider/presentation/widgets/BusinessLocationPicker";
+      export function renderLocation(value, options = {}) {
+        return renderToString(React.createElement(BusinessLocationPicker, {value, onChange: () => {}, search: async () => [], ...options}));
+      }
     `,
     resolveDir: appRoot,
     loader: "tsx",
@@ -57,13 +63,15 @@ const result = await build({
     setup(builder) {
       builder.onResolve({ filter: /(?:^layout-test-session$|(?:^|\/)AuthProvider$)/ }, () => ({ path: "session", namespace: "fixture" }));
       builder.onResolve({ filter: /\/widgets\/DiscoveryMap$/ }, () => ({ path: "map", namespace: "fixture" }));
-      builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: args.path === "map" ? "export function DiscoveryMap() { return null; }" : sessionFixture, loader: "js" }));
+      // Map effects need a browser. Render the real picker controls in SSR without initializing Leaflet.
+      builder.onResolve({ filter: /^leaflet(?:\/dist\/leaflet\.css)?$/ }, () => ({ path: "leaflet", namespace: "fixture" }));
+      builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: args.path === "leaflet" ? "module.exports = {};" : args.path === "map" ? "export function DiscoveryMap() { return null; }" : sessionFixture, loader: "js" }));
     },
   }],
 });
 const bundlePath = join(temporary, "layout.cjs");
 await writeFile(bundlePath, result.outputFiles[0].contents);
-const { render, navForRole, discoveryApi } = createRequire(import.meta.url)(bundlePath);
+const { render, navForRole, discoveryApi, createBusinessProfileApi, renderLocation, placeProviderPin, providerPoint, changeProviderAddress } = createRequire(import.meta.url)(bundlePath);
 
 for (const [role, path, heading] of [
   ["ADMIN", "/providers", "Hồ sơ nhà cung cấp"],
@@ -154,4 +162,51 @@ test("nearby search keeps coordinate, keyword, radius and category filters", asy
   await api.search({ latitude: 10.0305, longitude: 105.7679, radiusMeters: 2000, keyword: "giặt", categoryId: "category-id" });
   assert.equal(target.pathname, "/api/v1/discovery/nearby");
   for (const [key, value] of Object.entries({ latitude: "10.0305", longitude: "105.7679", radiusMeters: "2000", keyword: "giặt", categoryId: "category-id" })) assert.equal(target.searchParams.get(key), value);
+});
+
+test("provider address entry offers a real map and human address without coordinate inputs", () => {
+  const html = renderLocation({ address: "", latitude: "", longitude: "" });
+  for (const text of ["Tìm vị trí doanh nghiệp", "Tìm địa điểm", "Dùng vị trí hiện tại", "Địa chỉ chi tiết", "Bản đồ chọn vị trí doanh nghiệp", "Chưa chọn vị trí"]) assert.ok(html.includes(text));
+  assert.ok(!html.includes('type="number"')); assert.ok(!html.includes('name="latitude"')); assert.ok(!html.includes('name="longitude"'));
+  assert.match(html, /name="address" required=""/);
+  assert.ok(!html.includes("<form"), "Picker cannot submit or nest the profile form");
+});
+
+test("provider pin selection rounds to backend precision and rejects invalid points", () => {
+  const initial = { address: "48 Đường 3/2", latitude: "", longitude: "" };
+  const chosen = placeProviderPin(initial, { latitude: 10.030512345, longitude: 105.767912345 });
+  assert.deepEqual(chosen, { address: initial.address, latitude: "10.030512", longitude: "105.767912" });
+  assert.deepEqual(providerPoint(chosen), { latitude: 10.030512, longitude: 105.767912 });
+  for (const point of [{ latitude: 91, longitude: 105 }, { latitude: 10, longitude: 181 }, { latitude: NaN, longitude: 105 }]) assert.equal(placeProviderPin(initial, point), initial);
+  assert.deepEqual(providerPoint({ address: "", latitude: "0", longitude: "0" }), { latitude: 0, longitude: 0 });
+  assert.equal(providerPoint({ address: "", latitude: "", longitude: "105" }), null);
+});
+
+test("editing the detailed address clears the old pin until a new point is chosen", () => {
+  const value = { address: "Old address", latitude: "10.030512", longitude: "105.767912" };
+  assert.equal(changeProviderAddress(value, value.address), value);
+  const changed = changeProviderAddress(value, "New address");
+  assert.deepEqual(changed, { address: "New address", latitude: "", longitude: "" });
+  assert.equal(providerPoint(changed), null);
+  assert.equal(placeProviderPin(changed, { latitude: 11, longitude: 106 }).address, "New address");
+});
+
+test("read-only provider profile hides location editing and locked picker disables controls", () => {
+  const value = { address: "48 Đường 3/2", latitude: "10", longitude: "105" };
+  const html = renderLocation(value, { readOnly: true });
+  assert.ok(html.includes("Bản đồ vị trí doanh nghiệp")); assert.ok(html.includes("Đã có ghim"));
+  assert.ok(!html.includes("Tìm địa điểm")); assert.ok(!html.includes('name="address"'));
+  const locked = renderLocation(value, { disabled: true });
+  assert.match(locked, /id="address"[^>]*disabled=""/);
+  assert.match(locked, /<button[^>]*disabled=""[^>]*>Tìm địa điểm/);
+});
+
+test("provider geocoding uses its own gateway endpoint with cancellation and explicit errors", async () => {
+  let target, options; const controller = new AbortController();
+  const api = createBusinessProfileApi(async (url, init) => { target = new URL(url); options = init; return new Response(JSON.stringify({success: true, data: []})); });
+  assert.deepEqual(await api.addresses("Xuân Khánh & Cần Thơ", controller.signal), []);
+  assert.equal(target.origin, "http://localhost:8088"); assert.equal(target.pathname, "/api/v1/providers/addresses");
+  assert.equal(target.searchParams.get("query"), "Xuân Khánh & Cần Thơ"); assert.equal(options.signal, controller.signal);
+  const unavailable = createBusinessProfileApi(async () => new Response(JSON.stringify({success: false, message: "Chọn điểm trên bản đồ"}), {status: 503}));
+  await assert.rejects(unavailable.addresses("Can Tho"), /Chọn điểm trên bản đồ/);
 });
