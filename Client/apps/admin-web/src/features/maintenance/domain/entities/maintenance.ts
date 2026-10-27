@@ -88,6 +88,9 @@ export interface TimelineEvent {
 export interface Assessment {
   id: string;
   costParty: CostParty;
+  /** Owner-approved breakdown (total = materials + labour); null on assessments recorded before it existed. */
+  materialCost: number | null;
+  laborCost: number | null;
   totalCost: number;
   residentShare: number;
   note: string | null;
@@ -243,13 +246,15 @@ export interface CompleteForm {
   outcome: "Success" | "Failed";
   result: string;
   failureReason?: string;
+  /** Optional: materials the technician paid for out of pocket (to be reimbursed). Labour is set by the owner. */
   materialCost?: number;
-  laborCost?: number;
 }
 
+/** UC-64: the owner approves materials (defaults to the technician's advance) and labour; total = materials + labour. */
 export interface AssessmentForm {
   costParty: CostParty;
-  amount?: number;
+  materialCost?: number;
+  laborCost?: number;
   residentShare?: number;
   note?: string;
 }
@@ -408,10 +413,9 @@ const FIELD_LABEL: Record<string, string> = {
   outcome: "kết quả",
   result: "kết quả xử lý",
   failureReason: "lý do thất bại",
-  materialCost: "chi phí vật tư",
-  laborCost: "chi phí nhân công",
+  materialCost: "tiền vật tư",
+  laborCost: "tiền công thợ",
   costParty: "bên chịu chi phí",
-  amount: "tổng chi phí",
   residentShare: "phần cư dân chịu",
   fullName: "họ tên",
   phone: "số điện thoại",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AVAILABILITY_LABEL,
+  MSG01,
   PRIORITY_LABEL,
   PROGRESS_LABEL,
   categoryLabel,
@@ -109,7 +110,7 @@ export function TechnicianTasksPage() {
       <PageBanner
         eyebrow="Kỹ thuật viên"
         title="Công việc của tôi"
-        description="Nhận việc được giao, cập nhật tiến độ kèm hình ảnh, báo cáo kết quả và chi phí khi hoàn thành."
+        description="Nhận việc được giao, cập nhật tiến độ kèm hình ảnh, báo cáo kết quả và tiền vật tư đã ứng khi hoàn thành."
       />
 
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -174,7 +175,11 @@ export function TechnicianTasksPage() {
         tasks === null ? (
           <Card><Loading /></Card>
         ) : tasks.length === 0 ? (
-          <Card><EmptyState title="Bạn chưa có công việc nào" hint="Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." /></Card>
+          <Card>
+            {progress || priority
+              ? <EmptyState title={MSG01} hint="Không có công việc nào khớp bộ lọc. Hãy chọn “Mọi trạng thái” và “Mọi mức ưu tiên”." />
+              : <EmptyState title="Bạn chưa có công việc nào" hint="Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." />}
+          </Card>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {tasks.map((t) => (
@@ -332,7 +337,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
           </section>
           <section>
             <SectionTitle>Ảnh báo hỏng</SectionTitle>
-            <AttachmentList attachments={task.attachments} />
+            <AttachmentList attachments={task.attachments} requestId={task.requestId} />
           </section>
           <section>
             <SectionTitle>Chẩn đoán AI (tham khảo)</SectionTitle>
@@ -345,15 +350,15 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
                 items={[
                   { label: "Kết quả", value: task.result ?? "—" },
                   { label: "Lý do thất bại", value: task.failureReason ?? "—" },
-                  { label: "Chi phí vật tư", value: formatMoney(task.materialCost) },
-                  { label: "Chi phí nhân công", value: formatMoney(task.laborCost) },
+                  { label: "Tiền vật tư bạn đã ứng", value: task.materialCost != null ? formatMoney(task.materialCost) : "Không khai" },
+                  ...(task.laborCost != null ? [{ label: "Chi phí nhân công (hồ sơ cũ)", value: formatMoney(task.laborCost) }] : []),
                 ]}
               />
             </section>
           )}
           <section>
             <SectionTitle>Nhật ký công việc</SectionTitle>
-            <Timeline events={task.progressNotes} />
+            <Timeline events={task.progressNotes} requestId={task.requestId} />
           </section>
         </>
       )}

@@ -28,9 +28,12 @@ public sealed class CancelMaintenanceRequestHandler(MaintenanceWorkflowService w
         await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Cancelled, from, reason, actor.UserId, cancellationToken);
         await workflow.AuditAsync(MaintenanceAuditAction.RequestCancelled, entity, actor.UserId,
             reason is null ? entity.RequestNo : $"{entity.RequestNo}: {reason}", cancellationToken);
-        await workflow.NotifyAsync(scope.OwnerId, "Yêu cầu sửa chữa đã hủy",
-            $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode} đã được cư dân hủy.", entity.Id, cancellationToken);
         await workflow.SaveAsync(cancellationToken);
+
+        // CR12: the cancellation is committed first; a notification failure is only logged.
+        await workflow.DeliverAsync(entity.Id,
+            [new(scope.OwnerId, "Yêu cầu sửa chữa đã hủy", $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode} đã được cư dân hủy.")],
+            cancellationToken);
         return await details.GetAsync(actor, id, cancellationToken);
     }
 }

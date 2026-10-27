@@ -58,9 +58,12 @@ public sealed class SubmitMaintenanceRequestHandler(
         await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Created, null, null, actor.UserId, cancellationToken);
         await workflow.StoreImagesAsync(images, entity.Id, AttachmentStage.Report, actor.UserId, null, cancellationToken);
         diagnosis?.LinkRequest(entity.Id);
-        await workflow.NotifyAsync(house.OwnerId, "Yêu cầu sửa chữa mới",
-            $"{entity.RequestNo} - {entity.Title}, phòng {room.RoomCode}.", entity.Id, cancellationToken);
         await workflow.SaveAsync(cancellationToken);
+
+        // CR12: the request is committed first; a notification failure is only logged.
+        await workflow.DeliverAsync(entity.Id,
+            [new(house.OwnerId, "Yêu cầu sửa chữa mới", $"{entity.RequestNo} - {entity.Title}, phòng {room.RoomCode}.")],
+            cancellationToken);
 
         return await details.GetAsync(actor, entity.Id, cancellationToken);
     }

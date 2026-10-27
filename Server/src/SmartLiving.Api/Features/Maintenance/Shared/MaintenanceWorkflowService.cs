@@ -25,7 +25,6 @@ public sealed record MaintenanceNotice(Guid? UserId, string Title, string Conten
 public sealed partial class MaintenanceWorkflowService(
     IMaintenanceRequestRepository requestRepository,
     IMaintenanceEventRepository eventRepository,
-    INotificationRepository notificationRepository,
     INotificationService notificationService,
     IMaintenanceAttachmentRepository attachmentRepository,
     IAuditLogRepository auditLogRepository,
@@ -87,16 +86,6 @@ public sealed partial class MaintenanceWorkflowService(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Notification about maintenance request {RequestId} to user {UserId} failed; the change itself was committed.")]
     private static partial void LogNotificationFailed(ILogger logger, Exception exception, Guid requestId, Guid userId);
-
-    /// <summary>In-app notification (FE-19) saved with the use case's own changes; skipped when the recipient has no login.</summary>
-    public async Task NotifyAsync(Guid? userId, string title, string content, Guid requestId, CancellationToken cancellationToken)
-    {
-        if (userId is { } id)
-        {
-            await notificationRepository.AddAsync(new AppNotification(Guid.NewGuid(), id, NotificationType.Maintenance,
-                title, content, nameof(MaintenanceRequest), requestId, Now), cancellationToken);
-        }
-    }
 
     // ---------------------------------------------------------------- images
     public async Task StoreImagesAsync(IReadOnlyList<UploadedFile> images, Guid requestId, string stage, Guid uploadedBy,

@@ -224,21 +224,27 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
   onSubmit: (input: AssessmentForm) => Promise<void>;
 }) {
   const completed = [...detail.assignments].reverse().find((a) => a.status === "Completed");
-  const reported = (completed?.materialCost ?? 0) + (completed?.laborCost ?? 0);
+  // Materials default to what the technician paid; labour is agreed by the owner (older records may carry one).
+  const advance = completed?.materialCost ?? 0;
+  const legacyLabor = completed?.laborCost ?? 0;
   const [costParty, setCostParty] = useState<CostParty>("Owner");
-  const [amount, setAmount] = useState("");
+  const [materialCost, setMaterialCost] = useState(String(advance));
+  const [laborCost, setLaborCost] = useState(legacyLabor ? String(legacyLabor) : "");
   const [residentShare, setResidentShare] = useState("");
   const [note, setNote] = useState("");
   const { busy, error, setError, run } = useSubmit();
 
-  const total = amount === "" ? reported : Number(amount);
+  const material = materialCost === "" ? 0 : Number(materialCost);
+  const labor = laborCost === "" ? 0 : Number(laborCost);
+  const total = material + labor;
   const share = costParty === "Owner" ? 0 : costParty === "Resident" ? total : Number(residentShare || 0);
 
   const submit = () =>
     void run(() =>
       onSubmit({
         costParty,
-        amount: amount === "" ? undefined : Number(amount),
+        materialCost: material,
+        laborCost: labor,
         residentShare: costParty === "Shared" && residentShare !== "" ? Number(residentShare) : undefined,
         note: note.trim(),
       }),
@@ -258,8 +264,9 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
       <div className="rounded-2xl bg-[#F8FAF9] p-3 text-xs text-[#60758A]">
-        Chi phí kỹ thuật viên báo: <b className="text-[#102A43]">{formatMoney(reported)}</b>
-        {completed && <> (vật tư {formatMoney(completed.materialCost)}, nhân công {formatMoney(completed.laborCost)})</>}
+        Kỹ thuật viên {completed ? <b className="text-[#102A43]">{completed.technicianName}</b> : ""} báo đã ứng tiền vật tư:{" "}
+        <b className="text-[#102A43]">{completed?.materialCost != null ? formatMoney(completed.materialCost) : "không khai"}</b>.
+        Tiền công thợ do chủ nhà thoả thuận và nhập bên dưới.
       </div>
       <div>
         <span className="text-xs font-bold text-[#102A43]">Bên chịu chi phí <span className="text-rose-500">*</span></span>
@@ -277,8 +284,11 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Tổng chi phí (đ)" hint="Bỏ trống để dùng chi phí kỹ thuật viên báo.">
-          <input type="number" min={0} step={1000} className={inputClass} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={String(reported)} />
+        <Field label="Tiền vật tư duyệt (đ)" hint="Mặc định bằng số kỹ thuật viên đã ứng; sửa nếu chưa đúng.">
+          <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} />
+        </Field>
+        <Field label="Tiền công thợ (đ)" hint="Không bắt buộc, để trống nếu không tính công.">
+          <input type="number" min={0} step={1000} className={inputClass} value={laborCost} onChange={(e) => setLaborCost(e.target.value)} placeholder="0" />
         </Field>
         {costParty === "Shared" && (
           <Field label="Phần cư dân chịu (đ)" required hint="Lớn hơn 0 và nhỏ hơn tổng chi phí.">
@@ -290,7 +300,8 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
         <textarea rows={2} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Hư hỏng do hao mòn tự nhiên" />
       </Field>
       <div className="rounded-2xl border border-[#E1E9E6] p-3 text-xs">
-        Xem trước: tổng <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b> • cư dân chịu{" "}
+        Xem trước: vật tư {formatMoney(Number.isFinite(material) ? material : 0)} + công {formatMoney(Number.isFinite(labor) ? labor : 0)} = tổng{" "}
+        <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b> • cư dân chịu{" "}
         <b className="text-rose-700">{formatMoney(Number.isFinite(share) ? share : 0)}</b> • chủ nhà chịu{" "}
         <b>{formatMoney(Number.isFinite(total - share) ? total - share : 0)}</b>
       </div>
@@ -525,7 +536,6 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
   const [result, setResult] = useState("");
   const [failureReason, setFailureReason] = useState("");
   const [materialCost, setMaterialCost] = useState("");
-  const [laborCost, setLaborCost] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const { busy, error, setError, run } = useSubmit();
 
@@ -545,7 +555,6 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
           result: result.trim(),
           failureReason: outcome === "Failed" ? failureReason.trim() : undefined,
           materialCost: materialCost === "" ? undefined : Number(materialCost),
-          laborCost: laborCost === "" ? undefined : Number(laborCost),
         },
         images,
       ),
@@ -590,14 +599,12 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
           <textarea rows={2} maxLength={500} className={inputClass} value={failureReason} onChange={(e) => setFailureReason(e.target.value)} placeholder="VD: Cần thay máy nén mới, chờ chủ nhà duyệt" />
         </Field>
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Chi phí vật tư (đ)">
-          <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} />
-        </Field>
-        <Field label="Chi phí nhân công (đ)">
-          <input type="number" min={0} step={1000} className={inputClass} value={laborCost} onChange={(e) => setLaborCost(e.target.value)} />
-        </Field>
-      </div>
+      <Field
+        label="Tiền vật tư bạn đã ứng trước (đ)"
+        hint="Không bắt buộc. Chỉ nhập số tiền bạn tự bỏ ra mua vật tư để chủ nhà hoàn lại; nên chụp kèm hoá đơn ở mục ảnh. Tiền công do chủ nhà thoả thuận với bạn."
+      >
+        <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} placeholder="Để trống nếu không mua vật tư" />
+      </Field>
       <div>
         <span className="text-xs font-bold text-[#102A43]">Ảnh nghiệm thu</span>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>

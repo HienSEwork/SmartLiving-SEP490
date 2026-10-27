@@ -6,8 +6,13 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>UC-64. <see cref="CostParty"/>: Owner, Resident or Shared. <see cref="ResidentShare"/> is required only for Shared.</summary>
-public sealed record RecordAssessmentRequest(string? CostParty, decimal? Amount, decimal? ResidentShare, string? Note);
+/// <summary>
+/// UC-64. <see cref="CostParty"/>: Owner, Resident or Shared. <see cref="MaterialCost"/> is the materials the owner
+/// approves (defaults to what the technician reported having paid); <see cref="LaborCost"/> is the labour the owner
+/// agrees with the technician (defaults to 0). <see cref="ResidentShare"/> is required only for Shared.
+/// </summary>
+public sealed record RecordAssessmentRequest(
+    string? CostParty, decimal? MaterialCost, decimal? LaborCost, decimal? ResidentShare, string? Note);
 
 public sealed class RecordAssessmentHandler(
     IMaintenanceAssignmentRepository assignmentRepository,
@@ -29,9 +34,13 @@ public sealed class RecordAssessmentHandler(
         }
         var costParty = MaintenanceRules.OneOf(request.CostParty, [CostParty.Owner, CostParty.Resident, CostParty.Shared], "costParty")
                         ?? throw new BusinessException(ErrorKind.Validation, "MSG02", MaintenanceRules.Msg02("cost responsibility"), "costParty");
-        if (request.Amount is < 0 or > MaxAmount)
+        if (request.MaterialCost is < 0 or > MaxAmount)
         {
-            throw MaintenanceRules.Invalid("amount");
+            throw MaintenanceRules.Invalid("materialCost");
+        }
+        if (request.LaborCost is < 0 or > MaxAmount)
+        {
+            throw MaintenanceRules.Invalid("laborCost");
         }
         var note = MaintenanceRules.Optional(request.Note, "note", 300);
 
@@ -45,8 +54,12 @@ public sealed class RecordAssessmentHandler(
             throw new BusinessException(ErrorKind.Conflict, "MSG04", MaintenanceRules.Msg04);
         }
 
-        // Without an amount, the cost reported by the technician of the completed assignment is used.
-        var total = request.Amount ?? await ReportedCostAsync(id, cancellationToken);
+        // BR-37: total = materials + labour approved by the owner. Materials default to what the technician reported
+        // having paid; labour is the owner's decision (records completed before this rule may still carry a labour cost).
+        var reported = await ReportedCostsAsync(id, cancellationToken);
+        var materialCost = request.MaterialCost ?? reported.Material;
+        var laborCost = request.LaborCost ?? reported.Labor;
+        var total = materialCost + laborCost;
         var residentShare = costParty switch
         {
             CostParty.Owner => 0m,
@@ -54,31 +67,37 @@ public sealed class RecordAssessmentHandler(
             _ => SharedPart(request.ResidentShare, total),
         };
 
-        var assessment = new MaintenanceAssessment(Guid.NewGuid(), id, costParty, total, residentShare, note, actor.UserId, workflow.Now);
+        var assessment = new MaintenanceAssessment(Guid.NewGuid(), id, costParty, materialCost, laborCost, residentShare, note,
+            actor.UserId, workflow.Now);
         await assessmentRepository.AddAsync(assessment, cancellationToken);
         var from = entity.Status;
         entity.Close(workflow.Now);
         var summary = string.Create(CultureInfo.InvariantCulture,
-            $"{costParty}: tổng {total:0.##}, cư dân chịu {residentShare:0.##}");
+            $"{costParty}: vật tư {materialCost:0.##} + công {laborCost:0.##} = tổng {total:0.##}, cư dân chịu {residentShare:0.##}");
         await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Assessed, from, note is null ? summary : $"{summary}. {note}",
             actor.UserId, cancellationToken);
+        await workflow.SaveAsync(cancellationToken);
+
+        // CR12: notify only once the assessment is committed; a failure is only logged. The amount is not posted to
+        // the monthly dues (FE-23) automatically, so the message asks the resident to settle it with the owner.
         if (residentShare > 0)
         {
-            await workflow.NotifyAsync(scope.ResidentUserId, "Chi phí sửa chữa",
-                string.Create(CultureInfo.InvariantCulture,
-                    $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ, sẽ được cộng vào kỳ thanh toán."),
-                entity.Id, cancellationToken);
+            await workflow.DeliverAsync(entity.Id,
+            [
+                new(scope.ResidentUserId, "Chi phí sửa chữa bạn chịu", string.Create(CultureInfo.InvariantCulture,
+                    $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Vui lòng thanh toán với chủ nhà.")),
+            ], cancellationToken);
         }
-        await workflow.SaveAsync(cancellationToken);
 
         return await details.GetAsync(actor, id, cancellationToken);
     }
 
-    private async Task<decimal> ReportedCostAsync(Guid requestId, CancellationToken cancellationToken)
+    /// <summary>Materials the technician of the completed assignment reported having paid, and the labour of older records.</summary>
+    private async Task<(decimal Material, decimal Labor)> ReportedCostsAsync(Guid requestId, CancellationToken cancellationToken)
     {
         var completed = (await assignmentRepository.ListForRequestAsync(requestId, cancellationToken))
             .LastOrDefault(a => a.Status == AssignmentStatus.Completed);
-        return (completed?.MaterialCost ?? 0) + (completed?.LaborCost ?? 0);
+        return (completed?.MaterialCost ?? 0, completed?.LaborCost ?? 0);
     }
 
     /// <summary>Shared cost: the resident pays part of a non-zero total, never all of it.</summary>
@@ -90,7 +109,7 @@ public sealed class RecordAssessmentHandler(
         }
         if (total <= 0)
         {
-            throw MaintenanceRules.Invalid("amount");
+            throw MaintenanceRules.Invalid("laborCost");
         }
         return residentShare is > 0 && residentShare < total ? residentShare.Value : throw MaintenanceRules.Invalid("residentShare");
     }

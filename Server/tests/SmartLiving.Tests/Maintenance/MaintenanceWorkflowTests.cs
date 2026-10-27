@@ -118,7 +118,6 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             ["result"] = "Đã nạp gas, máy lạnh hoạt động bình thường.",
             ["failureReason"] = failureReason,
             ["materialCost"] = "300000",
-            ["laborCost"] = "200000",
         }, images: 1);
 
     // ------------------------------------------------------------------ full workflow
@@ -188,10 +187,12 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             MaintenanceEventAction.Progress, MaintenanceEventAction.Completed], actions);
         Assert.All(record.GetProperty("timeline").EnumerateArray(), e => Assert.False(string.IsNullOrEmpty(Str(e, "actorName"))));
 
-        // API-072 assessment: shared cost, defaults to the reported cost, closes the record; only once
+        // API-072 assessment: materials default to the technician's advance, the owner adds labour; closes the record; only once
         var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{requestId}/assessment",
-            new { costParty = "shared", residentShare = 100000, note = "Cư dân dùng sai cách." }, _owner));
+            new { costParty = "shared", laborCost = 200000, residentShare = 100000, note = "Cư dân dùng sai cách." }, _owner));
         Assert.Equal(MaintenanceRequestStatus.Closed, Str(assessed, "status"));
+        Assert.Equal(300000m, assessed.GetProperty("assessment").GetProperty("materialCost").GetDecimal());
+        Assert.Equal(200000m, assessed.GetProperty("assessment").GetProperty("laborCost").GetDecimal());
         Assert.Equal(500000m, assessed.GetProperty("assessment").GetProperty("totalCost").GetDecimal());
         Assert.Equal(100000m, assessed.GetProperty("assessment").GetProperty("residentShare").GetDecimal());
         var again = await _client.Post($"/api/v1/maintenance/history/{requestId}/assessment", new { costParty = "Owner" }, _owner);
@@ -563,6 +564,67 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Contains("Bạn được giao việc", await NotificationTitles(technician, id));
     }
 
+    [Fact]
+    public async Task AcceptCompleteAndAssessmentNotifyAfterTheChangeIsCommitted()
+    {
+        var id = Id(await CreateRequest("Thông báo hoàn thành"));
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, technicianId));
+
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        Assert.Contains("Kỹ thuật viên đã nhận việc", await NotificationTitles(_owner, id));
+        Assert.Contains("Kỹ thuật viên đã nhận việc", await NotificationTitles(_resident, id));
+
+        await Data(await Complete(taskId, technician));
+        Assert.Contains("Yêu cầu sửa chữa đã hoàn thành", await NotificationTitles(_owner, id));
+        Assert.Contains("Yêu cầu sửa chữa đã hoàn thành", await NotificationTitles(_resident, id));
+
+        // UC-64: the resident is told their share without promising an automatic charge on the monthly dues.
+        await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Resident" }, _owner));
+        var notices = (await Data(await _client.Get("/api/v1/notifications", _resident))).EnumerateArray()
+            .Where(n => n.GetProperty("referenceId").ValueKind == JsonValueKind.String && Id(n, "referenceId") == id)
+            .ToList();
+        var cost = Assert.Single(notices, n => Str(n, "title") == "Chi phí sửa chữa bạn chịu");
+        Assert.Contains("300,000 đ", Str(cost, "content"));
+        Assert.DoesNotContain("kỳ thanh toán", Str(cost, "content"));
+    }
+
+    [Fact]
+    public async Task RoomHistoryIsVisibleToTheOccupyingResidentAndTheTechniciansWhoWorkedThere()
+    {
+        var id = Id(await CreateRequest("Lịch sử phòng"));
+        var (technicianId, technician) = await AddTechnician();
+        var (_, stranger) = await AddTechnician();
+        await Assign(id, technicianId);
+        var resident2 = await factory.TokenAsync(_client, MaintenanceApiFactory.Resident2Email);
+        var a101 = $"/api/v1/rooms/{MaintenanceApiFactory.RoomA101}/maintenance-history";
+
+        Assert.Contains((await Data(await _client.Get(a101, _resident))).EnumerateArray(), r => Id(r) == id);
+        Assert.Contains((await Data(await _client.Get(a101, technician))).EnumerateArray(), r => Id(r) == id);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get(a101, resident2)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get(a101, stranger)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _client.Get($"/api/v1/rooms/{MaintenanceApiFactory.RoomA102}/maintenance-history", _resident)).StatusCode);
+    }
+
+    [Fact]
+    public async Task TechnicianStatusChangesAreWrittenToTheAuditLog()
+    {
+        var created = await Data(await _client.Post("/api/v1/technicians",
+            new { fullName = "Thợ audit", phone = NewPhone(), specialty = "General" }, _owner), HttpStatusCode.Created);
+        var technicianId = Id(created.GetProperty("technician"));
+
+        await Data(await _client.Post($"/api/v1/technicians/{technicianId}/status", new { status = "Inactive" }, _owner));
+        await Data(await _client.Post($"/api/v1/technicians/{technicianId}/status",
+            new { status = "Active", phone = NewPhone(), specialty = "General" }, _owner));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var actions = await db.AuditLogs.Where(a => a.EntityId == technicianId.ToString())
+            .OrderBy(a => a.CreatedAt).Select(a => a.Action).ToListAsync();
+        Assert.Equal(["TECHNICIAN_DEACTIVATED", "TECHNICIAN_REACTIVATED"], actions);
+    }
+
     private sealed class FailingPushSender : IPushSender
     {
         public Task SendAsync(Guid userId, string title, string body, CancellationToken cancellationToken) =>
@@ -635,12 +697,37 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         await Data(await Complete(taskId, technician));
 
         Assert.Equal("MSG02", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
-            new { costParty = "Shared", amount = 500000 }, _owner)));
+            new { costParty = "Shared", laborCost = 200000 }, _owner)));
         Assert.Equal("MSG03", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
-            new { costParty = "Shared", amount = 500000, residentShare = 500000 }, _owner)));
+            new { costParty = "Shared", laborCost = 200000, residentShare = 500000 }, _owner)));
+        Assert.Equal("MSG03", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
+            new { costParty = "Owner", laborCost = -1 }, _owner)));
+        // The owner corrects the materials the technician reported (300 000 → 250 000) and adds labour.
         var resident = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
-            new { costParty = "Resident", amount = 450000 }, _owner));
+            new { costParty = "Resident", materialCost = 250000, laborCost = 200000 }, _owner));
+        Assert.Equal(450000m, resident.GetProperty("assessment").GetProperty("totalCost").GetDecimal());
         Assert.Equal(450000m, resident.GetProperty("assessment").GetProperty("residentShare").GetDecimal());
+        // The technician's own report is kept unchanged for comparison.
+        Assert.Equal(300000m, resident.GetProperty("assignments")[0].GetProperty("materialCost").GetDecimal());
+    }
+
+    [Fact]
+    public async Task TechnicianReportsOnlyTheMaterialAdvanceAndItIsOptional()
+    {
+        var id = Id(await CreateRequest("Không tốn vật tư"));
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, technicianId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+
+        // No material amount at all, and a labour figure that is no longer part of the technician's report.
+        var done = await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician,
+            new Dictionary<string, string?> { ["outcome"] = "Success", ["result"] = "Siết lại ốc, không thay gì.", ["laborCost"] = "999000" }));
+
+        Assert.Equal(TaskProgress.Completed, Str(done, "progress"));
+        Assert.Equal(JsonValueKind.Null, done.GetProperty("materialCost").ValueKind);
+        Assert.Equal(JsonValueKind.Null, done.GetProperty("laborCost").ValueKind);
+        var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Owner" }, _owner));
+        Assert.Equal(0m, assessed.GetProperty("assessment").GetProperty("totalCost").GetDecimal());
     }
 
     // ------------------------------------------------------------------ FE-14 technician management

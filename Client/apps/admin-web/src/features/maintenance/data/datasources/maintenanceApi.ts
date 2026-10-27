@@ -170,7 +170,8 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
     assess: (id: string, input: AssessmentForm) =>
       post<RequestDetail>(`/maintenance/history/${id}/assessment`, {
         costParty: input.costParty,
-        amount: input.amount ?? null,
+        materialCost: input.materialCost ?? null,
+        laborCost: input.laborCost ?? null,
         residentShare: input.residentShare ?? null,
         note: input.note || null,
       }),

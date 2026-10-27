@@ -5,7 +5,7 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>FE-12 UC-59 Complete Maintenance Task (multipart form: outcome, result, failure reason, costs and up to 5 photos) (owner: PhucNV).</summary>
+/// <summary>FE-12 UC-59 Complete Maintenance Task (multipart form: outcome, result, failure reason, optional material advance and up to 5 photos) (owner: PhucNV).</summary>
 [ApiController]
 [Tags("Maintenance")]
 [Route("api/v1/maintenance/tasks")]
@@ -23,7 +23,7 @@ public sealed class CompleteTaskEndpoint(CompleteTaskHandler handler) : Controll
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Handle(Guid id, [FromForm] CompleteTaskForm form, CancellationToken cancellationToken)
     {
-        var request = new CompleteTaskRequest(form.Outcome, form.Result, form.FailureReason, form.MaterialCost, form.LaborCost);
+        var request = new CompleteTaskRequest(form.Outcome, form.Result, form.FailureReason, form.MaterialCost);
         var result = await form.Images.WithUploadsAsync(images =>
             handler.HandleAsync(User.GetActor(), id, request, images, cancellationToken));
         return Ok(ApiResponse.Ok(result, "The task has been completed."));
