@@ -9,6 +9,17 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Payments;
 
+/// <summary>Audit actions of FE-23 (AuditLogs.Action).</summary>
+public static class PaymentAuditAction
+{
+    public const string RecordPayment = "RecordPayment";
+    public const string ConfirmPayment = "ConfirmPayment";
+    public const string RejectPayment = "RejectPayment";
+    public const string GenerateDues = "GenerateDues";
+    public const string RemindDue = "RemindDue";
+    public const string UpdatePaymentAccount = "UpdatePaymentAccount";
+}
+
 /// <summary>
 /// FE-23 support shared by the payment use cases: the caller's data scope (BR-05), the due monitor (overdue
 /// status, "due soon" reminder), saving with concurrency control and the notifications, which are sent after
@@ -17,11 +28,16 @@ namespace SmartLiving.Api.Features.Payments;
 public sealed partial class PaymentAccessService(
     IMonthlyDueRepository dueRepository,
     IPaymentRepository paymentRepository,
+    IPaymentAccountRepository accountRepository,
+    IAuditLogRepository auditLogRepository,
+    IHttpContextAccessor httpContextAccessor,
     INotificationService notifications,
     IUnitOfWork unitOfWork,
     TimeProvider clock,
     ILogger<PaymentAccessService> logger)
 {
+    private const int MaxCorrelationIdLength = 64;
+
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     public DateOnly Today => DateOnly.FromDateTime(Now);
@@ -95,9 +111,20 @@ public sealed partial class PaymentAccessService(
             var row = await GetDueRowAsync(scope, id, cancellationToken);
             await NotifyResidentAsync(row, "Sắp đến hạn thanh toán",
                 $"Kỳ {row.PeriodMonth}, phòng {row.RoomCode}: còn {PaymentRules.Money(row.TotalAmount - row.PaidAmount)} cần thanh toán trước {row.DueDate:dd/MM/yyyy}. "
-                + $"Nội dung chuyển khoản: {PaymentMapping.TransferNote(row)}.",
+                + await PaymentInstructionAsync(row, cancellationToken),
                 cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// How to pay, appended to the reminders: the Mini-House's bank account when the owner has set one, and the
+    /// transfer description that identifies the due.
+    /// </summary>
+    public async Task<string> PaymentInstructionAsync(MonthlyDueRow row, CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.FindForMiniHouseAsync(row.MiniHouseId, cancellationToken);
+        var to = account is null ? string.Empty : $"Chuyển khoản tới {PaymentMapping.AccountText(account)}. ";
+        return $"{to}Nội dung chuyển khoản: {PaymentMapping.TransferNote(row)}.";
     }
 
     public async Task<MonthlyDueRow> GetDueRowAsync(PaymentScope scope, Guid id, CancellationToken cancellationToken) =>
@@ -106,12 +133,23 @@ public sealed partial class PaymentAccessService(
     public async Task<PaymentRow> GetPaymentRowAsync(PaymentScope scope, Guid id, CancellationToken cancellationToken) =>
         await paymentRepository.GetRowAsync(scope, id, cancellationToken) ?? throw BusinessException.NotFound("payment");
 
-    /// <summary>The due with all its payments, newest first.</summary>
+    /// <summary>The due with all its payments, newest first, and the bank account the resident transfers to.</summary>
     public async Task<DueDetailResponse> BuildDetailAsync(PaymentScope scope, Guid dueId, CancellationToken cancellationToken)
     {
         var row = await GetDueRowAsync(scope, dueId, cancellationToken);
         var payments = await paymentRepository.ListRowsAsync(scope, new PaymentFilter(dueId, null, null, null), cancellationToken);
-        return new DueDetailResponse(PaymentMapping.ToResponse(row, Today), payments.Select(PaymentMapping.ToResponse).ToList());
+        var account = await accountRepository.FindForMiniHouseAsync(row.MiniHouseId, cancellationToken);
+        return new DueDetailResponse(PaymentMapping.ToResponse(row, Today), payments.Select(PaymentMapping.ToResponse).ToList(),
+            account is null ? null : PaymentMapping.ToResponse(row.MiniHouseId, row.MiniHouseName, account));
+    }
+
+    /// <summary>Adds an audit entry (BR-44) saved with the use case's own unit of work, so it commits with the change.</summary>
+    public Task AuditAsync(Actor actor, string action, string entityName, Guid entityId, string? detail, CancellationToken cancellationToken)
+    {
+        var http = httpContextAccessor.HttpContext;
+        var correlationId = http?.TraceIdentifier is { Length: > MaxCorrelationIdLength } id ? id[..MaxCorrelationIdLength] : http?.TraceIdentifier;
+        return auditLogRepository.AddAsync(new AuditLog(Guid.NewGuid(), actor.UserId, action, entityName, entityId.ToString(), detail,
+            http?.Connection.RemoteIpAddress?.ToString(), correlationId, Now), cancellationToken);
     }
 
     /// <summary>Commits; a concurrent change of the same due or payment (RowVersion) becomes 409.</summary>

@@ -1,15 +1,21 @@
-using AutoMapper;
-using SmartLiving.Domain.Exceptions;
-using SmartLiving.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Api.Features.Occupancies;
 
-public sealed class GetOccupancyByIdHandler(IOccupancyRepository occupancyRepository, IMapper mapper)
+public sealed class GetOccupancyByIdHandler(SmartLivingDbContext context, OccupancyAccessService access)
 {
-    public async Task<OccupancyResponse> HandleAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<OccupancyResponse> HandleAsync(
+        Guid id,
+        Guid actorId,
+        bool isAdmin,
+        CancellationToken cancellationToken)
     {
-        var entity = await occupancyRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw BusinessException.NotFound("occupancy");
-        return mapper.Map<OccupancyResponse>(entity);
+        var occupancy = await access.GetManagedOccupancyAsync(id, actorId, isAdmin, cancellationToken);
+        var (room, house) = await access.AuthorizeRoomAsync(occupancy.RoomId, actorId, isAdmin, cancellationToken);
+        var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == occupancy.ResidentId, cancellationToken);
+
+        return occupancy.ToResponse(room, house, resident);
     }
 }

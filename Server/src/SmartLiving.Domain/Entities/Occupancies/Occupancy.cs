@@ -31,4 +31,50 @@ public sealed class Occupancy
         Id = id; RoomId = roomId; ResidentId = residentId; CheckInDate = checkInDate;
         IsRepresentative = isRepresentative; CreatedAt = now; UpdatedAt = now;
     }
+
+    public Occupancy(Guid id, Guid roomId, Guid residentId, DateOnly checkInDate, bool isRepresentative,
+        string? tempResidenceNote, Guid? transferredFromId, string status, DateTime now)
+        : this(id, roomId, residentId, checkInDate, isRepresentative, now)
+    {
+        TempResidenceNote = tempResidenceNote;
+        TransferredFromId = transferredFromId;
+        Status = status;
+    }
+
+    public void CheckIn(DateOnly checkInDate, DateTime now)
+    {
+        CheckInDate = checkInDate;
+        Status = OccupancyStatus.Active;
+        UpdatedAt = now;
+    }
+
+    public void CheckOut(DateOnly checkOutDate, DateTime now)
+    {
+        CheckOutDate = checkOutDate;
+        Status = OccupancyStatus.CheckedOut;
+        UpdatedAt = now;
+    }
+
+    public void MarkTransferred(DateOnly transferDate, DateTime now)
+    {
+        CheckOutDate = transferDate;
+        Status = OccupancyStatus.Transferred;
+        UpdatedAt = now;
+    }
+
+    public void UpdateDetails(DateOnly checkInDate, DateOnly? checkOutDate, bool isRepresentative,
+        string? tempResidenceNote, DateTime now)
+    {
+        CheckInDate = checkInDate;
+        CheckOutDate = checkOutDate;
+        IsRepresentative = isRepresentative;
+        TempResidenceNote = tempResidenceNote;
+        UpdatedAt = now;
+    }
+
+    public void SetRepresentative(bool isRepresentative, DateTime now)
+    {
+        IsRepresentative = isRepresentative;
+        UpdatedAt = now;
+    }
 }

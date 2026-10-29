@@ -4,9 +4,16 @@ import { useAuth } from "../../../auth";
 import {
   DUE_STATUS_LABELS,
   METHOD_LABELS,
+  MSG01,
+  MSG15,
   OPEN_DUE_STATUSES,
+  PAYMENT_RULES,
   PAYMENT_STATUS_LABELS,
+  amountInWords,
   currentPeriod,
+  remindedRecently,
+  toAccountHolder,
+  validatePaymentAccount,
   formatDate,
   formatDateTime,
   formatMoney,
@@ -19,6 +26,9 @@ import {
   type DueFilter,
   type DueStatus,
   type GenerateDuesResult,
+  type PaymentAccount,
+  type PaymentAccountErrors,
+  type PaymentAccountInput,
   type PaymentFilter,
   type PaymentMethod,
   type PaymentRecord,
@@ -29,8 +39,9 @@ import {
   type ReportPaymentInput,
 } from "../../domain/entities/payment";
 import { paymentApi, PaymentApiError, type AuthFetch } from "../../data/datasources/paymentApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "dues" | "history";
+type Tab = "dues" | "history" | "accounts";
 type Toast = { kind: "success" | "error"; text: string };
 
 const DUE_STATUS_STYLE: Record<DueStatus, string> = {
@@ -50,7 +61,7 @@ const PAYMENT_STATUS_STYLE: Record<PaymentStatus, string> = {
 const inputClass = "w-full rounded-xl border border-[#D5E5DD] bg-white px-3 py-2 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none";
 
 function errorText(error: unknown): string {
-  return error instanceof PaymentApiError ? error.message : "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
+  return error instanceof PaymentApiError ? error.message : MSG15;
 }
 
 /**
@@ -115,22 +126,31 @@ export function PaymentConfirmationPage() {
       </div>
 
       <div className="flex gap-2 border-b border-[#E1E9E6] pb-3">
-        {(["dues", "history"] as const).map((t) => (
+        {((isOwner ? ["dues", "history", "accounts"] : ["dues", "history"]) as Tab[]).map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => setTab(t)}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${tab === t ? "bg-[#18B878] text-white shadow-sm" : "text-[#60758A] hover:bg-[#F4F8F6]"}`}
           >
-            {t === "dues" ? (isOwner ? "Khoản phải thu" : "Khoản phải trả") : "Lịch sử thanh toán"}
+            {t === "dues" ? (isOwner ? "Khoản phải thu" : "Khoản phải trả") : t === "history" ? "Lịch sử thanh toán" : "Tài khoản nhận tiền"}
           </button>
         ))}
       </div>
 
       {tab === "dues" ? (
-        <DuesTab authFetch={authFetch} isOwner={isOwner} reloadKey={reloadKey} onOpen={setOpenDueId} />
-      ) : (
+        <DuesTab
+          authFetch={authFetch}
+          isOwner={isOwner}
+          reloadKey={reloadKey}
+          onOpen={setOpenDueId}
+          onChanged={changed}
+          onError={(text) => showToast({ kind: "error", text })}
+        />
+      ) : tab === "history" ? (
         <HistoryTab authFetch={authFetch} isOwner={isOwner} reloadKey={reloadKey} onOpen={setOpenDueId} />
+      ) : (
+        <AccountsTab authFetch={authFetch} onSaved={(text) => showToast({ kind: "success", text })} onError={(text) => showToast({ kind: "error", text })} />
       )}
 
       {openDueId && (
@@ -161,7 +181,22 @@ export function PaymentConfirmationPage() {
 
 // ------------------------------------------------------------------ UC-107 list
 
-function DuesTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFetch; isOwner: boolean; reloadKey: number; onOpen: (id: string) => void }) {
+function DuesTab({
+  authFetch,
+  isOwner,
+  reloadKey,
+  onOpen,
+  onChanged,
+  onError,
+}: {
+  authFetch: AuthFetch;
+  isOwner: boolean;
+  reloadKey: number;
+  onOpen: (id: string) => void;
+  onChanged: (message: string) => void;
+  onError: (text: string) => void;
+}) {
+  const [reminding, setReminding] = useState(false);
   const defaultFilter: DueFilter = { period: "", status: "open", miniHouseId: "" };
   const [filter, setFilter] = useState<DueFilter>(defaultFilter);
   const [dues, setDues] = useState<Due[] | null>(null);
@@ -193,6 +228,7 @@ function DuesTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFet
     [dues, filter.status],
   );
   const hidden = (dues?.length ?? 0) - visible.length;
+  const duePage = usePagination(visible, 20);
 
   const totals = useMemo(() => {
     const list = dues ?? [];
@@ -213,6 +249,36 @@ function DuesTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFet
         <Kpi label="Còn nợ" value={formatMoney(totals.outstanding)} tone={totals.outstanding > 0 ? "amber" : undefined} />
         <Kpi label="Khoản quá hạn" value={String(totals.overdue)} tone={totals.overdue > 0 ? "red" : undefined} />
       </div>
+
+      {isOwner && totals.overdue > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
+          <span>
+            <b>{totals.overdue} khoản quá hạn.</b> Gửi thông báo nhắc kèm số tiền, hạn và tài khoản nhận tiền cho các cư dân này.
+          </span>
+          <button
+            type="button"
+            disabled={reminding}
+            onClick={async () => {
+              setReminding(true);
+              try {
+                const { data } = await paymentApi.remindOverdue(authFetch);
+                onChanged(
+                  data.remindedCount > 0
+                    ? `Đã nhắc ${data.remindedCount} cư dân.${data.skippedCount ? ` Bỏ qua ${data.skippedCount} khoản đã nhắc trong 24 giờ hoặc cư dân chưa có tài khoản.` : ""}`
+                    : "Các khoản quá hạn đều đã được nhắc trong 24 giờ qua.",
+                );
+              } catch (e) {
+                onError(errorText(e));
+              } finally {
+                setReminding(false);
+              }
+            }}
+            className="rounded-lg bg-red-600 px-3 py-1.5 font-bold text-white hover:bg-red-700 disabled:opacity-60"
+          >
+            {reminding ? "Đang gửi..." : "Nhắc tất cả khoản quá hạn"}
+          </button>
+        </div>
+      )}
 
       {totals.waiting > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
@@ -263,7 +329,7 @@ function DuesTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFet
         <div className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">
           {hidden > 0
             ? isOwner ? "Tất cả các khoản đã được thu đủ." : "Bạn đã thanh toán đủ tất cả các khoản."
-            : isOwner ? "Không có khoản nào phù hợp. Bấm “Tạo khoản thu kỳ mới” để lập khoản thu cho các hợp đồng đang hiệu lực." : "Không có khoản nào phù hợp."}
+            : isOwner ? `${MSG01} Bấm “Tạo khoản thu kỳ mới” để lập khoản thu cho các hợp đồng đang hiệu lực.` : MSG01}
           {hidden > 0 && <HiddenNote count={hidden} onShow={() => setFilter({ ...filter, status: "" })} />}
         </div>
       ) : (
@@ -285,7 +351,7 @@ function DuesTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFet
               </tr>
             </thead>
             <tbody>
-              {visible.map((d) => (
+              {duePage.items.map((d) => (
                 <tr key={d.id} onClick={() => onOpen(d.id)} className="cursor-pointer border-t border-[#F0F4F2] hover:bg-[#F4F8F6]">
                   <td className="px-4 py-3 font-bold text-[#102A43]">{formatPeriod(d.periodMonth)}</td>
                   <td className="px-4 py-3">
@@ -316,6 +382,7 @@ function DuesTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFet
             </tbody>
           </table>
         </div>
+        <Pagination state={duePage} unit="khoản" />
         </>
       )}
     </div>
@@ -336,6 +403,7 @@ function HiddenNote({ count, onShow }: { count: number; onShow: () => void }) {
 function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFetch; isOwner: boolean; reloadKey: number; onOpen: (id: string) => void }) {
   const [filter, setFilter] = useState<PaymentFilter>({ period: "", status: "", miniHouseId: "" });
   const [payments, setPayments] = useState<PaymentRecord[] | null>(null);
+  const paymentPage = usePagination(payments ?? [], 20);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -375,7 +443,7 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
       ) : payments === null ? (
         <p className="p-8 text-center text-sm text-[#60758A]">Đang tải...</p>
       ) : payments.length === 0 ? (
-        <p className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">Chưa có thanh toán nào.</p>
+        <p className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">{MSG01}</p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-[#E1E9E6] bg-white">
           <table className="w-full text-left text-xs">
@@ -390,7 +458,7 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
               </tr>
             </thead>
             <tbody>
-              {payments.map((p) => (
+              {paymentPage.items.map((p) => (
                 <tr key={p.id} onClick={() => onOpen(p.monthlyDueId)} className="cursor-pointer border-t border-[#F0F4F2] hover:bg-[#F4F8F6]">
                   <td className="px-4 py-3 text-[#102A43]">{formatDateTime(p.paidAt)}</td>
                   <td className="px-4 py-3">
@@ -409,6 +477,7 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
               ))}
             </tbody>
           </table>
+          <Pagination state={paymentPage} unit="giao dịch" className="px-4" />
         </div>
       )}
     </div>
@@ -438,13 +507,24 @@ function DueDrawer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState<PaymentRecord | null>(null);
+  const [receipt, setReceipt] = useState<PaymentRecord | null>(null);
 
   useEffect(() => {
     setLoadError(null);
     paymentApi
       .getDue(authFetch, dueId)
       .then(({ data }) => setDetail(data))
-      .catch((e) => setLoadError(errorText(e)));
+      .catch((e) => {
+        // US-107 / US-110 AC-03: a record that no longer exists shows an error and returns to the list.
+        if (e instanceof PaymentApiError && e.status === 404) {
+          onError(e.message);
+          onClose();
+          return;
+        }
+        setLoadError(errorText(e));
+      });
+    // onClose / onError are recreated by the parent on each render; reloading only depends on the due.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authFetch, dueId, reloadKey]);
 
   useEffect(() => {
@@ -453,12 +533,13 @@ function DueDrawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const act = async (work: () => Promise<{ data: DueDetail; message: string | null }>, fallback: string) => {
+  // The API answers in English; the screen shows its own Vietnamese success message.
+  const act = async (work: () => Promise<{ data: DueDetail; message: string | null }>, success: string) => {
     setBusy(true);
     try {
-      const { data, message } = await work();
+      const { data } = await work();
       setDetail(data);
-      onChanged(message ?? fallback);
+      onChanged(success);
       return true;
     } catch (e) {
       onError(errorText(e));
@@ -507,7 +588,24 @@ function DueDrawer({
             {due.daysOverdue > 0 && (
               <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
                 <b>Quá hạn {due.daysOverdue} ngày</b> (hạn {formatDate(due.dueDate)}), còn nợ {formatMoney(due.outstandingAmount)}.{" "}
-                {isOwner ? "Bạn có thể liên hệ cư dân hoặc ghi nhận khi đã nhận tiền." : "Vui lòng thanh toán sớm hoặc liên hệ chủ nhà."}
+                {isOwner ? "Bạn có thể nhắc cư dân hoặc ghi nhận khi đã nhận tiền." : "Vui lòng thanh toán sớm hoặc liên hệ chủ nhà."}
+              </div>
+            )}
+
+            {isOwner && open && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E1E9E6] px-4 py-3 text-xs text-[#60758A]">
+                <span>
+                  {due.lastRemindedAt ? `Đã nhắc lần gần nhất lúc ${formatDateTime(due.lastRemindedAt)}.` : "Chưa gửi nhắc thanh toán cho khoản này."}
+                </span>
+                <button
+                  type="button"
+                  disabled={busy || remindedRecently(due)}
+                  title={remindedRecently(due) ? `Mỗi khoản chỉ nhắc 1 lần trong ${PAYMENT_RULES.remindCooldownHours} giờ.` : undefined}
+                  onClick={() => void act(() => paymentApi.remindDue(authFetch, due.id), `Đã gửi nhắc thanh toán cho ${due.residentName}.`)}
+                  className="rounded-lg border border-[#18B878] px-3 py-1.5 font-bold text-[#18B878] hover:bg-[#E8F7F0] disabled:cursor-not-allowed disabled:border-[#D5E5DD] disabled:text-[#8C9BA8] disabled:hover:bg-transparent"
+                >
+                  {remindedRecently(due) ? "Đã nhắc hôm nay" : "Nhắc thanh toán"}
+                </button>
               </div>
             )}
 
@@ -542,6 +640,11 @@ function DueDrawer({
                       </div>
                       {p.rejectReason && <div className="mt-1 text-red-700">Lý do từ chối: {p.rejectReason}</div>}
                       <div className="mt-2 flex flex-wrap gap-2">
+                        {p.receiptNo && (
+                          <button type="button" onClick={() => setReceipt(p)} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 font-bold text-[#18B878] hover:bg-[#F4F8F6]">
+                            Phiếu thu
+                          </button>
+                        )}
                         {p.hasEvidence && (
                           <button type="button" onClick={() => void openEvidence(p)} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 font-bold text-[#102A43] hover:bg-[#F4F8F6]">
                             Xem biên lai
@@ -600,6 +703,7 @@ function DueDrawer({
               <ReportPaymentForm
                 key={`${due.id}-${due.paidAmount}-${due.pendingAmount}`}
                 due={due}
+                account={detail!.receivingAccount}
                 busy={busy}
                 onSubmit={(input) => act(() => paymentApi.reportPayment(authFetch, due, input), "Đã gửi báo thanh toán cho chủ nhà.")}
               />
@@ -623,6 +727,66 @@ function DueDrawer({
           }}
         />
       )}
+
+      {receipt && due && <ReceiptDialog payment={receipt} due={due} onClose={() => setReceipt(null)} />}
+    </div>
+  );
+}
+
+/** Printable receipt (phiếu thu) of a confirmed payment. */
+function ReceiptDialog({ payment, due, onClose }: { payment: PaymentRecord; due: Due; onClose: () => void }) {
+  const rows: [string, string][] = [
+    ["Số phiếu", payment.receiptNo ?? ""],
+    ["Ngày thu", formatDateTime(payment.confirmedAt)],
+    ["Người nộp", `${due.residentName} – phòng ${due.roomCode}`],
+    ["Nhà trọ", due.miniHouseName],
+    ["Hợp đồng", due.contractNo],
+    ["Nội dung", `Thanh toán tiền phòng và điện nước kỳ ${formatPeriod(due.periodMonth)}`],
+    ["Hình thức", `${METHOD_LABELS[payment.method]}${payment.referenceCode ? ` (mã ${payment.referenceCode})` : ""}`],
+    ["Số tiền", formatMoney(payment.amount)],
+    ["Bằng chữ", amountInWords(payment.amount)],
+    ["Người thu", payment.confirmedByName ?? "Chủ nhà"],
+  ];
+
+  // Prints only the receipt: a small window with its own markup, so the portal layout is not printed.
+  const print = () => {
+    const win = window.open("", "_blank", "width=720,height=900");
+    if (!win) return;
+    const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escape(payment.receiptNo ?? "Phiếu thu")}</title>
+      <style>body{font-family:Arial,sans-serif;color:#102A43;padding:32px}h1{text-align:center;font-size:22px;margin:0 0 4px}
+      p.sub{text-align:center;color:#60758A;margin:0 0 24px;font-size:12px}table{width:100%;border-collapse:collapse;font-size:14px}
+      td{padding:8px 4px;border-bottom:1px solid #E1E9E6;vertical-align:top}td:first-child{width:130px;color:#60758A}
+      .sign{display:flex;justify-content:space-between;margin-top:48px;text-align:center;font-size:13px}.sign div{width:45%}</style></head>
+      <body><h1>PHIẾU THU</h1><p class="sub">SmartLiving – ${escape(due.miniHouseName)}</p><table>
+      ${rows.map(([k, v]) => `<tr><td>${escape(k)}</td><td><b>${escape(v)}</b></td></tr>`).join("")}</table>
+      <div class="sign"><div>Người nộp tiền<br><br><br>${escape(due.residentName)}</div><div>Người thu tiền<br><br><br>${escape(payment.confirmedByName ?? "")}</div></div>
+      </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="text-center">
+          <h3 className="text-lg font-bold tracking-wide text-[#102A43]">PHIẾU THU</h3>
+          <p className="text-[11px] text-[#60758A]">SmartLiving – {due.miniHouseName}</p>
+        </div>
+        <dl className="mt-4 divide-y divide-[#F0F4F2] text-xs">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex gap-3 py-2">
+              <dt className="w-24 shrink-0 text-[#60758A]">{k}</dt>
+              <dd className={`font-semibold text-[#102A43] ${k === "Số tiền" ? "text-sm" : ""}`}>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-5 flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Đóng</button>
+          <button type="button" onClick={print} className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a]">In phiếu thu</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -683,11 +847,21 @@ function RecordPaymentForm({ outstanding, busy, onSubmit }: { outstanding: numbe
 }
 
 /** Resident: chooses how (transfer / cash) and how much (full / partial), then reports it to the owner. */
-function ReportPaymentForm({ due, busy, onSubmit }: { due: Due; busy: boolean; onSubmit: (input: ReportPaymentInput) => Promise<boolean> }) {
+function ReportPaymentForm({
+  due,
+  account,
+  busy,
+  onSubmit,
+}: {
+  due: Due;
+  account: PaymentAccount | null;
+  busy: boolean;
+  onSubmit: (input: ReportPaymentInput) => Promise<boolean>;
+}) {
   const empty: ReportPaymentInput = { option: "full", amount: "", method: "BankTransfer", referenceCode: "", paidAt: "", evidence: null };
   const [form, setForm] = useState<ReportPaymentInput>(empty);
   const [errors, setErrors] = useState<ReportPaymentErrors>({});
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const [fileKey, setFileKey] = useState(0);
 
   const edit = <K extends keyof ReportPaymentInput>(key: K, value: ReportPaymentInput[K]) => {
@@ -695,15 +869,20 @@ function ReportPaymentForm({ due, busy, onSubmit }: { due: Due; busy: boolean; o
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const copyNote = async () => {
+  const copy = async (what: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(due.transferNote);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      window.setTimeout(() => setCopied(null), 2000);
     } catch {
-      setCopied(false);
+      setCopied(null);
     }
   };
+  const CopyButton = ({ what, text }: { what: string; text: string }) => (
+    <button type="button" onClick={() => void copy(what, text)} className="rounded-lg border border-[#D5E5DD] bg-white px-3 py-1.5 text-[11px] font-bold text-[#18B878]">
+      {copied === what ? "Đã sao chép" : "Sao chép"}
+    </button>
+  );
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -752,13 +931,27 @@ function ReportPaymentForm({ due, busy, onSubmit }: { due: Due; busy: boolean; o
 
       {transfer ? (
         <div className="space-y-3 rounded-xl bg-[#F4F8F6] p-3">
+          {account?.configured ? (
+            <div className="space-y-1.5 rounded-lg bg-white p-3 text-xs">
+              <div className="text-[11px] font-bold uppercase text-[#60758A]">Tài khoản nhận tiền</div>
+              <div className="flex justify-between gap-2"><span className="text-[#60758A]">Ngân hàng</span><b className="text-[#102A43]">{account.bankName}</b></div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#60758A]">Số tài khoản</span>
+                <span className="flex items-center gap-2"><b className="font-mono text-sm text-[#102A43]">{account.accountNumber}</b><CopyButton what="number" text={account.accountNumber ?? ""} /></span>
+              </div>
+              <div className="flex justify-between gap-2"><span className="text-[#60758A]">Chủ tài khoản</span><b className="text-[#102A43]">{account.accountHolder}</b></div>
+              {account.note && <p className="pt-1 text-[11px] text-[#60758A]">{account.note}</p>}
+            </div>
+          ) : (
+            <p className="rounded-lg bg-white p-3 text-[11px] text-amber-800">
+              Chủ nhà chưa cập nhật tài khoản nhận tiền. Vui lòng hỏi chủ nhà số tài khoản trước khi chuyển khoản.
+            </p>
+          )}
           <div>
             <div className="text-[11px] font-bold uppercase text-[#60758A]">Nội dung chuyển khoản</div>
             <div className="mt-1 flex items-center gap-2">
               <code className="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-[#102A43]">{due.transferNote}</code>
-              <button type="button" onClick={() => void copyNote()} className="rounded-lg border border-[#D5E5DD] bg-white px-3 py-1.5 text-[11px] font-bold text-[#18B878]">
-                {copied ? "Đã sao chép" : "Sao chép"}
-              </button>
+              <CopyButton what="note" text={due.transferNote} />
             </div>
             <p className="mt-1 text-[11px] text-[#8C9BA8]">Ghi đúng nội dung này khi chuyển khoản để chủ nhà đối chiếu nhanh.</p>
           </div>
@@ -833,6 +1026,149 @@ function RejectDialog({ payment, busy, onCancel, onSubmit }: { payment: PaymentR
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ owner: receiving bank account of each Mini-House
+
+function AccountsTab({ authFetch, onSaved, onError }: { authFetch: AuthFetch; onSaved: (text: string) => void; onError: (text: string) => void }) {
+  const [accounts, setAccounts] = useState<PaymentAccount[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    setAccounts(null);
+    try {
+      setAccounts((await paymentApi.listAccounts(authFetch)).data);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }, [authFetch]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (error) return <ErrorBox text={error} onRetry={() => void load()} />;
+  if (accounts === null) return <p className="p-8 text-center text-sm text-[#60758A]">Đang tải...</p>;
+  if (accounts.length === 0) {
+    return <p className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">{MSG01} Bạn chưa có nhà trọ nào đang hoạt động.</p>;
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-[#60758A]">
+        Cư dân sẽ thấy tài khoản này khi chọn chuyển khoản, và trong các thông báo nhắc thanh toán. Hệ thống không trừ tiền tự động; bạn vẫn xác nhận từng khoản đã nhận.
+      </p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {accounts.map((a) => (
+          <AccountCard
+            key={`${a.miniHouseId}-${a.updatedAt ?? ""}`}
+            account={a}
+            onSave={async (input) => {
+              try {
+                const { data } = await paymentApi.updateAccount(authFetch, a.miniHouseId, input);
+                setAccounts((list) => list?.map((x) => (x.miniHouseId === data.miniHouseId ? data : x)) ?? null);
+                onSaved(`Đã lưu tài khoản nhận tiền của ${a.miniHouseName}.`);
+                return null;
+              } catch (e) {
+                if (e instanceof PaymentApiError && e.field) return { field: e.field, text: e.message };
+                onError(errorText(e));
+                return null;
+              }
+            }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AccountCard({
+  account,
+  onSave,
+}: {
+  account: PaymentAccount;
+  onSave: (input: PaymentAccountInput) => Promise<{ field: string; text: string } | null>;
+}) {
+  const initial: PaymentAccountInput = {
+    bankName: account.bankName ?? "",
+    accountNumber: account.accountNumber ?? "",
+    accountHolder: account.accountHolder ?? "",
+    note: account.note ?? "",
+  };
+  const [editing, setEditing] = useState(!account.configured);
+  const [form, setForm] = useState<PaymentAccountInput>(initial);
+  const [errors, setErrors] = useState<PaymentAccountErrors>({});
+  const [busy, setBusy] = useState(false);
+
+  const edit = (key: keyof PaymentAccountInput, value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const found = validatePaymentAccount(form);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    setBusy(true);
+    const failed = await onSave(form);
+    setBusy(false);
+    if (failed) setErrors({ [failed.field]: failed.text } as PaymentAccountErrors);
+  };
+
+  return (
+    <div className="rounded-2xl border border-[#E1E9E6] bg-white p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-sm font-bold text-[#102A43]">{account.miniHouseName}</h4>
+        <Badge className={account.configured ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}>
+          {account.configured ? "Đã cài đặt" : "Chưa có tài khoản"}
+        </Badge>
+      </div>
+
+      {!editing ? (
+        <div className="mt-3 space-y-1 text-xs">
+          <Line label="Ngân hàng" value={account.bankName ?? ""} />
+          <Line label="Số tài khoản" value={account.accountNumber ?? ""} bold />
+          <Line label="Chủ tài khoản" value={account.accountHolder ?? ""} />
+          {account.note && <p className="pt-1 text-[11px] text-[#60758A]">{account.note}</p>}
+          <p className="pt-1 text-[11px] text-[#8C9BA8]">Cập nhật lúc {formatDateTime(account.updatedAt)}</p>
+          <div className="flex justify-end pt-2">
+            <button type="button" onClick={() => setEditing(true)} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+              Sửa
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={submit} noValidate className="mt-3 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Ngân hàng *" error={errors.bankName}>
+              <input value={form.bankName} maxLength={100} placeholder="Vietcombank" onChange={(e) => edit("bankName", e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Số tài khoản *" error={errors.accountNumber}>
+              <input inputMode="numeric" value={form.accountNumber} maxLength={30} placeholder="0123456789" onChange={(e) => edit("accountNumber", e.target.value)} className={inputClass} />
+            </Field>
+          </div>
+          <Field label="Chủ tài khoản *" error={errors.accountHolder}>
+            <input value={form.accountHolder} maxLength={100} placeholder="NGUYEN VAN A" onChange={(e) => edit("accountHolder", e.target.value)} className={inputClass} />
+          </Field>
+          {form.accountHolder.trim() && <p className="-mt-2 text-[11px] text-[#8C9BA8]">Sẽ lưu là: {toAccountHolder(form.accountHolder)}</p>}
+          <Field label="Ghi chú cho cư dân" error={errors.note}>
+            <input value={form.note} maxLength={200} placeholder="Ví dụ: chi nhánh Cần Thơ" onChange={(e) => edit("note", e.target.value)} className={inputClass} />
+          </Field>
+          <div className="flex justify-end gap-2">
+            {account.configured && (
+              <button type="button" onClick={() => { setForm(initial); setErrors({}); setEditing(false); }} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+                Hủy
+              </button>
+            )}
+            <button type="submit" disabled={busy} className="rounded-lg bg-[#18B878] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60">
+              {busy ? "Đang lưu..." : "Lưu"}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

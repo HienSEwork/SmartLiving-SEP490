@@ -34,21 +34,21 @@ public sealed class LoginHandler(
         if (user is null)
         {
             passwordHasher.Verify(password, _dummyHash.Value);
-            await RecordFailureAsync(null, $"Unknown email {normalized}", cancellationToken);
+            await RecordFailureAsync(null, $"Email không tồn tại: {normalized}", cancellationToken);
             throw new BusinessException(ErrorKind.Unauthorized, "MSG07", AuthRules.Msg07);
         }
         var now = clock.GetUtcNow().UtcDateTime;
         if (user.IsTemporarilyLocked(now))
         {
             // Not even the password is checked, so guessing cannot continue during the lockout.
-            await RecordFailureAsync(user.Id, "Attempt during temporary lockout", cancellationToken);
+            await RecordFailureAsync(user.Id, "Đăng nhập trong thời gian tạm khoá", cancellationToken);
             throw TemporarilyLocked(user, now);
         }
         if (!passwordHasher.Verify(password, user.PasswordHash))
         {
             user.RegisterFailedLogin(now, options.MaxFailedLoginAttempts, options.LoginLockoutDuration);
             await audit.RecordAsync(AuthAuditAction.LoginFailed, user.Id,
-                $"Wrong password ({user.FailedLoginAttempts} in a row)", cancellationToken);
+                $"Sai mật khẩu ({user.FailedLoginAttempts} lần liên tiếp)", cancellationToken);
             if (user.IsTemporarilyLocked(now))
             {
                 await audit.RecordAsync(AuthAuditAction.AccountTemporarilyLocked, user.Id,
@@ -81,10 +81,10 @@ public sealed class LoginHandler(
                 return;
             case UserStatus.Unverified:     // UC-02 A3: client redirects to Verify Email
                 throw new BusinessException(ErrorKind.Forbidden, "EMAIL_NOT_VERIFIED",
-                    "Your email has not been verified. Please enter the OTP sent to your email.");
+                    "Email chưa được xác thực. Vui lòng nhập mã OTP đã gửi tới email.");
             default:                        // UC-02 A2
                 throw new BusinessException(ErrorKind.Forbidden, "ACCOUNT_LOCKED",
-                    "Your account is locked. Please contact the administrator.");
+                    "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên.");
         }
     }
 
@@ -92,6 +92,6 @@ public sealed class LoginHandler(
     {
         var minutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEndsAt!.Value - now).TotalMinutes));
         return new BusinessException(ErrorKind.Forbidden, "ACCOUNT_TEMPORARILY_LOCKED",
-            $"Too many failed attempts. Please try again in {minutes} minute(s) or reset your password.");
+            $"Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau {minutes} phút hoặc đặt lại mật khẩu.");
     }
 }

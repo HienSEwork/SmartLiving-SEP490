@@ -43,3 +43,7 @@ scripts/*
 *.xlsx
 Server/src/SmartLiving.Gateway/appsettings.Development.json
 
+
+# Local Vite overrides (may hold demo credentials); never commit them.
+.env.local
+.env.*.local

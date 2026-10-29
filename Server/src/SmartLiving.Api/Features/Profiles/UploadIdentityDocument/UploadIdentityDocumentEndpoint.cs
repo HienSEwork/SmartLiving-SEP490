@@ -24,6 +24,8 @@ public sealed class UploadIdentityDocumentEndpoint(UploadIdentityDocumentHandler
         await using var content = file?.OpenReadStream() ?? Stream.Null;
         var upload = new FileUpload(content, file?.FileName ?? string.Empty, file?.Length ?? 0);
         var document = await handler.HandleAsync(User.GetUserId(), docType, upload, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, ApiResponse.Ok(document, "Your identity document has been uploaded."));
+        return StatusCode(StatusCodes.Status201Created, ApiResponse.Ok(document, document.RequiresReview
+            ? "Đã gửi CCCD mới. CCCD sẽ được dùng sau khi chủ trọ xác minh."
+            : "Đã tải lên giấy tờ tuỳ thân."));
     }
 }

@@ -20,4 +20,4 @@ public sealed record PaymentFilter(Guid? MonthlyDueId, string? PeriodMonth, stri
 public sealed record PaymentRow(
     Guid Id, Guid MonthlyDueId, string PeriodMonth, Guid MiniHouseId, string MiniHouseName, Guid OwnerId, string RoomCode,
     string ResidentName, decimal Amount, string Method, string? ReferenceCode, string? EvidenceUrl, DateTime PaidAt,
-    string Status, Guid RecordedBy, DateTime? ConfirmedAt, string? RejectReason, DateTime CreatedAt);
+    string Status, Guid RecordedBy, DateTime? ConfirmedAt, string? ConfirmedByName, string? RejectReason, DateTime CreatedAt);

@@ -1,28 +1,63 @@
 using AutoMapper;
 using SmartLiving.Api.Common;
 using SmartLiving.Domain.Constants;
+using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
 public sealed class ListRoomMaintenanceHistoryHandler(
-    IMaintenanceRequestRepository requestRepository, IRoomRepository roomRepository, IMiniHouseRepository miniHouseRepository, IMapper mapper)
+    IMaintenanceRequestRepository requestRepository,
+    IRoomRepository roomRepository,
+    IMiniHouseRepository miniHouseRepository,
+    IResidentRepository residentRepository,
+    IOccupancyRepository occupancyRepository,
+    ITechnicianRepository technicianRepository,
+    IMapper mapper)
 {
-    /// <summary>Records of one room, optionally of one equipment category, with issue description and outcome.</summary>
+    /// <summary>
+    /// Records of one room, optionally of one equipment category, with issue description and outcome, so recurring
+    /// problems can be spotted. The list carries no resident names, so earlier occupants are not exposed.
+    /// </summary>
+    /// <exception cref="BusinessException">NOT_FOUND when the room is outside the caller's scope (BR-05), MSG03 category too long.</exception>
     public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> HandleAsync(Actor actor, Guid roomId,
         string? category, CancellationToken cancellationToken)
     {
         var room = await roomRepository.GetByIdAsync(roomId, cancellationToken) ?? throw BusinessException.NotFound("room");
-        if (actor.Role != AppRoles.Admin)
+        if (!await CanViewRoomAsync(actor, room, cancellationToken))
         {
-            var house = await miniHouseRepository.GetByIdAsync(room.MiniHouseId, cancellationToken);
-            if (house is null || house.OwnerId != actor.UserId)
-            {
-                throw BusinessException.NotFound("room");
-            }
+            throw BusinessException.NotFound("room");
         }
         var filter = new MaintenanceRequestFilter { RoomId = roomId, Category = MaintenanceRules.Optional(category, "category", 50) };
         return mapper.Map<List<MaintenanceHistoryItemResponse>>(await requestRepository.SearchAsync(filter, cancellationToken));
+    }
+
+    /// <summary>
+    /// BR-05: administrators; the owner of the Mini-House; a resident who currently occupies the room; a technician who
+    /// has been assigned work in the room.
+    /// </summary>
+    private async Task<bool> CanViewRoomAsync(Actor actor, Room room, CancellationToken cancellationToken)
+    {
+        switch (actor.Role)
+        {
+            case AppRoles.Admin:
+                return true;
+            case AppRoles.Owner:
+                var house = await miniHouseRepository.GetByIdAsync(room.MiniHouseId, cancellationToken);
+                return house is not null && house.OwnerId == actor.UserId;
+            case AppRoles.Resident:
+                var residentIds = (await residentRepository.FindAsync(r => r.UserId == actor.UserId && r.Status == ActiveStatus.Active, cancellationToken))
+                    .Select(r => r.Id)
+                    .ToList();
+                return residentIds.Count > 0 && await occupancyRepository.AnyAsync(
+                    o => o.RoomId == room.Id && residentIds.Contains(o.ResidentId) && o.Status == OccupancyStatus.Active, cancellationToken);
+            case AppRoles.Technician:
+                var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken);
+                return technician is not null && (await requestRepository.SearchAsync(
+                    new MaintenanceRequestFilter { RoomId = room.Id, TechnicianId = technician.Id }, cancellationToken)).Count > 0;
+            default:
+                return false;
+        }
     }
 }

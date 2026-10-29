@@ -559,6 +559,136 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         Assert.Equal(HttpStatusCode.NotFound,
             (await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period, miniHouseId = await factory.OtherHouseIdAsync() })).StatusCode);
     }
+
+    // ------------------------------------------------------------------ Receiving bank account
+
+    [Fact]
+    public async Task OwnerSetsTheReceivingAccountAndTheResidentSeesItOnTheirDue()
+    {
+        var house = await factory.HouseIdAsync("Riverside");
+        var due = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10);
+
+        var saved = await Send(HttpMethod.Put, $"/api/v1/payments/accounts/{house}", PaymentApiFactory.OwnerEmail,
+            new { bankName = " Vietcombank ", accountNumber = "0123 456 789", accountHolder = "Nguyễn Văn Đông", note = "Chi nhánh Cần Thơ" });
+        var list = await Data(await Get("/api/v1/payments/accounts", PaymentApiFactory.OwnerEmail));
+        var detail = await Data(await Get($"/api/v1/dues/{due}", PaymentApiFactory.ResidentEmail));
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var account = (await Data(saved));
+        Assert.Equal("Vietcombank", account.GetProperty("bankName").GetString());
+        Assert.Equal("0123456789", account.GetProperty("accountNumber").GetString());
+        Assert.Equal("NGUYEN VAN DONG", account.GetProperty("accountHolder").GetString());
+        Assert.True(list.EnumerateArray().Single(a => a.GetProperty("miniHouseId").GetGuid() == house).GetProperty("configured").GetBoolean());
+        Assert.DoesNotContain(list.EnumerateArray(), a => a.GetProperty("miniHouseName").GetString() == "Other House");
+        var receiving = detail.GetProperty("receivingAccount");
+        Assert.Equal("0123456789", receiving.GetProperty("accountNumber").GetString());
+        Assert.Equal(1, await factory.AuditCountAsync("UpdatePaymentAccount", house));
+    }
+
+    [Theory]
+    [InlineData(null, "0123456789", "NGUYEN VAN A", "MSG02", "bankName")]
+    [InlineData("V", "0123456789", "NGUYEN VAN A", "MSG03", "bankName")]
+    [InlineData("Vietcombank", null, "NGUYEN VAN A", "MSG02", "accountNumber")]
+    [InlineData("Vietcombank", "12345", "NGUYEN VAN A", "MSG03", "accountNumber")]
+    [InlineData("Vietcombank", "0123abc789", "NGUYEN VAN A", "MSG03", "accountNumber")]
+    [InlineData("Vietcombank", "0123456789", " ", "MSG02", "accountHolder")]
+    [InlineData("Vietcombank", "0123456789", "NGUYEN VAN 1", "MSG03", "accountHolder")]
+    public async Task InvalidReceivingAccountsAreRejected(string? bankName, string? accountNumber, string? holder, string code, string field)
+    {
+        var house = await factory.HouseIdAsync("Riverside");
+
+        var response = await Send(HttpMethod.Put, $"/api/v1/payments/accounts/{house}", PaymentApiFactory.OwnerEmail,
+            new { bankName, accountNumber, accountHolder = holder });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await Body(response);
+        Assert.Equal(code, error.GetProperty("code").GetString());
+        Assert.Equal(field, error.GetProperty("field").GetString());
+    }
+
+    [Fact]
+    public async Task OnlyTheOwnerOfTheMiniHouseSetsItsAccount()
+    {
+        var body = new { bankName = "MB Bank", accountNumber = "99998888", accountHolder = "OTHER OWNER" };
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await Send(HttpMethod.Put, $"/api/v1/payments/accounts/{await factory.OtherHouseIdAsync()}", PaymentApiFactory.OwnerEmail, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Send(HttpMethod.Put, $"/api/v1/payments/accounts/{await factory.HouseIdAsync("Riverside")}", PaymentApiFactory.ResidentEmail, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/payments/accounts", PaymentApiFactory.ResidentEmail)).StatusCode);
+    }
+
+    // ------------------------------------------------------------------ Reminders sent by the owner
+
+    [Fact]
+    public async Task OwnerRemindsAResidentAtMostOncePerDay()
+    {
+        var due = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10);
+
+        var first = await Post($"/api/v1/dues/{due}/remind", PaymentApiFactory.OwnerEmail, new { });
+        var again = await Post($"/api/v1/dues/{due}/remind", PaymentApiFactory.OwnerEmail, new { });
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.NotEqual(JsonValueKind.Null, (await Data(first)).GetProperty("due").GetProperty("lastRemindedAt").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal("ALREADY_REMINDED", await Code(again));
+        Assert.Equal(1, await factory.NotificationCountAsync(DatabaseInitializer.DemoIds.Resident, due));
+        Assert.Equal(1, await factory.AuditCountAsync("RemindDue", due));
+    }
+
+    [Fact]
+    public async Task PaidDuesAndOtherOwnersDuesCannotBeReminded()
+    {
+        var paid = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10, paid: Total);
+        var other = await factory.AddDueAsync(PaymentApiFactory.ContractOtherOwner, dueInDays: -5);
+
+        var onPaid = await Post($"/api/v1/dues/{paid}/remind", PaymentApiFactory.OwnerEmail, new { });
+
+        Assert.Equal("DUE_ALREADY_PAID", await Code(onPaid));
+        Assert.Equal(HttpStatusCode.NotFound, (await Post($"/api/v1/dues/{other}/remind", PaymentApiFactory.OwnerEmail, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post($"/api/v1/dues/{paid}/remind", PaymentApiFactory.ResidentEmail, new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task OneClickRemindsEveryOverdueResidentOnce()
+    {
+        var overdue = await factory.AddDueAsync(PaymentApiFactory.ContractA102, dueInDays: -4);
+        var upcoming = await factory.AddDueAsync(PaymentApiFactory.ContractA102, dueInDays: 10);
+        var resident2 = await factory.UserIdAsync(PaymentApiFactory.Resident2Email);
+
+        var first = await Data(await Post("/api/v1/dues/remind-overdue", PaymentApiFactory.OwnerEmail, new { }));
+        var second = await Data(await Post("/api/v1/dues/remind-overdue", PaymentApiFactory.OwnerEmail, new { }));
+
+        Assert.True(first.GetProperty("remindedCount").GetInt32() >= 1);
+        Assert.Equal(0, second.GetProperty("remindedCount").GetInt32());
+        Assert.Equal(2, await factory.NotificationCountAsync(resident2, overdue));     // became overdue + reminder
+        Assert.Equal(0, await factory.NotificationCountAsync(resident2, upcoming));
+    }
+
+    // ------------------------------------------------------------------ Receipt and audit
+
+    [Fact]
+    public async Task ConfirmedPaymentsGetAReceiptAndEveryDecisionIsAudited()
+    {
+        var due = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10);
+        var pending = await factory.AddPaymentAsync(due, 500_000m, PaymentStatus.Pending);
+        var other = await factory.AddPaymentAsync(due, 200_000m, PaymentStatus.Pending);
+
+        var confirmed = await Data(await Post($"/api/v1/payments/{pending}/confirm", PaymentApiFactory.OwnerEmail, new { }));
+        await Post($"/api/v1/payments/{other}/reject", PaymentApiFactory.OwnerEmail, new { reason = "Không thấy giao dịch" });
+        var recorded = await Data(await Post($"/api/v1/dues/{due}/payments", PaymentApiFactory.OwnerEmail, new { amount = 100_000, method = "Cash" }));
+
+        var payment = confirmed.GetProperty("payments").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == pending);
+        Assert.Matches(@"^PT-\d{8}-[0-9A-F]{8}$", payment.GetProperty("receiptNo").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(payment.GetProperty("confirmedByName").GetString()));
+        var rejected = recorded.GetProperty("payments").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == other);
+        Assert.Equal(JsonValueKind.Null, rejected.GetProperty("receiptNo").ValueKind);
+        Assert.Equal(1, await factory.AuditCountAsync("ConfirmPayment", pending));
+        Assert.Equal(1, await factory.AuditCountAsync("RejectPayment", other));
+        var recordedId = recorded.GetProperty("payments").EnumerateArray()
+            .Single(p => p.GetProperty("amount").GetDecimal() == 100_000m).GetProperty("id").GetGuid();
+        Assert.Equal(1, await factory.AuditCountAsync("RecordPayment", recordedId));
+    }
 }
 
 /// <summary>
@@ -708,6 +838,15 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 
     public Task<string> PeriodOfAsync(Guid dueId) =>
         QueryAsync(db => db.MonthlyDues.AsNoTracking().Where(d => d.Id == dueId).Select(d => d.PeriodMonth).SingleAsync());
+
+    public Task<Guid> HouseIdAsync(string name) =>
+        QueryAsync(db => db.MiniHouses.AsNoTracking().Where(h => h.Name == name).Select(h => h.Id).SingleAsync());
+
+    public Task<Guid> UserIdAsync(string email) =>
+        QueryAsync(db => db.Users.AsNoTracking().Where(u => u.Email == email).Select(u => u.Id).SingleAsync());
+
+    public Task<int> AuditCountAsync(string action, Guid entityId) =>
+        QueryAsync(db => db.AuditLogs.AsNoTracking().CountAsync(a => a.Action == action && a.EntityId == entityId.ToString()));
 
     public Task<int> PaymentCountAsync(Guid dueId) =>
         QueryAsync(db => db.Payments.AsNoTracking().CountAsync(p => p.MonthlyDueId == dueId));

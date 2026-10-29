@@ -20,5 +20,5 @@ public sealed class UpdateMyAvailabilityEndpoint(UpdateMyAvailabilityHandler han
     [ProducesResponseType(typeof(ApiResponse<TechnicianResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(UpdateAvailabilityRequest request, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), request, cancellationToken),
-            "Your availability has been updated."));
+            "Đã cập nhật lịch trống."));
 }

@@ -20,7 +20,7 @@ export function PageHeader({ group, item }: Props) {
   return (
     <header className="rounded-2xl border border-slate-200 bg-white p-8">
       <nav className="flex items-center gap-2 text-xs text-slate-500" aria-label="Breadcrumb">
-        <Link to="/" className="hover:text-slate-800">Overview</Link>
+        <Link to="/" className="hover:text-slate-800">Tổng quan</Link>
         <span aria-hidden="true">›</span>
         <span className="flex items-center gap-1.5 font-semibold text-forest-700">
           <GroupIcon id={group.id} className="h-3.5 w-3.5" />

@@ -15,6 +15,18 @@ public sealed class ListOccupanciesEndpoint(ListOccupanciesHandler handler) : Co
 {
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<OccupancyResponse>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Handle(CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(cancellationToken)));
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> Handle(
+        [FromQuery] ListOccupanciesQuery query,
+        CancellationToken cancellationToken)
+    {
+        var occupancies = await handler.HandleAsync(
+            query,
+            User.GetUserId(),
+            User.IsInRole(AppRoles.Admin),
+            cancellationToken);
+
+        return Ok(ApiResponse.Ok(occupancies));
+    }
 }

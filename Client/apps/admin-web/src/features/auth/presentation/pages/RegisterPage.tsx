@@ -30,7 +30,7 @@ export function RegisterPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const next: FieldErrors<Field> = {
-      fullName: required(form.fullName, "full name"),
+      fullName: required(form.fullName, "họ tên"),
       email: validateEmail(form.email),
       phone: validatePhone(form.phone),
       password: validatePassword(form.password),
@@ -59,31 +59,31 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create an account"
-      subtitle="Register as a Property Owner. We will email you a verification code."
+      title="Đăng ký tài khoản chủ trọ"
+      subtitle="Tạo tài khoản chủ trọ. Chúng tôi sẽ gửi mã xác thực tới email của bạn."
       footer={
         <>
-          Already have an account?{" "}
-          <Link to="/login" className="font-medium text-forest-700 hover:underline">
-            Log in
+          Đã có tài khoản?{" "}
+          <Link to="/login" className="font-medium text-blue-700 hover:underline">
+            Đăng nhập
           </Link>
         </>
       }
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && <Alert>{formError}</Alert>}
-        <TextField label="Full name" name="fullName" autoComplete="name" value={form.fullName}
+        <TextField label="Họ và tên" name="fullName" autoComplete="name" value={form.fullName}
           onChange={set("fullName")} error={errors.fullName} />
         <TextField label="Email" name="email" type="email" autoComplete="email" value={form.email}
           onChange={set("email")} error={errors.email} />
-        <TextField label="Phone (optional)" name="phone" type="tel" autoComplete="tel" value={form.phone}
+        <TextField label="Số điện thoại (không bắt buộc)" name="phone" type="tel" autoComplete="tel" value={form.phone}
           onChange={set("phone")} error={errors.phone} />
-        <TextField label="Password" name="password" type="password" autoComplete="new-password" value={form.password}
+        <TextField label="Mật khẩu" name="password" type="password" autoComplete="new-password" value={form.password}
           onChange={set("password")} error={errors.password}
-          hint="At least 8 characters, including letters and numbers." />
-        <TextField label="Confirm password" name="confirmPassword" type="password" autoComplete="new-password"
+          hint="Ít nhất 8 ký tự, gồm cả chữ và số." />
+        <TextField label="Xác nhận mật khẩu" name="confirmPassword" type="password" autoComplete="new-password"
           value={form.confirmPassword} onChange={set("confirmPassword")} error={errors.confirmPassword} />
-        <SubmitButton busy={busy}>Register</SubmitButton>
+        <SubmitButton busy={busy}>Đăng ký</SubmitButton>
       </form>
     </AuthShell>
   );

@@ -2,12 +2,18 @@
 
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import {
+  MSG15,
   parseAmount,
+  paymentErrorText,
+  toAccountHolder,
   type Due,
   type DueDetail,
   type DueFilter,
   type GenerateDuesResult,
+  type PaymentAccount,
+  type PaymentAccountInput,
   type PaymentFilter,
+  type RemindResult,
   type ReportPaymentInput,
   type PaymentRecord,
   type RecordPaymentInput,
@@ -29,7 +35,6 @@ export class PaymentApiError extends Error {
   }
 }
 
-const MSG15 = "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
 const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
 
 type Payload<T> = { data: T; message: string | null; code?: string; field?: string | null; errors?: Record<string, string[]> };
@@ -52,7 +57,9 @@ async function failure(response: Response): Promise<PaymentApiError> {
   if (response.status === 413) return new PaymentApiError(413, "MSG03", "Biên lai quá lớn (tối đa 5 MB).", "evidence");
   // ASP.NET rejects malformed input before the API code runs and answers with ProblemDetails ({ errors }).
   if (payload?.errors) return new PaymentApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
-  return new PaymentApiError(response.status, payload?.code ?? `HTTP_${response.status}`, payload?.message ?? MSG15, payload?.field ?? null);
+  if (response.status >= 500 || !payload?.code) return new PaymentApiError(response.status, "MSG15", MSG15);
+  const field = payload.field ?? null;
+  return new PaymentApiError(response.status, payload.code, paymentErrorText(payload.code, field, payload.message ?? MSG15), field);
 }
 
 async function call<T>(authFetch: AuthFetch, path: string, method = "GET", body?: unknown): Promise<{ data: T; message: string | null }> {
@@ -109,6 +116,21 @@ export const paymentApi = {
 
   /** Resident: withdraws a report the owner has not handled yet. */
   cancelReport: (authFetch: AuthFetch, paymentId: string) => call<DueDetail>(authFetch, `payments/${paymentId}`, "DELETE"),
+
+  /** Owner: the receiving bank account of each Mini-House. */
+  listAccounts: (authFetch: AuthFetch) => call<PaymentAccount[]>(authFetch, "payments/accounts"),
+
+  updateAccount: (authFetch: AuthFetch, miniHouseId: string, input: PaymentAccountInput) =>
+    call<PaymentAccount>(authFetch, `payments/accounts/${miniHouseId}`, "PUT", {
+      bankName: input.bankName.trim(),
+      accountNumber: input.accountNumber.replace(/[\s.-]/g, ""),
+      accountHolder: toAccountHolder(input.accountHolder),
+      note: input.note.trim() || null,
+    }),
+
+  /** Owner: reminds the resident of one due (once per 24 hours) or every overdue resident at once. */
+  remindDue: (authFetch: AuthFetch, dueId: string) => call<DueDetail>(authFetch, `dues/${dueId}/remind`, "POST", {}),
+  remindOverdue: (authFetch: AuthFetch) => call<RemindResult>(authFetch, "dues/remind-overdue", "POST", {}),
 
   /** The receipt attached to a payment (owner of the house or the resident). */
   evidence: async (authFetch: AuthFetch, paymentId: string): Promise<Blob> => {

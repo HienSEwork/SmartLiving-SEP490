@@ -17,5 +17,5 @@ public sealed class UpdateNotificationPreferencesEndpoint(UpdateNotificationPref
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<NotificationPreferenceResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(UpdateNotificationPreferencesRequest request, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetUserId(), request, cancellationToken),
-            "Your notification preferences have been saved."));
+            "Đã lưu cài đặt thông báo."));
 }

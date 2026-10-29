@@ -12,7 +12,7 @@ const FALLBACK_RESIDENTS: ResidentItem[] = [
     gender: "MALE",
     hometown: "Quảng Nam",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r101",
     roomCode: "101",
     isRepresentative: true,
@@ -36,7 +36,7 @@ const FALLBACK_RESIDENTS: ResidentItem[] = [
     gender: "FEMALE",
     hometown: "Đà Nẵng",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r102",
     roomCode: "102",
     isRepresentative: true,
@@ -60,7 +60,7 @@ const FALLBACK_RESIDENTS: ResidentItem[] = [
     gender: "MALE",
     hometown: "Thừa Thiên Huế",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r201",
     roomCode: "201",
     isRepresentative: true,
@@ -84,7 +84,7 @@ const FALLBACK_RESIDENTS: ResidentItem[] = [
     gender: "MALE",
     hometown: "Hải Phòng",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r204",
     roomCode: "204",
     isRepresentative: true,
@@ -108,7 +108,7 @@ const FALLBACK_RESIDENTS: ResidentItem[] = [
     gender: "MALE",
     hometown: "Hà Nội",
     miniHouseId: "mh-001",
-    miniHouseName: "SmartLiving Oasis Da Nang",
+    miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
     roomId: "r301",
     roomCode: "301",
     isRepresentative: true,
@@ -132,7 +132,7 @@ const FALLBACK_RESIDENTS: ResidentItem[] = [
     gender: "FEMALE",
     hometown: "TP. Hồ Chí Minh",
     miniHouseId: "mh-002",
-    miniHouseName: "SmartLiving Skyline Saigon",
+    miniHouseName: "Nhà trọ Bình Thạnh Sài Gòn",
     roomId: "r-sg-102",
     roomCode: "102",
     isRepresentative: true,
@@ -151,7 +151,7 @@ const FALLBACK_RESIDENTS: ResidentItem[] = [
 export async function fetchResidents(): Promise<ResidentItem[]> {
   try {
     const res = await fetch(`${GATEWAY_API_URL}/residents`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
     const data = await res.json();
     if (Array.isArray(data?.data) && data.data.length > 0) {
       return data.data.map((r: any) => ({
@@ -165,7 +165,7 @@ export async function fetchResidents(): Promise<ResidentItem[]> {
         gender: "MALE",
         hometown: "Việt Nam",
         miniHouseId: "mh-001",
-        miniHouseName: "SmartLiving Oasis Da Nang",
+        miniHouseName: "Nhà trọ Hải Châu Đà Nẵng",
         roomId: "r101",
         roomCode: "101",
         isRepresentative: true,

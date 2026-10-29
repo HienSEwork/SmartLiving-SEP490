@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { InvoiceItem, InvoiceStatus } from "../../domain/entities/billing";
 import { fetchInvoices } from "../../data/datasources/billingApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function BillingInvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
@@ -42,6 +43,7 @@ export function BillingInvoicesPage() {
     const matchesStatus = statusFilter === "ALL" || inv.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+  const invoicePage = usePagination(filteredInvoices, 20);
 
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
@@ -262,6 +264,7 @@ export function BillingInvoicesPage() {
             <p className="mt-1 text-xs text-[#60758A]">Vui lòng thử bộ lọc hoặc từ khóa tìm kiếm khác.</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -277,7 +280,7 @@ export function BillingInvoicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {filteredInvoices.map((inv) => (
+                {invoicePage.items.map((inv) => (
                   <tr key={inv.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="font-mono font-bold text-[#102A43]">{inv.invoiceNo}</div>
@@ -358,6 +361,8 @@ export function BillingInvoicesPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={invoicePage} unit="hoá đơn" />
+          </>
         )}
       </div>
 

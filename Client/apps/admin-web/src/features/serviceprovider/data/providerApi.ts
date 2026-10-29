@@ -74,7 +74,7 @@ const MOCK_SERVICES: LocalServiceItem[] = [
     providerPhone: "0977889900",
     category: "MOTORBIKE",
     name: "Cứu Hộ Hầm Xe & Vá Lốp Xe Máy Không Ruột",
-    description: "Thợ mang đồ nghề xuống tận hầm xe Mini-House xử lý thủng lốp, bơm hơi, kiểm tra áp suất an toàn.",
+    description: "Thợ mang đồ nghề xuống tận hầm xe nhà trọ xử lý thủng lốp, bơm hơi, kiểm tra áp suất an toàn.",
     priceFrom: 40000,
     priceTo: 60000,
     unit: "lần",

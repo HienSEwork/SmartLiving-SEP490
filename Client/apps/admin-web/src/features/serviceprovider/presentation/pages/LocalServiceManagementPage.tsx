@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createLocalServiceApi } from "../../data/localServiceApi";
 import { LocalServiceError, type LocalService, type ListingStatus, type ServiceCategory, type ServiceNotice } from "../../domain/localService";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 const labels: Record<ListingStatus, string> = { Draft: "Bản nháp", Pending: "Chờ duyệt", Published: "Đang công khai", Unpublished: "Đã duyệt · Đang ẩn", Rejected: "Bị từ chối" };
 const blank = { categoryId: "", name: "", description: "", priceFrom: "", priceTo: "", priceNote: "", openingHours: "", imageUrl: "", latitude: "", longitude: "" };
@@ -102,6 +103,7 @@ export function LocalServiceManagementPage() {
     && `${s.name} ${s.description ?? ""}`.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi")))
     .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "vi") : b.updatedAt.localeCompare(a.updatedAt));
   const categoryName = (id: string) => categories.find(c => c.id === id)?.name ?? "Danh mục đã ngừng sử dụng";
+  const servicePage = usePagination(visible, 10);
   const suspended = profile?.status === "Suspended";
   const canEdit = !admin && !!profile && !suspended;
 
@@ -136,7 +138,7 @@ export function LocalServiceManagementPage() {
           {!admin && <button className={primary} disabled={busy || !canEdit || editing} onClick={() => startEdit(null)}>Tạo dịch vụ</button>}
         </div>
         <div className="mt-5 space-y-3">
-          {visible.length === 0 ? <p className="text-slate-600">Không có dịch vụ phù hợp.</p> : visible.map(service => <article key={service.id} className="rounded-xl border border-slate-200 p-4">
+          {visible.length === 0 ? <p className="text-slate-600">Không có dịch vụ phù hợp.</p> : <>{servicePage.items.map(service => <article key={service.id} className="rounded-xl border border-slate-200 p-4">
             <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-lg font-semibold">{service.name}</h2><p className="mt-1 text-sm">{categoryName(service.categoryId)} · {labels[service.publishStatus]}</p><p className="mt-1 text-sm text-slate-600">{money(service.priceFrom)}{service.priceTo !== null ? ` – ${money(service.priceTo)}` : ""}{service.priceNote ? ` / ${service.priceNote}` : ""}</p></div>
               <button className={button} disabled={busy} onClick={() => openService(service)}>Xem chi tiết</button></div>
             {service.rejectReason && <p className="mt-2 text-sm text-red-700">Lý do từ chối: {service.rejectReason}</p>}
@@ -151,7 +153,7 @@ export function LocalServiceManagementPage() {
                 <button className={button} disabled={busy} onClick={() => { setRejectId(service.id); setReason(""); }}>Từ chối</button></>}
             </div>
             {rejectId === service.id && <form className="mt-3" onSubmit={e => { e.preventDefault(); void execute(() => api.review(service.id, false, reason.trim()), "Đã từ chối và thông báo nhà cung cấp."); }}><label className="text-sm">Lý do từ chối<textarea required maxLength={300} className={inputClass} value={reason} onChange={e => setReason(e.target.value)} /></label><div className="mt-2 flex gap-2"><button className={primary} disabled={busy || !reason.trim()}>Xác nhận từ chối</button><button type="button" className={button} disabled={busy} onClick={() => setRejectId(null)}>Hủy</button></div></form>}
-          </article>)}
+          </article>)}<Pagination state={servicePage} unit="dịch vụ" /></>}
         </div>
       </section>
       {(selected || editing) && <section className={card} aria-label="Chi tiết dịch vụ"><h2 className="text-xl font-bold">{editing ? selected ? "Chỉnh sửa dịch vụ" : "Tạo dịch vụ mới" : selected?.name}</h2>

@@ -10,11 +10,11 @@ namespace SmartLiving.Api.Features.Auth;
 internal static class AuthRules
 {
     // Messages from Report 3 §5.3.
-    public static string Msg02(string label) => $"The {label} field is required.";
-    public const string Msg03 = "Invalid input. Please check again.";
-    public const string Msg04 = "This record already exists.";
-    public const string Msg07 = "Incorrect email or password.";
-    public const string Msg09 = "Invalid or expired OTP.";
+    public static string Msg02(string label) => $"Vui lòng nhập {label}.";
+    public const string Msg03 = "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.";
+    public const string Msg04 = "Dữ liệu này đã tồn tại.";
+    public const string Msg07 = "Email hoặc mật khẩu không đúng.";
+    public const string Msg09 = "Mã OTP không đúng hoặc đã hết hạn.";
     private const string PasswordPolicy = "Password must be at least 8 characters and contain both letters and numbers.";
 
     public static string Required(string? value, string field, string label)
@@ -52,7 +52,7 @@ internal static class AuthRules
         }
         if (password != confirmation)
         {
-            throw new BusinessException(ErrorKind.Validation, "PASSWORD_MISMATCH", "Password confirmation does not match.", "confirmPassword");
+            throw new BusinessException(ErrorKind.Validation, "PASSWORD_MISMATCH", "Mật khẩu xác nhận không khớp.", "confirmPassword");
         }
     }
 
@@ -61,7 +61,7 @@ internal static class AuthRules
     public static BusinessException OtpFailed() => new(ErrorKind.Validation, "MSG09", Msg09, "code");
 
     public static BusinessException SessionInvalid() =>
-        new(ErrorKind.Unauthorized, "UNAUTHORIZED", "Your session is no longer valid. Please log in again.");
+        new(ErrorKind.Unauthorized, "UNAUTHORIZED", "Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.");
 
     public static string Sha256(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 

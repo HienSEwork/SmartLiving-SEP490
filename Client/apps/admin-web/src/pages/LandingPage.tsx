@@ -1,666 +1,486 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import {
+  Building2,
+  Check,
+  Monitor,
+  Plus,
+  Receipt,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Users,
+  Wallet,
+  Wrench,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { useAuth } from "../features/auth";
+import { portalHome, PublicFooter, PublicHeader } from "../shared/ui/PublicChrome";
 
-type Property = {
-  id: string;
-  type: "Mini-house" | "Room";
-  title: string;
-  location: string;
-  beds: number;
-  baths: number;
-  area: number;
-  price: number;
-  image: string;
-};
+// Public company site for property owners (chủ trọ). It explains the product and leads to sign-in / sign-up only:
+// there is no room search, listing or booking here on purpose.
+//
+// Design: modern-lifestyle, in the brand blue. Glass is used in three places only (header, the hero ledger and the
+// panels laid over photos); everything else is flat so the glass reads as depth. The hero's centrepiece is the
+// owner's month-end electricity ledger, made live: type a reading, units and totals follow. Type is Lexend.
 
-const FEATURED_PROPERTIES: Property[] = [
+const UNIT_PRICE = 3_500; // đ per kWh, a common boarding-house rate
+
+const LEDGER = [
+  { room: "P.101", old: 1240, next: 1318 },
+  { room: "P.102", old: 2051, next: 2163 },
+  { room: "P.103", old: 876, next: 931 },
+  { room: "P.104", old: 1502, next: 1588 },
+  { room: "P.105", old: 333, next: 401 },
+];
+
+const FACTS: { icon: LucideIcon; title: string; text: string }[] = [
+  { icon: Monitor, title: "Web cho chủ trọ", text: "Mọi nhà trọ trên một tài khoản" },
+  { icon: Smartphone, title: "Ứng dụng cho cư dân", text: "Xem hoá đơn, báo sửa chữa" },
+  { icon: ShieldCheck, title: "Phân quyền theo vai trò", text: "Ai cũng chỉ thấy dữ liệu của mình" },
+];
+
+const FOR_OWNERS = [
+  "Quản lý nhà trọ, phòng, cư dân và hợp đồng",
+  "Chốt số điện nước, lập hoá đơn, xác nhận thanh toán",
+  "Phân công kỹ thuật viên và theo dõi sửa chữa",
+  "Nhận cảnh báo khi điện nước một phòng tăng bất thường",
+];
+
+const FOR_RESIDENTS = [
+  "Cư dân xem hoá đơn và lịch sử thanh toán",
+  "Gửi yêu cầu sửa chữa kèm ảnh, theo dõi đến khi xong",
+  "Kỹ thuật viên nhận việc và cập nhật tiến độ",
+];
+
+// Bento: "wide" spans two columns, "dark" closes the grid as a full-width band (3 rows of 3, or 4 rows of 2).
+const FEATURES: { icon: LucideIcon; title: string; text: string; wide?: boolean; dark?: boolean }[] = [
   {
-    id: "p1",
-    type: "Mini-house",
-    title: "Garden View Mini-House",
-    location: "Da Nang",
-    beds: 2,
-    baths: 1,
-    area: 60,
-    price: 450,
-    image: "/assets/properties/garden-mini-house.jpg",
+    icon: Zap,
+    title: "Điện nước và hoá đơn",
+    text: "Nhập chỉ số theo kỳ, hệ thống tính số dùng và tiền theo đơn giá bạn cài đặt, rồi lập hoá đơn cho từng phòng.",
+    wide: true,
   },
+  { icon: Building2, title: "Nhà trọ và phòng", text: "Mã phòng, giá thuê, sức chứa và trạng thái trống hay đang thuê." },
+  { icon: Users, title: "Cư dân và hợp đồng", text: "Nhận phòng, trả phòng, chuyển phòng. Hợp đồng và tiền cọc lưu theo từng phòng." },
+  { icon: Wallet, title: "Thu tiền hằng tháng", text: "Tiền phòng và điện nước gộp một khoản. Biết ngay phòng nào còn nợ." },
+  { icon: Wrench, title: "Bảo trì", text: "Yêu cầu, người nhận việc, tiến độ và chi phí nằm trong một lịch sử." },
   {
-    id: "p2",
-    type: "Room",
-    title: "Cozy Room with Balcony",
-    location: "Ho Chi Minh City",
-    beds: 1,
-    baths: 1,
-    area: 25,
-    price: 280,
-    image: "/assets/properties/cozy-room-balcony.jpg",
-  },
-  {
-    id: "p3",
-    type: "Mini-house",
-    title: "Modern Mini-House",
-    location: "Hanoi",
-    beds: 3,
-    baths: 2,
-    area: 90,
-    price: 720,
-    image: "/assets/properties/modern-mini-house.jpg",
-  },
-  {
-    id: "p4",
-    type: "Room",
-    title: "Bright Room Near Campus",
-    location: "Da Nang",
-    beds: 1,
-    baths: 1,
-    area: 20,
-    price: 260,
-    image: "/assets/properties/bright-room-campus.jpg",
+    icon: Sparkles,
+    title: "Trợ lý AI",
+    text: "Gợi ý chẩn đoán sự cố thiết bị và cảnh báo tiêu thụ điện nước bất thường.",
+    dark: true,
   },
 ];
 
+const MONTH = [
+  { day: "Ngày 1", title: "Chốt số điện nước", text: "Nhập chỉ số mới của từng phòng, tiền tự tính." },
+  { day: "Ngày 2", title: "Gửi hoá đơn", text: "Cư dân nhận hoá đơn gộp ngay trên ứng dụng." },
+  { day: "Ngày 5", title: "Xác nhận thanh toán", text: "Đánh dấu phòng đã đóng, danh sách còn nợ luôn đúng." },
+  { day: "Trong tháng", title: "Xử lý sửa chữa", text: "Giao kỹ thuật viên và theo dõi đến khi xong." },
+];
+
+const FAQ = [
+  {
+    q: "SmartLiving có phải trang tìm phòng hay đặt phòng không?",
+    a: "Không. SmartLiving là phần mềm quản lý dành cho chủ trọ và người quản lý nhà trọ. Chúng tôi không đăng tin cho thuê, không nhận đặt phòng và không mua bán bất động sản.",
+  },
+  {
+    q: "Ai có thể đăng ký tài khoản trên website?",
+    a: "Website dành cho chủ trọ. Khi đăng ký, bạn nhận tài khoản Chủ nhà và có thể khai báo nhà trọ của mình ngay sau khi xác thực email.",
+  },
+  {
+    q: "Cư dân và kỹ thuật viên dùng SmartLiving thế nào?",
+    a: "Cư dân và kỹ thuật viên dùng ứng dụng di động SmartLiving để xem hoá đơn, gửi yêu cầu sửa chữa và nhận công việc. Tài khoản của họ được liên kết với nhà trọ do bạn quản lý.",
+  },
+  {
+    q: "Dữ liệu nhà trọ của tôi có được bảo mật không?",
+    a: "Mỗi tài khoản chỉ xem được dữ liệu của chính mình theo vai trò. Mật khẩu được mã hoá, phiên đăng nhập có thời hạn và mọi truy cập đều đi qua cổng API có xác thực.",
+  },
+];
+
+const SIGN_UP_STEPS = ["Đăng ký bằng email của bạn", "Nhập mã xác thực gửi về email", "Khai báo nhà trọ và phòng đầu tiên"];
+
+const vnd = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
+const rise = (ms: number) => ({ "--sl-delay": `${ms}ms` }) as CSSProperties;
+
 export function LandingPage() {
-  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
-  const [searchLocation, setSearchLocation] = useState("");
-  const [propertyType, setPropertyType] = useState("all");
-  const [guests, setGuests] = useState("1");
-  const [videoModalOpen, setVideoModalOpen] = useState(false);
-
-  const toggleFavorite = (id: string) => {
-    setFavorites((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const favoriteCount = Object.values(favorites).filter(Boolean).length;
+  const { user } = useAuth();
+  const account = user ? { name: user.displayName, role: user.role } : undefined;
 
   return (
-    <div className="min-h-screen bg-[#F8FBF9] text-[#123B35] font-sans antialiased selection:bg-[#DDF3E9] selection:text-[#123B35]">
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          HEADER / NAVIGATION
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <header className="sticky top-0 z-50 h-[72px] sm:h-[76px] w-full border-b border-[#EAEFEA] bg-white transition-all shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
-        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between px-6 sm:px-10 lg:px-12">
-          {/* Left: SmartLiving Logo (Minimal green house + leaf symbol) */}
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="text-[#126B57] transition-transform duration-300 group-hover:scale-105">
-              <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                <path d="M12 9c-2 2-2 4 0 6 2-2 2-4 0-6z" fill="#20B982" stroke="none" />
-              </svg>
-            </div>
-            <div>
-              <span className="text-[21px] font-extrabold tracking-tight text-[#123B35]">SmartLiving</span>
-              <p className="text-[9px] font-bold tracking-[0.2em] text-[#8F9CA9] uppercase -mt-0.5">
-                BETTER HOMES. BRIGHTER LIVES.
+    <div className="min-h-screen bg-[#EEF3FB] font-['Lexend',system-ui,sans-serif] font-light text-[#0B1F44] antialiased">
+      <PublicHeader active="home" account={account} />
+
+      {/* Hero: house at dusk, frosted ledger */}
+      <section className="px-3 pt-3 sm:px-5">
+        <div className="relative isolate overflow-hidden rounded-[28px] bg-[#071A3D]">
+          <img src="/assets/lifestyle-garden.jpg" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[70%_center]" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#071A3D] via-[#071A3D]/70 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 -z-10 h-1/3 bg-gradient-to-t from-[#071A3D]/80 to-transparent" />
+
+          <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-10 pt-14 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)] lg:gap-16 lg:px-10 lg:pt-20">
+            <div className="max-w-xl text-white">
+              <p className="sl-rise inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-sm font-normal text-blue-50 ring-1 ring-inset ring-white/20 backdrop-blur-md" style={rise(0)}>
+                <span className="h-1.5 w-1.5 rounded-full bg-[#17C3A0]" aria-hidden="true" />
+                Phần mềm quản lý nhà trọ cho chủ trọ
               </p>
+              <h1 className="sl-rise mt-6 text-[2.6rem] font-semibold leading-[1.06] tracking-[-0.035em] sm:text-6xl lg:text-[4.25rem]" style={rise(90)}>
+                Nhập số điện, hoá đơn tự ra.
+              </h1>
+              <p className="sl-rise mt-6 max-w-[34rem] text-lg leading-[1.7] text-blue-100/90" style={rise(180)}>
+                Phòng, cư dân, hợp đồng, điện nước, thu tiền và sửa chữa trên một tài khoản, để cuối tháng nhẹ nhàng hơn.
+                Thử gõ số mới cho một phòng trong bảng bên cạnh.
+              </p>
+              <div className="sl-rise mt-9 flex flex-wrap gap-3" style={rise(270)}>
+                {account ? (
+                  <ButtonLink to={portalHome(account.role)} tone="primary">Vào trang quản lý</ButtonLink>
+                ) : (
+                  <>
+                    <ButtonLink to="/register" tone="primary">Đăng ký tài khoản chủ trọ</ButtonLink>
+                    <ButtonLink to="/login" tone="glass">Đăng nhập</ButtonLink>
+                  </>
+                )}
+              </div>
             </div>
-          </Link>
 
-          {/* Center Navigation Links (Active: green underline) */}
-          <nav className="hidden items-center gap-9 md:flex text-[14px]">
-            <Link to="/" className="relative font-semibold text-[#126B57] py-1">
-              Home
-              <span className="absolute -bottom-1 left-0 h-[2.5px] w-full bg-[#126B57] rounded-full" />
-            </Link>
-            <Link to="/properties" className="font-medium text-[#60758A] transition-colors hover:text-[#126B57]">
-              Properties
-            </Link>
-            <a href="#lifestyle" className="font-medium text-[#60758A] transition-colors hover:text-[#126B57]">
-              About Us
-            </a>
-            <a href="#contact" className="font-medium text-[#60758A] transition-colors hover:text-[#126B57]">
-              Contact
-            </a>
-          </nav>
+            <div className="sl-rise" style={rise(360)}>
+              <MeterLedger />
+            </div>
+          </div>
 
-          {/* Right Header Controls: Search icon, Favorite heart, Login button, Get Started button */}
-          <div className="flex items-center gap-3 sm:gap-4">
-            {/* Search Icon */}
-            <button
-              type="button"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[#4B6358] hover:bg-[#F4F8F2] hover:text-[#123B35] transition-colors"
-              title="Search listings"
-            >
-              <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </button>
-
-            {/* Favorite / Heart Icon */}
-            <button
-              type="button"
-              className="relative flex h-9 w-9 items-center justify-center rounded-full text-[#4B6358] hover:bg-[#F4F8F2] hover:text-rose-500 transition-colors"
-              title="Saved properties"
-            >
-              <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" />
-              </svg>
-              {favoriteCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white ring-2 ring-white">
-                  {favoriteCount}
+          <ul className="sl-rise mx-5 mb-5 grid gap-px overflow-hidden rounded-2xl bg-white/10 ring-1 ring-inset ring-white/15 backdrop-blur-xl sm:mx-8 sm:grid-cols-3 lg:mx-10 lg:mb-8" style={rise(450)}>
+            {FACTS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-center gap-3.5 bg-[#071A3D]/20 px-5 py-4 text-white">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-inset ring-white/20">
+                  <Icon className="h-5 w-5 text-blue-100" strokeWidth={1.6} aria-hidden="true" />
                 </span>
+                <span>
+                  <span className="block text-[15px] font-medium">{title}</span>
+                  <span className="block text-sm text-blue-100/75">{text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Who it is for */}
+      <section id="about" className="scroll-mt-20">
+        <div className="mx-auto max-w-7xl px-4 pb-8 pt-24 sm:px-6 lg:px-8">
+          <SectionHeading title="Một nền tảng, hai cách dùng" text="Chủ trọ quản lý trên website. Cư dân và kỹ thuật viên dùng ứng dụng di động, được liên kết với nhà trọ của bạn." />
+          <div className="mt-12 grid gap-5 lg:grid-cols-2">
+            <article className="rounded-[28px] bg-white p-8 ring-1 ring-[#DCE5F3] sm:p-10">
+              <IconBadge icon={Monitor} />
+              <h3 className="mt-6 text-2xl font-medium tracking-[-0.015em]">Cho chủ trọ, trên website</h3>
+              <CheckList items={FOR_OWNERS} />
+              {!account && (
+                <div className="mt-8">
+                  <ButtonLink to="/register" tone="primary">Đăng ký tài khoản chủ trọ</ButtonLink>
+                </div>
               )}
-            </button>
+            </article>
 
-            {/* Login button */}
-            <Link
-              to="/login"
-              className="rounded-full border border-slate-300 px-5 py-2 text-xs font-semibold text-[#123B35] transition-all hover:border-[#126B57] hover:text-[#126B57]"
-            >
-              Login
-            </Link>
-
-            {/* Get Started button */}
-            <Link
-              to="/register"
-              className="rounded-full bg-[#126B57] px-6 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#0e5a49] hover:shadow active:scale-[0.98]"
-            >
-              Get Started
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          HERO SECTION (100% Full-Width Edge-to-Edge matching reference design)
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <section className="relative w-full overflow-hidden bg-white">
-        <div className="relative w-full aspect-[3072/875] max-h-[640px] select-none">
-          <img
-            src="/assets/hero-banner.jpg"
-            alt="Better Living Starts Here - SmartLiving"
-            className="w-full h-full object-cover object-center"
-          />
-
-          {/* Interactive Search Bar overlay positioned seamlessly over the visual search pill */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              window.location.href = `/properties?location=${encodeURIComponent(searchLocation)}&type=${propertyType}&guests=${guests}`;
-            }}
-            className="absolute left-[11.0%] top-[67.4%] w-[42.4%] h-[16.0%] flex items-center justify-between z-20 cursor-default"
-          >
-            {/* 1. Location Input overlay */}
-            <div className="h-full w-[33%] flex items-center px-1">
-              <input
-                type="text"
-                value={searchLocation}
-                onChange={(e) => setSearchLocation(e.target.value)}
-                placeholder=""
-                aria-label="Search location"
-                className={`w-full h-[65%] px-2 text-[12px] lg:text-[13px] font-semibold text-[#123B35] rounded-full border-0 focus:outline-none focus:ring-1 focus:ring-[#126B57] transition-colors ${
-                  searchLocation ? "bg-white shadow-sm" : "bg-transparent placeholder-transparent"
-                }`}
-              />
-            </div>
-
-            {/* 2. Property Type Select overlay */}
-            <div className="h-full w-[28%] flex items-center px-1">
-              <select
-                value={propertyType}
-                onChange={(e) => setPropertyType(e.target.value)}
-                aria-label="Property type"
-                className={`w-full h-[65%] px-1 text-[11px] lg:text-[12px] font-semibold text-[#123B35] rounded-full border-0 focus:outline-none focus:ring-1 focus:ring-[#126B57] cursor-pointer transition-colors ${
-                  propertyType !== "all" ? "bg-white shadow-sm" : "bg-transparent text-transparent"
-                }`}
-              >
-                <option value="all" className="text-gray-900 bg-white">Mini-house, Room…</option>
-                <option value="minihouse" className="text-gray-900 bg-white">Mini-house</option>
-                <option value="room" className="text-gray-900 bg-white">Room</option>
-                <option value="apartment" className="text-gray-900 bg-white">Apartment</option>
-              </select>
-            </div>
-
-            {/* 3. Guests Select overlay */}
-            <div className="h-full w-[19%] flex items-center px-1">
-              <select
-                value={guests}
-                onChange={(e) => setGuests(e.target.value)}
-                aria-label="Guests"
-                className={`w-full h-[65%] px-1 text-[11px] lg:text-[12px] font-semibold text-[#123B35] rounded-full border-0 focus:outline-none focus:ring-1 focus:ring-[#126B57] cursor-pointer transition-colors ${
-                  guests !== "1" ? "bg-white shadow-sm" : "bg-transparent text-transparent"
-                }`}
-              >
-                <option value="1" className="text-gray-900 bg-white">1 guest…</option>
-                <option value="2" className="text-gray-900 bg-white">2 guests</option>
-                <option value="3" className="text-gray-900 bg-white">3+ guests</option>
-              </select>
-            </div>
-
-            {/* 4. Search Button overlay */}
-            <div className="h-full w-[20%] flex items-center justify-end pr-1">
-              <button
-                type="submit"
-                className="w-[92%] h-[78%] rounded-full bg-[#126B57] hover:bg-[#0E5A49] active:scale-95 text-white font-bold text-[12px] lg:text-[13px] flex items-center justify-center gap-1.5 transition-all shadow-sm"
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-                <span>Search</span>
-              </button>
-            </div>
-          </form>
-        </div>
-
-        {/* Screen reader text for SEO and accessibility */}
-        <div className="sr-only">
-          <h1>Better Living Starts Here</h1>
-          <p>Find Your Perfect Home</p>
-          <p>Discover modern mini-houses, comfortable rooms and quality living spaces. Your next home is just a few clicks away.</p>
-        </div>
-      </section>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          TRUST / BENEFITS STRIP (Soft Mint Green Strip matching reference design)
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <section className="w-full border-y border-[#D5EAE0] bg-[#EEF7F2] py-8">
-        <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          <div className="grid grid-cols-1 divide-y divide-[#D5EAE0] sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
-            {/* Benefit 1: Verified Properties */}
-            <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
-                <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#123B35]">Verified Properties</h4>
-                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
-                  All listings are verified for your safety and peace of mind.
-                </p>
-              </div>
-            </div>
-
-            {/* Benefit 2: Secure & Reliable */}
-            <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
-                <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#123B35]">Secure & Reliable</h4>
-                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
-                  Trusted by thousands of residents and property owners.
-                </p>
-              </div>
-            </div>
-
-            {/* Benefit 3: Eco-Friendly Living */}
-            <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
-                <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 2C6.5 2 2 6.5 2 12c0 3.5 1.8 6.6 4.6 8.4C6.2 19 6 17.5 6 16c0-4.4 3.6-8 8-8 1.5 0 3 .2 4.4.6C17.6 5.8 14.5 4 12 4z" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#123B35]">Eco-Friendly Living</h4>
-                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
-                  Green spaces, sustainable living for a healthier future.
-                </p>
-              </div>
-            </div>
-
-            {/* Benefit 4: 24/7 Support */}
-            <div className="flex items-center gap-4 py-3 sm:py-0 px-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#126B57] shadow-sm">
-                <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 18v-6a9 9 0 0118 0v6" />
-                  <path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z" />
-                </svg>
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#123B35]">24/7 Support</h4>
-                <p className="text-xs text-[#4B6358] mt-0.5 leading-snug">
-                  Our team is always here to help you.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          FEATURED PROPERTIES
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <section id="properties" className="w-full py-16 lg:py-20 bg-white">
-        <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          {/* Section Header */}
-          <div className="flex items-end justify-between pb-8">
-            <div>
-              <h2 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-[#123B35]">
-                Featured Properties
-              </h2>
-              <p className="mt-1.5 text-sm text-[#60758A]">Handpicked properties, just for you.</p>
-            </div>
-            <Link
-              to="/properties"
-              className="text-sm font-semibold text-[#126B57] transition-colors hover:text-[#0e5a49] hover:underline"
-            >
-              View all properties →
-            </Link>
-          </div>
-
-          {/* Grid of 4 Property Cards */}
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURED_PROPERTIES.map((property) => {
-              const isFav = !!favorites[property.id];
-              return (
-                <article
-                  key={property.id}
-                  className="group flex flex-col justify-between overflow-hidden rounded-[20px] border border-[#E1E9E6] bg-white shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/30 hover:shadow-card-hover"
-                >
-                  {/* Property Image (Aspect Ratio 1.96 / 1 matching photo crop) */}
-                  <div className="relative aspect-[558/284] w-full overflow-hidden bg-slate-100 rounded-t-[20px]">
-                    <img
-                      src={property.image}
-                      alt={property.title}
-                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                      loading="lazy"
-                    />
-
-                    {/* Interactive Heart toggle button placed right over the heart icon in the photo */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        toggleFavorite(property.id);
-                      }}
-                      className={`absolute top-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-full transition-all duration-200 ${
-                        isFav
-                          ? "bg-white text-rose-500 shadow-md scale-110"
-                          : "bg-transparent text-transparent hover:bg-white/40"
-                      }`}
-                      title={isFav ? "Remove from favorites" : "Save to favorites"}
-                    >
-                      <svg
-                        className={`h-4 w-4 transition-transform duration-200 ${isFav ? "scale-100" : "scale-0"}`}
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                      >
-                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                      </svg>
-                    </button>
-                  </div>
-
-                  {/* Card Content Below Image */}
-                  <div className="p-5">
-                    {/* Title */}
-                    <h3 className="truncate text-[16px] font-bold text-[#123B35] group-hover:text-[#126B57] transition-colors">
-                      {property.title}
-                    </h3>
-
-                    {/* Location with Pin Icon */}
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-[#8F9CA9]">
-                      <svg className="h-3.5 w-3.5 text-[#126B57]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-                        <circle cx="12" cy="10" r="3" />
-                      </svg>
-                      <span>{property.location}</span>
-                    </div>
-
-                    {/* Metadata Row: Clean minimal vector SVG icons for beds, baths, area */}
-                    <div className="mt-4 flex items-center justify-between border-t border-[#E1E9E6] pt-3 text-xs text-[#60758A]">
-                      <div className="flex items-center gap-3">
-                        {/* Bed SVG */}
-                        <span className="flex items-center gap-1">
-                          <svg className="h-3.5 w-3.5 text-[#60758A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M2 19h20M2 4v15M22 9v10M2 11h18a2 2 0 002-2V9a2 2 0 00-2-2H4a2 2 0 00-2 2v2zM6 8a2 2 0 100-4 2 2 0 000 4z" />
-                          </svg>
-                          <span>{property.beds} {property.beds > 1 ? "beds" : "bed"}</span>
-                        </span>
-                        <span>•</span>
-
-                        {/* Bath SVG */}
-                        <span className="flex items-center gap-1">
-                          <svg className="h-3.5 w-3.5 text-[#60758A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M4 12h16a1 1 0 011 1v3a4 4 0 01-4 4H7a4 4 0 01-4-4v-3a1 1 0 011-1zM6 12V5a2 2 0 012-2h1a2 2 0 012 2v1" />
-                            <path d="M5 20v2M19 20v2" />
-                          </svg>
-                          <span>{property.baths} {property.baths > 1 ? "baths" : "bath"}</span>
-                        </span>
-                        <span>•</span>
-
-                        {/* Floor Area SVG */}
-                        <span className="flex items-center gap-1">
-                          <svg className="h-3.5 w-3.5 text-[#60758A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="3" width="18" height="18" rx="2" />
-                            <path d="M3 9h18M9 21V9" />
-                          </svg>
-                          <span>{property.area} m²</span>
-                        </span>
-                      </div>
-
-                      {/* Prominent Emerald Price on the Right */}
-                      <div className="text-right">
-                        <span className="text-base font-extrabold text-[#126B57]">${property.price}</span>
-                        <span className="text-[10px] text-[#8F9CA9]">/month</span>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          ECO-LIVING PROCESS / ORGANIC WAVE SECTION
-          Matching the gentle curved bottom banner in smartliving-home-full.jpg
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <section className="relative w-full overflow-hidden bg-gradient-to-b from-white via-[#F4FAF6] to-[#E9F5EF] pt-12 pb-20">
-        {/* Subtle decorative background organic leaf shapes */}
-        <div className="pointer-events-none absolute -bottom-10 -left-10 h-72 w-72 opacity-25">
-          <svg viewBox="0 0 200 200" fill="none" className="h-full w-full text-[#20B982]">
-            <path d="M45 150 C20 100 60 40 120 20 C140 70 120 130 45 150 Z" fill="currentColor" />
-            <path d="M45 150 C70 110 100 70 120 20" stroke="#126B57" strokeWidth="3" />
-          </svg>
-        </div>
-        <div className="pointer-events-none absolute -top-10 -right-10 h-80 w-80 opacity-20">
-          <svg viewBox="0 0 200 200" fill="none" className="h-full w-full text-[#126B57]">
-            <path d="M155 50 C180 100 140 160 80 180 C60 130 80 70 155 50 Z" fill="currentColor" />
-          </svg>
-        </div>
-
-        <div className="relative z-10 mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          {/* Section Header */}
-          <div className="text-center max-w-2xl mx-auto space-y-2 mb-12">
-            <p
-              className="text-2xl sm:text-3xl text-[#126B57] font-semibold italic"
-              style={{ fontFamily: "'Dancing Script', 'Caveat', cursive, sans-serif" }}
-            >
-              Eco-Renting Discovery
-            </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-[#123B35]">
-              Seamless Living Starts in 3 Steps
-            </h2>
-            <p className="text-sm text-[#4B6358] max-w-lg mx-auto">
-              SmartLiving simplifies finding, renting, and enjoying your ideal residential space with complete transparency and care.
-            </p>
-          </div>
-
-          {/* 3 Step Cards */}
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-            {/* Step 1 */}
-            <div className="group rounded-[24px] border border-[#D5EAE0] bg-white/80 p-8 shadow-sm backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/40 hover:shadow-md">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57] font-bold text-base transition-colors group-hover:bg-[#126B57] group-hover:text-white">
-                01
-              </div>
-              <h3 className="mt-6 text-lg font-bold text-[#123B35]">Search & Schedule Tour</h3>
-              <p className="mt-2 text-xs leading-relaxed text-[#4B6358]">
-                Browse curated, verified mini-houses and rooms with 360° virtual previews and instant booking for in-person visits.
-              </p>
-            </div>
-
-            {/* Step 2 */}
-            <div className="group rounded-[24px] border border-[#D5EAE0] bg-white/80 p-8 shadow-sm backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/40 hover:shadow-md">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57] font-bold text-base transition-colors group-hover:bg-[#126B57] group-hover:text-white">
-                02
-              </div>
-              <h3 className="mt-6 text-lg font-bold text-[#123B35]">Digital Lease & Deposit</h3>
-              <p className="mt-2 text-xs leading-relaxed text-[#4B6358]">
-                Sign legally binding electronic rental agreements and submit escrow-protected deposits securely online.
-              </p>
-            </div>
-
-            {/* Step 3 */}
-            <div className="group rounded-[24px] border border-[#D5EAE0] bg-white/80 p-8 shadow-sm backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#126B57]/40 hover:shadow-md">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E5F4EC] text-[#126B57] font-bold text-base transition-colors group-hover:bg-[#126B57] group-hover:text-white">
-                03
-              </div>
-              <h3 className="mt-6 text-lg font-bold text-[#123B35]">Move In & Smart Care</h3>
-              <p className="mt-2 text-xs leading-relaxed text-[#4B6358]">
-                Enjoy integrated automated utilities, instant online rent payment, and 24/7 on-demand maintenance assistance.
-              </p>
-            </div>
-          </div>
-
-          {/* Bottom Action Pill */}
-          <div className="mt-12 text-center">
-            <Link
-              to="/properties"
-              className="inline-flex items-center gap-2 rounded-full bg-[#126B57] px-8 py-3.5 text-xs font-bold text-white shadow-md transition-all hover:bg-[#0e5a49] active:scale-[0.98]"
-            >
-              <span>Explore All Verified Properties</span>
-              <span>→</span>
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* ━━━━━━━━━━━━━━━━━━━━
-          CLEAN FOOTER
-          ━━━━━━━━━━━━━━━━━━━━ */}
-      <footer id="contact" className="w-full border-t border-[#E1E9E6] bg-[#F8FBF9] py-14 text-xs text-[#60758A]">
-        <div className="mx-auto max-w-[1360px] px-6 sm:px-10 lg:px-12">
-          <div className="grid grid-cols-1 gap-10 md:grid-cols-5">
-            {/* Brand column */}
-            <div className="space-y-4 md:col-span-2">
-              <Link to="/" className="flex items-center gap-2.5">
-                <div className="text-[#126B57]">
-                  <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                    <path d="M12 9c-2 2-2 4 0 6 2-2 2-4 0-6z" fill="#20B982" stroke="none" />
-                  </svg>
+            <article className="relative isolate flex min-h-[26rem] flex-col justify-end overflow-hidden rounded-[28px] p-3 sm:p-4">
+              <img src="/assets/houses/green-tower.jpg" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+              <div className="rounded-[22px] bg-white/70 p-6 ring-1 ring-inset ring-white/70 backdrop-blur-xl sm:p-8">
+                <div className="flex items-center gap-4">
+                  <IconBadge icon={Smartphone} />
+                  <h3 className="text-2xl font-medium tracking-[-0.015em]">Cho cư dân và kỹ thuật viên, trên điện thoại</h3>
                 </div>
-                <div>
-                  <span className="text-lg font-bold tracking-tight text-[#123B35]">SmartLiving</span>
-                  <p className="text-[9px] font-bold tracking-[0.16em] text-[#8F9CA9] uppercase">
-                    BETTER HOMES. BRIGHTER LIVES.
+                <CheckList items={FOR_RESIDENTS} />
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* Features bento + month */}
+      <section id="features" className="scroll-mt-20">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
+          <SectionHeading title="Mọi việc của nhà trọ, ở một nơi" text="Từ lúc khai báo phòng đến lúc thu tiền cuối tháng." />
+          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(({ icon: Icon, title, text, wide, dark }) => (
+              <article
+                key={title}
+                className={`rounded-[24px] p-7 ${wide ? "sm:col-span-2" : ""} ${dark ? "sm:col-span-2 lg:col-span-3 lg:flex lg:items-center lg:gap-6" : ""} ${
+                  dark ? "bg-[#071A3D] text-white" : "bg-white ring-1 ring-[#DCE5F3]"
+                }`}
+              >
+                <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${dark ? "bg-white/10 text-[#17C3A0]" : "bg-[#EAF0FF] text-[#1F5EFF]"}`}>
+                  <Icon className="h-5 w-5" strokeWidth={1.7} aria-hidden="true" />
+                </span>
+                <div className={dark ? "lg:flex lg:flex-1 lg:items-baseline lg:gap-6" : ""}>
+                  <h3 className={`mt-5 text-lg font-medium tracking-[-0.01em] ${dark ? "lg:mt-0 lg:shrink-0" : ""}`}>{title}</h3>
+                  <p className={`mt-2 max-w-md text-[15px] leading-[1.7] ${dark ? "text-blue-100/80 lg:mt-0 lg:max-w-none" : "text-[#4A5F85]"}`}>{text}</p>
+                </div>
+                {wide && (
+                  <p className="mt-6 inline-flex flex-wrap items-baseline gap-x-2 rounded-2xl bg-[#EEF3FB] px-4 py-3 text-[15px] tabular-nums text-[#4A5F85]">
+                    <span className="sr-only">Ví dụ:</span>
+                    78 kWh × {vnd(UNIT_PRICE)} =<span className="text-xl font-semibold text-[#1F5EFF]">{vnd(78 * UNIT_PRICE)}</span>
                   </p>
-                </div>
-              </Link>
-              <p className="text-xs text-[#60758A] max-w-sm leading-relaxed">
-                A modern property rental and discovery platform connecting residents with comfortable homes and sustainable living spaces.
-              </p>
-
-              {/* Clean SVG icons for contact methods */}
-              <div className="flex items-center gap-3 pt-2 text-[#126B57]">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white border border-[#E1E9E6] shadow-sm">
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="2" y1="12" x2="22" y2="12" />
-                    <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
-                  </svg>
-                </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white border border-[#E1E9E6] shadow-sm">
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                    <polyline points="22,6 12,13 2,6" />
-                  </svg>
-                </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white border border-[#E1E9E6] shadow-sm">
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z" />
-                  </svg>
-                </span>
-              </div>
-            </div>
-
-            {/* Discover */}
-            <div>
-              <h4 className="font-bold text-xs uppercase tracking-wider text-[#123B35]">Discover</h4>
-              <ul className="mt-4 space-y-2.5">
-                <li><a href="#properties" className="hover:text-[#126B57]">Mini-Houses</a></li>
-                <li><a href="#properties" className="hover:text-[#126B57]">Rooms for Rent</a></li>
-                <li><a href="#properties" className="hover:text-[#126B57]">Apartments</a></li>
-                <li><a href="#properties" className="hover:text-[#126B57]">Eco Residences</a></li>
-              </ul>
-            </div>
-
-            {/* Platform */}
-            <div>
-              <h4 className="font-bold text-xs uppercase tracking-wider text-[#123B35]">Platform</h4>
-              <ul className="mt-4 space-y-2.5">
-                <li><Link to="/register" className="hover:text-[#126B57]">List a Property</Link></li>
-                <li><Link to="/login" className="hover:text-[#126B57]">Resident Portal</Link></li>
-                <li><Link to="/dashboard" className="font-bold text-[#126B57] hover:underline">Admin Dashboard</Link></li>
-                <li><a href="#lifestyle" className="hover:text-[#126B57]">Sustainability</a></li>
-              </ul>
-            </div>
-
-            {/* Support */}
-            <div>
-              <h4 className="font-bold text-xs uppercase tracking-wider text-[#123B35]">Support</h4>
-              <ul className="mt-4 space-y-2.5">
-                <li><a href="#contact" className="hover:text-[#126B57]">Help Center</a></li>
-                <li><a href="#contact" className="hover:text-[#126B57]">Safety Guidelines</a></li>
-                <li><a href="#contact" className="hover:text-[#126B57]">Terms & Privacy</a></li>
-                <li><a href="#contact" className="hover:text-[#126B57]">Contact Us</a></li>
-              </ul>
-            </div>
+                )}
+              </article>
+            ))}
           </div>
 
-          <div className="mt-12 border-t border-[#E1E9E6] pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-[#8F9CA9]">
-            <p>© 2026 SmartLiving. Better Homes. Brighter Lives. All rights reserved.</p>
-            <div className="flex gap-4">
-              <a href="#terms" className="hover:underline">Terms of Service</a>
-              <a href="#privacy" className="hover:underline">Privacy Policy</a>
-              <a href="#security" className="hover:underline">Security</a>
+          <div className="mt-5 rounded-[28px] bg-white p-8 ring-1 ring-[#DCE5F3] sm:p-10">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h3 className="text-2xl font-medium tracking-[-0.015em]">Một tháng vận hành nhà trọ</h3>
+              <p className="text-sm text-[#4A5F85]">Lịch ví dụ, ngày chốt số và thu tiền do bạn đặt.</p>
             </div>
+            <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0">
+              {MONTH.map((step, i) => (
+                <li key={step.title} className="lg:pr-8">
+                  <div className="flex items-center gap-3" aria-hidden="true">
+                    <span className={`h-3 w-3 shrink-0 rounded-full ${i === 0 ? "bg-[#1F5EFF] ring-4 ring-[#1F5EFF]/15" : "border-2 border-[#1F5EFF] bg-white"}`} />
+                    <span className="hidden h-px flex-1 bg-[#DCE5F3] lg:block" />
+                  </div>
+                  <p className="mt-5 text-sm font-medium text-[#1F5EFF]">{step.day}</p>
+                  <p className="mt-1 text-lg font-medium">{step.title}</p>
+                  <p className="mt-1.5 max-w-xs text-[15px] leading-[1.65] text-[#4A5F85]">{step.text}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
-      </footer>
+      </section>
 
-      {/* Demo Video Modal */}
-      {videoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-[#123B35]">SmartLiving Platform Demo</h3>
-              <button
-                type="button"
-                onClick={() => setVideoModalOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100 text-[#60758A]"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900 flex items-center justify-center text-white/80">
-              <div className="text-center p-6 space-y-2">
-                <svg className="mx-auto h-12 w-12 text-[#20B982]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-                  <circle cx="12" cy="12" r="10" />
-                  <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" />
-                </svg>
-                <p className="font-bold text-sm">SmartLiving Showcase Demo</p>
-                <p className="text-xs text-white/60">Discover the modern property rental and smart home experience.</p>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setVideoModalOpen(false)}
-                className="rounded-full bg-[#126B57] px-6 py-2 text-xs font-bold text-white hover:bg-[#0e5a49]"
-              >
-                Close
-              </button>
-            </div>
+      {/* FAQ */}
+      <section id="faq" className="scroll-mt-20">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)] lg:px-8">
+          <h2 className="text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-4xl">Câu hỏi thường gặp</h2>
+          <div className="rounded-[28px] bg-white px-6 ring-1 ring-[#DCE5F3] sm:px-8">
+            {FAQ.map((item, i) => (
+              <details key={item.q} className={`group ${i > 0 ? "border-t border-[#DCE5F3]" : ""}`}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg py-6 text-[17px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F5EFF]">
+                  {item.q}
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EEF3FB] text-[#1F5EFF] transition-transform duration-300 group-open:rotate-45 motion-reduce:transition-none">
+                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                  </span>
+                </summary>
+                <p className="max-w-[62ch] pb-6 text-base leading-[1.75] text-[#4A5F85]">{item.a}</p>
+              </details>
+            ))}
           </div>
         </div>
-      )}
+      </section>
+
+      {/* Getting started */}
+      <section id="how" className="scroll-mt-20 px-3 pb-16 pt-4 sm:px-5">
+        <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-[28px] bg-[#1F5EFF] px-6 py-14 sm:px-10 lg:px-14 lg:py-16">
+          <img src="/assets/houses/green-tower.jpg" alt="" className="absolute inset-y-0 right-0 -z-10 hidden h-full w-3/5 object-cover opacity-50 mix-blend-luminosity lg:block" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#1F5EFF] via-[#1F5EFF]/90 to-[#0B3BB8]/40" />
+          <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+            <div className="text-white">
+              <h2 className="text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-[2.75rem]">Bắt đầu trong ba bước</h2>
+              <p className="mt-4 max-w-md text-lg leading-[1.7] text-blue-50/90">Tạo tài khoản chủ trọ trong vài phút, xác thực email là dùng được ngay.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                {account ? (
+                  <ButtonLink to={portalHome(account.role)} tone="light">Vào trang quản lý</ButtonLink>
+                ) : (
+                  <>
+                    <ButtonLink to="/register" tone="light">Đăng ký tài khoản chủ trọ</ButtonLink>
+                    <ButtonLink to="/login" tone="glass">Tôi đã có tài khoản</ButtonLink>
+                  </>
+                )}
+              </div>
+            </div>
+            <ol className="grid gap-3 rounded-[24px] bg-white/15 p-3 ring-1 ring-inset ring-white/25 backdrop-blur-xl">
+              {SIGN_UP_STEPS.map((step, i) => (
+                <li key={step} className="flex items-center gap-4 rounded-2xl bg-white/10 px-5 py-4 text-white">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-base font-semibold tabular-nums text-[#1F5EFF]">
+                    {i + 1}
+                  </span>
+                  <span className="text-[17px] font-normal">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <PublicFooter />
     </div>
+  );
+}
+
+/**
+ * Month-end electricity ledger. Sample rooms with real arithmetic: the visitor can edit any new reading and the
+ * units, amounts and total follow. On load the "new reading" column fills once, row by row, after the hero has
+ * risen in (instantly when the visitor prefers reduced motion).
+ */
+function MeterLedger() {
+  const [readings, setReadings] = useState<string[]>(() => LEDGER.map(() => ""));
+  const [lastFilled, setLastFilled] = useState<number | null>(null);
+  const timers = useRef<number[]>([]);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setReadings(LEDGER.map((r) => String(r.next)));
+      return;
+    }
+    LEDGER.forEach((row, i) => {
+      timers.current.push(
+        window.setTimeout(() => {
+          setReadings((prev) => prev.map((v, j) => (j === i ? String(row.next) : v)));
+          setLastFilled(i);
+        }, 1000 + i * 380),
+      );
+    });
+    timers.current.push(window.setTimeout(() => setLastFilled(null), 1000 + LEDGER.length * 380 + 500));
+    return () => timers.current.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  /** The visitor takes over: finish the demo fill so every row has a value to edit. */
+  function takeOver() {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    setLastFilled(null);
+    setReadings((prev) => prev.map((v, i) => v || String(LEDGER[i].next)));
+  }
+
+  const rows = LEDGER.map((r, i) => {
+    const value = readings[i];
+    const next = value === "" ? null : Number(value);
+    const invalid = next !== null && next < r.old;
+    const used = next === null || invalid ? null : next - r.old;
+    return { ...r, value, invalid, used, amount: used === null ? null : used * UNIT_PRICE };
+  });
+  const total = rows.reduce((sum, r) => sum + (r.amount ?? 0), 0);
+  const ready = rows.filter((r) => r.amount !== null).length;
+
+  return (
+    <figure className="rounded-[24px] bg-white/80 p-2 shadow-[0_30px_80px_-30px_rgba(3,12,35,0.7)] ring-1 ring-inset ring-white/60 backdrop-blur-2xl">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 pt-3">
+        <span className="flex items-center gap-2.5 text-[17px] font-medium">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1F5EFF] text-white">
+            <Receipt className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+          </span>
+          Tiền điện tháng 10
+        </span>
+        <span className="rounded-full bg-[#0B1F44]/[0.06] px-3 py-1 text-sm text-[#4A5F85]">{vnd(UNIT_PRICE)}/kWh</span>
+      </figcaption>
+
+      <div className="overflow-hidden rounded-[18px] bg-white ring-1 ring-[#E3EAF5]">
+        <table className="w-full text-left text-[15px] tabular-nums">
+          <caption className="sr-only">Bảng chốt số điện mẫu, có thể sửa cột số mới</caption>
+          <thead>
+            <tr className="bg-[#F5F8FD] text-[13px] text-[#6B7FA3]">
+              <th scope="col" className="py-2.5 pl-4 font-normal">Phòng</th>
+              <th scope="col" className="py-2.5 pl-3 text-right font-normal">Số cũ</th>
+              <th scope="col" className="py-2.5 pl-3 text-right font-normal">Số mới</th>
+              <th scope="col" className="py-2.5 pl-3 text-right font-normal">kWh</th>
+              <th scope="col" className="py-2.5 pl-3 pr-4 text-right font-normal">Thành tiền</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr
+                key={r.room}
+                className={`border-t border-[#EEF2F8] transition-colors duration-500 motion-reduce:transition-none ${lastFilled === i ? "bg-[#EAF0FF]" : ""}`}
+              >
+                <th scope="row" className="py-2 pl-4 text-sm font-medium">{r.room}</th>
+                <td className="py-2 pl-3 text-right text-[#8A9BBA]">{r.old}</td>
+                <td className="py-2 pl-3 text-right">
+                  <input
+                    value={r.value}
+                    onFocus={takeOver}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "").slice(0, 5);
+                      setReadings((prev) => prev.map((v, j) => (j === i ? digits : v)));
+                    }}
+                    inputMode="numeric"
+                    aria-label={`Số mới phòng ${r.room}`}
+                    aria-invalid={r.invalid}
+                    className={`w-[4.5rem] rounded-lg border bg-transparent px-2 py-1 text-right font-medium tabular-nums outline-none transition duration-200 focus:border-[#1F5EFF] focus:bg-[#F5F8FD] focus:ring-4 focus:ring-[#1F5EFF]/15 ${
+                      r.invalid ? "border-[#D9902B] text-[#B4741B]" : "border-transparent hover:border-[#DCE5F3]"
+                    }`}
+                  />
+                </td>
+                <td className="py-2 pl-3 text-right">
+                  {r.invalid ? (
+                    <span className="text-xs font-medium text-[#B4741B]">Nhỏ hơn số cũ</span>
+                  ) : r.used === null ? (
+                    <span className="text-[#B9C6DC]">–</span>
+                  ) : (
+                    r.used
+                  )}
+                </td>
+                <td className="py-2 pl-3 pr-4 text-right font-medium">
+                  {r.amount === null ? <span className="text-[#B9C6DC]">–</span> : vnd(r.amount)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex flex-wrap items-end justify-between gap-3 px-4 pb-3 pt-4">
+        <p className="text-sm text-[#4A5F85]" aria-live="polite">
+          {ready === LEDGER.length ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#0E9C80]">
+              <Check className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+              Sẵn sàng lập hoá đơn cho {ready} phòng
+            </span>
+          ) : (
+            `Đã chốt ${ready}/${LEDGER.length} phòng`
+          )}
+        </p>
+        <p className="ml-auto text-right">
+          <span className="block text-[13px] text-[#6B7FA3]">Tổng tiền điện</span>
+          <span className="text-3xl font-semibold tracking-[-0.03em] text-[#1F5EFF] sm:text-[2.5rem]">{vnd(total)}</span>
+        </p>
+      </div>
+    </figure>
+  );
+}
+
+function SectionHeading({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="max-w-2xl">
+      <h2 className="text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-[2.75rem]">{title}</h2>
+      <p className="mt-4 text-lg leading-[1.7] text-[#4A5F85]">{text}</p>
+    </div>
+  );
+}
+
+function IconBadge({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#EAF0FF] text-[#1F5EFF]">
+      <Icon className="h-6 w-6" strokeWidth={1.6} aria-hidden="true" />
+    </span>
+  );
+}
+
+function CheckList({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-6 space-y-3.5">
+      {items.map((item) => (
+        <li key={item} className="flex gap-3 text-base leading-[1.6]">
+          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#17C3A0]/15 text-[#0E9C80]">
+            <Check className="h-3.5 w-3.5" strokeWidth={2.6} aria-hidden="true" />
+          </span>
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const BUTTON_TONES = {
+  primary: "bg-[#1F5EFF] text-white shadow-[0_10px_30px_-10px_rgba(31,94,255,0.8)] hover:bg-[#1849D6] focus-visible:outline-[#1F5EFF]",
+  light: "bg-white text-[#1F5EFF] hover:bg-blue-50 focus-visible:outline-white",
+  glass: "bg-white/10 text-white ring-1 ring-inset ring-white/30 backdrop-blur-md hover:bg-white/20 focus-visible:outline-white",
+} as const;
+
+function ButtonLink({ to, tone, children }: { to: string; tone: keyof typeof BUTTON_TONES; children: ReactNode }) {
+  return (
+    <Link
+      to={to}
+      className={`inline-flex items-center rounded-full px-6 py-3.5 text-[15px] font-medium transition duration-200 ease-out hover:-translate-y-px active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${BUTTON_TONES[tone]}`}
+    >
+      {children}
+    </Link>
   );
 }

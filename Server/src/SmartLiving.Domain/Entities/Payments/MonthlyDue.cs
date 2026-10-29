@@ -28,6 +28,8 @@ public sealed class MonthlyDue
     public string Status { get; private set; } = MonthlyDueStatus.Unpaid;
     /// <summary>When the "due soon" reminder was sent (sent once).</summary>
     public DateTime? ReminderSentAt { get; private set; }
+    /// <summary>When the owner last sent a payment reminder by hand (at most one per day).</summary>
+    public DateTime? LastRemindedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -47,6 +49,9 @@ public sealed class MonthlyDue
 
     /// <summary>Records that the "due soon" reminder was sent.</summary>
     public void MarkReminderSent(DateTime now) => ReminderSentAt = now;
+
+    /// <summary>Records a reminder the owner sent by hand.</summary>
+    public void MarkReminded(DateTime now) => LastRemindedAt = now;
 
     /// <summary>UC-108 / UC-109: adds a confirmed payment and recalculates the status.</summary>
     public void ApplyPayment(decimal amount, DateOnly today, DateTime now)

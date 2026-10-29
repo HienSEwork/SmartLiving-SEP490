@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth/presentation/AuthProvider";
 import {
   createMiniHouse,
@@ -7,6 +8,8 @@ import {
   deleteMiniHouseDocument,
   fetchMiniHouseDocuments,
   fetchMiniHouses,
+  activateMiniHouse,
+  reviewMiniHouse,
   submitMiniHouseForVerification,
   updateMiniHouse,
   uploadMiniHouseDocument,
@@ -15,6 +18,22 @@ import {
   type UpdateMiniHousePayload,
 } from "../../data/datasources/minihouseApi";
 import type { MiniHouse } from "../../domain/entities/minihouse";
+
+const VERIFICATION_LABEL: Record<string, string> = {
+  DRAFT: "Nháp",
+  PENDING: "Chờ duyệt",
+  VERIFIED: "Đã xác minh",
+  REJECTED: "Bị từ chối",
+};
+
+const DOCUMENT_KIND_LABEL: Record<string, string> = {
+  Ownership: "Sổ đỏ / giấy tờ sở hữu",
+  BusinessLicense: "Giấy phép kinh doanh",
+  FireSafety: "Chứng nhận PCCC",
+  Other: "Tài liệu khác",
+};
+
+const verificationOf = (house: MiniHouse) => String(house.verificationStatus).toUpperCase();
 
 export function MiniHouseManagementPage() {
   const { user, getAccessToken } = useAuth();
@@ -27,7 +46,6 @@ export function MiniHouseManagementPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [cityFilter, setCityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [myHousesOnly, setMyHousesOnly] = useState(false);
 
   // Alerts
   const [alert, setAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -60,6 +78,11 @@ export function MiniHouseManagementPage() {
   const [docsAlert, setDocsAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const isOwnerOrAdmin = user?.role === "OWNER" || user?.role === "ADMIN";
+  const isAdmin = user?.role === "ADMIN";
+
+  // Administrator review of a Mini-House waiting for verification
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
 
   async function loadData() {
     setLoading(true);
@@ -70,13 +93,13 @@ export function MiniHouseManagementPage() {
           city: cityFilter,
           status: statusFilter,
           search: searchTerm,
-          myHouses: myHousesOnly,
+          myHouses: user?.role === "OWNER",
         },
         token ?? undefined
       );
       setMiniHouses(data);
     } catch (err: any) {
-      setAlert({ type: "error", text: err.message || "Không thể tải danh sách toà nhà." });
+      setAlert({ type: "error", text: err.message || "Không thể tải danh sách nhà trọ." });
     } finally {
       setLoading(false);
     }
@@ -84,7 +107,7 @@ export function MiniHouseManagementPage() {
 
   useEffect(() => {
     loadData();
-  }, [cityFilter, statusFilter, myHousesOnly]);
+  }, [cityFilter, statusFilter]);
 
   // Debounced search
   useEffect(() => {
@@ -145,16 +168,16 @@ export function MiniHouseManagementPage() {
       if (editingHouse) {
         const updated = await updateMiniHouse(editingHouse.id, payload, token);
         setMiniHouses((prev) => prev.map((h) => (h.id === updated.id ? { ...h, ...updated } : h)));
-        setAlert({ type: "success", text: `Đã cập nhật toà nhà "${updated.name}" thành công!` });
+        setAlert({ type: "success", text: `Đã cập nhật nhà trọ "${updated.name}" thành công!` });
       } else {
         const created = await createMiniHouse(payload, token);
         setMiniHouses((prev) => [created, ...prev]);
-        setAlert({ type: "success", text: `Toà nhà "${created.name}" đã được tạo thành công!` });
+        setAlert({ type: "success", text: `Nhà trọ "${created.name}" đã được tạo thành công!` });
       }
 
       setModalOpen(false);
     } catch (err: any) {
-      setAlert({ type: "error", text: err.message || "Có lỗi xảy ra khi lưu toà nhà." });
+      setAlert({ type: "error", text: err.message || "Có lỗi xảy ra khi lưu nhà trọ." });
     } finally {
       setBusy(false);
     }
@@ -171,16 +194,61 @@ export function MiniHouseManagementPage() {
       setMiniHouses((prev) =>
         prev.map((h) => (h.id === id ? { ...h, status: "Inactive" } : h))
       );
-      setAlert({ type: "success", text: msg || "Toà nhà đã được chuyển sang trạng thái ngưng hoạt động." });
+      setAlert({ type: "success", text: msg || "Nhà trọ đã được chuyển sang trạng thái ngưng hoạt động." });
       setConfirmDeleteId(null);
     } catch (err: any) {
-      setAlert({ type: "error", text: err.message || "Không thể vô hiệu hoá toà nhà." });
+      setAlert({ type: "error", text: err.message || "Không thể vô hiệu hoá nhà trọ." });
     } finally {
       setBusy(false);
     }
   }
 
+  async function handleActivate(id: string) {
+    setBusy(true);
+    setAlert(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error("Vui lòng đăng nhập.");
+      const updated = await activateMiniHouse(id, token);
+      setMiniHouses((prev) => prev.map((h) => (h.id === updated.id ? { ...h, ...updated } : h)));
+      setAlert({ type: "success", text: `Nhà trọ "${updated.name}" đã hoạt động trở lại.` });
+    } catch (err: any) {
+      setAlert({ type: "error", text: err.message || "Không thể kích hoạt lại nhà trọ." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReview(approved: boolean) {
+    if (!docsModalHouse) return;
+    if (!approved && !rejectReason.trim()) {
+      setDocsAlert({ type: "error", text: "Vui lòng nhập lý do từ chối." });
+      return;
+    }
+    setUploadBusy(true);
+    setDocsAlert(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error("Vui lòng đăng nhập.");
+      const updated = await reviewMiniHouse(docsModalHouse.id, approved, rejectReason, token);
+      setDocsModalHouse({ ...docsModalHouse, ...updated });
+      setMiniHouses((prev) => prev.map((h) => (h.id === updated.id ? { ...h, ...updated } : h)));
+      setRejecting(false);
+      setRejectReason("");
+      setDocsAlert({
+        type: "success",
+        text: approved ? "Đã duyệt nhà trọ. Chủ trọ sẽ nhận được thông báo." : "Đã từ chối hồ sơ. Chủ trọ sẽ nhận được thông báo kèm lý do.",
+      });
+    } catch (err: any) {
+      setDocsAlert({ type: "error", text: err.message || "Không thể xét duyệt nhà trọ." });
+    } finally {
+      setUploadBusy(false);
+    }
+  }
+
   async function openDocsModal(house: MiniHouse) {
+    setRejecting(false);
+    setRejectReason("");
     setDocsModalHouse(house);
     setDocsAlert(null);
     setUploadUrl("");
@@ -192,10 +260,24 @@ export function MiniHouseManagementPage() {
       const list = await fetchMiniHouseDocuments(house.id, token);
       setDocsList(list);
     } catch (err: any) {
-      setDocsAlert({ type: "error", text: err.message || "Không thể tải tài liệu của toà nhà." });
+      setDocsAlert({ type: "error", text: err.message || "Không thể tải tài liệu của nhà trọ." });
     } finally {
       setLoadingDocs(false);
     }
+  }
+
+  // `?house=<id>` (e.g. from a notification link) opens that Mini-House's documents & verification once the list is loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedHouse = searchParams.get("house");
+  useEffect(() => {
+    const house = linkedHouse ? miniHouses.find((h) => h.id === linkedHouse) : undefined;
+    if (house && docsModalHouse?.id !== house.id) openDocsModal(house);
+    // openDocsModal is recreated each render; only react to the link and the loaded list.
+  }, [linkedHouse, miniHouses]);
+
+  function closeDocsModal() {
+    setDocsModalHouse(null);
+    if (linkedHouse) setSearchParams({}, { replace: true });
   }
 
   async function handleUploadDoc(e: FormEvent) {
@@ -261,11 +343,11 @@ export function MiniHouseManagementPage() {
       setMiniHouses((prev) => prev.map((h) => (h.id === updated.id ? { ...h, ...updated } : h)));
       setDocsAlert({
         type: "success",
-        text: "Toà nhà đã được gửi phê duyệt thành công! Admin sẽ tiến hành kiểm định hồ sơ.",
+        text: "Nhà trọ đã được gửi phê duyệt thành công! Admin sẽ tiến hành kiểm định hồ sơ.",
       });
       setAlert({
         type: "success",
-        text: `Toà nhà "${updated.name}" đã được chuyển sang trạng thái Chờ duyệt (Pending).`,
+        text: `Nhà trọ "${updated.name}" đã được chuyển sang trạng thái Chờ duyệt.`,
       });
     } catch (err: any) {
       setDocsAlert({ type: "error", text: err.message || "Không thể gửi yêu cầu phê duyệt." });
@@ -275,6 +357,7 @@ export function MiniHouseManagementPage() {
   }
 
   // Calculate overview metrics
+  const housePage = usePagination(miniHouses, 20);
   const totalBuildings = miniHouses.length;
   const activeBuildings = miniHouses.filter((h) => h.status !== "Inactive").length;
   const totalRooms = miniHouses.reduce((acc, h) => acc + (h.roomCount || 0), 0);
@@ -286,27 +369,27 @@ export function MiniHouseManagementPage() {
       {/* ━━━━━━━━━━━━━━━━━━━━
           PAGE HEADER & BREADCRUMBS
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 sm:p-8 shadow-card">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-card">
         <div>
-          <nav className="flex items-center gap-2 text-xs text-[#8F9CA9] mb-2" aria-label="Breadcrumb">
-            <Link to="/dashboard" className="hover:text-[#123B35]">
-              Dashboard
+          <nav className="flex items-center gap-2 text-xs text-[#94A3B8] mb-2" aria-label="Breadcrumb">
+            <Link to="/dashboard" className="hover:text-[#0F172A]">
+              Tổng quan
             </Link>
             <span>›</span>
-            <span className="font-semibold text-[#126B57]">Property Management</span>
+            <span className="font-semibold text-[#2563EB]">Nhà trọ & phòng</span>
             <span>›</span>
-            <span className="text-[#123B35] font-bold">Mini-Houses</span>
+            <span className="text-[#0F172A] font-bold">Nhà trọ</span>
           </nav>
           <div className="flex items-center gap-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#126B57] bg-emerald-50 px-2.5 py-0.5 rounded-full">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB] bg-blue-50 px-2.5 py-0.5 rounded-full">
               FE-03
             </span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#123B35]">
-              Mini-House Properties
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+              Danh sách nhà trọ
             </h1>
           </div>
-          <p className="mt-1.5 text-xs text-[#60758A]">
-            Quản lý toà nhà mini, tài liệu pháp lý (Sổ đỏ, PCCC), gửi phê duyệt và trạng thái vận hành.
+          <p className="mt-1.5 text-xs text-[#64748B]">
+            Quản lý từng nhà trọ, hồ sơ pháp lý (sổ đỏ, PCCC), gửi duyệt và trạng thái hoạt động. Phòng của mỗi nhà trọ quản lý ở mục Phòng trọ.
           </p>
         </div>
 
@@ -314,13 +397,13 @@ export function MiniHouseManagementPage() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#126B57] px-6 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#0E5A49] active:scale-95 shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-6 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#1D4ED8] active:scale-95 shrink-0"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            <span>Add New Mini-House</span>
+            <span>Thêm nhà trọ</span>
           </button>
         )}
       </div>
@@ -351,29 +434,29 @@ export function MiniHouseManagementPage() {
           METRIC KPI TILES
           ━━━━━━━━━━━━━━━━━━━━ */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F9CA9]">Total Properties</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#123B35]">{totalBuildings} Buildings</div>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Số nhà trọ</span>
+          <div className="mt-2 text-2xl font-extrabold text-[#0F172A]">{totalBuildings} nhà trọ</div>
           <span className="text-[11px] text-emerald-600 font-semibold">{activeBuildings} đang hoạt động</span>
         </div>
 
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F9CA9]">Total Room Capacity</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#123B35]">{totalRooms} Units</div>
-          <span className="text-[11px] text-[#60758A]">Tổng số phòng lưu trú</span>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Tổng số phòng</span>
+          <div className="mt-2 text-2xl font-extrabold text-[#0F172A]">{totalRooms} phòng</div>
+          <span className="text-[11px] text-[#64748B]">Tổng số phòng lưu trú</span>
         </div>
 
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F9CA9]">Occupied Units</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#2563EB]">{totalOccupied} Rented</div>
-          <span className="text-[11px] text-[#60758A]">{totalRooms - totalOccupied} phòng trống</span>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Phòng đang thuê</span>
+          <div className="mt-2 text-2xl font-extrabold text-[#2563EB]">{totalOccupied} phòng</div>
+          <span className="text-[11px] text-[#64748B]">{totalRooms - totalOccupied} phòng trống</span>
         </div>
 
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F9CA9]">Occupancy Rate</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#126B57]">{occupancyRate}%</div>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Tỷ lệ lấp đầy</span>
+          <div className="mt-2 text-2xl font-extrabold text-[#2563EB]">{occupancyRate}%</div>
           <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-            <div className="h-full bg-[#126B57] rounded-full transition-all" style={{ width: `${occupancyRate}%` }} />
+            <div className="h-full bg-[#2563EB] rounded-full transition-all" style={{ width: `${occupancyRate}%` }} />
           </div>
         </div>
       </div>
@@ -381,9 +464,9 @@ export function MiniHouseManagementPage() {
       {/* ━━━━━━━━━━━━━━━━━━━━
           SEARCH & FILTER TOOLBAR
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
         <div className="flex items-center gap-2.5 w-full sm:w-80 rounded-xl border border-slate-200 px-3.5 py-2">
-          <svg className="h-4 w-4 text-[#126B57]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <svg className="h-4 w-4 text-[#2563EB]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
@@ -391,32 +474,20 @@ export function MiniHouseManagementPage() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name, address..."
-            className="w-full border-0 bg-transparent p-0 text-xs font-semibold text-[#123B35] placeholder-slate-400 focus:outline-none"
+            placeholder="Tìm theo tên, địa chỉ…"
+            className="w-full border-0 bg-transparent p-0 text-xs font-semibold text-[#0F172A] placeholder-slate-400 focus:outline-none"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          {user?.role === "OWNER" && (
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#123B35] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={myHousesOnly}
-                onChange={(e) => setMyHousesOnly(e.target.checked)}
-                className="rounded border-slate-300 text-[#126B57] focus:ring-[#126B57]"
-              />
-              <span>My Properties Only</span>
-            </label>
-          )}
-
           <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-[#60758A]">City:</label>
+            <label className="text-xs font-bold text-[#64748B]">Thành phố:</label>
             <select
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#123B35] focus:outline-none cursor-pointer"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] focus:outline-none cursor-pointer"
             >
-              <option value="all">All Cities</option>
+              <option value="all">Tất cả thành phố</option>
               <option value="Cần Thơ">Cần Thơ</option>
               <option value="Đà Nẵng">Đà Nẵng</option>
               <option value="Hồ Chí Minh">Hồ Chí Minh</option>
@@ -425,18 +496,18 @@ export function MiniHouseManagementPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-[#60758A]">Status:</label>
+            <label className="text-xs font-bold text-[#64748B]">Trạng thái:</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#123B35] focus:outline-none cursor-pointer"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] focus:outline-none cursor-pointer"
             >
-              <option value="all">All Statuses</option>
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-              <option value="Verified">Verified</option>
-              <option value="Pending">Pending</option>
-              <option value="Draft">Draft</option>
+              <option value="all">Tất cả trạng thái</option>
+              <option value="Active">Đang hoạt động</option>
+              <option value="Inactive">Ngừng hoạt động</option>
+              <option value="Verified">Đã xác minh</option>
+              <option value="Pending">Chờ duyệt</option>
+              <option value="Draft">Nháp</option>
             </select>
           </div>
         </div>
@@ -446,154 +517,150 @@ export function MiniHouseManagementPage() {
           PROPERTY CARDS LIST
           ━━━━━━━━━━━━━━━━━━━━ */}
       {loading ? (
-        <div className="p-12 text-center text-xs text-[#8F9CA9] animate-pulse">Loading properties...</div>
+        <div className="p-12 text-center text-xs text-[#94A3B8] animate-pulse">Đang tải danh sách nhà trọ…</div>
       ) : miniHouses.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <p className="text-sm font-bold text-[#123B35]">No mini-houses match your filter</p>
-          <p className="mt-1 text-xs text-slate-500">Try adjusting your search criteria or add a new property.</p>
+          <p className="text-sm font-bold text-[#0F172A]">Không có nhà trọ nào phù hợp bộ lọc</p>
+          <p className="mt-1 text-xs text-slate-500">Hãy đổi điều kiện tìm kiếm hoặc thêm nhà trọ mới.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          {miniHouses.map((house) => {
+        <div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {housePage.items.map((house) => {
             const occPct = house.roomCount > 0 ? Math.round((house.occupiedRooms / house.roomCount) * 100) : 0;
             const isInactive = house.status === "Inactive";
+            const verification = String(house.verificationStatus).toUpperCase();
 
             return (
               <div
                 key={house.id}
-                className={`overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white shadow-soft transition-all hover:border-[#126B57]/30 hover:shadow-card ${
-                  isInactive ? "opacity-60 bg-slate-50" : ""
+                className={`flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-soft transition-all hover:border-[#2563EB]/30 hover:shadow-card ${
+                  isInactive ? "bg-slate-50 [&_img]:grayscale" : ""
                 }`}
               >
-                <div className="relative aspect-[16/8] w-full overflow-hidden bg-slate-100">
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
                   <img
-                    src={house.image || "/assets/properties/garden-mini-house.jpg"}
+                    src={house.image || "/assets/editorial-villa.jpg"}
                     alt={house.name}
+                    loading="lazy"
                     className="h-full w-full object-cover"
                   />
-                  <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                  <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold text-white shadow-sm backdrop-blur-xs ${
-                        house.verificationStatus === "Verified" || house.verificationStatus === "VERIFIED"
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm ${
+                        verification === "VERIFIED"
                           ? "bg-emerald-900/90"
-                          : house.verificationStatus === "Pending" || house.verificationStatus === "PENDING"
+                          : verification === "PENDING"
                           ? "bg-amber-800/90"
-                          : house.verificationStatus === "Rejected" || house.verificationStatus === "REJECTED"
+                          : verification === "REJECTED"
                           ? "bg-red-800/90"
                           : "bg-slate-800/90"
                       }`}
                     >
-                      {house.verificationStatus === "Verified" || house.verificationStatus === "VERIFIED"
-                        ? "✓ Verified"
-                        : house.verificationStatus === "Pending" || house.verificationStatus === "PENDING"
-                        ? "⏳ Pending Verification"
-                        : house.verificationStatus === "Rejected" || house.verificationStatus === "REJECTED"
-                        ? "✕ Rejected"
-                        : "Draft"}
+                      {verification === "VERIFIED"
+                        ? "✓ Đã xác minh"
+                        : verification === "PENDING"
+                        ? "⏳ Chờ xác minh"
+                        : verification === "REJECTED"
+                        ? "✕ Bị từ chối"
+                        : "Nháp"}
                     </span>
                     {isInactive && (
-                      <span className="inline-flex items-center rounded-full bg-slate-700 px-2.5 py-1 text-[10px] font-bold text-white">
-                        Inactive
+                      <span className="inline-flex items-center rounded-full bg-slate-700 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                        Ngừng hoạt động
                       </span>
                     )}
                   </div>
-                  <div className="absolute top-3 right-3">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-[#126B57] shadow-sm">
-                      {house.city || "Việt Nam"}
-                    </span>
-                  </div>
+                  <span className="absolute right-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#2563EB] shadow-sm">
+                    {house.city || "Việt Nam"}
+                  </span>
                 </div>
 
-                <div className="p-6">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-lg font-bold text-[#123B35]">{house.name}</h3>
-                      <p className="text-xs text-[#60758A] mt-1 flex items-center gap-1">
-                        <svg className="h-3.5 w-3.5 text-[#126B57] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-                          <circle cx="12" cy="10" r="3" />
-                        </svg>
-                        <span>
-                          {house.address}
-                          {house.ward ? `, ${house.ward}` : ""}
-                          {house.district ? `, ${house.district}` : ""}
-                          {house.city ? `, ${house.city}` : ""}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {house.description && (
-                    <p className="mt-2.5 text-xs text-slate-600 line-clamp-2">{house.description}</p>
+                <div className="flex flex-1 flex-col p-4">
+                  <h3 className="truncate text-[15px] font-bold text-[#0F172A]" title={house.name}>{house.name}</h3>
+                  <p className="mt-1 flex items-center gap-1 text-[11px] text-[#64748B]" title={[house.address, house.ward, house.district, house.city].filter(Boolean).join(", ")}>
+                    <svg className="h-3 w-3 shrink-0 text-[#2563EB]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span className="truncate">{[house.address, house.ward, house.district].filter(Boolean).join(", ")}</span>
+                  </p>
+                  {verification === "REJECTED" && house.rejectReason ? (
+                    <p className="mt-2 line-clamp-2 rounded-md bg-red-50 px-2 py-1 text-[11px] text-red-700" title={house.rejectReason}>
+                      Lý do từ chối: {house.rejectReason}
+                    </p>
+                  ) : house.description && (
+                    <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{house.description}</p>
                   )}
 
-                  {/* Occupancy Bar */}
-                  <div className="mt-5 rounded-xl bg-[#F8FBF9] p-3.5 border border-slate-100">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#123B35] mb-1.5">
-                      <span>Occupancy: {house.occupiedRooms} / {house.roomCount} Rooms</span>
-                      <span className="text-[#126B57]">{occPct}%</span>
+                  {/* Occupancy */}
+                  <div className="mt-3">
+                    <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#0F172A]">
+                      <span>Đang thuê {house.occupiedRooms}/{house.roomCount} phòng</span>
+                      <span className="text-[#2563EB]">{occPct}%</span>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
-                        className={`h-full rounded-full transition-all ${
-                          occPct > 85 ? "bg-emerald-600" : occPct > 50 ? "bg-blue-600" : "bg-amber-500"
-                        }`}
+                        className={`h-full rounded-full ${occPct > 85 ? "bg-emerald-600" : occPct > 50 ? "bg-blue-600" : "bg-amber-500"}`}
                         style={{ width: `${occPct}%` }}
                       />
                     </div>
                   </div>
 
                   {/* Actions */}
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-[#E1E9E6]">
-                    <div className="flex items-center gap-2">
-                      {isOwnerOrAdmin && (
-                        <>
+                  <div className="mt-auto space-y-2 pt-4">
+                    <Link
+                      to={`/rooms?miniHouseId=${house.id}`}
+                      className="block rounded-lg bg-[#2563EB] px-3 py-2 text-center text-xs font-bold text-white hover:bg-[#1D4ED8]"
+                    >
+                      Xem phòng trọ →
+                    </Link>
+                    {isOwnerOrAdmin && (
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDocsModal(house)}
+                          title="Tài liệu pháp lý & gửi duyệt"
+                          className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-[#2563EB] hover:bg-blue-100"
+                        >
+                          Hồ sơ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(house)}
+                          className="rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Sửa
+                        </button>
+                        {isInactive ? (
                           <button
                             type="button"
-                            onClick={() => openDocsModal(house)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-[#126B57] hover:bg-emerald-100 transition-colors"
+                            onClick={() => handleActivate(house.id)}
+                            disabled={busy}
+                            title="Cho nhà trọ hoạt động trở lại"
+                            className="rounded-lg border border-emerald-200 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
                           >
-                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                              <polyline points="14 2 14 8 20 8" />
-                              <line x1="16" y1="13" x2="8" y2="13" />
-                              <line x1="16" y1="17" x2="8" y2="17" />
-                            </svg>
-                            <span>Tài liệu & Duyệt</span>
+                            Kích hoạt
                           </button>
+                        ) : (
                           <button
                             type="button"
-                            onClick={() => openEditModal(house)}
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                            onClick={() => setConfirmDeleteId(house.id)}
+                            title="Ngừng hoạt động"
+                            className="rounded-lg border border-red-200 px-2 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50"
                           >
-                            Edit
+                            Ngừng
                           </button>
-                          {!isInactive && (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(house.id)}
-                              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
-                            >
-                              Deactivate
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Link
-                        to={`/rooms?miniHouseId=${house.id}`}
-                        className="rounded-full bg-[#126B57] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#0E5A49] transition-all"
-                      >
-                        Manage Rooms →
-                      </Link>
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+        <Pagination state={housePage} unit="nhà trọ" className="mt-2" />
         </div>
       )}
 
@@ -603,18 +670,18 @@ export function MiniHouseManagementPage() {
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
           <div className="relative w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl animate-in fade-in zoom-in-95">
-            <h3 className="text-xl font-bold text-[#123B35]">
-              {editingHouse ? "Edit Mini-House" : "Register New Mini-House"}
+            <h3 className="text-xl font-bold text-[#0F172A]">
+              {editingHouse ? "Sửa thông tin nhà trọ" : "Thêm nhà trọ mới"}
             </h3>
-            <p className="text-xs text-[#60758A] mt-1">
+            <p className="text-xs text-[#64748B] mt-1">
               {editingHouse
-                ? "Update your property details, address, and coordinates."
-                : "Add your building details to start listing rooms and assigning residents."}
+                ? "Cập nhật thông tin, địa chỉ và toạ độ của nhà trọ."
+                : "Nhập thông tin nhà trọ để bắt đầu thêm phòng và xếp cư dân."}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-[#123B35] mb-1">
+                <label className="block text-xs font-bold text-[#0F172A] mb-1">
                   Building Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -622,13 +689,13 @@ export function MiniHouseManagementPage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. SmartLiving Lotus Residence"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                  placeholder="VD: Nhà trọ Hoa Sen"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#123B35] mb-1">
+                <label className="block text-xs font-bold text-[#0F172A] mb-1">
                   Street Address <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -636,38 +703,38 @@ export function MiniHouseManagementPage() {
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="e.g. 56 Nguyen Thi Minh Khai"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                  placeholder="VD: 56 Nguyễn Thị Minh Khai"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Ward</label>
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Phường/Xã</label>
                   <input
                     type="text"
                     value={ward}
                     onChange={(e) => setWard(e.target.value)}
-                    placeholder="e.g. Xuân Khánh"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                    placeholder="VD: Xuân Khánh"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">District</label>
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Quận/Huyện</label>
                   <input
                     type="text"
                     value={district}
                     onChange={(e) => setDistrict(e.target.value)}
-                    placeholder="e.g. Ninh Kiều"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                    placeholder="VD: Ninh Kiều"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">City</label>
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Tỉnh/Thành phố</label>
                   <select
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                   >
                     <option value="Cần Thơ">Cần Thơ</option>
                     <option value="Đà Nẵng">Đà Nẵng</option>
@@ -679,37 +746,37 @@ export function MiniHouseManagementPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Latitude</label>
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Vĩ độ</label>
                   <input
                     type="number"
                     step="0.000001"
                     value={latitude}
                     onChange={(e) => setLatitude(e.target.value)}
-                    placeholder="e.g. 10.0299"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                    placeholder="VD: 10.0299"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#123B35] mb-1">Longitude</label>
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Kinh độ</label>
                   <input
                     type="number"
                     step="0.000001"
                     value={longitude}
                     onChange={(e) => setLongitude(e.target.value)}
-                    placeholder="e.g. 105.7706"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                    placeholder="VD: 105.7706"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#123B35] mb-1">Description</label>
+                <label className="block text-xs font-bold text-[#0F172A] mb-1">Mô tả</label>
                 <textarea
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Key amenities, security systems, parking and solar features..."
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#123B35] focus:border-[#126B57] focus:outline-none"
+                  placeholder="Tiện ích nổi bật, an ninh, chỗ để xe, điện mặt trời…"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                 />
               </div>
 
@@ -720,14 +787,14 @@ export function MiniHouseManagementPage() {
                   onClick={() => setModalOpen(false)}
                   className="rounded-full border border-slate-300 px-5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
                 >
-                  Cancel
+                  Huỷ
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-full bg-[#126B57] px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#0E5A49] transition-all disabled:opacity-50"
+                  className="rounded-full bg-[#2563EB] px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1D4ED8] transition-all disabled:opacity-50"
                 >
-                  {busy ? "Saving..." : editingHouse ? "Update Mini-House" : "Save Mini-House"}
+                  {busy ? "Đang lưu…" : editingHouse ? "Cập nhật nhà trọ" : "Lưu nhà trọ"}
                 </button>
               </div>
             </form>
@@ -744,7 +811,7 @@ export function MiniHouseManagementPage() {
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xl font-bold text-[#123B35]">{docsModalHouse.name}</h3>
+                  <h3 className="text-xl font-bold text-[#0F172A]">{docsModalHouse.name}</h3>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white ${
                       docsModalHouse.verificationStatus === "Verified" || docsModalHouse.verificationStatus === "VERIFIED"
@@ -756,16 +823,21 @@ export function MiniHouseManagementPage() {
                         : "bg-slate-600"
                     }`}
                   >
-                    {docsModalHouse.verificationStatus}
+                    {VERIFICATION_LABEL[verificationOf(docsModalHouse)] ?? docsModalHouse.verificationStatus}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#60758A]">
-                  Tài liệu pháp lý, giấy tờ sở hữu & quy trình phê duyệt toà nhà.
+                <p className="mt-1 text-xs text-[#64748B]">
+                  Tài liệu pháp lý, giấy tờ sở hữu & quy trình phê duyệt nhà trọ.
                 </p>
+                {verificationOf(docsModalHouse) === "REJECTED" && docsModalHouse.rejectReason && (
+                  <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+                    <b>Lý do từ chối:</b> {docsModalHouse.rejectReason}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setDocsModalHouse(null)}
+                onClick={closeDocsModal}
                 className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 ✕
@@ -804,14 +876,14 @@ export function MiniHouseManagementPage() {
                       className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-[#126B57] border border-slate-200">
-                          {doc.kind}
+                        <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-[#2563EB] border border-slate-200">
+                          {DOCUMENT_KIND_LABEL[doc.kind] ?? doc.kind}
                         </span>
                         <a
                           href={doc.fileUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-semibold text-slate-800 hover:text-[#126B57] hover:underline flex items-center gap-1"
+                          className="font-semibold text-slate-800 hover:text-[#2563EB] hover:underline flex items-center gap-1"
                         >
                           <span className="truncate max-w-[240px] sm:max-w-xs">{doc.fileUrl}</span>
                           <svg className="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -824,7 +896,7 @@ export function MiniHouseManagementPage() {
 
                       <button
                         type="button"
-                        disabled={uploadBusy}
+                        disabled={uploadBusy || verificationOf(docsModalHouse) === "PENDING"}
                         onClick={() => handleDeleteDoc(doc.id)}
                         className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
                       >
@@ -836,9 +908,10 @@ export function MiniHouseManagementPage() {
               )}
             </div>
 
-            {/* Upload form */}
+            {/* Upload form (hidden while the file is under review) */}
+            {verificationOf(docsModalHouse) !== "PENDING" && (
             <form onSubmit={handleUploadDoc} className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
-              <h4 className="text-xs font-bold text-[#123B35]">Tải lên tài liệu mới</h4>
+              <h4 className="text-xs font-bold text-[#0F172A]">Tải lên tài liệu mới</h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Loại tài liệu</label>
@@ -868,7 +941,7 @@ export function MiniHouseManagementPage() {
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none"
                     />
                     <label className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0">
-                      Browse
+                      Chọn tệp
                       <input
                         type="file"
                         className="hidden"
@@ -894,17 +967,60 @@ export function MiniHouseManagementPage() {
                 </button>
               </div>
             </form>
+            )}
+
+            {isAdmin && verificationOf(docsModalHouse) === "PENDING" && (
+              <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                <h4 className="text-xs font-bold text-[#0F172A]">Xét duyệt hồ sơ</h4>
+                <p className="mt-1 text-xs text-slate-600">Kiểm tra các tài liệu ở trên rồi duyệt hoặc từ chối. Chủ trọ sẽ nhận được thông báo.</p>
+                {rejecting && (
+                  <textarea
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    maxLength={300}
+                    rows={3}
+                    placeholder="Lý do từ chối (bắt buộc, tối đa 300 ký tự)"
+                    className="mt-3 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-red-100"
+                  />
+                )}
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  {rejecting ? (
+                    <>
+                      <button type="button" disabled={uploadBusy} onClick={() => setRejecting(false)}
+                        className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        Huỷ
+                      </button>
+                      <button type="button" disabled={uploadBusy} onClick={() => handleReview(false)}
+                        className="rounded-full bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">
+                        Xác nhận từ chối
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" disabled={uploadBusy} onClick={() => setRejecting(true)}
+                        className="rounded-full border border-red-200 bg-white px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50">
+                        Từ chối
+                      </button>
+                      <button type="button" disabled={uploadBusy} onClick={() => handleReview(true)}
+                        className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                        Duyệt nhà trọ
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Submit for Verification Action */}
             <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100 pt-5">
               <div className="text-xs text-slate-600">
                 {docsModalHouse.verificationStatus === "Pending" ? (
                   <span className="text-amber-700 font-semibold">
-                    ⏳ Toà nhà đang trong danh sách chờ Admin xét duyệt hồ sơ.
+                    ⏳ {isAdmin ? "Hồ sơ đang chờ bạn xét duyệt." : "Hồ sơ đang chờ quản trị viên xét duyệt. Tài liệu tạm khoá trong thời gian này."}
                   </span>
                 ) : docsModalHouse.verificationStatus === "Verified" ? (
                   <span className="text-emerald-700 font-semibold">
-                    ✓ Toà nhà đã được duyệt chính thức và niêm yết trên hệ thống.
+                    ✓ Nhà trọ đã được duyệt chính thức và niêm yết trên hệ thống.
                   </span>
                 ) : (
                   <span>Yêu cầu tối thiểu 1 tài liệu pháp lý hợp lệ để gửi phê duyệt.</span>
@@ -917,7 +1033,7 @@ export function MiniHouseManagementPage() {
                   type="button"
                   disabled={uploadBusy || docsList.length === 0}
                   onClick={handleSubmitVerification}
-                  className="rounded-full bg-[#126B57] px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#0E5A49] transition-all disabled:opacity-50 shrink-0"
+                  className="rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#1D4ED8] transition-all disabled:opacity-50 shrink-0"
                 >
                   Gửi yêu cầu phê duyệt
                 </button>
@@ -933,9 +1049,9 @@ export function MiniHouseManagementPage() {
       {confirmDeleteId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95">
-            <h3 className="text-base font-bold text-red-600">Xác nhận vô hiệu hoá toà nhà</h3>
+            <h3 className="text-base font-bold text-red-600">Xác nhận vô hiệu hoá nhà trọ</h3>
             <p className="mt-2 text-xs text-slate-600">
-              Bạn có chắc chắn muốn chuyển toà nhà này sang trạng thái ngưng hoạt động? Hành động này sẽ ẩn toà nhà khỏi danh sách cho thuê. Lưu ý: toà nhà chỉ có thể vô hiệu hoá khi không còn phòng đang có người ở.
+              Bạn có chắc chắn muốn chuyển nhà trọ này sang trạng thái ngưng hoạt động? Hành động này sẽ ẩn nhà trọ khỏi danh sách cho thuê. Lưu ý: nhà trọ chỉ có thể vô hiệu hoá khi không còn phòng đang có người ở.
             </p>
 
             <div className="mt-5 flex justify-end gap-3">

@@ -27,7 +27,7 @@ export function ResetPasswordPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const next = {
-      newPassword: validatePassword(password, "new password"),
+      newPassword: validatePassword(password, "mật khẩu mới"),
       confirmPassword: validateConfirmation(password, confirm),
     };
     setErrors(next);
@@ -50,20 +50,20 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell title="Set a new password" subtitle={`For ${email}`}>
+    <AuthShell title="Đặt mật khẩu mới" subtitle={`Cho tài khoản ${email}`}>
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && (
           <Alert>
             {formError.text}{" "}
             {formError.expired && (
               <Link to="/forgot-password" className="font-medium underline">
-                Request a new code
+                Yêu cầu mã mới
               </Link>
             )}
           </Alert>
         )}
         <TextField
-          label="New password"
+          label="Mật khẩu mới"
           name="newPassword"
           type="password"
           autoComplete="new-password"
@@ -75,10 +75,10 @@ export function ResetPasswordPage() {
             if (formError) setFormError(undefined);
           }}
           error={errors.newPassword}
-          hint="At least 8 characters, including letters and numbers."
+          hint="Ít nhất 8 ký tự, gồm cả chữ và số."
         />
         <TextField
-          label="Confirm new password"
+          label="Xác nhận mật khẩu mới"
           name="confirmPassword"
           type="password"
           autoComplete="new-password"
@@ -90,7 +90,7 @@ export function ResetPasswordPage() {
           }}
           error={errors.confirmPassword}
         />
-        <SubmitButton busy={busy}>Reset password</SubmitButton>
+        <SubmitButton busy={busy}>Đặt lại mật khẩu</SubmitButton>
       </form>
     </AuthShell>
   );

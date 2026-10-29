@@ -21,12 +21,7 @@ public sealed class MaintenanceDetailService(
 {
     public async Task<MaintenanceRequestDetailResponse> GetAsync(Actor actor, Guid id, CancellationToken cancellationToken)
     {
-        var scope = await workflow.GetScopeAsync(id, cancellationToken);
-        var assignments = await assignmentRepository.ListForRequestAsync(id, cancellationToken);
-        if (!await CanViewAsync(scope, actor, assignments, cancellationToken))
-        {
-            throw BusinessException.NotFound("maintenance request");
-        }
+        var (scope, assignments) = await EnsureVisibleAsync(actor, id, cancellationToken);
 
         var request = (await requestRepository.FindAsync(r => r.Id == id, cancellationToken))[0];
         var attachments = mapper.Map<List<MaintenanceAttachmentResponse>>(
@@ -51,6 +46,22 @@ public sealed class MaintenanceDetailService(
             ToTimeline(events, attachments),
             assessment is null ? null : mapper.Map<MaintenanceAssessmentResponse>(assessment),
             editable, editable);
+    }
+
+    /// <summary>
+    /// BR-05: the request and its assignments when <paramref name="actor"/> may see it (admin, owner of the Mini-House,
+    /// reporting resident, or a technician who was assigned to it); otherwise NOT_FOUND so its existence is not revealed.
+    /// </summary>
+    public async Task<(MaintenanceRequestScope Scope, IReadOnlyList<MaintenanceAssignmentRow> Assignments)> EnsureVisibleAsync(
+        Actor actor, Guid id, CancellationToken cancellationToken)
+    {
+        var scope = await workflow.GetScopeAsync(id, cancellationToken);
+        var assignments = await assignmentRepository.ListForRequestAsync(id, cancellationToken);
+        if (!await CanViewAsync(scope, actor, assignments, cancellationToken))
+        {
+            throw BusinessException.NotFound("maintenance request");
+        }
+        return (scope, assignments);
     }
 
     private async Task<bool> CanViewAsync(MaintenanceRequestScope scope, Actor actor,

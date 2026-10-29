@@ -18,6 +18,17 @@ public static partial class PaymentRules
     public const int MaxBackdateDays = 365;
     /// <summary>The resident is reminded this many days before the due date.</summary>
     public const int ReminderDays = 3;
+    /// <summary>The owner can remind a resident about the same due at most once in this many hours.</summary>
+    public const int RemindCooldownHours = 24;
+
+    // Receiving bank account of a Mini-House.
+    public const int MinBankNameLength = 2;
+    public const int MaxBankNameLength = 100;
+    public const int MinAccountNumberLength = 6;
+    public const int MaxAccountNumberLength = 20;
+    public const int MinAccountHolderLength = 2;
+    public const int MaxAccountHolderLength = 100;
+    public const int MaxAccountNoteLength = 200;
 
     public static readonly string[] DueStatuses =
     [
@@ -117,6 +128,66 @@ public static partial class PaymentRules
     public static BusinessException DueClosed(MonthlyDue due) => due.Status == MonthlyDueStatus.Cancelled
         ? new BusinessException(ErrorKind.Conflict, "DUE_CANCELLED", "This monthly due has been cancelled.")
         : new BusinessException(ErrorKind.Conflict, "DUE_ALREADY_PAID", "This monthly due is already fully paid.");
+
+    /// <summary>Bank name on one line, e.g. "Vietcombank" or "MB Bank".</summary>
+    public static string BankName(string? value)
+    {
+        var name = Collapse(value) ?? throw Required("bankName", "bank name");
+        return name.Length is >= MinBankNameLength and <= MaxBankNameLength
+            ? name
+            : throw Invalid("bankName", $"The bank name must be {MinBankNameLength}-{MaxBankNameLength} characters.");
+    }
+
+    /// <summary>Account number: digits only (spaces and dots typed for readability are removed).</summary>
+    public static string AccountNumber(string? value)
+    {
+        var raw = value?.Replace(" ", string.Empty, StringComparison.Ordinal).Replace(".", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal);
+        if (string.IsNullOrEmpty(raw))
+        {
+            throw Required("accountNumber", "account number");
+        }
+        return raw.All(char.IsAsciiDigit) && raw.Length is >= MinAccountNumberLength and <= MaxAccountNumberLength
+            ? raw
+            : throw Invalid("accountNumber", $"The account number must be {MinAccountNumberLength}-{MaxAccountNumberLength} digits.");
+    }
+
+    /// <summary>Account holder as the bank prints it: upper case without Vietnamese accents ("Nguyễn Văn A" → "NGUYEN VAN A").</summary>
+    public static string AccountHolder(string? value)
+    {
+        var name = Collapse(value) ?? throw Required("accountHolder", "account holder");
+        var plain = RemoveAccents(name).ToUpperInvariant();
+        if (plain.Length is < MinAccountHolderLength or > MaxAccountHolderLength || !plain.All(c => c is ' ' || char.IsAsciiLetter(c)))
+        {
+            throw Invalid("accountHolder", $"The account holder must be {MinAccountHolderLength}-{MaxAccountHolderLength} letters.");
+        }
+        return plain;
+    }
+
+    public static string? AccountNote(string? value)
+    {
+        var note = Collapse(value);
+        return note is null || note.Length <= MaxAccountNoteLength
+            ? note
+            : throw Invalid("note", $"The note can have at most {MaxAccountNoteLength} characters.");
+    }
+
+    /// <summary>Trims, joins the lines and collapses repeated spaces; null when nothing is left.</summary>
+    private static string? Collapse(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        return string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static string RemoveAccents(string value)
+    {
+        var decomposed = value.Replace('đ', 'd').Replace('Đ', 'D').Normalize(System.Text.NormalizationForm.FormD);
+        return new string(decomposed.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray())
+            .Normalize(System.Text.NormalizationForm.FormC);
+    }
 
     [GeneratedRegex(@"^\d{4}-(0[1-9]|1[0-2])$")]
     private static partial Regex PeriodPattern();

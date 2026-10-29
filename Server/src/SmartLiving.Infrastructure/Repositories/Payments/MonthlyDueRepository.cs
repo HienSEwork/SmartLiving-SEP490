@@ -121,7 +121,7 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
             x.Due.PeriodMonth, x.Due.RentAmount, x.Due.UtilityAmount, x.Due.OtherAmount,
             x.Due.TotalAmount, x.Due.PaidAmount,
             0m,
-            x.Due.DueDate, x.Due.Status, x.Due.UpdatedAt));
+            x.Due.DueDate, x.Due.Status, x.Due.LastRemindedAt, x.Due.UpdatedAt));
 
     private sealed class DueJoin
     {

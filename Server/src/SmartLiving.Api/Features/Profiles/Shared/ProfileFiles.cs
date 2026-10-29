@@ -34,11 +34,11 @@ internal static class ProfileFiles
     {
         if (file is null || file.Length == 0)
         {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", "The file field is required.", "file");
+            throw new BusinessException(ErrorKind.Validation, "MSG02", "Vui lòng chọn tệp.", "file");
         }
         if (file.Length > maxBytes)
         {
-            throw ProfileValidation.Invalid("file", $"The file must be a {rule}.");
+            throw ProfileValidation.Invalid("file", $"Tệp phải là {rule}.");
         }
 
         var buffer = new MemoryStream();
@@ -49,7 +49,7 @@ internal static class ProfileFiles
             if (buffer.Length + read > maxBytes)
             {
                 await buffer.DisposeAsync();
-                throw ProfileValidation.Invalid("file", $"The file must be a {rule}.");
+                throw ProfileValidation.Invalid("file", $"Tệp phải là {rule}.");
             }
             buffer.Write(chunk, 0, read);
         }
@@ -58,7 +58,7 @@ internal static class ProfileFiles
         if (kind is null || !allowed.Contains(kind))
         {
             await buffer.DisposeAsync();
-            throw ProfileValidation.Invalid("file", $"The file must be a {rule}.");
+            throw ProfileValidation.Invalid("file", $"Tệp phải là {rule}.");
         }
         buffer.Position = 0;
         return (buffer, kind);

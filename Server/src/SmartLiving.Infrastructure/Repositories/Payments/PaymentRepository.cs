@@ -54,10 +54,11 @@ public sealed class PaymentRepository(SmartLivingDbContext context)
         return query.Where(_ => false);
     }
 
-    private static IQueryable<PaymentRow> Project(IQueryable<PaymentJoin> query) =>
+    private IQueryable<PaymentRow> Project(IQueryable<PaymentJoin> query) =>
         query.Select(x => new PaymentRow(x.Payment.Id, x.Due.Id, x.Due.PeriodMonth, x.House.Id, x.House.Name,
             x.House.OwnerId, x.Room.RoomCode, x.Resident.FullName, x.Payment.Amount, x.Payment.Method, x.Payment.ReferenceCode,
-            x.Payment.EvidenceUrl, x.Payment.PaidAt, x.Payment.Status, x.Payment.RecordedBy, x.Payment.ConfirmedAt, x.Payment.RejectReason,
+            x.Payment.EvidenceUrl, x.Payment.PaidAt, x.Payment.Status, x.Payment.RecordedBy, x.Payment.ConfirmedAt,
+            Context.Users.Where(u => u.Id == x.Payment.ConfirmedBy).Select(u => u.DisplayName).FirstOrDefault(), x.Payment.RejectReason,
             x.Payment.CreatedAt));
 
     private sealed class PaymentJoin

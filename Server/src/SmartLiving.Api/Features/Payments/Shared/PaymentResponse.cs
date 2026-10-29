@@ -24,10 +24,28 @@ public sealed record DueResponse(
     DateOnly DueDate,
     int DaysOverdue,
     string Status,
-    string TransferNote);
+    string TransferNote,
+    DateTime? LastRemindedAt);
 
-/// <summary>A due with every payment recorded against it (UC-107 detail, result of the payment use cases).</summary>
-public sealed record DueDetailResponse(DueResponse Due, IReadOnlyList<PaymentResponse> Payments);
+/// <summary>
+/// A due with every payment recorded against it (UC-107 detail, result of the payment use cases) and the bank
+/// account of its Mini-House the resident transfers to (null while the owner has not set one).
+/// </summary>
+public sealed record DueDetailResponse(DueResponse Due, IReadOnlyList<PaymentResponse> Payments, PaymentAccountResponse? ReceivingAccount);
+
+/// <summary>Bank account of a Mini-House shown to its residents; <see cref="Configured"/> is false until the owner sets it.</summary>
+public sealed record PaymentAccountResponse(
+    Guid MiniHouseId,
+    string MiniHouseName,
+    bool Configured,
+    string? BankName,
+    string? AccountNumber,
+    string? AccountHolder,
+    string? Note,
+    DateTime? UpdatedAt);
+
+/// <summary>Result of reminding residents about their dues.</summary>
+public sealed record RemindDuesResponse(int RemindedCount, int SkippedCount);
 
 /// <summary>FE-23 UC-110: one payment event. Only confirmed payments count towards the paid amount.</summary>
 public sealed record PaymentResponse(
@@ -46,7 +64,9 @@ public sealed record PaymentResponse(
     DateTime PaidAt,
     string Status,
     DateTime? ConfirmedAt,
-    string? RejectReason);
+    string? ConfirmedByName,
+    string? RejectReason,
+    string? ReceiptNo); // receipt of a confirmed payment, e.g. "PT-20261027-1A2B3C4D"; null otherwise
 
 /// <summary>Result of generating the dues of a billing period.</summary>
 public sealed record GenerateDuesResponse(string PeriodMonth, int CreatedCount, IReadOnlyList<DueResponse> Created, IReadOnlyList<SkippedDueResponse> Skipped);

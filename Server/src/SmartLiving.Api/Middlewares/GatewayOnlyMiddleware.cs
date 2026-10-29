@@ -34,7 +34,7 @@ public sealed class GatewayOnlyMiddleware(RequestDelegate next, GatewayOptions o
         }
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         await context.Response.WriteAsJsonAsync(ErrorResponse.From("GATEWAY_REQUIRED",
-            "Call the SmartLiving API through the API Gateway."));
+            "Vui lòng gọi SmartLiving API thông qua API Gateway."));
     }
 
     private bool IsFromGateway(HttpRequest request)

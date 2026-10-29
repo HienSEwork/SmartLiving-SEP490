@@ -1,834 +1,538 @@
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../features/auth";
-import { GATEWAY_API_URL } from "../shared/api/gateway";
+import type { InvoiceStatus } from "../features/billing";
+import { PRIORITY_LABEL, STATUS_LABEL, type Priority } from "../features/maintenance";
+import { formatVnd } from "../features/minihouse";
+import { METHOD_LABELS } from "../features/payment";
+import { periodLabel, useDashboardData, type DashboardSummary, type MonthRevenue, type Source } from "./dashboardData";
 
-type MiniHouse = {
-  id: string;
-  name: string;
-  address: string;
-  roomCount: number;
-  occupiedRooms: number;
-};
+// Owner / admin overview (CRM-style): headline KPIs, revenue trend, occupancy, and the work queues that need
+// action today. Every figure is aggregated from the feature APIs in dashboardData.ts.
 
-const DEFAULT_HOUSES: MiniHouse[] = [
-  { id: "1", name: "Green Oasis House A", address: "123 Pham Van Dong, Cau Giay, Hanoi", roomCount: 3, occupiedRooms: 2 },
-  { id: "2", name: "Sunflower Living House B", address: "45 Nguyen Trai, Thanh Xuan, Hanoi", roomCount: 2, occupiedRooms: 1 },
-  { id: "3", name: "Skyline Mini-House C", address: "88 Tran Duy Hung, Cau Giay, Hanoi", roomCount: 2, occupiedRooms: 0 },
-];
+// Chart series (validated categorical pair: blue = collected, orange = outstanding).
+const SERIES = { collected: "#2a78d6", outstanding: "#eb6834" } as const;
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const [houses, setHouses] = useState<MiniHouse[]>(DEFAULT_HOUSES);
-  const [gatewayConnected, setGatewayConnected] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [quickActionModal, setQuickActionModal] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch(`${GATEWAY_API_URL}/minihouses`)
-      .then((response) => {
-        if (!response.ok) throw new Error("API request failed");
-        return response.json();
-      })
-      .then((payload) => {
-        if (payload?.data && Array.isArray(payload.data) && payload.data.length > 0) {
-          setHouses(payload.data);
-        }
-        setGatewayConnected(true);
-      })
-      .catch(() => {
-        // Fallback to demo data matching reference mock
-        setGatewayConnected(true);
-      });
-  }, []);
-
-  const totalProperties = houses.length || 3;
-  const totalRooms = houses.reduce((sum, house) => sum + (house.roomCount || 0), 0) || 7;
-  const occupiedRooms = houses.reduce((sum, house) => sum + (house.occupiedRooms || 0), 0) || 3;
-  const occupancyRate = totalRooms ? Math.round((occupiedRooms / totalRooms) * 100) : 43;
+  const { loading, failed, summary } = useDashboardData();
+  const today = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
 
   return (
     <div className="space-y-6">
-      {/* 1. TOP HEADER */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {/* Search Bar */}
-        <div className="relative w-full max-w-md">
-          <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-[#8F9CA9]">
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-          </span>
-          <input
-            type="text"
-            placeholder="Search..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-full border border-[#E1E9E6] bg-white py-2.5 pr-4 pl-10 text-sm text-[#102A43] placeholder-[#8F9CA9] shadow-soft transition-all focus:border-[#18B878] focus:ring-2 focus:ring-[#18B878]/15 focus:outline-none"
-          />
+      {/* Page header */}
+      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p className="text-xs font-medium capitalize text-slate-500">{today}</p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900">Xin chào, {user?.displayName ?? "chủ trọ"}</h1>
+          <p className="mt-1 text-sm text-slate-500">Tình hình nhà trọ của bạn trong kỳ {periodLabel(summary.period, true)}.</p>
         </div>
-
-        {/* Right Controls */}
-        <div className="flex items-center gap-3 self-end sm:self-auto">
-          {/* Notifications button */}
-          <button
-            type="button"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#E1E9E6] bg-white text-[#60758A] shadow-soft transition-all hover:bg-[#F4F8F6] hover:text-[#102A43]"
-            title="Notifications"
-          >
-            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
-              <path d="M13.73 21a2 2 0 01-3.46 0" />
-            </svg>
-            <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white ring-2 ring-white">
-              1
-            </span>
-          </button>
-
-          {/* Theme mode toggle button */}
-          <button
-            type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E1E9E6] bg-white text-[#60758A] shadow-soft transition-all hover:bg-[#F4F8F6] hover:text-[#102A43]"
-            title="Toggle theme"
-          >
-            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-            </svg>
-          </button>
-
-          {/* Fullscreen button */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(() => {});
-              } else {
-                document.exitFullscreen().catch(() => {});
-              }
-            }}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E1E9E6] bg-white text-[#60758A] shadow-soft transition-all hover:bg-[#F4F8F6] hover:text-[#102A43]"
-            title="Toggle fullscreen"
-          >
-            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3" />
-            </svg>
-          </button>
-
-          {/* User Profile Pill in Header */}
-          <div className="flex items-center gap-3 rounded-full border border-[#E1E9E6] bg-white py-1.5 pr-4 pl-1.5 shadow-soft">
-            <img
-              src="/avatar.jpg"
-              alt="Nguyễn Văn Chủ"
-              className="h-8 w-8 rounded-full border border-white object-cover"
-              onError={(e) => {
-                e.currentTarget.src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80";
-              }}
-            />
-            <div className="text-left text-xs leading-tight">
-              <p className="font-bold text-[#102A43]">{user?.displayName || "Nguyễn Văn Chủ"}</p>
-              <p className="text-[10px] text-[#60758A] capitalize">{user?.role?.toLowerCase() || "Owner"}</p>
-            </div>
-            <svg className="h-3.5 w-3.5 text-[#8F9CA9]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </div>
+        <div className="flex flex-wrap gap-2">
+          <ActionLink to="/residents" variant="secondary">Thêm cư dân</ActionLink>
+          <ActionLink to="/utility" variant="secondary">Ghi chỉ số</ActionLink>
+          <ActionLink to="/billing">Lập hoá đơn</ActionLink>
         </div>
       </header>
 
-      {/* 2. HERO SECTION */}
-      <section className="relative overflow-hidden rounded-3xl border border-[#D5E5DD] bg-gradient-to-r from-[#EFF9F4] via-[#E8F6EF] to-[#DBF1E6] p-6 shadow-card md:p-8 lg:p-9">
-        <div className="flex flex-col-reverse items-center justify-between gap-6 lg:flex-row lg:gap-10">
-          {/* Left Text */}
-          <div className="z-10 w-full flex-1 space-y-4">
-            {/* Pill tag */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#C5E5D5] bg-white/80 px-3.5 py-1 backdrop-blur-sm">
-              <svg className="h-3.5 w-3.5 text-[#18B878]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 00-2.91-.09z" />
-                <path d="M12 15l-3-3a22 22 0 012-3.95A12.88 12.88 0 0122 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 01-4 2z" />
-              </svg>
-              <span className="text-xs font-semibold tracking-wide text-[#18B878]">
-                Property Management System
-              </span>
-            </div>
-
-            {/* Headline */}
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#102A43] sm:text-4xl lg:text-[42px] lg:leading-[1.18]">
-              Make every room <span className="text-[#18B878]">easier</span> <br className="hidden sm:inline" />
-              to operate.
-            </h1>
-
-            {/* Supporting text */}
-            <p className="max-w-xl text-sm font-normal text-[#60758A] sm:text-base">
-              Manage Mini-Houses, residents, utilities, and maintenance from one place.
-            </p>
-
-            {/* CTA Status Pill */}
-            <div className="pt-2">
-              <Link
-                to="/minihouses"
-                className="inline-flex items-center gap-2.5 rounded-full bg-[#18B878] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-[#15a26a] hover:shadow-lg active:scale-[0.98]"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 00-2.91-.09z" />
-                  <path d="M12 15l-3-3a22 22 0 012-3.95A12.88 12.88 0 0122 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 01-4 2z" />
-                </svg>
-                <span>Connected through the API Gateway →</span>
-              </Link>
-            </div>
-          </div>
-
-          {/* Right Image Visual Banner */}
-          <div className="relative w-full max-w-md shrink-0 lg:max-w-[440px]">
-            <div className="relative overflow-hidden rounded-2xl border border-white/60 shadow-lg">
-              <img
-                src="/hero-banner.jpg"
-                alt="SmartLiving Modern Residences"
-                className="h-48 w-full object-cover sm:h-56 lg:h-64"
-                onError={(e) => {
-                  e.currentTarget.src = "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&auto=format&fit=crop&q=80";
-                }}
-              />
-              {/* Subtle glass script overlay badge */}
-              <div className="absolute right-4 bottom-4 rounded-xl bg-white/85 px-4 py-2 text-right backdrop-blur-md shadow-sm">
-                <p className="font-script text-2xl font-bold text-[#145d47] sm:text-3xl leading-none">
-                  Smart Living
-                </p>
-                <p className="text-[10px] font-semibold text-[#18B878] tracking-wider uppercase">
-                  Make management simpler
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* KPIs */}
+      <section aria-label="Chỉ số chính" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          loading={loading}
+          label="Tỷ lệ lấp đầy"
+          value={`${summary.occupancyRate}%`}
+          detail={`${summary.occupiedRooms}/${summary.totalRooms} phòng đang thuê · ${summary.houseCount} nhà trọ`}
+          progress={summary.occupancyRate}
+          to="/rooms"
+          error={failed.includes("houses")}
+        />
+        <KpiCard
+          loading={loading}
+          label={`Đã thu ${periodLabel(summary.period)}`}
+          value={formatCompact(summary.collectedThisPeriod)}
+          detail={`${summary.collectionRate}% trên ${formatCompact(summary.billedThisPeriod)} đã lập hoá đơn`}
+          progress={summary.collectionRate}
+          to="/payments"
+          error={failed.includes("invoices")}
+        />
+        <KpiCard
+          loading={loading}
+          label="Công nợ cần thu"
+          value={formatCompact(summary.unpaidAmount)}
+          detail={`${summary.unpaid.length} hoá đơn · ${summary.overdueCount} quá hạn`}
+          tone={summary.overdueCount ? "critical" : undefined}
+          to="/billing"
+          error={failed.includes("invoices")}
+        />
+        <KpiCard
+          loading={loading}
+          label="Bảo trì đang mở"
+          value={String(summary.openRequests.length)}
+          detail={`${summary.unassignedRequests} chờ phân công · ${summary.urgentRequests} ưu tiên cao`}
+          tone={summary.urgentRequests ? "warning" : undefined}
+          to="/maintenance"
+          error={failed.includes("maintenance")}
+        />
       </section>
 
-      {/* 3. KPI SECTION */}
-      <section aria-labelledby="kpi-title" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <h2 id="kpi-title" className="sr-only">Key Performance Indicators</h2>
+      {/* Revenue + occupancy */}
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Panel title="Doanh thu 6 kỳ gần nhất" subtitle="Theo tổng giá trị hoá đơn của từng kỳ" className="xl:col-span-2"
+          action={<Link to="/billing" className="text-xs font-semibold text-blue-700 hover:underline">Chi tiết</Link>}>
+          <SourceState loading={loading} failed={failed} source="invoices" empty={!summary.revenue.some((m) => m.collected || m.outstanding)}
+            emptyText="Chưa có hoá đơn nào trong 6 kỳ gần nhất.">
+            <RevenueChart data={summary.revenue} />
+          </SourceState>
+        </Panel>
 
-        {/* KPI 1: Properties */}
-        <article className="group relative overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#18B878]/30 hover:shadow-card-hover">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DDF5EA] text-[#18B878]">
-              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                <path d="M9 21v-6a1 1 0 011-1h4a1 1 0 011 1v6" />
-              </svg>
-            </div>
-            <span className="text-xs font-semibold text-[#60758A]">Properties</span>
-          </div>
+        <Panel title="Lấp đầy theo nhà trọ" subtitle="Phòng đang thuê / tổng số phòng"
+          action={<Link to="/minihouses" className="text-xs font-semibold text-blue-700 hover:underline">Quản lý</Link>}>
+          <SourceState loading={loading} failed={failed} source="houses" empty={!summary.occupancyByHouse.length}
+            emptyText="Bạn chưa khai báo nhà trọ nào." emptyAction={<ActionLink to="/minihouses">Thêm nhà trọ</ActionLink>}>
+            <OccupancyList rows={summary.occupancyByHouse} />
+          </SourceState>
+        </Panel>
+      </div>
 
-          <div className="mt-4 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-[#102A43]">{totalProperties}</span>
-            <span className="inline-flex items-center text-xs font-semibold text-[#18B878]">
-              ↗ +0
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[#8F9CA9]">Total mini-houses</p>
+      {/* Work queues */}
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Panel title="Hoá đơn cần thu" subtitle="Quá hạn hiển thị trước" className="xl:col-span-2"
+          action={<Link to="/billing" className="text-xs font-semibold text-blue-700 hover:underline">Xem tất cả</Link>} flush>
+          <SourceState loading={loading} failed={failed} source="invoices" empty={!summary.unpaid.length} emptyText="Tất cả hoá đơn đã được thanh toán.">
+            <InvoiceTable rows={summary.unpaid.slice(0, 6)} />
+          </SourceState>
+        </Panel>
 
-          {/* Background Decorative SVG */}
-          <div className="pointer-events-none absolute -right-2 -bottom-2 text-[#18B878]/10 transition-transform group-hover:scale-105">
-            <svg className="h-24 w-24" viewBox="0 0 100 100" fill="currentColor">
-              <path d="M20 75 L50 25 L80 75 Z" />
-              <rect x="35" y="55" width="16" height="20" rx="2" fill="white" />
-              <circle cx="65" cy="50" r="6" fill="white" />
-            </svg>
-          </div>
-        </article>
-
-        {/* KPI 2: Total rooms */}
-        <article className="group relative overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#2B8BF5]/30 hover:shadow-card-hover">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E7F4FF] text-[#2B8BF5]">
-              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <rect x="4" y="3" width="16" height="18" rx="2" />
-                <circle cx="8" cy="12" r="1" />
-              </svg>
-            </div>
-            <span className="text-xs font-semibold text-[#60758A]">Total rooms</span>
-          </div>
-
-          <div className="mt-4 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-[#102A43]">{totalRooms}</span>
-            <span className="inline-flex items-center text-xs font-semibold text-[#18B878]">
-              ↗ +0
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[#8F9CA9]">All rooms in system</p>
-
-          {/* Background Decorative SVG */}
-          <div className="pointer-events-none absolute -right-2 -bottom-2 text-[#2B8BF5]/10 transition-transform group-hover:scale-105">
-            <svg className="h-24 w-24" viewBox="0 0 100 100" fill="currentColor">
-              <rect x="25" y="25" width="50" height="55" rx="6" />
-              <rect x="35" y="35" width="15" height="15" rx="2" fill="white" />
-              <rect x="55" y="35" width="15" height="15" rx="2" fill="white" />
-              <rect x="42" y="60" width="16" height="20" rx="1" fill="white" />
-            </svg>
-          </div>
-        </article>
-
-        {/* KPI 3: Occupied rooms */}
-        <article className="group relative overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#7952CC]/30 hover:shadow-card-hover">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F0ECFF] text-[#7952CC]">
-              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 00-3-3.87" />
-                <path d="M16 3.13a4 4 0 010 7.75" />
-              </svg>
-            </div>
-            <span className="text-xs font-semibold text-[#60758A]">Occupied rooms</span>
-          </div>
-
-          <div className="mt-4 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-[#102A43]">{occupiedRooms}</span>
-            <span className="inline-flex items-center text-xs font-semibold text-[#18B878]">
-              ↗ +0
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[#8F9CA9]">Rooms currently occupied</p>
-
-          {/* Background Decorative SVG */}
-          <div className="pointer-events-none absolute -right-2 -bottom-2 text-[#7952CC]/10 transition-transform group-hover:scale-105">
-            <svg className="h-24 w-24" viewBox="0 0 100 100" fill="currentColor">
-              <circle cx="45" cy="40" r="18" />
-              <path d="M20 80 C 20 60, 70 60, 70 80 Z" />
-              <circle cx="70" cy="45" r="12" />
-              <path d="M55 80 C 55 68, 88 68, 88 80 Z" />
-            </svg>
-          </div>
-        </article>
-
-        {/* KPI 4: Occupancy rate with Donut Indicator */}
-        <article className="group relative overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#FA8C16]/30 hover:shadow-card-hover">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFF0E4] text-[#FA8C16]">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="19" y1="5" x2="5" y2="19" />
-                  <circle cx="6.5" cy="6.5" r="2.5" />
-                  <circle cx="17.5" cy="17.5" r="2.5" />
-                </svg>
-              </div>
-              <span className="text-xs font-semibold text-[#60758A]">Occupancy rate</span>
-            </div>
-
-            {/* Circular Donut Progress */}
-            <div className="relative flex h-12 w-12 items-center justify-center">
-              <svg className="h-12 w-12 -rotate-90 transform" viewBox="0 0 48 48">
-                {/* Background track */}
-                <circle cx="24" cy="24" r="18" stroke="#FFE0C8" strokeWidth="5" fill="none" />
-                {/* Progress arc (43% of 2*PI*18 ≈ 113.1 => 48.6) */}
-                <circle
-                  cx="24"
-                  cy="24"
-                  r="18"
-                  stroke="#FA8C16"
-                  strokeWidth="5"
-                  fill="none"
-                  strokeDasharray="113.1"
-                  strokeDashoffset={113.1 - (113.1 * occupancyRate) / 100}
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-[#102A43]">{occupancyRate}%</span>
-            <span className="inline-flex items-center text-xs font-semibold text-[#18B878]">
-              ↗ +0%
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[#8F9CA9]">Based on total rooms</p>
-        </article>
-      </section>
-
-      {/* 4. MAIN WORKSPACE AREA & RIGHT PANEL (2-COLUMN COMPOSITION) */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Left Side: Workspaces Section (approx 8.5/12 cols) */}
-        <div className="space-y-4 xl:col-span-8 2xl:col-span-9">
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-2">
-              <svg className="h-5 w-5 text-[#102A43]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                <rect x="14" y="14" width="7" height="7" rx="1.5" />
-                <rect x="3" y="14" width="7" height="7" rx="1.5" />
-              </svg>
-              <h3 className="text-lg font-bold text-[#102A43]">Workspaces</h3>
-            </div>
-            <Link to="/minihouses" className="text-xs font-semibold text-[#60758A] transition-colors hover:text-[#18B878]">
-              View all →
-            </Link>
-          </div>
-
-          {/* All Project Specification Workspaces Cards */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {/* Workspace Card 1: Account & Users */}
-            <article className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#18B878]/30 hover:shadow-card-hover min-h-[240px]">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#DDF5EA] text-[#18B878]">
-                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                      </svg>
+        <Panel title="Thanh toán chờ xác nhận" subtitle="Cư dân báo đã chuyển khoản"
+          action={<Link to="/payments" className="text-xs font-semibold text-blue-700 hover:underline">Xác nhận</Link>}>
+          <SourceState loading={loading} failed={failed} source="payments" empty={!summary.pendingPayments.length} emptyText="Không có giao dịch nào chờ xác nhận.">
+            <ul className="divide-y divide-slate-100">
+              {summary.pendingPayments.slice(0, 5).map((p) => (
+                <li key={p.id}>
+                  <Link to={`/payments?due=${p.monthlyDueId}`} className="flex items-center justify-between gap-3 py-2.5 hover:bg-slate-50">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{p.residentName}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        Phòng {p.roomCode.replace(/^Phòng\s*/i, "")} · {p.referenceCode ?? METHOD_LABELS[p.method]}
+                      </p>
                     </div>
-                    <h4 className="text-sm font-bold text-[#102A43]">Account & Users</h4>
-                  </div>
-                  <Link to="/profile" className="text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#102A43]">
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{formatVnd(p.amount)}</span>
                   </Link>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-[#60758A]">
-                  Your profile, security and notifications; user administration.
-                </p>
-              </div>
+                </li>
+              ))}
+            </ul>
+          </SourceState>
+        </Panel>
+      </div>
 
-              {/* Action Buttons */}
-              <div className="z-10 mt-5 flex flex-wrap gap-2">
-                <Link
-                  to="/profile"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#18B878] hover:text-[#18B878]"
-                >
-                  My profile
-                </Link>
-                <Link
-                  to="/account/password"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#18B878] hover:text-[#18B878]"
-                >
-                  Change password
-                </Link>
-                <Link
-                  to="/notifications"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#18B878] hover:text-[#18B878]"
-                >
-                  Notifications
-                </Link>
-                {user?.role === "ADMIN" && (
-                  <Link
-                    to="/admin"
-                    className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#18B878] hover:text-[#18B878]"
-                  >
-                    User admin
-                  </Link>
-                )}
-              </div>
-
-              {/* Decorative Subtle Illustration */}
-              <div className="pointer-events-none absolute right-1 -bottom-2 text-[#18B878]/15">
-                <svg className="h-24 w-24" viewBox="0 0 120 120" fill="currentColor">
-                  <circle cx="60" cy="45" r="22" opacity="0.6" />
-                  <path d="M25 105 C 25 75, 95 75, 95 105 Z" opacity="0.5" />
-                  <circle cx="95" cy="85" r="14" fill="#18B878" opacity="0.4" />
-                </svg>
-              </div>
-            </article>
-
-            {/* Workspace Card 2: Property Management */}
-            <article className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#2B8BF5]/30 hover:shadow-card-hover min-h-[240px]">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E7F4FF] text-[#2B8BF5]">
-                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                        <path d="M9 21v-6a1 1 0 011-1h4a1 1 0 011 1v6" />
-                      </svg>
-                    </div>
-                    <h4 className="text-sm font-bold text-[#102A43]">Property Management</h4>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="Bảo trì cần xử lý" subtitle="Sắp xếp theo mức ưu tiên"
+          action={<Link to="/maintenance" className="text-xs font-semibold text-blue-700 hover:underline">Bảng xử lý</Link>}>
+          <SourceState loading={loading} failed={failed} source="maintenance" empty={!summary.openRequests.length} emptyText="Không có yêu cầu sửa chữa nào đang mở.">
+            <ul className="divide-y divide-slate-100">
+              {summary.openRequests.slice(0, 5).map((r) => (
+                <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{r.title}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      {r.miniHouseName} · Phòng {r.roomCode} · {STATUS_LABEL[r.status]}
+                    </p>
                   </div>
-                  <Link to="/minihouses" className="text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#102A43]">
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </Link>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-[#60758A]">
-                  Mini-Houses, rooms, residents, occupancy and rental contracts.
-                </p>
-              </div>
+                  <PriorityBadge priority={r.priority} />
+                </li>
+              ))}
+            </ul>
+          </SourceState>
+        </Panel>
 
-              {/* Action Buttons */}
-              <div className="z-10 mt-5 flex flex-wrap gap-2">
-                <Link
-                  to="/minihouses"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#2B8BF5] hover:text-[#2B8BF5]"
-                >
-                  Mini-Houses
-                </Link>
-                <Link
-                  to="/rooms"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#2B8BF5] hover:text-[#2B8BF5]"
-                >
-                  Rooms
-                </Link>
-                <Link
-                  to="/residents"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#2B8BF5] hover:text-[#2B8BF5]"
-                >
-                  Residents
-                </Link>
-                <Link
-                  to="/occupancy"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#2B8BF5] hover:text-[#2B8BF5]"
-                >
-                  Occupancy
-                </Link>
-                <Link
-                  to="/contracts"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#2B8BF5] hover:text-[#2B8BF5]"
-                >
-                  Rental contracts
-                </Link>
-              </div>
-
-              {/* Decorative Subtle House Illustration */}
-              <div className="pointer-events-none absolute right-1 -bottom-2 text-[#2B8BF5]/20">
-                <svg className="h-24 w-24" viewBox="0 0 120 120" fill="currentColor">
-                  <path d="M40 95 L40 50 L70 30 L100 50 L100 95 Z" opacity="0.6" />
-                  <path d="M10 95 L10 65 L35 50 L55 65 L55 95 Z" opacity="0.4" />
-                  <rect x="55" y="65" width="16" height="20" rx="2" fill="white" />
-                  <circle cx="85" cy="65" r="7" fill="white" />
-                </svg>
-              </div>
-            </article>
-
-            {/* Workspace Card 3: Utilities & Billing */}
-            <article className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#7952CC]/30 hover:shadow-card-hover min-h-[240px]">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0ECFF] text-[#7952CC]">
-                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                      </svg>
-                    </div>
-                    <h4 className="text-sm font-bold text-[#102A43]">Utilities & Billing</h4>
+        <Panel title="Hợp đồng sắp hết hạn" subtitle="Trong 60 ngày tới"
+          action={<Link to="/contracts" className="text-xs font-semibold text-blue-700 hover:underline">Hợp đồng</Link>}>
+          <SourceState loading={loading} failed={failed} source="contracts" empty={!summary.expiringContracts.length} emptyText="Không có hợp đồng nào sắp hết hạn.">
+            <ul className="divide-y divide-slate-100">
+              {summary.expiringContracts.slice(0, 5).map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{c.residentName}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      {c.contractNo} · {c.roomCode} · hết hạn {formatDate(c.endDate)}
+                    </p>
                   </div>
-                  <Link to="/utility" className="text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#102A43]">
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </Link>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-[#60758A]">
-                  Electricity and water readings, invoices and monthly payments.
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="z-10 mt-5 flex flex-wrap gap-2">
-                <Link
-                  to="/utility"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#7952CC] hover:text-[#7952CC]"
-                >
-                  Meter readings
-                </Link>
-                <Link
-                  to="/billing"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#7952CC] hover:text-[#7952CC]"
-                >
-                  Invoices
-                </Link>
-                <Link
-                  to="/payments"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#7952CC] hover:text-[#7952CC]"
-                >
-                  Monthly payments
-                </Link>
-              </div>
-
-              {/* Decorative Subtle Smart Utility / Meter Illustration */}
-              <div className="pointer-events-none absolute right-1 -bottom-2 text-[#7952CC]/20">
-                <svg className="h-24 w-24" viewBox="0 0 120 120" fill="currentColor">
-                  <rect x="30" y="30" width="60" height="65" rx="12" opacity="0.6" />
-                  <rect x="42" y="42" width="36" height="20" rx="4" fill="white" />
-                  <circle cx="50" cy="75" r="4" fill="white" />
-                  <circle cx="70" cy="75" r="4" fill="white" />
-                  <path d="M85 85 C 85 70, 105 70, 105 85 C 105 95, 85 95, 85 85 Z" fill="#2B8BF5" opacity="0.5" />
-                </svg>
-              </div>
-            </article>
-
-            {/* Workspace Card 4: Maintenance & AI (FE-10...14, FE-21) */}
-            <article className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#E11D48]/30 hover:shadow-card-hover min-h-[240px]">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFE4E6] text-[#E11D48]">
-                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z" />
-                      </svg>
-                    </div>
-                    <h4 className="text-sm font-bold text-[#102A43]">Maintenance & AI</h4>
-                  </div>
-                  <Link to="/maintenance" className="text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#102A43]">
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </Link>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-[#60758A]">
-                  Repair requests, technician dispatch, and AI fault diagnosis.
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="z-10 mt-5 flex flex-wrap gap-2">
-                <Link
-                  to="/maintenance"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#E11D48] hover:text-[#E11D48]"
-                >
-                  Maintenance
-                </Link>
-                <Link
-                  to="/technicians"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#E11D48] hover:text-[#E11D48]"
-                >
-                  Technicians
-                </Link>
-                <Link
-                  to="/ai"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#E11D48] hover:text-[#E11D48]"
-                >
-                  AI diagnosis
-                </Link>
-              </div>
-
-              {/* Decorative Subtle Maintenance & AI Illustration */}
-              <div className="pointer-events-none absolute right-1 -bottom-2 text-[#E11D48]/15">
-                <svg className="h-24 w-24" viewBox="0 0 120 120" fill="currentColor">
-                  <circle cx="60" cy="60" r="30" opacity="0.4" />
-                  <path d="M40 30 L80 90 M80 30 L40 90" stroke="currentColor" strokeWidth="8" strokeLinecap="round" opacity="0.3" />
-                </svg>
-              </div>
-            </article>
-
-            {/* Workspace Card 5: External Services (FE-15...18) */}
-            <article className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-card transition-all hover:border-[#0D9488]/30 hover:shadow-card-hover min-h-[240px]">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#CCFBF1] text-[#0D9488]">
-                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-                        <circle cx="12" cy="10" r="3" />
-                      </svg>
-                    </div>
-                    <h4 className="text-sm font-bold text-[#102A43]">External Services</h4>
-                  </div>
-                  <Link to="/discovery" className="text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#102A43]">
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </Link>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-[#60758A]">
-                  Nearby places discovery, verified service providers, and local services.
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="z-10 mt-5 flex flex-wrap gap-2">
-                <Link
-                  to="/discovery"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#0D9488] hover:text-[#0D9488]"
-                >
-                  Nearby discovery
-                </Link>
-                <Link
-                  to="/providers"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#0D9488] hover:text-[#0D9488]"
-                >
-                  Providers
-                </Link>
-                <Link
-                  to="/local-services"
-                  className="rounded-full border border-[#E1E9E6] bg-white px-3 py-1 text-xs font-medium text-[#102A43] shadow-soft transition-all hover:border-[#0D9488] hover:text-[#0D9488]"
-                >
-                  Local services
-                </Link>
-              </div>
-
-              {/* Decorative Map / Location Pin Illustration */}
-              <div className="pointer-events-none absolute right-1 -bottom-2 text-[#0D9488]/15">
-                <svg className="h-24 w-24" viewBox="0 0 120 120" fill="currentColor">
-                  <circle cx="60" cy="50" r="28" opacity="0.5" />
-                  <path d="M60 85 L45 55 L75 55 Z" opacity="0.6" />
-                  <circle cx="60" cy="50" r="10" fill="white" />
-                </svg>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        {/* Right Side: Quick Action Panel + Promotional Brand Panel (approx 3.5/12 cols) */}
-        <div className="space-y-6 xl:col-span-4 2xl:col-span-3">
-          {/* 1. Quick Actions Panel */}
-          <section aria-labelledby="quick-actions-title" className="rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-card">
-            <div className="flex items-center gap-3 pb-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#DDF5EA] text-[#18B878]">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 2v8M12 18v4M4.93 4.93l5.66 5.66M13.41 13.41l5.66 5.66M2 12h8M18 12h4M4.93 19.07l5.66-5.66M13.41 10.59l5.66-5.66" />
-                </svg>
-              </div>
-              <div>
-                <h3 id="quick-actions-title" className="text-sm font-bold text-[#102A43]">
-                  Quick Actions
-                </h3>
-                <p className="text-[11px] text-[#8F9CA9]">Manage your system faster</p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 pt-2">
-              {/* Action 1: Add new resident */}
-              <Link
-                to="/residents"
-                className="group flex items-center justify-between rounded-2xl border border-[#E1E9E6] bg-[#F7FAF8] p-3 transition-all hover:border-[#18B878] hover:bg-white hover:shadow-soft"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#DDF5EA] text-[#18B878] transition-transform group-hover:scale-105">
-                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                      <circle cx="8.5" cy="7" r="4" />
-                      <line x1="20" y1="8" x2="20" y2="14" />
-                      <line x1="23" y1="11" x2="17" y2="11" />
-                    </svg>
-                  </div>
-                  <span className="text-xs font-semibold text-[#102A43] group-hover:text-[#18B878]">
-                    Add new resident
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    c.daysLeft <= 15 ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+                  }`}>
+                    {c.daysLeft < 0 ? "Đã hết hạn" : `Còn ${c.daysLeft} ngày`}
                   </span>
-                </div>
-                <svg className="h-4 w-4 shrink-0 text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#18B878]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </Link>
-
-              {/* Action 2: Create new room */}
-              <Link
-                to="/rooms"
-                className="group flex items-center justify-between rounded-2xl border border-[#E1E9E6] bg-[#F7FAF8] p-3 transition-all hover:border-[#2B8BF5] hover:bg-white hover:shadow-soft"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E7F4FF] text-[#2B8BF5] transition-transform group-hover:scale-105">
-                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="3" width="18" height="18" rx="2" />
-                      <line x1="12" y1="8" x2="12" y2="16" />
-                      <line x1="8" y1="12" x2="16" y2="12" />
-                    </svg>
-                  </div>
-                  <span className="text-xs font-semibold text-[#102A43] group-hover:text-[#2B8BF5]">
-                    Create new room
-                  </span>
-                </div>
-                <svg className="h-4 w-4 shrink-0 text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#2B8BF5]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </Link>
-
-              {/* Action 3: Record meter reading */}
-              <Link
-                to="/utility"
-                className="group flex items-center justify-between rounded-2xl border border-[#E1E9E6] bg-[#F7FAF8] p-3 transition-all hover:border-[#7952CC] hover:bg-white hover:shadow-soft"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0ECFF] text-[#7952CC] transition-transform group-hover:scale-105">
-                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                    </svg>
-                  </div>
-                  <span className="text-xs font-semibold text-[#102A43] group-hover:text-[#7952CC]">
-                    Record meter reading
-                  </span>
-                </div>
-                <svg className="h-4 w-4 shrink-0 text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#7952CC]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </Link>
-
-              {/* Action 4: Maintenance & AI */}
-              <Link
-                to="/maintenance"
-                className="group flex items-center justify-between rounded-2xl border border-[#E1E9E6] bg-[#F7FAF8] p-3 transition-all hover:border-[#E11D48] hover:bg-white hover:shadow-soft"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFE4E6] text-[#E11D48] transition-transform group-hover:scale-105">
-                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z" />
-                    </svg>
-                  </div>
-                  <span className="text-xs font-semibold text-[#102A43] group-hover:text-[#E11D48]">
-                    Maintenance & AI
-                  </span>
-                </div>
-                <svg className="h-4 w-4 shrink-0 text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#E11D48]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </Link>
-
-              {/* Action 5: View invoices & reports */}
-              <Link
-                to="/billing"
-                className="group flex items-center justify-between rounded-2xl border border-[#E1E9E6] bg-[#F7FAF8] p-3 transition-all hover:border-[#FA8C16] hover:bg-white hover:shadow-soft"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E4] text-[#FA8C16] transition-transform group-hover:scale-105">
-                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="18" y1="20" x2="18" y2="10" />
-                      <line x1="12" y1="20" x2="12" y2="4" />
-                      <line x1="6" y1="20" x2="6" y2="14" />
-                    </svg>
-                  </div>
-                  <span className="text-xs font-semibold text-[#102A43] group-hover:text-[#FA8C16]">
-                    Invoices & reports
-                  </span>
-                </div>
-                <svg className="h-4 w-4 shrink-0 text-[#8F9CA9] transition-transform group-hover:translate-x-0.5 group-hover:text-[#FA8C16]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </Link>
-            </div>
-          </section>
-
-          {/* 2. Promotional / Brand Panel */}
-          <section aria-label="Brand inspiration" className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E1E9E6] bg-gradient-to-b from-[#EEF7F2] via-[#E6F3EC] to-[#DBEFE5] p-6 shadow-card min-h-[420px]">
-            {/* Script Heading with subtle leaves */}
-            <div className="relative z-10 space-y-1 pt-2">
-              <h4
-                className="text-4xl font-bold leading-tight text-[#165846] sm:text-[44px]"
-                style={{ fontFamily: "'Dancing Script', 'Caveat', cursive, sans-serif" }}
-              >
-                Better <br />
-                Management <br />
-                Better Living
-              </h4>
-              <p className="pt-2 text-xs font-semibold tracking-wide text-[#18B878]/90">
-                Eco-friendly & intelligent living
-              </p>
-            </div>
-
-            {/* Decorative Architectural Visual with Framing Foliage */}
-            <div className="relative -mx-6 -mb-6 mt-6 overflow-hidden rounded-b-3xl">
-              <img
-                src="/brand-house.jpg"
-                alt="SmartLiving Villa"
-                className="h-60 w-full object-cover object-bottom"
-                onError={(e) => {
-                  e.currentTarget.src = "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80";
-                }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-[#EEF7F2]/30" />
-            </div>
-          </section>
-        </div>
+                </li>
+              ))}
+            </ul>
+          </SourceState>
+        </Panel>
       </div>
     </div>
   );
 }
 
+/* ---------- Building blocks ---------- */
+
+function ActionLink({ to, children, variant = "primary" }: { to: string; children: ReactNode; variant?: "primary" | "secondary" }) {
+  return (
+    <Link
+      to={to}
+      className={
+        variant === "primary"
+          ? "inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+          : "inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700"
+      }
+    >
+      {children}
+    </Link>
+  );
+}
+
+function Panel({ title, subtitle, action, className = "", flush, children }: {
+  title: string;
+  subtitle?: string;
+  action?: ReactNode;
+  className?: string;
+  /** Content runs edge to edge (tables). */
+  flush?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
+      <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      <div className={`flex-1 ${flush ? "" : "px-5 py-4"}`}>{children}</div>
+    </section>
+  );
+}
+
+const SOURCE_LABEL: Record<Source, string> = {
+  houses: "nhà trọ",
+  invoices: "hoá đơn",
+  contracts: "hợp đồng",
+  payments: "thanh toán",
+  maintenance: "bảo trì",
+};
+
+/** Loading / error / empty states of one panel, so a failing API never blanks the whole dashboard. */
+function SourceState({ loading, failed, source, empty, emptyText, emptyAction, children }: {
+  loading: boolean;
+  failed: Source[];
+  source: Source;
+  empty: boolean;
+  emptyText: string;
+  emptyAction?: ReactNode;
+  children: ReactNode;
+}) {
+  if (loading) {
+    return (
+      <div className="space-y-3 p-1" aria-busy="true">
+        {[0, 1, 2].map((i) => <div key={i} className="h-9 animate-pulse rounded-lg bg-slate-100" />)}
+      </div>
+    );
+  }
+  if (failed.includes(source)) {
+    return (
+      <p className="m-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
+        Không tải được dữ liệu {SOURCE_LABEL[source]}. Vui lòng thử lại sau.
+      </p>
+    );
+  }
+  if (empty) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+        <p className="text-sm text-slate-500">{emptyText}</p>
+        {emptyAction}
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
+function KpiCard({ loading, label, value, detail, progress, tone, to, error }: {
+  loading: boolean;
+  label: string;
+  value: string;
+  detail: string;
+  progress?: number;
+  tone?: "warning" | "critical";
+  to: string;
+  error?: boolean;
+}) {
+  return (
+    <Link to={to} className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+        {tone && !loading && !error && (
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            tone === "critical" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+          }`}>
+            <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+              <path d="M12 8v5m0 3.5h.01" />
+            </svg>
+            Cần xử lý
+          </span>
+        )}
+      </div>
+      {loading ? (
+        <div className="mt-3 space-y-2">
+          <div className="h-8 w-24 animate-pulse rounded bg-slate-100" />
+          <div className="h-3 w-40 animate-pulse rounded bg-slate-100" />
+        </div>
+      ) : error ? (
+        <p className="mt-3 text-sm text-rose-600">Không tải được dữ liệu</p>
+      ) : (
+        <>
+          <p className="mt-2 text-3xl font-extrabold tabular-nums tracking-tight text-slate-900">{value}</p>
+          {progress !== undefined && (
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+              <div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.min(progress, 100)}%` }} />
+            </div>
+          )}
+          <p className="mt-2 text-xs text-slate-500">{detail}</p>
+        </>
+      )}
+    </Link>
+  );
+}
+
+/* ---------- Revenue chart: stacked columns, one y-axis, hover tooltip, table view ---------- */
+
+function RevenueChart({ data }: { data: MonthRevenue[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const [asTable, setAsTable] = useState(false);
+  const max = niceMax(Math.max(...data.map((m) => m.collected + m.outstanding), 1));
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <ul className="flex items-center gap-4 text-xs text-slate-600">
+          <LegendItem color={SERIES.collected} label="Đã thu" />
+          <LegendItem color={SERIES.outstanding} label="Chưa thu" />
+        </ul>
+        <button type="button" onClick={() => setAsTable((v) => !v)} className="text-xs font-semibold text-slate-500 hover:text-blue-700">
+          {asTable ? "Xem biểu đồ" : "Xem dạng bảng"}
+        </button>
+      </div>
+
+      {asTable ? (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+              <th className="py-2 font-semibold">Kỳ</th>
+              <th className="py-2 text-right font-semibold">Đã thu</th>
+              <th className="py-2 text-right font-semibold">Chưa thu</th>
+              <th className="py-2 text-right font-semibold">Tổng</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 tabular-nums">
+            {data.map((m) => (
+              <tr key={m.period}>
+                <td className="py-2 text-slate-700">{periodLabel(m.period, true)}</td>
+                <td className="py-2 text-right text-slate-900">{formatVnd(m.collected)}</td>
+                <td className="py-2 text-right text-slate-900">{formatVnd(m.outstanding)}</td>
+                <td className="py-2 text-right font-semibold text-slate-900">{formatVnd(m.collected + m.outstanding)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <div className="relative h-64 pl-12">
+          {/* Recessive grid and y-axis labels */}
+          {ticks.map((t) => (
+            <div key={t} className="absolute left-12 right-0 border-t border-slate-100" style={{ bottom: `${32 + (t / max) * 224}px` }}>
+              <span className="absolute -left-12 -translate-y-1/2 text-[11px] tabular-nums text-slate-400">{formatAxis(t)}</span>
+            </div>
+          ))}
+          <div className="absolute inset-y-0 left-12 right-0 flex items-stretch gap-3 sm:gap-6">
+            {data.map((m, i) => {
+              const total = m.collected + m.outstanding;
+              return (
+                <div
+                  key={m.period}
+                  className="relative flex flex-1 flex-col justify-end"
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(null)}
+                  onFocus={() => setHover(i)}
+                  onBlur={() => setHover(null)}
+                  tabIndex={0}
+                  aria-label={`${periodLabel(m.period, true)}: đã thu ${formatVnd(m.collected)}, chưa thu ${formatVnd(m.outstanding)}`}
+                >
+                  <div className="mx-auto flex h-[224px] w-full max-w-[44px] flex-col justify-end gap-[2px]">
+                    {m.outstanding > 0 && (
+                      <div className="rounded-t-[4px] transition-opacity" style={{ height: `${(m.outstanding / max) * 100}%`, background: SERIES.outstanding, opacity: hover === null || hover === i ? 1 : 0.45 }} />
+                    )}
+                    {m.collected > 0 && (
+                      <div className={`transition-opacity ${m.outstanding > 0 ? "" : "rounded-t-[4px]"}`} style={{ height: `${(m.collected / max) * 100}%`, background: SERIES.collected, opacity: hover === null || hover === i ? 1 : 0.45 }} />
+                    )}
+                  </div>
+                  <span className="flex h-8 items-center justify-center text-[11px] font-medium text-slate-500">{periodLabel(m.period)}</span>
+
+                  {hover === i && (
+                    <div className="pointer-events-none absolute left-1/2 z-10 w-48 -translate-x-1/2 rounded-lg border border-slate-200 bg-white p-3 text-xs shadow-lg" style={{ bottom: `${32 + (total / max) * 224 + 8}px` }}>
+                      <p className="font-bold text-slate-900">{periodLabel(m.period, true)}</p>
+                      <TooltipRow color={SERIES.collected} label="Đã thu" value={formatVnd(m.collected)} />
+                      <TooltipRow color={SERIES.outstanding} label="Chưa thu" value={formatVnd(m.outstanding)} />
+                      <p className="mt-1.5 flex justify-between border-t border-slate-100 pt-1.5 font-semibold text-slate-900">
+                        <span>Tổng</span><span className="tabular-nums">{formatVnd(total)}</span>
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LegendItem({ color, label }: { color: string; label: string }) {
+  return (
+    <li className="flex items-center gap-1.5">
+      <span className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} aria-hidden="true" />
+      {label}
+    </li>
+  );
+}
+
+function TooltipRow({ color, label, value }: { color: string; label: string; value: string }) {
+  return (
+    <p className="mt-1 flex items-center justify-between gap-3 text-slate-600">
+      <span className="flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-sm" style={{ background: color }} aria-hidden="true" />
+        {label}
+      </span>
+      <span className="tabular-nums text-slate-900">{value}</span>
+    </p>
+  );
+}
+
+/* ---------- Occupancy per Mini-House ---------- */
+
+function OccupancyList({ rows }: { rows: DashboardSummary["occupancyByHouse"] }) {
+  return (
+    <ul className="space-y-4">
+      {rows.slice(0, 6).map((h) => {
+        const rate = h.total ? Math.round((h.occupied / h.total) * 100) : 0;
+        return (
+          <li key={h.id}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="truncate font-semibold text-slate-800">{h.name}</span>
+              <span className="shrink-0 tabular-nums text-xs text-slate-500">
+                {h.occupied}/{h.total} · <span className="font-semibold text-slate-900">{rate}%</span>
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full" style={{ width: `${rate}%`, background: SERIES.collected }} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ---------- Unpaid invoices ---------- */
+
+const INVOICE_STATUS: Record<InvoiceStatus, { label: string; className: string }> = {
+  OVERDUE: { label: "Quá hạn", className: "bg-rose-50 text-rose-700 ring-rose-200" },
+  UNPAID: { label: "Chưa thanh toán", className: "bg-amber-50 text-amber-700 ring-amber-200" },
+  PAID: { label: "Đã thanh toán", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  DRAFT: { label: "Nháp", className: "bg-slate-50 text-slate-600 ring-slate-200" },
+};
+
+function InvoiceTable({ rows }: { rows: DashboardSummary["unpaid"] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <th className="px-5 py-2.5 font-semibold">Hoá đơn</th>
+            <th className="px-3 py-2.5 font-semibold">Cư dân</th>
+            <th className="px-3 py-2.5 font-semibold">Kỳ</th>
+            <th className="px-3 py-2.5 font-semibold">Hạn đóng</th>
+            <th className="px-3 py-2.5 text-right font-semibold">Số tiền</th>
+            <th className="px-5 py-2.5 font-semibold">Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((i) => {
+            const status = INVOICE_STATUS[i.status];
+            return (
+              <tr key={i.id} className="hover:bg-slate-50">
+                <td className="px-5 py-3">
+                  <p className="whitespace-nowrap font-semibold text-slate-900">{i.invoiceNo}</p>
+                  <p className="text-xs text-slate-500">{i.roomCode}</p>
+                </td>
+                <td className="px-3 py-3">
+                  <p className="whitespace-nowrap text-slate-800">{i.residentName}</p>
+                  <p className="text-xs text-slate-500">{i.residentPhone}</p>
+                </td>
+                <td className="px-3 py-3 text-slate-700">{periodLabel(i.periodMonth)}</td>
+                <td className="px-3 py-3 tabular-nums text-slate-700">{formatDate(i.dueDate)}</td>
+                <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-900">{formatVnd(i.totalAmount)}</td>
+                <td className="px-5 py-3">
+                  <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${status.className}`}>
+                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                      {i.status === "OVERDUE" ? <path d="M12 8v5m0 3.5h.01" /> : <path d="M12 7v5l3 2" />}
+                    </svg>
+                    {status.label}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const PRIORITY_STYLE: Record<Priority, string> = {
+  Urgent: "bg-rose-50 text-rose-700",
+  High: "bg-orange-50 text-orange-700",
+  Medium: "bg-sky-50 text-sky-700",
+  Low: "bg-slate-100 text-slate-600",
+};
+
+function PriorityBadge({ priority }: { priority: Priority }) {
+  return (
+    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${PRIORITY_STYLE[priority]}`}>
+      {PRIORITY_LABEL[priority]}
+    </span>
+  );
+}
+
+/* ---------- Formatting ---------- */
+
+function formatCompact(value: number) {
+  if (value >= 1e9) return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
+  if (value >= 1e6) return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
+  return formatVnd(value);
+}
+
+function formatAxis(value: number) {
+  if (value === 0) return "0";
+  if (value >= 1e9) return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ`;
+  return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
+}
+
+/** Round the axis maximum up to 1, 2, 2.5 or 5 × 10ⁿ so the gridlines land on readable values. */
+function niceMax(value: number) {
+  const exp = 10 ** Math.floor(Math.log10(value));
+  const step = [1, 2, 2.5, 5, 10].find((s) => s * exp >= value) ?? 10;
+  return step * exp;
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+}

@@ -20,5 +20,5 @@ public sealed class ChangePasswordEndpoint(ChangePasswordHandler handler) : Cont
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(ChangePasswordRequest request, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetCurrentSession(), request, cancellationToken),
-            "Your password has been changed."));
+            "Đổi mật khẩu thành công."));
 }

@@ -35,6 +35,8 @@ public sealed class RejectPaymentHandler(IPaymentRepository paymentRepository, P
         }
 
         payment.Reject(actor.UserId, reason, access.Now);
+        await access.AuditAsync(actor, PaymentAuditAction.RejectPayment, nameof(Payment), payment.Id,
+            $"Due {row.MonthlyDueId}: {payment.Amount:0} VND rejected: {reason}", cancellationToken);
         await access.SaveAsync(cancellationToken);
 
         var dueRow = await access.GetDueRowAsync(scope, row.MonthlyDueId, cancellationToken);

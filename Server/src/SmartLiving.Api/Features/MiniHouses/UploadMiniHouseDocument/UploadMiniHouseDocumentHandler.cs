@@ -31,7 +31,8 @@ public sealed class UploadMiniHouseDocumentHandler(
         bool isAdmin,
         CancellationToken cancellationToken)
     {
-        await access.GetManagedHouseAsync(miniHouseId, actorId, isAdmin, cancellationToken);
+        var house = await access.GetManagedHouseAsync(miniHouseId, actorId, isAdmin, cancellationToken);
+        MiniHouseAccessService.EnsureDocumentsEditable(house);
 
         if (string.IsNullOrWhiteSpace(kind) || !ValidKinds.TryGetValue(kind.Trim(), out var normalizedKind))
         {

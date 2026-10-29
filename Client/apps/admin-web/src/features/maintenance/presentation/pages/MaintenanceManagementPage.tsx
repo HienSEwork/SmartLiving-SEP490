@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
+  MSG01,
   PRIORITY_LABEL,
   STATUS_LABEL,
   categoryLabel,
@@ -31,6 +32,7 @@ import {
   inputClass,
   useMaintenanceApi,
 } from "../components/ui";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "board" | "all";
 const ACTIVE: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
@@ -57,6 +59,16 @@ export function MaintenanceManagementPage() {
   const [search, setSearch] = useState("");
 
   const [detailId, setDetailId] = useState<string | null>(null);
+  // `?request=<id>` (e.g. from a notification link) opens that request's detail directly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRequest = searchParams.get("request");
+  useEffect(() => {
+    if (linkedRequest) setDetailId(linkedRequest);
+  }, [linkedRequest]);
+  const closeDetail = () => {
+    setDetailId(null);
+    if (linkedRequest) setSearchParams({}, { replace: true });
+  };
   const [reloadKey, setReloadKey] = useState(0);
   const [assignTarget, setAssignTarget] = useState<RequestSummary | null>(null);
   const [reassignTarget, setReassignTarget] = useState<RequestDetail | null>(null);
@@ -115,6 +127,7 @@ export function MaintenanceManagementPage() {
   }, [requests, status, search]);
 
   const rows = tab === "board" ? board : requests && filtered;
+  const rowPage = usePagination(rows ?? [], 15);
 
   return (
     <div className="space-y-6">
@@ -160,9 +173,9 @@ export function MaintenanceManagementPage() {
 
         {tab === "board" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="text-[11px] font-bold text-[#60758A]">Mini-House
+            <label className="text-[11px] font-bold text-[#60758A]">Nhà trọ
               <select className={inputClass} value={miniHouseId} onChange={(e) => setMiniHouseId(e.target.value)}>
-                <option value="">Tất cả Mini-House</option>
+                <option value="">Tất cả nhà trọ</option>
                 {miniHouses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
@@ -209,10 +222,11 @@ export function MaintenanceManagementPage() {
           <Loading />
         ) : rows.length === 0 ? (
           <EmptyState
-            title={tab === "board" ? "Không có yêu cầu nào đang chờ phân công" : "Không có yêu cầu phù hợp"}
-            hint={tab === "board" ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
+            title={tab === "board" && !miniHouseId && !boardPriority ? "Không có yêu cầu nào đang chờ phân công" : MSG01}
+            hint={tab === "board" && !miniHouseId && !boardPriority ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
@@ -227,7 +241,7 @@ export function MaintenanceManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {rows.map((r) => (
+                {rowPage.items.map((r) => (
                   <tr key={r.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(r.id)}>
                     <td className="px-4 py-3">
                       <div className="font-mono font-bold text-[#102A43]">{r.requestNo}</div>
@@ -237,6 +251,9 @@ export function MaintenanceManagementPage() {
                     <td className="max-w-xs px-4 py-3">
                       <div className="font-bold text-[#102A43]">{r.title}</div>
                       <div className="text-[11px] text-[#60758A]">{categoryLabel(r.category)} • {r.residentName}</div>
+                      <div className={`mt-0.5 text-[10px] font-semibold ${r.reportImageCount > 0 ? "text-[#126B57]" : "text-[#8C9BA8]"}`}>
+                        {r.reportImageCount > 0 ? `${r.reportImageCount} ảnh đính kèm • bấm để xem` : "Không có ảnh"}
+                      </div>
                     </td>
                     <td className="px-4 py-3"><PriorityBadge priority={r.priority} /></td>
                     <td className="px-4 py-3">
@@ -258,6 +275,8 @@ export function MaintenanceManagementPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={rowPage} unit="yêu cầu" />
+          </>
         )}
       </Card>
 
@@ -265,7 +284,7 @@ export function MaintenanceManagementPage() {
         <RequestDetailDrawer
           load={() => api.getRequest(detailId)}
           reloadKey={reloadKey}
-          onClose={() => setDetailId(null)}
+          onClose={closeDetail}
           actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} />}
         />
       )}
@@ -299,7 +318,7 @@ export function MaintenanceManagementPage() {
         <ReasonModal
           danger
           title="Huỷ phân công"
-          subtitle={`${cancelTarget.requestNo} sẽ quay về “Chờ phân công” và ${cancelTarget.currentAssignment.technicianName} được thông báo.`}
+          subtitle={`${cancelTarget.requestNo} sẽ quay về “Chờ phân công”; ${cancelTarget.currentAssignment.technicianName} và cư dân được thông báo.`}
           label="Lý do huỷ phân công"
           confirmText="Huỷ phân công"
           onClose={() => setCancelTarget(null)}
@@ -333,6 +352,7 @@ function toSummary(d: RequestDetail): RequestSummary {
     miniHouseId: d.location.miniHouseId, miniHouseName: d.location.miniHouseName, residentName: d.resident.fullName,
     category: d.category, title: d.title, priority: d.priority, status: d.status, technicianId: null,
     technicianName: null, createdAt: d.createdAt, updatedAt: d.updatedAt, completedAt: d.completedAt,
+    reportImageCount: d.attachments.filter((a) => a.stage === "Report").length,
   };
 }
 

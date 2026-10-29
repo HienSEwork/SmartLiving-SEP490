@@ -144,5 +144,5 @@ export function useAuth(): AuthContextValue {
 }
 
 export function errorMessage(error: unknown): string {
-  return error instanceof AuthError ? error.message : "An unexpected error occurred. Please try again later.";
+  return error instanceof AuthError ? error.message : "Đã có lỗi xảy ra. Vui lòng thử lại sau.";
 }

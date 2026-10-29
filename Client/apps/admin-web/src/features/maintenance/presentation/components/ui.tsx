@@ -400,8 +400,13 @@ export function InfoGrid({ items }: { items: { label: string; value: ReactNode }
 }
 
 // ------------------------------------------------------------------ images
-/** File picker for repair photos with client-side checks matching the API (JPEG/PNG/WebP, ≤ 5 MB, ≤ 5 files). */
-export function ImagePicker({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+/**
+ * File picker for repair photos with client-side checks matching the API (JPEG/PNG/WebP, ≤ 5 MB, ≤ 5 files).
+ * `max` lowers the limit when photos are already stored (UC-48).
+ */
+export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
+  files: File[]; onChange: (files: File[]) => void; max?: number;
+}) {
   const [error, setError] = useState<string | null>(null);
   const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
@@ -415,8 +420,8 @@ export function ImagePicker({ files, onChange }: { files: File[]; onChange: (fil
       return;
     }
     const next = [...files, ...picked];
-    if (next.length > IMAGE_RULES.maxFiles) {
-      setError(`Tối đa ${IMAGE_RULES.maxFiles} ảnh.`);
+    if (next.length > max) {
+      setError(max < IMAGE_RULES.maxFiles ? `Chỉ có thể thêm ${max} ảnh nữa (tối đa ${IMAGE_RULES.maxFiles} ảnh).` : `Tối đa ${max} ảnh.`);
       return;
     }
     setError(null);
@@ -439,7 +444,7 @@ export function ImagePicker({ files, onChange }: { files: File[]; onChange: (fil
             </button>
           </div>
         ))}
-        {files.length < IMAGE_RULES.maxFiles && (
+        {files.length < max && (
           <label className="flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#18B878] bg-[#F4F8F6] text-[10px] font-bold text-[#126B57] hover:bg-[#DDF5EA]">
             <Icon path={ICONS.plus} className="h-4 w-4" />
             Thêm ảnh
@@ -464,9 +469,84 @@ export function ImagePicker({ files, onChange }: { files: File[]; onChange: (fil
 
 const STAGE_LABEL: Record<Attachment["stage"], string> = { Report: "Ảnh báo hỏng", Before: "Ảnh tiến độ", After: "Ảnh nghiệm thu" };
 
-/** Stored photos are private files (no public URL yet), so they are listed rather than displayed. */
-export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
+/** Object URL of a private request photo, loaded with the bearer token and released on unmount. */
+function useAttachmentUrl(requestId: string, attachmentId: string) {
+  const api = useMaintenanceApi();
+  const [state, setState] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false });
+  useEffect(() => {
+    let url: string | null = null;
+    let cancelled = false;
+    setState({ url: null, failed: false });
+    api.attachmentBlob(requestId, attachmentId)
+      .then((blob) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        setState({ url, failed: false });
+      })
+      .catch(() => !cancelled && setState({ url: null, failed: true }));
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [api, requestId, attachmentId]);
+  return state;
+}
+
+/** Thumbnail of a stored photo (UC-47); `onOpen` receives the loaded image URL. */
+export function AttachmentThumb({ requestId, attachment, onOpen, dimmed, children }: {
+  requestId: string;
+  attachment: Attachment;
+  onOpen?: (url: string) => void;
+  dimmed?: boolean;
+  children?: ReactNode;
+}) {
+  const { url, failed } = useAttachmentUrl(requestId, attachment.id);
+  return (
+    <div
+      className={`relative h-20 w-20 overflow-hidden rounded-xl border border-[#D5E5DD] bg-[#F4F8F6] ${dimmed ? "opacity-40 grayscale" : ""}`}
+      title={`${STAGE_LABEL[attachment.stage]} • ${formatDateTime(attachment.uploadedAt)}`}
+    >
+      {url ? (
+        <button type="button" className="h-full w-full" onClick={() => onOpen?.(url)} aria-label="Xem ảnh lớn">
+          <img src={url} alt={STAGE_LABEL[attachment.stage]} className="h-full w-full object-cover" />
+        </button>
+      ) : (
+        <span className="flex h-full w-full items-center justify-center p-1 text-center text-[10px] text-[#8C9BA8]">
+          {failed ? "Không tải được ảnh" : <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#18B878] border-t-transparent" />}
+        </span>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** Full-size view of a photo; click anywhere to close. */
+export function ImageLightbox({ url, onClose }: { url: string | null; onClose: () => void }) {
+  if (!url) return null;
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-6" onMouseDown={onClose} role="dialog" aria-modal="true">
+      <img src={url} alt="Ảnh sự cố" className="max-h-full max-w-full rounded-2xl shadow-2xl" />
+    </div>
+  );
+}
+
+/**
+ * Photos of a request. With `requestId` they are displayed (loaded through the API with the bearer token);
+ * without it they are only listed.
+ */
+export function AttachmentList({ attachments, requestId }: { attachments: Attachment[]; requestId?: string }) {
+  const [preview, setPreview] = useState<string | null>(null);
   if (attachments.length === 0) return <p className="text-xs italic text-[#8C9BA8]">Không có ảnh đính kèm.</p>;
+  if (requestId) {
+    return (
+      <>
+        <div className="flex flex-wrap gap-2">
+          {attachments.map((a) => <AttachmentThumb key={a.id} requestId={requestId} attachment={a} onOpen={setPreview} />)}
+        </div>
+        <ImageLightbox url={preview} onClose={() => setPreview(null)} />
+      </>
+    );
+  }
   return (
     <ul className="flex flex-wrap gap-2">
       {attachments.map((a) => (
@@ -498,7 +578,8 @@ export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary |
 }
 
 // ------------------------------------------------------------------ timeline (BR-36)
-export function Timeline({ events }: { events: TimelineEvent[] }) {
+/** `requestId` lets the photos of each entry be displayed (see {@link AttachmentList}). */
+export function Timeline({ events, requestId }: { events: TimelineEvent[]; requestId?: string }) {
   if (events.length === 0) return <p className="text-xs italic text-[#8C9BA8]">Chưa có hoạt động nào.</p>;
   return (
     <ol className="relative space-y-4 border-l-2 border-[#DDF5EA] pl-5">
@@ -517,7 +598,7 @@ export function Timeline({ events }: { events: TimelineEvent[] }) {
               )}
             </div>
             {e.note && <p className="mt-1.5 whitespace-pre-line rounded-lg bg-[#F8FAF9] p-2 text-[#102A43]">{e.note}</p>}
-            {e.attachments.length > 0 && <div className="mt-2"><AttachmentList attachments={e.attachments} /></div>}
+            {e.attachments.length > 0 && <div className="mt-2"><AttachmentList attachments={e.attachments} requestId={requestId} /></div>}
           </div>
         </li>
       ))}

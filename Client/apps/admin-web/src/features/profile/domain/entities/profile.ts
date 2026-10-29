@@ -31,6 +31,35 @@ export interface IdentityDocument {
   status: IdentityDocStatus;
   uploadedAt: string;
   reviewedAt: string | null;
+  /** A replacement ID card (second one on) that the managing owner verifies. */
+  requiresReview: boolean;
+  rejectReason: string | null;
+}
+
+/** Owner: a resident's replacement ID card to verify, with the card it replaces. */
+export interface IdentityReview {
+  id: string;
+  residentName: string;
+  residentPhone: string | null;
+  status: IdentityDocStatus;
+  uploadedAt: string;
+  reviewedAt: string | null;
+  rejectReason: string | null;
+  previousDocumentId: string | null;
+  previousUploadedAt: string | null;
+}
+
+/** Same limits as IdentityReviewService on the server. */
+export const IDENTITY_REJECT_REASON = { min: 5, max: 300 } as const;
+
+/** Status shown to the resident: replacement ID cards wait for, then show, the owner's decision. */
+export function identityStatusLabel(doc: Pick<IdentityDocument, "status" | "requiresReview">): string {
+  if (doc.requiresReview) {
+    if (doc.status === "Uploaded") return "Chờ chủ trọ xác minh";
+    if (doc.status === "Reviewed") return "Chủ trọ đã xác minh";
+    return "Bị chủ trọ từ chối";
+  }
+  return DOC_STATUS_LABELS[doc.status] ?? doc.status;
 }
 
 export const GENDER_LABELS: Record<Gender, string> = { Male: "Nam", Female: "Nữ", Other: "Khác" };
@@ -105,8 +134,8 @@ export function validateProfile(input: UpdateProfileInput, today = new Date()): 
 
   const addr = collapseSpaces(input.address);
   if (addr) {
-    if (addr.length < address.min || addr.length > address.max) errors.address = `Địa chỉ phải từ ${address.min} đến ${address.max} ký tự.`;
-    else if (/[<>]/.test(addr)) errors.address = "Địa chỉ không được chứa ký tự < hoặc >.";
+    if (addr.length < address.min || addr.length > address.max) errors.address = `Địa chỉ thường trú phải từ ${address.min} đến ${address.max} ký tự.`;
+    else if (/[<>]/.test(addr)) errors.address = "Địa chỉ thường trú không được chứa ký tự < hoặc >.";
   }
   return errors;
 }

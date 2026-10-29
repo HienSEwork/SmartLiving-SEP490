@@ -21,4 +21,18 @@ public sealed record IdentityDocumentResponse(
     string DocType,
     string Status,
     DateTime UploadedAt,
-    DateTime? ReviewedAt);
+    DateTime? ReviewedAt,
+    bool RequiresReview,
+    string? RejectReason);
+
+/// <summary>A resident's replacement ID card for the owner to verify, with the card it replaces.</summary>
+public sealed record IdentityReviewResponse(
+    Guid Id,
+    string ResidentName,
+    string? ResidentPhone,
+    string Status,
+    DateTime UploadedAt,
+    DateTime? ReviewedAt,
+    string? RejectReason,
+    Guid? PreviousDocumentId,
+    DateTime? PreviousUploadedAt);

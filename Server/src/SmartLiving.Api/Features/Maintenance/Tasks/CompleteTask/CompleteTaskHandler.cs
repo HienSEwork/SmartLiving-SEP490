@@ -11,6 +11,10 @@ public sealed class CompleteTaskHandler(
     private const string Success = "Success";
     private const string Failed = "Failed";
 
+    /// <exception cref="BusinessException">
+    /// MSG02/MSG03 invalid input (BR-35: result, and a reason for a failed outcome), TASK_NOT_ASSIGNED_TO_YOU,
+    /// TASK_CLOSED, TASK_NOT_ACCEPTED or INVALID_STATUS (BR-34).
+    /// </exception>
     public async Task<MaintenanceTaskDetailResponse> HandleAsync(Actor actor, Guid taskId,
         CompleteTaskRequest request, IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
     {
@@ -21,8 +25,7 @@ public sealed class CompleteTaskHandler(
         var failureReason = succeeded
             ? null
             : MaintenanceRules.Required(request.FailureReason, "failureReason", "failure reason", 500);
-        var materialCost = ValidCost(request.MaterialCost, "materialCost");
-        var laborCost = ValidCost(request.LaborCost, "laborCost");
+        var materialAdvance = ValidCost(request.MaterialCost, "materialCost");
         MaintenanceRules.ValidateImages(images, "images");
 
         var row = await tasks.GetMyTaskAsync(actor, taskId, cancellationToken);
@@ -34,7 +37,7 @@ public sealed class CompleteTaskHandler(
 
         var now = workflow.Now;
         var from = entity.Status;
-        task.Finish(succeeded, result, failureReason, materialCost, laborCost, now);
+        task.Finish(succeeded, result, failureReason, materialAdvance, now);
         assignment.Close(AssignmentStatus.Completed, now);
         entity.Complete(now);
         var entry = await workflow.AddEventAsync(entity, assignment.Id,
@@ -42,11 +45,13 @@ public sealed class CompleteTaskHandler(
             succeeded ? result : $"{result}. Lý do: {failureReason}", actor.UserId, cancellationToken);
         await workflow.StoreImagesAsync(images, entity.Id, AttachmentStage.After, actor.UserId, entry.Id, cancellationToken);
 
+        await workflow.SaveAsync(cancellationToken);
+
+        // CR12 (AC-05): notify only once the result is committed; a failure is only logged.
         var title = succeeded ? "Yêu cầu sửa chữa đã hoàn thành" : "Sửa chữa không thành công";
         var message = $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}: {(succeeded ? result : failureReason)}";
-        await workflow.NotifyAsync(scope.OwnerId, title, message, entity.Id, cancellationToken);
-        await workflow.NotifyAsync(scope.ResidentUserId, title, message, entity.Id, cancellationToken);
-        await workflow.SaveAsync(cancellationToken);
+        await workflow.DeliverAsync(entity.Id, [new(scope.OwnerId, title, message), new(scope.ResidentUserId, title, message)],
+            cancellationToken);
 
         return await tasks.ReloadAsync(taskId, cancellationToken);
     }

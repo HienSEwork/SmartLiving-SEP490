@@ -26,6 +26,7 @@ public sealed class ListMiniHousesEndpoint(ListMiniHousesHandler handler) : Cont
     {
         var actorId = User.Identity?.IsAuthenticated == true ? User.GetUserId() : Guid.Empty;
         var isAdmin = User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Admin);
+        var isOwner = User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Owner);
 
         var list = await handler.HandleAsync(
             ownerId,
@@ -33,7 +34,7 @@ public sealed class ListMiniHousesEndpoint(ListMiniHousesHandler handler) : Cont
             district,
             search,
             status,
-            myHouses,
+            myHouses == true || isOwner,
             actorId,
             isAdmin,
             cancellationToken);

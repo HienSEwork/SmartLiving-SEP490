@@ -12,9 +12,13 @@ public sealed class MaintenanceAssessmentConfiguration : IEntityTypeConfiguratio
         {
             t.HasCheckConstraint("CK_MaintenanceAssessments_CostParty", ModelConstraints.In("CostParty", CostParty.Owner, CostParty.Resident, CostParty.Shared));
             t.HasCheckConstraint("CK_MaintenanceAssessments_Cost", "TotalCost >= 0 AND ResidentShare >= 0 AND ResidentShare <= TotalCost");
+            t.HasCheckConstraint("CK_MaintenanceAssessments_Breakdown",
+                "(MaterialCost IS NULL AND LaborCost IS NULL) OR (MaterialCost >= 0 AND LaborCost >= 0 AND TotalCost = MaterialCost + LaborCost)");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.CostParty).HasMaxLength(10).IsRequired();
+        builder.Property(x => x.MaterialCost).HasPrecision(18, 2);
+        builder.Property(x => x.LaborCost).HasPrecision(18, 2);
         builder.Property(x => x.TotalCost).HasPrecision(18, 2);
         builder.Property(x => x.ResidentShare).HasPrecision(18, 2);
         builder.Property(x => x.Note).HasMaxLength(300);

@@ -91,7 +91,7 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
 
       <section>
         <SectionTitle>Ảnh báo hỏng</SectionTitle>
-        <AttachmentList attachments={report} />
+        <AttachmentList attachments={report} requestId={detail.id} />
       </section>
 
       <section>
@@ -138,6 +138,12 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
           <InfoGrid
             items={[
               { label: "Bên chịu chi phí", value: COST_PARTY_LABEL[detail.assessment.costParty] },
+              ...(detail.assessment.materialCost != null && detail.assessment.laborCost != null
+                ? [
+                    { label: "Tiền vật tư (đã duyệt)", value: formatMoney(detail.assessment.materialCost) },
+                    { label: "Tiền công thợ", value: formatMoney(detail.assessment.laborCost) },
+                  ]
+                : []),
               { label: "Tổng chi phí", value: formatMoney(detail.assessment.totalCost) },
               { label: "Cư dân chịu", value: formatMoney(detail.assessment.residentShare) },
               { label: "Đánh giá lúc", value: formatDateTime(detail.assessment.assessedAt) },
@@ -149,7 +155,7 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
 
       <section>
         <SectionTitle>Dòng thời gian xử lý</SectionTitle>
-        <Timeline events={detail.timeline} />
+        <Timeline events={detail.timeline} requestId={detail.id} />
       </section>
     </>
   );
@@ -176,7 +182,8 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
           <div className="font-bold text-[#102A43]">Kết quả: {assignment.result}</div>
           {assignment.failureReason && <div className="mt-0.5 text-rose-700">Lý do: {assignment.failureReason}</div>}
           <div className="mt-1 text-[11px] text-[#60758A]">
-            Vật tư {formatMoney(assignment.materialCost)} • Nhân công {formatMoney(assignment.laborCost)} • Hoàn thành {formatDateTime(assignment.completedAt)}
+            Vật tư KTV đã ứng {assignment.materialCost != null ? formatMoney(assignment.materialCost) : "không khai"}
+            {assignment.laborCost != null && <> • Nhân công {formatMoney(assignment.laborCost)}</>} • Hoàn thành {formatDateTime(assignment.completedAt)}
           </div>
         </div>
       )}

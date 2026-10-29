@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { AiDiagnosisItem, AiTriageScenario } from "../../domain/entities/ai";
 import { fetchAiDiagnoses, SAMPLE_SCENARIOS } from "../../data/datasources/aiApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function AiDiagnosisPage() {
   const [logs, setLogs] = useState<AiDiagnosisItem[]>([]);
+  const logPage = usePagination(logs, 10);
   const [loading, setLoading] = useState(true);
   const [selectedScenario, setSelectedScenario] = useState<AiTriageScenario>(SAMPLE_SCENARIOS[0]);
   const [customSymptom, setCustomSymptom] = useState("");
@@ -124,7 +126,7 @@ export function AiDiagnosisPage() {
               <h2 className="text-base font-bold text-[#102A43]">Chọn Tình huống Sự cố hoặc Nhập mô tả</h2>
             </div>
             <p className="mt-1 text-xs text-[#60758A]">
-              Mô phỏng chẩn đoán thực tế trên các dòng thiết bị Mini-House
+              Mô phỏng chẩn đoán thực tế trên các thiết bị trong nhà trọ
             </p>
           </div>
 
@@ -301,7 +303,7 @@ export function AiDiagnosisPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E1E9E6]">
-              {logs.map((log) => (
+              {logPage.items.map((log) => (
                 <tr key={log.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                   <td className="py-3 px-4 text-[#60758A] font-mono">{log.createdAt}</td>
                   <td className="py-3 px-4">
@@ -321,6 +323,7 @@ export function AiDiagnosisPage() {
             </tbody>
           </table>
         </div>
+        <Pagination state={logPage} unit="lượt chẩn đoán" />
       </div>
     </div>
   );

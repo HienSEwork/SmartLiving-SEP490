@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   actionUrl,
@@ -15,7 +15,9 @@ import {
   type NotificationType,
 } from "../../domain/entities/notification";
 import { notificationApi, NotificationApiError, type MiniHouseOption } from "../../data/datasources/notificationApi";
-import { notifyNotificationsChanged } from "../useUnreadNotificationCount";
+import { NOTIFICATIONS_CHANGED_EVENT, notifyNotificationsChanged } from "../useUnreadNotificationCount";
+import { OPEN_NOTIFICATION_PARAM } from "../NewNotificationToaster";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "inbox" | "preferences" | "announce";
 type Toast = { kind: "success" | "error"; text: string };
@@ -117,6 +119,25 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
     void load();
   }, [load]);
 
+  // A new notification popped up (or one was read elsewhere): show the current inbox.
+  useEffect(() => {
+    const onChanged = () => void load();
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChanged);
+  }, [load]);
+
+  // `?open=<id>` (from a pop-up) opens that notification's detail once the inbox is loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = searchParams.get(OPEN_NOTIFICATION_PARAM);
+  useEffect(() => {
+    if (!openId || !items) return;
+    const item = items.find((n) => n.id === openId);
+    setSearchParams({}, { replace: true });
+    if (item) openDetail(item);
+    // openDetail is recreated each render; the effect only reacts to a new link or a loaded inbox.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, items]);
+
   const replace = (updated: NotificationItem) =>
     setItems((current) => current?.map((n) => (n.id === updated.id ? updated : n)) ?? null);
 
@@ -157,6 +178,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
     () => (items ?? []).filter((n) => (typeFilter === "ALL" || n.type === typeFilter) && (!unreadOnly || !n.isRead)),
     [items, typeFilter, unreadOnly],
   );
+  const notificationPage = usePagination(filtered, 10);
 
   if (loadError) {
     return (
@@ -209,8 +231,9 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
           <p className="text-sm font-semibold text-[#102A43]">Không có thông báo nào.</p>
         </div>
       ) : (
+        <>
         <ul className="space-y-3">
-          {filtered.map((item) => (
+          {notificationPage.items.map((item) => (
             <li
               key={item.id}
               role="button"
@@ -249,6 +272,8 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
             </li>
           ))}
         </ul>
+        <Pagination state={notificationPage} unit="thông báo" />
+        </>
       )}
 
       {selected && <NotificationDetail item={selected} onClose={() => setSelectedId(null)} />}
@@ -258,7 +283,8 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
 
 /** Full content of one notification (the caller marks it read when it is opened). */
 function NotificationDetail({ item, onClose }: { item: NotificationItem; onClose: () => void }) {
-  const link = actionUrl(item);
+  const { user } = useAuth();
+  const link = actionUrl(item, user?.role);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -479,16 +505,16 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
   return (
     <form onSubmit={submit} noValidate className="max-w-2xl space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
       <p className="text-xs text-[#60758A]">
-        Thông báo được gửi tới tất cả cư dân đang ở trong Mini-House (ví dụ: cúp điện, lịch vệ sinh).
+        Thông báo được gửi tới tất cả cư dân đang ở trong nhà trọ (ví dụ: cúp điện, lịch vệ sinh).
       </p>
       <label className="block">
-        <span className="text-xs font-bold text-[#102A43]">Mini-House *</span>
+        <span className="text-xs font-bold text-[#102A43]">Nhà trọ *</span>
         <select
           value={form.miniHouseId}
           onChange={(e) => edit("miniHouseId", e.target.value)}
           className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("miniHouseId")}`}
         >
-          <option value="">{houses === null ? "Đang tải..." : "— Chọn Mini-House —"}</option>
+          <option value="">{houses === null ? "Đang tải..." : "— Chọn nhà trọ —"}</option>
           {houses?.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}

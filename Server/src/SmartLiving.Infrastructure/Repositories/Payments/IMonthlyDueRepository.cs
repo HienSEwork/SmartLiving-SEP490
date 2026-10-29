@@ -40,7 +40,7 @@ public sealed record MonthlyDueRow(
     Guid Id, Guid ContractId, string ContractNo, Guid MiniHouseId, string MiniHouseName, Guid OwnerId, Guid RoomId,
     string RoomCode, Guid ResidentId, string ResidentName, Guid? ResidentUserId, string PeriodMonth, decimal RentAmount,
     decimal UtilityAmount, decimal OtherAmount, decimal TotalAmount,
-    decimal PaidAmount, decimal PendingAmount, DateOnly DueDate, string Status, DateTime UpdatedAt);
+    decimal PaidAmount, decimal PendingAmount, DateOnly DueDate, string Status, DateTime? LastRemindedAt, DateTime UpdatedAt);
 
 /// <summary>An active contract that could get a due for a period (UC-107 generation).</summary>
 public sealed record DueCandidateRow(

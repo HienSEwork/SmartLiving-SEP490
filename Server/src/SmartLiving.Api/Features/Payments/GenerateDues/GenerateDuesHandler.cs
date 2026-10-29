@@ -63,6 +63,10 @@ public sealed class GenerateDuesHandler(IMonthlyDueRepository dueRepository, Pay
         {
             return new GenerateDuesResponse(period, 0, [], skipped);
         }
+        foreach (var id in created)
+        {
+            await access.AuditAsync(actor, PaymentAuditAction.GenerateDues, nameof(MonthlyDue), id, $"Period {period}.", cancellationToken);
+        }
         await access.SaveAsync(cancellationToken);
 
         var rows = (await dueRepository.ListRowsAsync(scope, new MonthlyDueFilter(period, null, request.MiniHouseId), cancellationToken))
@@ -72,7 +76,7 @@ public sealed class GenerateDuesHandler(IMonthlyDueRepository dueRepository, Pay
         {
             await access.NotifyResidentAsync(row, $"Khoản phải thu kỳ {row.PeriodMonth}",
                 $"Phòng {row.RoomCode} ({row.MiniHouseName}): {PaymentRules.Money(row.TotalAmount)}, hạn thanh toán {row.DueDate:dd/MM/yyyy}. "
-                + $"Nội dung chuyển khoản: {PaymentMapping.TransferNote(row)}.",
+                + await access.PaymentInstructionAsync(row, cancellationToken),
                 cancellationToken);
         }
         return new GenerateDuesResponse(period, rows.Count, rows.Select(r => PaymentMapping.ToResponse(r, access.Today)).ToList(), skipped);

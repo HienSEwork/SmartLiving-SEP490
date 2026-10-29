@@ -30,6 +30,8 @@ export interface Due {
   status: DueStatus;
   /** Bank-transfer description that identifies the due, e.g. "SL A101 T10-2026". */
   transferNote: string;
+  /** When the owner last reminded the resident by hand (one reminder per day). */
+  lastRemindedAt: string | null;
 }
 
 /** UC-110: one payment event. Only confirmed payments count towards the paid amount. */
@@ -51,7 +53,35 @@ export interface PaymentRecord {
   paidAt: string;
   status: PaymentStatus;
   confirmedAt: string | null;
+  /** Owner who confirmed the payment (the collector printed on the receipt). */
+  confirmedByName: string | null;
   rejectReason: string | null;
+  /** Receipt number of a confirmed payment, e.g. "PT-20261027-1A2B3C4D". */
+  receiptNo: string | null;
+}
+
+/** Bank account of a Mini-House shown to its residents (no QR, no gateway). */
+export interface PaymentAccount {
+  miniHouseId: string;
+  miniHouseName: string;
+  configured: boolean;
+  bankName: string | null;
+  accountNumber: string | null;
+  accountHolder: string | null;
+  note: string | null;
+  updatedAt: string | null;
+}
+
+export interface PaymentAccountInput {
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  note: string;
+}
+
+export interface RemindResult {
+  remindedCount: number;
+  skippedCount: number;
 }
 
 export interface SkippedDue {
@@ -82,6 +112,8 @@ export interface ReportPaymentInput {
 export interface DueDetail {
   due: Due;
   payments: PaymentRecord[];
+  /** Where the resident transfers to; null while the owner has not set it. */
+  receivingAccount: PaymentAccount | null;
 }
 
 export interface DueFilter {
@@ -134,7 +166,60 @@ export const PAYMENT_RULES = {
   rejectReason: { min: 5, max: 300 },
   maxBackdateDays: 365,
   evidence: { maxBytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png", "application/pdf"] },
+  bankName: { min: 2, max: 100 },
+  accountNumber: { min: 6, max: 20 },
+  accountHolder: { min: 2, max: 100 },
+  accountNote: { max: 200 },
+  remindCooldownHours: 24,
 } as const;
+
+/** Report 3 §5.3 messages used by the payment screens. */
+export const MSG01 = "Không tìm thấy dữ liệu phù hợp.";
+export const MSG15 = "Đã có lỗi xảy ra. Vui lòng thử lại sau.";
+
+/** Vietnamese text of the Core API error codes of FE-23 (the API answers in English). */
+const ERROR_TEXT: Record<string, string> = {
+  MSG10: "Bạn không có quyền thực hiện thao tác này.",
+  PAYMENT_NOT_PENDING: "Khoản thanh toán này đã được xử lý trước đó.",
+  PAYMENT_EXCEEDS_OUTSTANDING: "Số tiền lớn hơn số còn nợ. Hãy từ chối và ghi nhận đúng số tiền.",
+  DUE_ALREADY_PAID: "Khoản này đã được thanh toán đủ.",
+  DUE_CANCELLED: "Khoản này đã bị hủy.",
+  CONCURRENCY_CONFLICT: "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại và thử lại.",
+  ALREADY_REMINDED: "Bạn đã nhắc cư dân này trong 24 giờ qua.",
+  RESIDENT_HAS_NO_ACCOUNT: "Cư dân chưa có tài khoản SmartLiving để nhận thông báo. Vui lòng liên hệ trực tiếp.",
+};
+
+const FIELD_TEXT: Record<string, string> = {
+  amount: "Số tiền không hợp lệ hoặc vượt quá số còn phải trả.",
+  method: "Hình thức thanh toán không hợp lệ.",
+  referenceCode: "Mã giao dịch không hợp lệ (3-100 ký tự, chỉ gồm chữ, số và . _ / -).",
+  paidAt: "Thời điểm thanh toán không hợp lệ (không ở tương lai, không quá 365 ngày trước).",
+  evidence: "Biên lai phải là ảnh JPG, PNG hoặc PDF, tối đa 5 MB.",
+  reason: "Lý do từ chối không hợp lệ.",
+  period: "Kỳ thu không hợp lệ.",
+  bankName: "Tên ngân hàng không hợp lệ (2-100 ký tự).",
+  accountNumber: "Số tài khoản phải gồm 6-20 chữ số.",
+  accountHolder: "Tên chủ tài khoản chỉ gồm chữ cái (2-100 ký tự).",
+  note: "Ghi chú tối đa 200 ký tự.",
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  amount: "số tiền",
+  method: "hình thức thanh toán",
+  referenceCode: "mã giao dịch chuyển khoản",
+  reason: "lý do từ chối",
+  period: "kỳ thu",
+  bankName: "tên ngân hàng",
+  accountNumber: "số tài khoản",
+  accountHolder: "tên chủ tài khoản",
+};
+
+/** User-facing Vietnamese message for an API error code (and field for MSG02 / MSG03). */
+export function paymentErrorText(code: string, field: string | null, fallback: string): string {
+  if (code === "MSG02") return field && FIELD_LABEL[field] ? `Vui lòng nhập ${FIELD_LABEL[field]}.` : "Vui lòng nhập đủ thông tin bắt buộc.";
+  if (code === "MSG03") return (field && FIELD_TEXT[field]) || "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.";
+  return ERROR_TEXT[code] ?? fallback;
+}
 
 const VND = new Intl.NumberFormat("vi-VN");
 
@@ -212,6 +297,89 @@ export function validateReportPayment(input: ReportPaymentInput, payable: number
 /** "2026-10" for the given date (local time). */
 export function currentPeriod(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export type PaymentAccountErrors = Partial<Record<keyof PaymentAccountInput, string>>;
+
+/** Same rules as PaymentRules.BankName / AccountNumber / AccountHolder / AccountNote on the server. */
+export function validatePaymentAccount(input: PaymentAccountInput): PaymentAccountErrors {
+  const errors: PaymentAccountErrors = {};
+  const { bankName, accountNumber, accountHolder, accountNote } = PAYMENT_RULES;
+  const bank = input.bankName.trim();
+  if (!bank) errors.bankName = "Vui lòng nhập tên ngân hàng.";
+  else if (bank.length < bankName.min || bank.length > bankName.max) errors.bankName = FIELD_TEXT.bankName;
+  const number = input.accountNumber.replace(/[\s.-]/g, "");
+  if (!number) errors.accountNumber = "Vui lòng nhập số tài khoản.";
+  else if (!/^\d+$/.test(number) || number.length < accountNumber.min || number.length > accountNumber.max) errors.accountNumber = FIELD_TEXT.accountNumber;
+  const holder = toAccountHolder(input.accountHolder);
+  if (!holder) errors.accountHolder = "Vui lòng nhập tên chủ tài khoản.";
+  else if (!/^[A-Z ]+$/.test(holder) || holder.length < accountHolder.min || holder.length > accountHolder.max) errors.accountHolder = FIELD_TEXT.accountHolder;
+  if (input.note.trim().length > accountNote.max) errors.note = FIELD_TEXT.note;
+  return errors;
+}
+
+/** "Nguyễn Văn Đông" → "NGUYEN VAN DONG", as banks print the holder (the server applies the same rule). */
+export function toAccountHolder(value: string): string {
+  return value
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+/** True while the owner cannot remind this due again (one reminder per 24 hours). */
+export function remindedRecently(due: Due, now = new Date()): boolean {
+  if (!due.lastRemindedAt) return false;
+  const last = new Date(due.lastRemindedAt).getTime();
+  return now.getTime() - last < PAYMENT_RULES.remindCooldownHours * 3_600_000;
+}
+
+const DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
+
+/** Reads a group of three digits; `full` keeps "không trăm" / "lẻ" for groups after the first one. */
+function readTriple(n: number, full: boolean): string {
+  const hundreds = Math.floor(n / 100);
+  const tens = Math.floor((n % 100) / 10);
+  const units = n % 10;
+  const words: string[] = [];
+  if (hundreds > 0 || full) words.push(`${DIGITS[hundreds]} trăm`);
+  if (tens > 1) {
+    words.push(`${DIGITS[tens]} mươi`);
+    if (units === 1) words.push("mốt");
+    else if (units === 5) words.push("lăm");
+    else if (units === 4) words.push("tư");
+    else if (units > 0) words.push(DIGITS[units]);
+  } else if (tens === 1) {
+    words.push("mười");
+    if (units === 5) words.push("lăm");
+    else if (units > 0) words.push(DIGITS[units]);
+  } else if (units > 0) {
+    if (hundreds > 0 || full) words.push("lẻ");
+    words.push(DIGITS[units]);
+  }
+  return words.join(" ");
+}
+
+/** Amount in Vietnamese words for the receipt: 4112000 → "Bốn triệu một trăm mười hai nghìn đồng". */
+export function amountInWords(amount: number): string {
+  let n = Math.round(Math.abs(amount));
+  if (n === 0) return "Không đồng";
+  const units = ["", " nghìn", " triệu", " tỷ"];
+  const groups: number[] = [];
+  while (n > 0) {
+    groups.push(n % 1000);
+    n = Math.floor(n / 1000);
+  }
+  const parts: string[] = [];
+  for (let i = groups.length - 1; i >= 0; i--) {
+    if (groups[i] === 0) continue;
+    parts.push(readTriple(groups[i], i < groups.length - 1) + units[i]); // amounts stay below 10^12 (cap 10^9)
+  }
+  const text = parts.join(" ").replace(/\s+/g, " ").trim();
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)} đồng`;
 }
 
 /** Whole VND amount typed with or without thousand separators. */
