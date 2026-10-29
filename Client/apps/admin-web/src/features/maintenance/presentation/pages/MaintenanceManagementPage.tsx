@@ -8,6 +8,7 @@ import {
   categoryLabel,
   describeError,
   type Priority,
+  type Quote,
   type RequestDetail,
   type RequestStatus,
   type RequestSummary,
@@ -29,6 +30,7 @@ import {
   Tabs,
   Toast,
   formatDateTime,
+  formatMoney,
   inputClass,
   useMaintenanceApi,
 } from "../components/ui";
@@ -74,6 +76,8 @@ export function MaintenanceManagementPage() {
   const [reassignTarget, setReassignTarget] = useState<RequestDetail | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RequestDetail | null>(null);
   const [assessTarget, setAssessTarget] = useState<RequestDetail | null>(null);
+  const [rejectQuote, setRejectQuote] = useState<{ quote: Quote; detail: RequestDetail } | null>(null);
+  const [decidingQuote, setDecidingQuote] = useState<string | null>(null);
 
   const loadAll = useCallback(() => {
     api.listRequests().then(setRequests).catch((e) => setError(describeError(e)));
@@ -285,6 +289,28 @@ export function MaintenanceManagementPage() {
           load={() => api.getRequest(detailId)}
           reloadKey={reloadKey}
           onClose={closeDetail}
+          quoteActions={isOwner ? (quote, detail) => (
+            <>
+              <Button
+                size="sm"
+                busy={decidingQuote === quote.id}
+                onClick={async () => {
+                  setDecidingQuote(quote.id);
+                  try {
+                    await api.decideQuote(quote.id, "Approve");
+                    done(`Đã duyệt báo giá ${detail.requestNo}. Kỹ thuật viên được thông báo.`);
+                  } catch (e) {
+                    setError(describeError(e));
+                  } finally {
+                    setDecidingQuote(null);
+                  }
+                }}
+              >
+                Duyệt báo giá
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => setRejectQuote({ quote, detail })}>Từ chối</Button>
+            </>
+          ) : undefined}
           actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} />}
         />
       )}
@@ -306,6 +332,8 @@ export function MaintenanceManagementPage() {
           mode="reassign"
           request={{ ...reassignTarget, roomCode: reassignTarget.location.roomCode }}
           currentTechnicianId={reassignTarget.currentAssignment.technicianId}
+          initialQuoteRequired={reassignTarget.currentAssignment.quoteRequired}
+          initialCostLimit={reassignTarget.currentAssignment.costLimit}
           onClose={() => setReassignTarget(null)}
           onSubmit={async (body) => {
             await api.reassign(reassignTarget.currentAssignment!.id, body);
@@ -326,6 +354,22 @@ export function MaintenanceManagementPage() {
             await api.cancelAssignment(cancelTarget.currentAssignment!.id, reason);
             setCancelTarget(null);
             done(`Đã huỷ phân công ${cancelTarget.requestNo}.`);
+          }}
+        />
+      )}
+      {rejectQuote && (
+        <ReasonModal
+          danger
+          required
+          title="Từ chối báo giá"
+          subtitle={`${rejectQuote.detail.requestNo} • ${formatMoney(rejectQuote.quote.totalCost)}`}
+          label="Lý do từ chối (kỹ thuật viên sẽ thấy)"
+          confirmText="Từ chối báo giá"
+          onClose={() => setRejectQuote(null)}
+          onSubmit={async (reason) => {
+            await api.decideQuote(rejectQuote.quote.id, "Reject", reason);
+            setRejectQuote(null);
+            done(`Đã từ chối báo giá ${rejectQuote.detail.requestNo}.`);
           }}
         />
       )}

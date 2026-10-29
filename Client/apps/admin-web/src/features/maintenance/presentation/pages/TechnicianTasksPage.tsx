@@ -15,7 +15,8 @@ import {
   type TaskSummary,
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
-import { CompleteModal, ProgressModal } from "../components/modals";
+import { CompleteModal, ProgressModal, QuoteModal } from "../components/modals";
+import { QuoteCard } from "../components/RequestDetailDrawer";
 import {
   AiDiagnosisCard,
   AttachmentList,
@@ -273,7 +274,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState<"progress" | "complete" | null>(null);
+  const [modal, setModal] = useState<"progress" | "complete" | "quote" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -297,6 +298,11 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
   };
 
   const open = task?.assignmentStatus === "Active";
+  // The owner may require an approved quote before the repair; waiting for the decision locks progress and completion.
+  const approvedQuote = task?.quotes.some((q) => q.status === "Approved") ?? false;
+  const pendingQuote = task?.quotes.some((q) => q.status === "Pending") ?? false;
+  const lastRejected = [...(task?.quotes ?? [])].reverse().find((q) => q.status === "Rejected");
+  const locked = !!task?.quoteRequired && !approvedQuote;
   return (
     <Drawer
       onClose={onClose}
@@ -309,8 +315,14 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
               {task.progress === "Assigned" && <Button size="sm" busy={busy} onClick={() => void accept()}>Nhận việc</Button>}
               {(task.progress === "Accepted" || task.progress === "InProgress") && (
                 <>
-                  <Button size="sm" variant="secondary" onClick={() => setModal("progress")}>Cập nhật tiến độ</Button>
-                  <Button size="sm" onClick={() => setModal("complete")}>Hoàn thành</Button>
+                  {!pendingQuote && <Button size="sm" variant="secondary" onClick={() => setModal("quote")}>Gửi báo giá</Button>}
+                  <Button size="sm" variant="secondary" disabled={locked} onClick={() => setModal("progress")}>Cập nhật tiến độ</Button>
+                  <Button size="sm" disabled={locked} onClick={() => setModal("complete")}>Hoàn thành</Button>
+                  {locked && (
+                    <span className="basis-full text-[11px] font-semibold text-amber-700">
+                      {pendingQuote ? "Báo giá đang chờ chủ nhà duyệt — bạn chỉ sửa được sau khi báo giá được duyệt." : "Chủ nhà yêu cầu báo giá được duyệt trước khi sửa. Hãy gửi báo giá."}
+                    </span>
+                  )}
                 </>
               )}
             </>
@@ -361,6 +373,20 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
             <SectionTitle>Ảnh báo hỏng</SectionTitle>
             <AttachmentList attachments={task.attachments} requestId={task.requestId} />
           </section>
+          {(task.quoteRequired || task.costLimit !== null || task.quotes.length > 0) && (
+            <section>
+              <SectionTitle>Báo giá</SectionTitle>
+              {(task.quoteRequired || task.costLimit !== null) && (
+                <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                  {task.quoteRequired ? "Chủ nhà yêu cầu báo giá được duyệt trước khi sửa" : "Chủ nhà không bắt buộc báo giá"}
+                  {task.costLimit !== null && <> • Hạn mức mong muốn <b>{formatMoney(task.costLimit)}</b></>}.
+                </p>
+              )}
+              <div className="space-y-2">
+                {task.quotes.map((q) => <QuoteCard key={q.id} quote={q} costLimit={task.costLimit} />)}
+              </div>
+            </section>
+          )}
           <section>
             <SectionTitle>Chẩn đoán AI (tham khảo)</SectionTitle>
             <AiDiagnosisCard diagnosis={task.aiDiagnosis} />
@@ -372,7 +398,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
                 items={[
                   { label: "Kết quả", value: task.result ?? "—" },
                   { label: "Lý do thất bại", value: task.failureReason ?? "—" },
-                  { label: "Tiền vật tư bạn đã ứng", value: task.materialCost != null ? formatMoney(task.materialCost) : "Không khai" },
+                  ...(task.materialCost != null ? [{ label: "Chi phí vật tư (hồ sơ cũ)", value: formatMoney(task.materialCost) }] : []),
                   ...(task.laborCost != null ? [{ label: "Chi phí nhân công (hồ sơ cũ)", value: formatMoney(task.laborCost) }] : []),
                 ]}
               />
@@ -385,6 +411,19 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
         </>
       )}
 
+      {task && modal === "quote" && (
+        <QuoteModal
+          requestNo={task.requestNo}
+          costLimit={task.costLimit}
+          previous={lastRejected}
+          onClose={() => setModal(null)}
+          onSubmit={async (input) => {
+            setTask(await api.submitQuote(task.id, input));
+            setModal(null);
+            onChanged("Đã gửi báo giá. Chủ nhà sẽ được thông báo để duyệt.");
+          }}
+        />
+      )}
       {task && modal === "progress" && (
         <ProgressModal
           requestNo={task.requestNo}

@@ -10,6 +10,7 @@ import {
   type HistoryFilter,
   type HistoryItem,
   type Priority,
+  type QuoteForm,
   type ReportableRoom,
   type RequestDetail,
   type RequestForm,
@@ -22,6 +23,15 @@ import {
 } from "../../domain/entities/maintenance";
 
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Body of UC-52/53: quote requirement and cost limit are settings of the assignment. */
+export interface AssignBody {
+  technicianId: string;
+  scheduledAt?: string;
+  note?: string;
+  quoteRequired?: boolean;
+  costLimit?: number | null;
+}
 
 type Query = Record<string, string | undefined | null>;
 
@@ -132,19 +142,26 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
     board: (query: { miniHouseId?: string; priority?: Priority | ""; sortBy?: string; sortDirection?: string } = {}) =>
       get<RequestSummary[]>("/maintenance/board", query),
     availableTechnicians: (specialty?: string) => get<TechnicianOption[]>("/technicians/available", { specialty }),
-    assign: (requestId: string, body: { technicianId: string; scheduledAt?: string; note?: string }) =>
+    assign: (requestId: string, body: AssignBody) =>
       post<RequestDetail>(`/maintenance/requests/${requestId}/assign`, {
         technicianId: body.technicianId,
         scheduledAt: body.scheduledAt || null,
         note: body.note || null,
+        quoteRequired: !!body.quoteRequired,
+        costLimit: body.costLimit ?? null,
       }),
-    reassign: (assignmentId: string, body: { technicianId: string; scheduledAt?: string; note?: string; reason?: string }) =>
+    reassign: (assignmentId: string, body: AssignBody & { reason?: string }) =>
       post<RequestDetail>(`/maintenance/assignments/${assignmentId}/reassign`, {
         technicianId: body.technicianId,
         scheduledAt: body.scheduledAt || null,
         note: body.note || null,
         reason: body.reason || null,
+        quoteRequired: !!body.quoteRequired,
+        costLimit: body.costLimit ?? null,
       }),
+    /** UC-52/53 extension: the owner approves or rejects the technician's quote (a reason is required to reject). */
+    decideQuote: (quoteId: string, decision: "Approve" | "Reject", note?: string) =>
+      post<RequestDetail>(`/maintenance/quotes/${quoteId}/decision`, { decision, note: note || null }),
     cancelAssignment: (assignmentId: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/assignments/${assignmentId}/cancel`, { reason: reason || null }),
 
@@ -152,6 +169,12 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
     myTasks: (query: { status?: TaskProgress | ""; priority?: Priority | "" } = {}) =>
       get<TaskSummary[]>("/maintenance/tasks/mine", query),
     getTask: (id: string) => get<TaskDetail>(`/maintenance/tasks/${id}`),
+    submitQuote: (id: string, input: QuoteForm) =>
+      post<TaskDetail>(`/maintenance/tasks/${id}/quote`, {
+        materialCost: input.materialCost ?? null,
+        laborCost: input.laborCost ?? null,
+        note: input.note,
+      }),
     acceptTask: (id: string) => post<TaskDetail>(`/maintenance/tasks/${id}/accept`),
     recordProgress: (id: string, note: string, images: File[]) =>
       postForm<TaskDetail>(`/maintenance/tasks/${id}/progress`, { note }, images),

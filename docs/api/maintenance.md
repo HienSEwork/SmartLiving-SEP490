@@ -15,19 +15,21 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-057 | POST | `/maintenance/requests/{id}/cancel` | Resident | UC-49 cancel while Pending (`{ reason? }`) |
 | API-058 | GET | `/maintenance/board?miniHouseId=&priority=&sortBy=priority\|createdAt&sortDirection=asc\|desc` | Owner, Admin | UC-50 unassigned requests (`priority asc` = Urgent first, then oldest), each with `reportImageCount` |
 | API-059 | GET | `/technicians/available?specialty=` | Owner | UC-51 active + available technicians, least busy first |
-| API-060 | POST | `/maintenance/requests/{id}/assign` | Owner | UC-52 `{ technicianId, scheduledAt?, note? }` |
-| API-061 | POST | `/maintenance/assignments/{id}/reassign` | Owner | UC-53 `{ technicianId, scheduledAt?, note?, reason? }` |
+| API-060 | POST | `/maintenance/requests/{id}/assign` | Owner | UC-52 `{ technicianId, scheduledAt?, note?, quoteRequired?, costLimit? }` (`quoteRequired`: the technician must have a quote approved before working; `costLimit`: expected maximum, VND) |
+| API-061 | POST | `/maintenance/assignments/{id}/reassign` | Owner | UC-53 `{ technicianId, scheduledAt?, note?, reason?, quoteRequired?, costLimit? }` |
 | API-062 | POST | `/maintenance/assignments/{id}/cancel` | Owner | UC-54 `{ reason? }`; request returns to Pending |
 | API-063 | GET | `/maintenance/tasks/mine?status=&priority=` | Technician | UC-55 open tasks + tasks finished in the last 30 days |
 | API-064 | GET | `/maintenance/tasks/{id}` | Technician | UC-56 request, images, AI diagnosis, location, progress notes |
 | API-065 | POST | `/maintenance/tasks/{id}/accept` | Technician | UC-57 |
 | API-066 | POST | `/maintenance/tasks/{id}/progress` | Technician | UC-58 multipart: `note`, `images[]` |
-| API-067 | POST | `/maintenance/tasks/{id}/complete` | Technician | UC-59 multipart: `outcome` (Success\|Failed), `result`, `failureReason` (Failed), `materialCost?` (materials the technician paid for, optional), `images[]` |
+| API-067 | POST | `/maintenance/tasks/{id}/complete` | Technician | UC-59 multipart: `outcome` (Success\|Failed), `result`, `failureReason` (Failed), `images[]` (attach receipts here); no amount is reported |
+| API-066b | POST | `/maintenance/tasks/{id}/quote` | Technician | `{ materialCost?, laborCost?, note }` send the owner a quote (total > 0); allowed after accepting, even when none is required |
+| API-061b | POST | `/maintenance/quotes/{id}/decision` | Owner | `{ decision: Approve\|Reject, note? }` (`note` required to reject) |
 | API-068 | GET | `/maintenance/history?miniHouseId=&roomId=&technicianId=&status=&from=&to=` | Owner, Admin | UC-60 (`from`/`to` = creation date, inclusive) |
 | API-069 | GET | `/maintenance/history/{id}` | Owner, Admin | UC-61 full timeline with actor and timestamp |
 | API-070 | GET | `/rooms/{id}/maintenance-history?category=` | Owner, Admin, Resident, Technician | UC-62 room (and equipment category) history with outcome; resident: the room they occupy · technician: rooms they were assigned work in |
 | API-071 | GET | `/maintenance/history/mine` | Resident, Technician | UC-63 own requests / handled tasks |
-| API-072 | POST | `/maintenance/history/{id}/assessment` | Owner | UC-64 `{ costParty: Owner\|Resident\|Shared, materialCost?, laborCost?, residentShare?, note? }` |
+| API-072 | POST | `/maintenance/history/{id}/assessment` | Owner | UC-64 `{ costParty: Owner\|Resident\|Shared, materialCost?, laborCost?, residentShare?, note? }` (amounts default to the approved quote; a `note` is required when they differ from it) |
 | API-073 | POST | `/technicians` | Owner | UC-65 `{ fullName, phone, specialty, userEmail? }` |
 | API-074 | GET | `/technicians?search=&specialty=&status=&availability=`, `/technicians/{id}` | Owner, Admin | UC-66 list (with open-task count) and details (with open assignments) |
 | API-075 | PUT | `/technicians/{id}` | Owner | UC-67 `{ fullName, phone, specialty }` |
@@ -60,9 +62,13 @@ Progress and completion photos are attached to their timeline entry.
 - BR-34 a technician works only on their own active tasks and must accept before recording progress or completing.
 - BR-35 completion needs a result note; a failed outcome also needs a failure reason. The request becomes Completed either way.
 - BR-36 history shows who did what and when; residents and technicians see only their own records.
-- BR-37 one assessment per completed request. Cost = materials + labour approved by the owner: `materialCost` defaults to
-  what the technician reported having paid (the owner may correct it; the report itself is kept), `laborCost` defaults to 0.
-  The technician does not report labour; the owner agrees it with them.
+- Price agreement: the technician reports no amount after the work. Instead the owner may require a **quote** when assigning
+  (`quoteRequired`, optional `costLimit`); the technician sends materials + labour, the owner approves or rejects it (a reason
+  is required to reject) and only then can progress or completion be recorded. A quote still waiting when the assignment is
+  reassigned or cancelled lapses. Quotes, the cost limit and quote events are hidden from the resident.
+- BR-37 one assessment per completed request. Cost = materials + labour finalised by the owner; each defaults to the approved
+  quote of the completed assignment and any difference from it needs a note (records from before quotes fall back to the
+  technician's old figures).
   Owner → resident share 0 · Resident → resident pays all · Shared → `0 < residentShare < amount`.
 - BR-05 data scope: records outside the caller's scope answer `404 NOT_FOUND`.
 - Notifications (FE-19): owner on new/cancelled request, accept and completion; technician on assign, reassign and cancel;
@@ -86,6 +92,9 @@ Progress and completion photos are attached to their timeline entry.
 | `ASSIGNMENT_COMPLETED` | 409 | reassign / cancel completed work |
 | `TASK_NOT_ASSIGNED_TO_YOU` | 403 | another technician's task |
 | `TASK_NOT_ACCEPTED` | 409 | progress / complete before accepting |
+| `QUOTE_REQUIRED` | 409 | progress / completion before any quote was sent although the owner required one |
+| `QUOTE_NOT_APPROVED` | 409 | the quote is waiting for the owner or was rejected |
+| `QUOTE_PENDING` | 409 | a new quote while the previous one is undecided |
 | `TASK_CLOSED` | 409 | the task's assignment was reassigned or cancelled |
 | `TECHNICIAN_HAS_OPEN_TASKS` | 409 | deactivate with incomplete assignments |
 | `TECHNICIAN_ROLE_REQUIRED` | 400 | linked account is not a Technician (BR-16) |

@@ -69,6 +69,30 @@ export interface Assignment {
   laborCost: number | null;
   startedAt: string | null;
   completedAt: string | null;
+  /** The owner wants a quote approved before the repair starts. */
+  quoteRequired: boolean;
+  /** Amount (VND) the owner expects the repair to stay within; hidden from the resident. */
+  costLimit: number | null;
+}
+
+export type QuoteStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
+
+/** Price the technician proposes before the repair and the owner's decision (not visible to the resident). */
+export interface Quote {
+  id: string;
+  assignmentId: string;
+  materialCost: number;
+  laborCost: number;
+  totalCost: number;
+  note: string;
+  status: QuoteStatus;
+  submittedBy: string;
+  submittedByName: string;
+  submittedAt: string;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
 }
 
 export interface TimelineEvent {
@@ -122,6 +146,7 @@ export interface RequestDetail {
   assessment: Assessment | null;
   canEdit: boolean;
   canCancel: boolean;
+  quotes: Quote[];
 }
 
 export interface TaskSummary {
@@ -181,6 +206,9 @@ export interface TaskDetail {
   attachments: Attachment[];
   aiDiagnosis: AiDiagnosisSummary | null;
   progressNotes: TimelineEvent[];
+  quoteRequired: boolean;
+  costLimit: number | null;
+  quotes: Quote[];
 }
 
 export interface HistoryItem {
@@ -246,11 +274,16 @@ export interface CompleteForm {
   outcome: "Success" | "Failed";
   result: string;
   failureReason?: string;
-  /** Optional: materials the technician paid for out of pocket (to be reimbursed). Labour is set by the owner. */
-  materialCost?: number;
 }
 
-/** UC-64: the owner approves materials (defaults to the technician's advance) and labour; total = materials + labour. */
+/** The technician's quote (materials + labour, VND) with a note describing the work and the materials. */
+export interface QuoteForm {
+  materialCost?: number;
+  laborCost?: number;
+  note: string;
+}
+
+/** UC-64: the owner finalises materials and labour (each defaults to the approved quote); total = materials + labour. */
 export interface AssessmentForm {
   costParty: CostParty;
   materialCost?: number;
@@ -327,6 +360,9 @@ export const EVENT_LABEL: Record<string, string> = {
   Completed: "Hoàn thành sửa chữa",
   Failed: "Sửa chữa không thành công",
   Assessed: "Đánh giá chi phí & đóng hồ sơ",
+  QuoteSubmitted: "Kỹ thuật viên gửi báo giá",
+  QuoteApproved: "Chủ nhà duyệt báo giá",
+  QuoteRejected: "Chủ nhà từ chối báo giá",
 };
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -350,6 +386,13 @@ export const CATEGORIES: { value: string; label: string }[] = [
 export function categoryLabel(value: string): string {
   return CATEGORIES.find((c) => c.value.toLowerCase() === value.toLowerCase())?.label ?? value;
 }
+
+export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
+  Pending: "Chờ chủ nhà duyệt",
+  Approved: "Đã duyệt",
+  Rejected: "Bị từ chối",
+  Cancelled: "Đã huỷ (đổi kỹ thuật viên)",
+};
 
 /** MSG01 (Report 3 §5.3): shown when a list or filter has no matching records. */
 export const MSG01 = "Không tìm thấy dữ liệu phù hợp.";
@@ -392,6 +435,9 @@ const CODE_MESSAGE: Record<string, string> = {
   TECHNICIAN_ROLE_REQUIRED: "Tài khoản liên kết chưa có vai trò Kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền.",
   ACCOUNT_LOCKED: "Tài khoản liên kết đang bị khoá.",
   CONCURRENCY_CONFLICT: "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại và thử lại.",
+  QUOTE_REQUIRED: "Chủ nhà yêu cầu báo giá được duyệt trước khi sửa. Hãy gửi báo giá trước.",
+  QUOTE_NOT_APPROVED: "Chủ nhà chưa duyệt báo giá của bạn. Hãy chờ quyết định hoặc gửi báo giá mới.",
+  QUOTE_PENDING: "Báo giá trước của bạn đang chờ chủ nhà duyệt. Hãy chờ quyết định.",
   NETWORK: "Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy.",
   HTTP_401: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
   HTTP_403: "Bạn không có quyền thực hiện thao tác này.",
@@ -410,6 +456,8 @@ const FIELD_LABEL: Record<string, string> = {
   scheduledAt: "lịch hẹn",
   note: "ghi chú",
   reason: "lý do",
+  costLimit: "hạn mức chi phí",
+  decision: "quyết định",
   outcome: "kết quả",
   result: "kết quả xử lý",
   failureReason: "lý do thất bại",
