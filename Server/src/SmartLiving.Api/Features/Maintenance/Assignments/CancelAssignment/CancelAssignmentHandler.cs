@@ -7,6 +7,7 @@ namespace SmartLiving.Api.Features.Maintenance;
 public sealed class CancelAssignmentHandler(
     IMaintenanceTaskRepository taskRepository,
     ITechnicianRepository technicianRepository,
+    QuoteService quotes,
     AssignmentSupportService assignments,
     MaintenanceWorkflowService workflow,
     MaintenanceDetailService details)
@@ -30,6 +31,7 @@ public sealed class CancelAssignmentHandler(
         var from = entity.Status;
         assignment.Close(AssignmentStatus.Cancelled, now);
         task?.Cancel(now);
+        await quotes.CancelPendingAsync(assignment.Id, now, cancellationToken);
         entity.ChangeStatus(MaintenanceRequestStatus.Pending, now);
         await workflow.AddEventAsync(entity, assignment.Id, MaintenanceEventAction.AssignmentCancelled, from, reason, actor.UserId,
             cancellationToken);

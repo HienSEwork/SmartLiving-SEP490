@@ -15,6 +15,7 @@ public sealed class MaintenanceDetailService(
     IMaintenanceAttachmentRepository attachmentRepository,
     IMaintenanceAssessmentRepository assessmentRepository,
     IAiDiagnosisRepository aiDiagnosisRepository,
+    IMaintenanceQuoteRepository quoteRepository,
     ITechnicianRepository technicianRepository,
     MaintenanceWorkflowService workflow,
     IMapper mapper)
@@ -31,7 +32,14 @@ public sealed class MaintenanceDetailService(
         var assessment = await assessmentRepository.FindAsync(a => a.RequestId == id, cancellationToken) is [var assessed, ..] ? assessed : null;
         var events = await eventRepository.ListForRequestAsync(id, cancellationToken);
 
-        var assignmentDtos = mapper.Map<List<MaintenanceAssignmentResponse>>(assignments);
+        // The price agreed between owner and technician (quotes, cost limit) is not shown to the resident.
+        var isResident = actor.Role == AppRoles.Resident;
+        var assignmentDtos = mapper.Map<List<MaintenanceAssignmentResponse>>(assignments)
+            .Select(a => isResident ? a with { CostLimit = null } : a)
+            .ToList();
+        var quotes = isResident
+            ? []
+            : mapper.Map<List<MaintenanceQuoteResponse>>(await quoteRepository.ListForRequestAsync(id, cancellationToken));
         var editable = MaintenanceRules.IsResidentOf(scope, actor) && request.Status == MaintenanceRequestStatus.Pending;
         return new MaintenanceRequestDetailResponse(
             request.Id, request.RequestNo, request.Category, request.Title, request.Description, request.Priority,
@@ -43,9 +51,9 @@ public sealed class MaintenanceDetailService(
             diagnosis is null ? null : mapper.Map<AiDiagnosisSummaryResponse>(diagnosis),
             assignmentDtos.LastOrDefault(a => a.Status == AssignmentStatus.Active),
             assignmentDtos,
-            ToTimeline(events, attachments),
+            ToTimeline(isResident ? events.Where(e => !MaintenanceEventAction.IsQuote(e.Action)).ToList() : events, attachments),
             assessment is null ? null : mapper.Map<MaintenanceAssessmentResponse>(assessment),
-            editable, editable);
+            editable, editable, quotes);
     }
 
     /// <summary>

@@ -13,6 +13,7 @@ public sealed class TaskAccessService(
     IMaintenanceEventRepository eventRepository,
     IMaintenanceAttachmentRepository attachmentRepository,
     IAiDiagnosisRepository aiDiagnosisRepository,
+    IMaintenanceQuoteRepository quoteRepository,
     MaintenanceWorkflowService workflow,
     IMapper mapper)
 {
@@ -75,6 +76,8 @@ public sealed class TaskAccessService(
         var diagnosis = (await aiDiagnosisRepository.FindAsync(d => d.RequestId == row.RequestId, cancellationToken))
             .OrderByDescending(d => d.CreatedAt).FirstOrDefault();
         var byEvent = attachments.Where(a => a.EventId is not null).ToLookup(a => a.EventId!.Value);
+        var quotes = mapper.Map<List<MaintenanceQuoteResponse>>(
+            (await quoteRepository.ListForRequestAsync(row.RequestId, cancellationToken)).Where(q => q.AssignmentId == row.AssignmentId));
 
         return new MaintenanceTaskDetailResponse(
             row.Id, row.AssignmentId, row.AssignmentStatus, row.Progress, row.RequestId, row.RequestNo, row.Category,
@@ -85,6 +88,7 @@ public sealed class TaskAccessService(
             attachments.Where(a => a.EventId is null).ToList(),
             diagnosis is null ? null : mapper.Map<AiDiagnosisSummaryResponse>(diagnosis),
             events.Select(e => new MaintenanceEventResponse(e.Id, e.AssignmentId, e.Action, e.FromStatus, e.ToStatus, e.Note,
-                e.ActorUserId, e.ActorName, e.ActorRole, e.CreatedAt, byEvent[e.Id].ToList())).ToList());
+                e.ActorUserId, e.ActorName, e.ActorRole, e.CreatedAt, byEvent[e.Id].ToList())).ToList(),
+            row.QuoteRequired, row.CostLimit, quotes);
     }
 }

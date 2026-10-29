@@ -7,9 +7,9 @@ using SmartLiving.Infrastructure.Repositories;
 namespace SmartLiving.Api.Features.Maintenance;
 
 /// <summary>
-/// UC-64. <see cref="CostParty"/>: Owner, Resident or Shared. <see cref="MaterialCost"/> is the materials the owner
-/// approves (defaults to what the technician reported having paid); <see cref="LaborCost"/> is the labour the owner
-/// agrees with the technician (defaults to 0). <see cref="ResidentShare"/> is required only for Shared.
+/// UC-64. <see cref="CostParty"/>: Owner, Resident or Shared. <see cref="MaterialCost"/> and <see cref="LaborCost"/> are the
+/// amounts the owner finalises; each defaults to the approved quote. A note is required when the result differs from the
+/// approved quote. <see cref="ResidentShare"/> is required only for Shared.
 /// </summary>
 public sealed record RecordAssessmentRequest(
     string? CostParty, decimal? MaterialCost, decimal? LaborCost, decimal? ResidentShare, string? Note);
@@ -17,13 +17,15 @@ public sealed record RecordAssessmentRequest(
 public sealed class RecordAssessmentHandler(
     IMaintenanceAssignmentRepository assignmentRepository,
     IMaintenanceAssessmentRepository assessmentRepository,
+    IMaintenanceQuoteRepository quoteRepository,
     MaintenanceWorkflowService workflow,
     MaintenanceDetailService details)
 {
-    private const decimal MaxAmount = 1_000_000_000_000m;
-
     /// <summary>One cost assessment per completed request (BR-37); recording it closes the record.</summary>
-    /// <exception cref="BusinessException">MSG02/MSG03 invalid input, INVALID_STATUS when not Completed, MSG04 when already assessed.</exception>
+    /// <exception cref="BusinessException">
+    /// MSG02/MSG03 invalid input (a note is required when the cost differs from the approved quote), INVALID_STATUS when not
+    /// Completed, MSG04 when already assessed.
+    /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid id,
         RecordAssessmentRequest request, CancellationToken cancellationToken)
     {
@@ -34,11 +36,11 @@ public sealed class RecordAssessmentHandler(
         }
         var costParty = MaintenanceRules.OneOf(request.CostParty, [CostParty.Owner, CostParty.Resident, CostParty.Shared], "costParty")
                         ?? throw new BusinessException(ErrorKind.Validation, "MSG02", MaintenanceRules.Msg02("cost responsibility"), "costParty");
-        if (request.MaterialCost is < 0 or > MaxAmount)
+        if (request.MaterialCost is < 0 or > QuoteService.MaxAmount)
         {
             throw MaintenanceRules.Invalid("materialCost");
         }
-        if (request.LaborCost is < 0 or > MaxAmount)
+        if (request.LaborCost is < 0 or > QuoteService.MaxAmount)
         {
             throw MaintenanceRules.Invalid("laborCost");
         }
@@ -54,12 +56,17 @@ public sealed class RecordAssessmentHandler(
             throw new BusinessException(ErrorKind.Conflict, "MSG04", MaintenanceRules.Msg04);
         }
 
-        // BR-37: total = materials + labour approved by the owner. Materials default to what the technician reported
-        // having paid; labour is the owner's decision (records completed before this rule may still carry a labour cost).
-        var reported = await ReportedCostsAsync(id, cancellationToken);
-        var materialCost = request.MaterialCost ?? reported.Material;
-        var laborCost = request.LaborCost ?? reported.Labor;
+        // BR-37: total = materials + labour approved by the owner, each defaulting to the approved quote of the completed
+        // assignment (records completed before quotes existed may still carry the technician's own figures).
+        var work = await CompletedWorkAsync(id, cancellationToken);
+        var materialCost = request.MaterialCost ?? work.Approved?.MaterialCost ?? work.LegacyMaterial;
+        var laborCost = request.LaborCost ?? work.Approved?.LaborCost ?? work.LegacyLabor;
         var total = materialCost + laborCost;
+        if (work.Approved is { } quote && (materialCost != quote.MaterialCost || laborCost != quote.LaborCost) && note is null)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02",
+                "A note is required when the final cost differs from the approved quote.", "note");
+        }
         var residentShare = costParty switch
         {
             CostParty.Owner => 0m,
@@ -74,6 +81,10 @@ public sealed class RecordAssessmentHandler(
         entity.Close(workflow.Now);
         var summary = string.Create(CultureInfo.InvariantCulture,
             $"{costParty}: vật tư {materialCost:0.##} + công {laborCost:0.##} = tổng {total:0.##}, cư dân chịu {residentShare:0.##}");
+        if (work.Approved is { } approved)
+        {
+            summary += string.Create(CultureInfo.InvariantCulture, $" (báo giá đã duyệt {approved.TotalCost:0.##})");
+        }
         await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Assessed, from, note is null ? summary : $"{summary}. {note}",
             actor.UserId, cancellationToken);
         await workflow.SaveAsync(cancellationToken);
@@ -92,12 +103,19 @@ public sealed class RecordAssessmentHandler(
         return await details.GetAsync(actor, id, cancellationToken);
     }
 
-    /// <summary>Materials the technician of the completed assignment reported having paid, and the labour of older records.</summary>
-    private async Task<(decimal Material, decimal Labor)> ReportedCostsAsync(Guid requestId, CancellationToken cancellationToken)
+    /// <summary>The latest approved quote of the completed assignment and the amounts older records carry on the task.</summary>
+    private async Task<(MaintenanceQuoteRow? Approved, decimal LegacyMaterial, decimal LegacyLabor)> CompletedWorkAsync(
+        Guid requestId, CancellationToken cancellationToken)
     {
         var completed = (await assignmentRepository.ListForRequestAsync(requestId, cancellationToken))
             .LastOrDefault(a => a.Status == AssignmentStatus.Completed);
-        return (completed?.MaterialCost ?? 0, completed?.LaborCost ?? 0);
+        if (completed is null)
+        {
+            return (null, 0, 0);
+        }
+        var approved = (await quoteRepository.ListForRequestAsync(requestId, cancellationToken))
+            .LastOrDefault(q => q.AssignmentId == completed.Id && q.Status == QuoteStatus.Approved);
+        return (approved, completed.MaterialCost ?? 0, completed.LaborCost ?? 0);
     }
 
     /// <summary>Shared cost: the resident pays part of a non-zero total, never all of it.</summary>

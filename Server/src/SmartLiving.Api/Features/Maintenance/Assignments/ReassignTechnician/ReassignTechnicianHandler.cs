@@ -5,12 +5,14 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>UC-53.</summary>
-public sealed record ReassignTechnicianRequest(Guid? TechnicianId, DateTime? ScheduledAt, string? Note, string? Reason);
+/// <summary>UC-53. Quote requirement and cost limit apply to the new assignment (the screen pre-fills the current values).</summary>
+public sealed record ReassignTechnicianRequest(
+    Guid? TechnicianId, DateTime? ScheduledAt, string? Note, string? Reason, bool QuoteRequired = false, decimal? CostLimit = null);
 
 public sealed class ReassignTechnicianHandler(
     IMaintenanceTaskRepository taskRepository,
     ITechnicianRepository technicianRepository,
+    QuoteService quotes,
     AssignmentSupportService assignments,
     MaintenanceWorkflowService workflow,
     MaintenanceDetailService details)
@@ -24,7 +26,8 @@ public sealed class ReassignTechnicianHandler(
     {
         var (current, scope) = await assignments.GetOwnedAssignmentAsync(actor, assignmentId, cancellationToken);
         AssignmentSupportService.EnsureStillOpen(current, "reassigned");
-        var (scheduledAt, note) = assignments.ValidateAssignment(request.TechnicianId, request.ScheduledAt, request.Note);
+        var (scheduledAt, note, costLimit) = assignments.ValidateAssignment(request.TechnicianId, request.ScheduledAt, request.Note,
+            request.CostLimit);
         var reason = MaintenanceRules.Optional(request.Reason, "reason", 300);
         if (request.TechnicianId == current.TechnicianId)
         {
@@ -43,9 +46,11 @@ public sealed class ReassignTechnicianHandler(
             var now = workflow.Now;
             current.Close(AssignmentStatus.Reassigned, now);
             currentTask?.Cancel(now);
+            await quotes.CancelPendingAsync(current.Id, now, ct);     // an undecided quote of the previous technician lapses
             await workflow.SaveInsideTransactionAsync(ct);
 
-            var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note, ct);
+            var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note,
+                request.QuoteRequired, costLimit, ct);
             await workflow.AddEventAsync(entity, assignment.Id, MaintenanceEventAction.Reassigned, from,
                 AssignmentSupportService.WithNote($"Chuyển từ {previous?.FullName} sang {technician.FullName}", reason), actor.UserId, ct);
         }, cancellationToken);

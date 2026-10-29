@@ -12,7 +12,8 @@ public sealed class AssignmentSupportService(
     ITechnicianRepository technicianRepository,
     MaintenanceWorkflowService workflow)
 {
-    public (DateTime? ScheduledAt, string? Note) ValidateAssignment(Guid? technicianId, DateTime? scheduledAt, string? note)
+    public (DateTime? ScheduledAt, string? Note, decimal? CostLimit) ValidateAssignment(Guid? technicianId, DateTime? scheduledAt,
+        string? note, decimal? costLimit)
     {
         if (technicianId is null || technicianId == Guid.Empty)
         {
@@ -22,7 +23,11 @@ public sealed class AssignmentSupportService(
         {
             throw MaintenanceRules.Invalid("scheduledAt");
         }
-        return (scheduledAt, MaintenanceRules.Optional(note, "note", 300));
+        if (costLimit is < 0 or > QuoteService.MaxAmount)
+        {
+            throw MaintenanceRules.Invalid("costLimit");
+        }
+        return (scheduledAt, MaintenanceRules.Optional(note, "note", 300), costLimit);
     }
 
     /// <summary>BR-33: the technician belongs to the request's owner, is active, available and can sign in to take the task.</summary>
@@ -52,10 +57,11 @@ public sealed class AssignmentSupportService(
 
     /// <summary>New active assignment with its task waiting for the technician to accept; the request becomes Assigned.</summary>
     public async Task<MaintenanceAssignment> CreateAssignmentAsync(MaintenanceRequest request, Technician technician,
-        Guid assignedBy, DateTime? scheduledAt, string? note, CancellationToken cancellationToken)
+        Guid assignedBy, DateTime? scheduledAt, string? note, bool quoteRequired, decimal? costLimit, CancellationToken cancellationToken)
     {
         var now = workflow.Now;
-        var assignment = new MaintenanceAssignment(Guid.NewGuid(), request.Id, technician.Id, assignedBy, scheduledAt, note, now);
+        var assignment = new MaintenanceAssignment(Guid.NewGuid(), request.Id, technician.Id, assignedBy, scheduledAt, note, now,
+            quoteRequired, costLimit);
         await assignmentRepository.AddAsync(assignment, cancellationToken);
         await taskRepository.AddAsync(new MaintenanceTask(Guid.NewGuid(), assignment.Id, now), cancellationToken);
         request.ChangeStatus(MaintenanceRequestStatus.Assigned, now);

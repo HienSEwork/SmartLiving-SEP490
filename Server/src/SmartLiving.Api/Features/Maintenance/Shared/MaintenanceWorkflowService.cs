@@ -13,6 +13,8 @@ public static class MaintenanceAuditAction
 {
     public const string RequestCancelled = "MAINTENANCE_REQUEST_CANCELLED";
     public const string AssignmentCancelled = "MAINTENANCE_ASSIGNMENT_CANCELLED";
+    public const string QuoteApproved = "MAINTENANCE_QUOTE_APPROVED";
+    public const string QuoteRejected = "MAINTENANCE_QUOTE_REJECTED";
 }
 
 /// <summary>Notification about a request, sent by <see cref="MaintenanceWorkflowService.DeliverAsync"/>; skipped when <see cref="UserId"/> is null (no login).</summary>
