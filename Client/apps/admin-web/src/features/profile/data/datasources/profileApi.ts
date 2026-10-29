@@ -6,6 +6,7 @@ import {
   normalizePhone,
   type IdentityDocType,
   type IdentityDocument,
+  type IdentityReview,
   type UpdateProfileInput,
   type UserProfile,
 } from "../../domain/entities/profile";
@@ -102,6 +103,34 @@ export const profileApi = {
 
   uploadIdentityDocument: (authFetch: AuthFetch, docType: IdentityDocType, file: File) =>
     json<IdentityDocument>(authFetch, "profile/identity-documents", { method: "POST", body: upload(file, { docType }) }),
+
+  /** Owner: residents' replacement ID cards, pending ones first. */
+  listIdentityReviews: (authFetch: AuthFetch) => json<IdentityReview[]>(authFetch, "identity-reviews"),
+
+  verifyIdentityDocument: (authFetch: AuthFetch, id: string) =>
+    json<IdentityDocument>(authFetch, `identity-reviews/${id}/verify`, { method: "POST" }),
+
+  rejectIdentityDocument: (authFetch: AuthFetch, id: string, reason: string) =>
+    json<IdentityDocument>(authFetch, `identity-reviews/${id}/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason.trim() }),
+    }),
+
+  /** Owner: opens one of a managed resident's identity files in a new tab. */
+  async openReviewDocument(authFetch: AuthFetch, id: string): Promise<void> {
+    const tab = window.open("", "_blank");
+    try {
+      const blob = await (await send(authFetch, `identity-reviews/documents/${id}/file`)).blob();
+      const url = URL.createObjectURL(blob);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      tab?.close();
+      throw e;
+    }
+  },
 
   /** Opens a private identity document in a new tab. */
   async openIdentityDocument(authFetch: AuthFetch, id: string): Promise<void> {

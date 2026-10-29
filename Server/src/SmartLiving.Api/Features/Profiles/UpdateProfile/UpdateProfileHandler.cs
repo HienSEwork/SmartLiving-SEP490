@@ -76,11 +76,11 @@ public sealed class UpdateProfileHandler(
         }
         else if (address.Length is < MinAddressLength or > MaxAddressLength)
         {
-            throw ProfileValidation.Invalid("address", $"Địa chỉ phải dài {MinAddressLength}-{MaxAddressLength} ký tự.");
+            throw ProfileValidation.Invalid("address", $"Địa chỉ thường trú phải dài {MinAddressLength}-{MaxAddressLength} ký tự.");
         }
         else if (address.Any(c => char.IsControl(c) || c is '<' or '>'))
         {
-            throw ProfileValidation.Invalid("address", "Địa chỉ chứa ký tự không được phép.");
+            throw ProfileValidation.Invalid("address", "Địa chỉ thường trú chứa ký tự không được phép.");
         }
 
         var user = await userRepository.GetByIdAsync(userId, cancellationToken)

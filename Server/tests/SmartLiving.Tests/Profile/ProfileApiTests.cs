@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartLiving.Api.Extensions;
@@ -353,5 +354,120 @@ public sealed class ProfileApiTests : IClassFixture<AuthApiFactory>, IDisposable
         Assert.Equal(code, error.GetProperty("code").GetString());
         Assert.Equal(field, error.GetProperty("field").GetString());
         Assert.Empty((await Body(await _client.Get("/api/v1/profile/identity-documents", token))).GetProperty("data").EnumerateArray());
+    }
+
+    // ------------------------------------------------------------------ Replacement ID cards verified by the owner
+
+    /// <summary>Makes <paramref name="ownerId"/> the managing owner of the resident account <paramref name="residentUserId"/>.</summary>
+    private async Task LinkResident(Guid ownerId, Guid residentUserId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var cccd = string.Concat(Enumerable.Range(0, 12).Select(_ => (char)('0' + Random.Shared.Next(10))));
+        db.Residents.Add(new Resident(Guid.NewGuid(), ownerId, residentUserId, "Cư dân thử", cccd, "0901234567", null, null, DateTime.UtcNow));
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<int> NotificationCount(Guid userId, Guid documentId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        return await db.Notifications.CountAsync(n => n.UserId == userId && n.ReferenceId == documentId);
+    }
+
+    private async Task<Guid> UploadIdCard(string token)
+    {
+        var response = await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", token, PngBytes, "cccd.png", "image/png", "IdCard");
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await Body(response)).GetProperty("data").GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task FirstIdCardIsAcceptedAndTheSecondWaitsForTheOwner()
+    {
+        var (ownerId, owner) = await NewUser(UserRoles.Owner);
+        var (residentId, resident) = await NewUser(UserRoles.Resident);
+        await LinkResident(ownerId, residentId);
+
+        var first = await UploadIdCard(resident);
+        var second = await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", resident, PngBytes, "cccd2.png", "image/png", "IdCard");
+        var secondData = (await Body(second)).GetProperty("data");
+        var third = await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", resident, PngBytes, "cccd3.png", "image/png", "IdCard");
+        var passport = await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", resident, PdfBytes, "pp.pdf", "application/pdf", "Passport");
+
+        Assert.False((await Body(await _client.Get("/api/v1/profile/identity-documents", resident))).GetProperty("data")
+            .EnumerateArray().Single(d => d.GetProperty("id").GetGuid() == first).GetProperty("requiresReview").GetBoolean());
+        Assert.True(secondData.GetProperty("requiresReview").GetBoolean());
+        Assert.Equal(IdentityDocumentStatus.Uploaded, secondData.GetProperty("status").GetString());
+        var secondId = secondData.GetProperty("id").GetGuid();
+        Assert.Equal(1, await NotificationCount(ownerId, secondId));
+        Assert.Equal(HttpStatusCode.Conflict, third.StatusCode);
+        Assert.Equal("IDENTITY_REVIEW_PENDING", await Code(third));
+        Assert.False((await Body(passport)).GetProperty("data").GetProperty("requiresReview").GetBoolean());    // only ID cards
+
+        var review = Assert.Single((await Body(await _client.Get("/api/v1/identity-reviews", owner))).GetProperty("data").EnumerateArray());
+        Assert.Equal(secondId, review.GetProperty("id").GetGuid());
+        Assert.Equal(first, review.GetProperty("previousDocumentId").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/identity-reviews/documents/{secondId}/file", owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/identity-reviews/documents/{first}/file", owner)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnerVerifiesANewIdCardAndTheResidentIsTold()
+    {
+        var (ownerId, owner) = await NewUser(UserRoles.Owner);
+        var (residentId, resident) = await NewUser(UserRoles.Resident);
+        await LinkResident(ownerId, residentId);
+        await UploadIdCard(resident);
+        var second = await UploadIdCard(resident);
+
+        var verified = await _client.Post($"/api/v1/identity-reviews/{second}/verify", new { }, owner);
+        var again = await _client.Post($"/api/v1/identity-reviews/{second}/verify", new { }, owner);
+
+        Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
+        Assert.Equal(IdentityDocumentStatus.Reviewed, (await Body(verified)).GetProperty("data").GetProperty("status").GetString());
+        Assert.Equal("IDENTITY_NOT_PENDING", await Code(again));
+        Assert.Equal(1, await NotificationCount(residentId, second));
+        Assert.Equal(HttpStatusCode.Created,
+            (await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", resident, PngBytes, "c3.png", "image/png", "IdCard")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(" ", "MSG02")]
+    [InlineData("mờ", "MSG03")]
+    public async Task RejectingANewIdCardNeedsAReason(string reason, string code)
+    {
+        var (ownerId, owner) = await NewUser(UserRoles.Owner);
+        var (residentId, resident) = await NewUser(UserRoles.Resident);
+        await LinkResident(ownerId, residentId);
+        await UploadIdCard(resident);
+        var second = await UploadIdCard(resident);
+
+        var invalid = await _client.Post($"/api/v1/identity-reviews/{second}/reject", new { reason }, owner);
+        var rejected = await _client.Post($"/api/v1/identity-reviews/{second}/reject", new { reason = "Ảnh bị mờ, không đọc được số CCCD" }, owner);
+
+        Assert.Equal(code, await Code(invalid));
+        var data = (await Body(rejected)).GetProperty("data");
+        Assert.Equal(IdentityDocumentStatus.Rejected, data.GetProperty("status").GetString());
+        Assert.Equal("Ảnh bị mờ, không đọc được số CCCD", data.GetProperty("rejectReason").GetString());
+        Assert.Equal(1, await NotificationCount(residentId, second));
+        Assert.Equal(HttpStatusCode.Created,      // the resident can send another card after a rejection
+            (await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", resident, PngBytes, "c3.png", "image/png", "IdCard")).StatusCode);
+    }
+
+    [Fact]
+    public async Task OnlyTheManagingOwnerReviewsAResidentsIdCard()
+    {
+        var (ownerId, _) = await NewUser(UserRoles.Owner);
+        var (_, stranger) = await NewUser(UserRoles.Owner);
+        var (residentId, resident) = await NewUser(UserRoles.Resident);
+        await LinkResident(ownerId, residentId);
+        var first = await UploadIdCard(resident);
+        var second = await UploadIdCard(resident);
+
+        Assert.Empty((await Body(await _client.Get("/api/v1/identity-reviews", stranger))).GetProperty("data").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Post($"/api/v1/identity-reviews/{second}/verify", new { }, stranger)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/identity-reviews/documents/{first}/file", stranger)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Post($"/api/v1/identity-reviews/{second}/verify", new { }, resident)).StatusCode);
     }
 }

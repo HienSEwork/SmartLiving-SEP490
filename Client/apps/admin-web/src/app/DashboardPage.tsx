@@ -4,6 +4,7 @@ import { useAuth } from "../features/auth";
 import type { InvoiceStatus } from "../features/billing";
 import { PRIORITY_LABEL, STATUS_LABEL, type Priority } from "../features/maintenance";
 import { formatAmount, formatVnd } from "../features/minihouse";
+import { METHOD_LABELS } from "../features/payment";
 import { periodLabel, useDashboardData, type DashboardSummary, type MonthRevenue, type Source } from "./dashboardData";
 
 // Owner / admin overview (CRM-style): headline KPIs, revenue trend, occupancy, and the work queues that need
@@ -106,12 +107,16 @@ export function DashboardPage() {
           <SourceState loading={loading} failed={failed} source="payments" empty={!summary.pendingPayments.length} emptyText="Không có giao dịch nào chờ xác nhận.">
             <ul className="divide-y divide-slate-100">
               {summary.pendingPayments.slice(0, 5).map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-900">{p.residentName}</p>
-                    <p className="truncate text-xs text-slate-500">Phòng {p.roomCode.replace(/^Phòng\s*/i, "")} · {p.transactionRef}</p>
-                  </div>
-                  <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{formatVnd(p.amount)}</span>
+                <li key={p.id}>
+                  <Link to={`/payments?due=${p.monthlyDueId}`} className="flex items-center justify-between gap-3 py-2.5 hover:bg-slate-50">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{p.residentName}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        Phòng {p.roomCode.replace(/^Phòng\s*/i, "")} · {p.referenceCode ?? METHOD_LABELS[p.method]}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{formatVnd(p.amount)}</span>
+                  </Link>
                 </li>
               ))}
             </ul>

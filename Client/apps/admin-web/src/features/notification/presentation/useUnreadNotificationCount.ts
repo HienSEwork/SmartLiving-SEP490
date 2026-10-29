@@ -3,7 +3,8 @@ import { useAuth } from "../../auth";
 import { notificationApi } from "../data/datasources/notificationApi";
 
 /** Fired after the user reads notifications so every unread badge refreshes at once. */
-const CHANGED_EVENT = "smartliving:notifications-changed";
+export const NOTIFICATIONS_CHANGED_EVENT = "smartliving:notifications-changed";
+const CHANGED_EVENT = NOTIFICATIONS_CHANGED_EVENT;
 const POLL_MS = 60_000;
 
 export function notifyNotificationsChanged(): void {

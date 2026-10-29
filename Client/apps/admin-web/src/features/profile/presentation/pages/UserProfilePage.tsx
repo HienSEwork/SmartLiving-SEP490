@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   AVATAR_RULE,
-  DOC_STATUS_LABELS,
+  identityStatusLabel,
   DOC_TYPE_LABELS,
   GENDER_LABELS,
   IDENTITY_DOC_RULE,
@@ -288,7 +288,7 @@ export function UserProfilePage() {
             <Info label="Số điện thoại" value={profile.phone ?? "—"} />
             <Info label="Ngày sinh" value={formatDate(profile.dateOfBirth)} />
             <Info label="Giới tính" value={profile.gender ? GENDER_LABELS[profile.gender] : "—"} />
-            <Info label="Địa chỉ" value={profile.address ?? "—"} />
+            <Info label="Địa chỉ thường trú (theo CCCD)" value={profile.address ?? "—"} />
           </dl>
         </div>
       </div>
@@ -347,15 +347,17 @@ export function UserProfilePage() {
                   </select>
                 </Field>
               </div>
-              <Field label="Địa chỉ" error={fieldErrors.address}>
+              <Field label="Địa chỉ thường trú (theo CCCD)" error={fieldErrors.address}>
                 <input
                   type="text"
                   maxLength={PROFILE_RULES.address.max}
                   value={form.address}
+                  placeholder="Ví dụ: Số 12, đường Nguyễn Văn Cừ, phường An Hòa, quận Ninh Kiều, TP. Cần Thơ"
                   onChange={(e) => edit("address", e.target.value)}
                   className={`${inputClass} ${fieldErrors.address ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
                 />
               </Field>
+              <p className="-mt-2 text-[11px] text-[#8C9BA8]">Ghi đúng như mục “Nơi thường trú” trên căn cước công dân.</p>
 
               <div className="flex justify-end gap-3 border-t border-[#E1E9E6] pt-3">
                 <button
@@ -421,12 +423,17 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
   }, [authFetch]);
 
   const atLimit = (documents?.length ?? 0) >= PROFILE_RULES.maxIdentityDocuments;
+  const hasIdCard = (documents ?? []).some((d) => d.docType === "IdCard");
+  const pendingIdCard = (documents ?? []).some((d) => d.docType === "IdCard" && d.requiresReview && d.status === "Uploaded");
+  const blockedByReview = docType === "IdCard" && pendingIdCard;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const invalid = atLimit
       ? `Bạn chỉ được lưu tối đa ${PROFILE_RULES.maxIdentityDocuments} giấy tờ.`
-      : validateFile(file, IDENTITY_DOC_RULE);
+      : blockedByReview
+        ? "Bạn đang có một CCCD chờ chủ trọ xác minh. Vui lòng chờ kết quả trước khi tải CCCD khác."
+        : validateFile(file, IDENTITY_DOC_RULE);
     setError(invalid);
     if (invalid || !file) return;
     setUploading(true);
@@ -448,10 +455,18 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
       <div className="border-b border-[#E1E9E6] pb-4">
         <h3 className="text-base font-bold text-[#102A43]">Giấy tờ định danh</h3>
         <p className="text-xs text-[#60758A]">
-          Dùng để xác minh hợp đồng thuê. Tệp được lưu riêng tư, chỉ bạn xem được. Đã tải {documents?.length ?? 0}/
-          {PROFILE_RULES.maxIdentityDocuments} giấy tờ.
+          Dùng để xác minh hợp đồng thuê. Tệp được lưu riêng tư, chỉ bạn và chủ trọ đang quản lý bạn xem được. Đã tải{" "}
+          {documents?.length ?? 0}/{PROFILE_RULES.maxIdentityDocuments} giấy tờ.
         </p>
       </div>
+
+      {docType === "IdCard" && hasIdCard && (
+        <p className={`rounded-xl px-3 py-2 text-[11px] ${pendingIdCard ? "bg-amber-50 text-amber-800" : "bg-[#F4F8F6] text-[#60758A]"}`}>
+          {pendingIdCard
+            ? "CCCD mới của bạn đang chờ chủ trọ xác minh. Bạn sẽ nhận thông báo khi có kết quả."
+            : "Bạn đã có CCCD. CCCD tải lên từ lần thứ 2 sẽ được gửi cho chủ trọ xác minh trước khi sử dụng."}
+        </p>
+      )}
 
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="block">
@@ -480,10 +495,10 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
         </label>
         <button
           type="submit"
-          disabled={uploading || atLimit}
+          disabled={uploading || atLimit || blockedByReview}
           className="rounded-xl bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
         >
-          {uploading ? "Đang tải lên..." : atLimit ? "Đã đủ số lượng" : "Tải lên"}
+          {uploading ? "Đang tải lên..." : atLimit ? "Đã đủ số lượng" : blockedByReview ? "Đang chờ xác minh" : "Tải lên"}
         </button>
       </form>
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
@@ -499,8 +514,22 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
               <div>
                 <p className="font-bold text-[#102A43]">{DOC_TYPE_LABELS[d.docType] ?? d.docType}</p>
                 <p className="text-[11px] text-[#8C9BA8]">
-                  {DOC_STATUS_LABELS[d.status] ?? d.status} · {formatDate(d.uploadedAt)}
+                  <span
+                    className={
+                      d.requiresReview && d.status === "Uploaded"
+                        ? "font-bold text-amber-700"
+                        : d.status === "Rejected"
+                          ? "font-bold text-red-700"
+                          : d.requiresReview
+                            ? "font-bold text-emerald-700"
+                            : ""
+                    }
+                  >
+                    {identityStatusLabel(d)}
+                  </span>{" "}
+                  · {formatDate(d.uploadedAt)}
                 </p>
+                {d.rejectReason && <p className="text-[11px] text-red-700">Lý do: {d.rejectReason}</p>}
               </div>
               <button
                 type="button"

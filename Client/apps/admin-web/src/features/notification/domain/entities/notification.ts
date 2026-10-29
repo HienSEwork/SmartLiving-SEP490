@@ -49,21 +49,35 @@ export interface AnnouncementResult {
 /** Query parameter that maintenance screens read to open a request's detail drawer directly. */
 export const MAINTENANCE_REQUEST_PARAM = "request";
 
+/** Query parameter that the payment screen (FE-23) reads to open a monthly due's detail directly. */
+export const MONTHLY_DUE_PARAM = "due";
+
 /**
- * Portal route that shows the record a notification refers to, for the viewer's role. Maintenance links carry the
- * request id so the detail opens directly. Residents and technicians only have their own maintenance screens, so
- * other references get no link for them.
+ * Portal route that shows the record a notification refers to, for the viewer's role. Maintenance and monthly-due
+ * links carry the record id so the detail opens directly. Residents see their maintenance requests and their dues;
+ * technicians only their tasks, so other references get no link for them.
  */
 export function actionUrl(item: NotificationItem, role?: string): string | null {
   const request = item.referenceType === "MaintenanceRequest" && item.referenceId
     ? `?${MAINTENANCE_REQUEST_PARAM}=${encodeURIComponent(item.referenceId)}`
     : "";
-  if (role === "RESIDENT") return item.referenceType === "MaintenanceRequest" ? `/my-maintenance${request}` : null;
+  const due = item.referenceType === "MonthlyDue" && item.referenceId
+    ? `?${MONTHLY_DUE_PARAM}=${encodeURIComponent(item.referenceId)}`
+    : "";
+  if (role === "RESIDENT") {
+    if (item.referenceType === "MaintenanceRequest") return `/my-maintenance${request}`;
+    if (item.referenceType === "IdentityDocument") return "/profile";
+    return item.referenceType === "MonthlyDue" ? `/payments${due}` : null;
+  }
   if (role === "TECHNICIAN") return item.referenceType === "MaintenanceRequest" ? `/my-tasks${request}` : null;
   switch (item.referenceType) {
+    case "IdentityDocument":
+      // FE-02: a resident's new ID card waiting for the owner's verification.
+      return item.referenceId ? `/identity-reviews?doc=${encodeURIComponent(item.referenceId)}` : "/identity-reviews";
     case "MaintenanceRequest":
       return `/maintenance${request}`;
     case "MonthlyDue":
+      return `/payments${due}`;
     case "Payment":
       return "/payments";
     case "Invoice":

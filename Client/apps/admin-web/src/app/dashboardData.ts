@@ -4,7 +4,7 @@ import { fetchInvoices, type InvoiceItem } from "../features/billing";
 import { fetchContracts, type RentalContractItem } from "../features/contract";
 import { createMaintenanceApi, type RequestSummary } from "../features/maintenance";
 import { fetchMiniHouses, type MiniHouse } from "../features/minihouse";
-import { fetchPayments, type PaymentTransactionItem } from "../features/payment";
+import { paymentApi, type PaymentRecord } from "../features/payment";
 
 // Data of the owner dashboard. It reads each feature only through its public index and aggregates on the client;
 // a source that fails is reported per section instead of failing the whole page.
@@ -15,7 +15,8 @@ export interface DashboardSources {
   houses: MiniHouse[];
   invoices: InvoiceItem[];
   contracts: RentalContractItem[];
-  payments: PaymentTransactionItem[];
+  /** FE-23 payments waiting for the owner's confirmation. */
+  payments: PaymentRecord[];
   requests: RequestSummary[];
 }
 
@@ -45,7 +46,7 @@ export function useDashboardData() {
         fetchMiniHouses({ myHouses: true }, token),
         fetchInvoices(),
         token ? fetchContracts(token) : Promise.resolve([]),
-        fetchPayments(),
+        paymentApi.listPayments(authFetch, { period: "", status: "Pending", miniHouseId: "" }).then((r) => r.data),
         maintenance.listRequests(),
       ]);
       if (!mounted) return;
@@ -124,7 +125,7 @@ function summarize({ houses, invoices, contracts, payments, requests }: Dashboar
     unpaidAmount: sum(unpaid.map((i) => i.totalAmount)),
     overdueCount: unpaid.filter((i) => i.status === "OVERDUE").length,
     revenue,
-    pendingPayments: payments.filter((p) => p.status === "PENDING"),
+    pendingPayments: payments.filter((p) => p.status === "Pending"),
     expiringContracts,
     openRequests,
     urgentRequests: openRequests.filter((r) => r.priority === "Urgent" || r.priority === "High").length,

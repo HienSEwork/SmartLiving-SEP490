@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   actionUrl,
@@ -15,7 +15,8 @@ import {
   type NotificationType,
 } from "../../domain/entities/notification";
 import { notificationApi, NotificationApiError, type MiniHouseOption } from "../../data/datasources/notificationApi";
-import { notifyNotificationsChanged } from "../useUnreadNotificationCount";
+import { NOTIFICATIONS_CHANGED_EVENT, notifyNotificationsChanged } from "../useUnreadNotificationCount";
+import { OPEN_NOTIFICATION_PARAM } from "../NewNotificationToaster";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "inbox" | "preferences" | "announce";
@@ -117,6 +118,25 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A new notification popped up (or one was read elsewhere): show the current inbox.
+  useEffect(() => {
+    const onChanged = () => void load();
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChanged);
+  }, [load]);
+
+  // `?open=<id>` (from a pop-up) opens that notification's detail once the inbox is loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = searchParams.get(OPEN_NOTIFICATION_PARAM);
+  useEffect(() => {
+    if (!openId || !items) return;
+    const item = items.find((n) => n.id === openId);
+    setSearchParams({}, { replace: true });
+    if (item) openDetail(item);
+    // openDetail is recreated each render; the effect only reacts to a new link or a loaded inbox.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, items]);
 
   const replace = (updated: NotificationItem) =>
     setItems((current) => current?.map((n) => (n.id === updated.id ? updated : n)) ?? null);

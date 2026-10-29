@@ -30,8 +30,8 @@ import {
 } from "../features/maintenance";
 import { TechnicianRosterPage } from "../features/technician";
 import { AiDiagnosisPage } from "../features/ai";
-import { UserProfilePage } from "../features/profile";
-import { NotificationCenterPage } from "../features/notification";
+import { IdentityReviewsPage, UserProfilePage } from "../features/profile";
+import { NewNotificationToaster, NotificationCenterPage } from "../features/notification";
 import { UserAdminPage } from "../features/administration";
 import { BusinessProfilePage } from "../features/serviceprovider/presentation/pages/BusinessProfilePage";
 import { LocalServiceManagementPage } from "../features/serviceprovider/presentation/pages/LocalServiceManagementPage";
@@ -84,6 +84,7 @@ function PortalLayout() {
           {manages ? <ManagementRoutes groups={groups} role={user?.role} /> : <SelfServiceRoutes role={user?.role} />}
         </main>
       </div>
+      <NewNotificationToaster />
     </div>
   );
 }
@@ -97,8 +98,9 @@ function SelfServiceRoutes({ role }: { role: Role | undefined }) {
   return (
     <Routes>
       {role === "RESIDENT" && <Route path="/my-home" element={<ResidentHomePage />} />}
-      {role === "RESIDENT" && <Route path="/my-bills" element={<ResidentHomePage initialTab="bills" />} />}
-      {role === "RESIDENT" && <Route path="/my-payments" element={<ResidentHomePage initialTab="payments" />} />}
+      {/* FE-23: residents pay and follow their dues on the payment screen (report a transfer or cash, receipts). */}
+      {role === "RESIDENT" && <Route path="/my-bills" element={<PaymentConfirmationPage initialTab="dues" />} />}
+      {role === "RESIDENT" && <Route path="/my-payments" element={<PaymentConfirmationPage initialTab="history" />} />}
       {role === "RESIDENT" && <Route path="/my-utilities" element={<ResidentHomePage initialTab="utilities" />} />}
       {role === "RESIDENT" && <Route path="/my-maintenance" element={<ResidentMaintenancePage />} />}
       {role === "TECHNICIAN" && <Route path="/my-tasks" element={<TechnicianTasksPage />} />}
@@ -107,6 +109,7 @@ function SelfServiceRoutes({ role }: { role: Role | undefined }) {
       <Route path="/profile" element={<UserProfilePage />} />
       <Route path="/notifications" element={<NotificationCenterPage />} />
       <Route path="/account/password" element={<ChangePasswordPage />} />
+      {role === "RESIDENT" && <Route path="/payments" element={<PaymentConfirmationPage />} />}
       <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   );
@@ -123,6 +126,7 @@ function ManagementRoutes({ groups, role }: { groups: ReturnType<typeof navForRo
     "/utility": <UtilityMeterPage />,
     "/billing": <BillingInvoicesPage />,
     "/payments": <PaymentConfirmationPage />,
+    "/identity-reviews": <IdentityReviewsPage />,
     "/maintenance": <MaintenanceManagementPage />,
     "/maintenance/history": <MaintenanceHistoryPage />,
     "/technicians": <TechnicianRosterPage />,

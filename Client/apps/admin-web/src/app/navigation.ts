@@ -65,6 +65,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/my-home", label: "Phòng của tôi", code: "FE-05", summary: "Phòng ở, hợp đồng và khoản còn phải trả.", roles: RESIDENT, customPage: true },
       { to: "/residents", label: "Cư dân", code: "FE-05", summary: "Hồ sơ và liên hệ của cư dân.", roles: OWNER, customPage: true },
+      { to: "/identity-reviews", label: "Xác minh CCCD", code: "FE-02", summary: "CCCD cư dân tải lên từ lần thứ 2 cần chủ trọ xác minh.", roles: OWNER, customPage: true },
       { to: "/occupancy", label: "Lưu trú", code: "FE-06", summary: "Nhận phòng, trả phòng, chuyển phòng và người đại diện.", roles: OWNER, customPage: true },
       { to: "/contracts", label: "Hợp đồng thuê", code: "FE-22", summary: "Hợp đồng, tiền cọc, gia hạn và thanh lý.", roles: OWNER, customPage: true },
     ],

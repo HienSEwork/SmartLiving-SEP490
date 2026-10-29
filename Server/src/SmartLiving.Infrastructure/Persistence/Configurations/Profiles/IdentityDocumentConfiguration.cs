@@ -17,6 +17,7 @@ public sealed class IdentityDocumentConfiguration : IEntityTypeConfiguration<Ide
         builder.Property(x => x.DocType).HasMaxLength(20).IsRequired();
         builder.Property(x => x.FileUrl).HasMaxLength(500).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.RejectReason).HasMaxLength(300);
         builder.HasIndex(x => x.UserId);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.ReviewedBy).OnDelete(DeleteBehavior.Restrict);
