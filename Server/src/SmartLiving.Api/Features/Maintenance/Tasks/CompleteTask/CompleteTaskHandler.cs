@@ -6,14 +6,16 @@ using SmartLiving.Infrastructure.Repositories;
 namespace SmartLiving.Api.Features.Maintenance;
 
 public sealed class CompleteTaskHandler(
-    IMaintenanceAssignmentRepository assignmentRepository, TaskAccessService tasks, MaintenanceWorkflowService workflow)
+    IMaintenanceAssignmentRepository assignmentRepository, TaskAccessService tasks, QuoteService quotes,
+    MaintenanceWorkflowService workflow)
 {
     private const string Success = "Success";
     private const string Failed = "Failed";
 
     /// <exception cref="BusinessException">
     /// MSG02/MSG03 invalid input (BR-35: result, and a reason for a failed outcome), TASK_NOT_ASSIGNED_TO_YOU,
-    /// TASK_CLOSED, TASK_NOT_ACCEPTED or INVALID_STATUS (BR-34).
+    /// TASK_CLOSED, TASK_NOT_ACCEPTED or INVALID_STATUS (BR-34), QUOTE_REQUIRED / QUOTE_NOT_APPROVED when the owner required
+    /// an approved quote first.
     /// </exception>
     public async Task<MaintenanceTaskDetailResponse> HandleAsync(Actor actor, Guid taskId,
         CompleteTaskRequest request, IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
@@ -25,19 +27,19 @@ public sealed class CompleteTaskHandler(
         var failureReason = succeeded
             ? null
             : MaintenanceRules.Required(request.FailureReason, "failureReason", "failure reason", 500);
-        var materialAdvance = ValidCost(request.MaterialCost, "materialCost");
         MaintenanceRules.ValidateImages(images, "images");
 
         var row = await tasks.GetMyTaskAsync(actor, taskId, cancellationToken);
         var (task, entity) = await tasks.LoadOpenTaskAsync(row, cancellationToken);
         TaskAccessService.EnsureAccepted(task, "completed");
+        await quotes.EnsureApprovedWhenRequiredAsync(row.AssignmentId, row.QuoteRequired, cancellationToken);
         var assignment = await assignmentRepository.GetByIdAsync(row.AssignmentId, cancellationToken)
                          ?? throw BusinessException.NotFound("assignment");
         var scope = await workflow.GetScopeAsync(entity.Id, cancellationToken);
 
         var now = workflow.Now;
         var from = entity.Status;
-        task.Finish(succeeded, result, failureReason, materialAdvance, now);
+        task.Finish(succeeded, result, failureReason, now);
         assignment.Close(AssignmentStatus.Completed, now);
         entity.Complete(now);
         var entry = await workflow.AddEventAsync(entity, assignment.Id,
@@ -55,7 +57,4 @@ public sealed class CompleteTaskHandler(
 
         return await tasks.ReloadAsync(taskId, cancellationToken);
     }
-
-    private static decimal? ValidCost(decimal? value, string field) =>
-        value is < 0 or > 1_000_000_000_000m ? throw MaintenanceRules.Invalid(field) : value;
 }

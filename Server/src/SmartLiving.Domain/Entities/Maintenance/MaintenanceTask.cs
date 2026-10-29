@@ -57,16 +57,15 @@ public sealed class MaintenanceTask
     }
 
     /// <summary>
-    /// UC-59: <paramref name="failureReason"/> is set only for a failed outcome. <paramref name="materialAdvance"/> is the
-    /// optional amount the technician paid for materials; labour is not reported by the technician but decided by the
-    /// owner on the assessment (BR-37). <see cref="LaborCost"/> is kept only for records created before that rule.
+    /// UC-59: <paramref name="failureReason"/> is set only for a failed outcome. The technician reports no amount: the price
+    /// is agreed beforehand in a quote and finalised by the owner on the assessment (BR-37). <see cref="MaterialCost"/> and
+    /// <see cref="LaborCost"/> are kept only for records created before that rule.
     /// </summary>
-    public void Finish(bool succeeded, string result, string? failureReason, decimal? materialAdvance, DateTime now)
+    public void Finish(bool succeeded, string result, string? failureReason, DateTime now)
     {
         Progress = succeeded ? TaskProgress.Completed : TaskProgress.Failed;
         Result = result;
         FailureReason = succeeded ? null : failureReason;
-        MaterialCost = materialAdvance;
         StartedAt ??= now;
         CompletedAt = now;
         UpdatedAt = now;

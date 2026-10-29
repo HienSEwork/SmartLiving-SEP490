@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ASSIGNMENT_LABEL,
   COST_PARTY_LABEL,
+  QUOTE_STATUS_LABEL,
   categoryLabel,
   describeError,
   type Assignment,
+  type Quote,
   type RequestDetail,
 } from "../../domain/entities/maintenance";
 import {
@@ -24,11 +26,13 @@ import {
 } from "./ui";
 
 /** UC-47 / UC-61: everything about one request — report, photos, AI diagnosis, assignments, timeline, assessment. */
-export function RequestDetailDrawer({ load, reloadKey = 0, onClose, actions }: {
+export function RequestDetailDrawer({ load, reloadKey = 0, onClose, actions, quoteActions }: {
   load: () => Promise<RequestDetail>;
   reloadKey?: number;
   onClose: () => void;
   actions?: (detail: RequestDetail) => ReactNode;
+  /** Buttons shown under a quote that is waiting for the owner (approve / reject). */
+  quoteActions?: (quote: Quote, detail: RequestDetail) => ReactNode;
 }) {
   const [detail, setDetail] = useState<RequestDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,12 +66,12 @@ export function RequestDetailDrawer({ load, reloadKey = 0, onClose, actions }: {
     >
       <ErrorBanner message={error} />
       {!detail && !error && <Loading />}
-      {detail && <DetailBody detail={detail} />}
+      {detail && <DetailBody detail={detail} quoteActions={quoteActions} />}
     </Drawer>
   );
 }
 
-function DetailBody({ detail }: { detail: RequestDetail }) {
+function DetailBody({ detail, quoteActions }: { detail: RequestDetail; quoteActions?: (quote: Quote, detail: RequestDetail) => ReactNode }) {
   const report = detail.attachments.filter((a) => a.stage === "Report");
   const current = detail.currentAssignment;
   return (
@@ -103,6 +107,17 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
         <SectionTitle>Phân công hiện tại</SectionTitle>
         {current ? <AssignmentCard assignment={current} /> : <p className="text-xs italic text-[#8C9BA8]">Chưa có kỹ thuật viên phụ trách.</p>}
       </section>
+
+      {detail.quotes.length > 0 && (
+        <section>
+          <SectionTitle>Báo giá của kỹ thuật viên ({detail.quotes.length})</SectionTitle>
+          <div className="space-y-2">
+            {detail.quotes.map((q) => <QuoteCard key={q.id} quote={q} costLimit={detail.assignments.find((a) => a.id === q.assignmentId)?.costLimit ?? null}>
+              {q.status === "Pending" && quoteActions ? quoteActions(q, detail) : null}
+            </QuoteCard>)}
+          </div>
+        </section>
+      )}
 
       {detail.assignments.length > 0 && (
         <section>
@@ -161,6 +176,37 @@ function DetailBody({ detail }: { detail: RequestDetail }) {
   );
 }
 
+const QUOTE_TONE: Record<Quote["status"], string> = {
+  Pending: "border-amber-200 bg-amber-50",
+  Approved: "border-emerald-200 bg-[#EEF7F2]",
+  Rejected: "border-rose-200 bg-rose-50",
+  Cancelled: "border-slate-200 bg-slate-50",
+};
+
+/** One quote with its figures, the owner's decision and an optional limit warning. */
+export function QuoteCard({ quote, costLimit, children }: { quote: Quote; costLimit: number | null; children?: ReactNode }) {
+  const over = costLimit !== null && quote.totalCost > costLimit;
+  return (
+    <div className={`rounded-2xl border p-3 text-xs ${QUOTE_TONE[quote.status]}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-bold text-[#102A43]">{formatMoney(quote.totalCost)}</span>
+        <span className="text-[11px] font-semibold text-[#60758A]">{QUOTE_STATUS_LABEL[quote.status]}</span>
+      </div>
+      <div className="mt-1 text-[11px] text-[#60758A]">
+        Vật tư {formatMoney(quote.materialCost)} + công {formatMoney(quote.laborCost)} • {quote.submittedByName} • {formatDateTime(quote.submittedAt)}
+      </div>
+      <p className="mt-1.5 whitespace-pre-line text-[#102A43]">{quote.note}</p>
+      {over && <p className="mt-1.5 font-bold text-amber-800">Vượt hạn mức {formatMoney(costLimit)} ({formatMoney(quote.totalCost - (costLimit ?? 0))})</p>}
+      {quote.decidedAt && quote.status !== "Cancelled" && (
+        <p className="mt-1.5 text-[11px] text-[#60758A]">
+          {quote.decidedByName} quyết định lúc {formatDateTime(quote.decidedAt)}{quote.decisionNote && <> — “{quote.decisionNote}”</>}
+        </p>
+      )}
+      {children && <div className="mt-2 flex flex-wrap gap-2">{children}</div>}
+    </div>
+  );
+}
+
 export function AssignmentCard({ assignment }: { assignment: Assignment }) {
   const finished = assignment.taskProgress === "Completed" || assignment.taskProgress === "Failed";
   return (
@@ -173,6 +219,12 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
         {assignment.taskProgress && <ProgressBadge progress={assignment.taskProgress} />}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+        {(assignment.quoteRequired || assignment.costLimit != null) && (
+          <div className="col-span-2 rounded-xl bg-amber-50 px-3 py-2 text-amber-800">
+            {assignment.quoteRequired ? "Yêu cầu báo giá được duyệt trước khi sửa" : "Không bắt buộc báo giá"}
+            {assignment.costLimit != null && <> • Hạn mức <b>{formatMoney(assignment.costLimit)}</b></>}
+          </div>
+        )}
         <div><span className="text-[#60758A]">Giao lúc: </span><b>{formatDateTime(assignment.assignedAt)}</b></div>
         <div><span className="text-[#60758A]">Lịch hẹn: </span><b>{formatDateTime(assignment.scheduledAt)}</b></div>
         {assignment.note && <div className="col-span-2"><span className="text-[#60758A]">Ghi chú giao việc: </span>{assignment.note}</div>}
@@ -182,8 +234,9 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
           <div className="font-bold text-[#102A43]">Kết quả: {assignment.result}</div>
           {assignment.failureReason && <div className="mt-0.5 text-rose-700">Lý do: {assignment.failureReason}</div>}
           <div className="mt-1 text-[11px] text-[#60758A]">
-            Vật tư KTV đã ứng {assignment.materialCost != null ? formatMoney(assignment.materialCost) : "không khai"}
-            {assignment.laborCost != null && <> • Nhân công {formatMoney(assignment.laborCost)}</>} • Hoàn thành {formatDateTime(assignment.completedAt)}
+            Hoàn thành {formatDateTime(assignment.completedAt)}
+            {assignment.materialCost != null && <> • Vật tư (hồ sơ cũ) {formatMoney(assignment.materialCost)}</>}
+            {assignment.laborCost != null && <> • Nhân công (hồ sơ cũ) {formatMoney(assignment.laborCost)}</>}
           </div>
         </div>
       )}

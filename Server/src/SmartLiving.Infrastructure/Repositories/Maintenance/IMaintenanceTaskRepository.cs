@@ -26,4 +26,5 @@ public sealed record MaintenanceTaskRow(
     string Progress, Guid RoomId, string RoomCode, int? Floor, Guid MiniHouseId, string MiniHouseName, string Address,
     decimal? Latitude, decimal? Longitude, string ResidentName, string? ResidentPhone, DateTime AssignedAt,
     DateTime? ScheduledAt, string? AssignmentNote, string? Note, string? Result, string? FailureReason,
-    decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt, DateTime? CompletedAt, DateTime UpdatedAt);
+    decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt, DateTime? CompletedAt, DateTime UpdatedAt,
+    bool QuoteRequired, decimal? CostLimit);

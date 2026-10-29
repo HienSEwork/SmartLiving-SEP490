@@ -14,6 +14,7 @@ public sealed class MaintenanceProfile : Profile
         CreateMap<AiDiagnosis, AiDiagnosisSummaryResponse>();
         CreateMap<MaintenanceAssignmentRow, MaintenanceAssignmentResponse>();
         CreateMap<MaintenanceAssessment, MaintenanceAssessmentResponse>();
+        CreateMap<MaintenanceQuoteRow, MaintenanceQuoteResponse>();
         CreateMap<MaintenanceTaskRow, MaintenanceTaskSummaryResponse>();
         CreateMap<MaintenanceTaskRow, MaintenanceTaskLocationResponse>();
     }

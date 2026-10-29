@@ -5,8 +5,9 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>UC-52.</summary>
-public sealed record AssignTechnicianRequest(Guid? TechnicianId, DateTime? ScheduledAt, string? Note);
+/// <summary>UC-52. <see cref="QuoteRequired"/>: the technician must have a quote approved before the repair; <see cref="CostLimit"/>: optional amount (VND) the owner expects it to stay within.</summary>
+public sealed record AssignTechnicianRequest(
+    Guid? TechnicianId, DateTime? ScheduledAt, string? Note, bool QuoteRequired = false, decimal? CostLimit = null);
 
 public sealed class AssignTechnicianHandler(
     IMaintenanceAssignmentRepository assignmentRepository,
@@ -26,7 +27,8 @@ public sealed class AssignTechnicianHandler(
         {
             throw BusinessException.NotFound("maintenance request");
         }
-        var (scheduledAt, note) = assignments.ValidateAssignment(request.TechnicianId, request.ScheduledAt, request.Note);
+        var (scheduledAt, note, costLimit) = assignments.ValidateAssignment(request.TechnicianId, request.ScheduledAt, request.Note,
+            request.CostLimit);
 
         var entity = await workflow.GetRequestAsync(requestId, cancellationToken);
         if (entity.Status != MaintenanceRequestStatus.Pending
@@ -37,7 +39,8 @@ public sealed class AssignTechnicianHandler(
         var technician = await assignments.GetAssignableTechnicianAsync(request.TechnicianId!.Value, scope.OwnerId, cancellationToken);
 
         var from = entity.Status;
-        var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note, cancellationToken);
+        var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note,
+            request.QuoteRequired, costLimit, cancellationToken);
         await workflow.AddEventAsync(entity, assignment.Id, MaintenanceEventAction.Assigned, from,
             AssignmentSupportService.WithNote($"Giao cho {technician.FullName}", note), actor.UserId, cancellationToken);
         await workflow.SaveAsync(cancellationToken);

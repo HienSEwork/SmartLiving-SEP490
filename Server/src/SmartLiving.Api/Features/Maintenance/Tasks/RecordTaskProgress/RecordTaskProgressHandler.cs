@@ -3,7 +3,7 @@ using SmartLiving.Domain.Entities;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-public sealed class RecordTaskProgressHandler(TaskAccessService tasks, MaintenanceWorkflowService workflow)
+public sealed class RecordTaskProgressHandler(TaskAccessService tasks, QuoteService quotes, MaintenanceWorkflowService workflow)
 {
     public async Task<MaintenanceTaskDetailResponse> HandleAsync(Actor actor, Guid taskId,
         TaskProgressRequest request, IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
@@ -13,6 +13,7 @@ public sealed class RecordTaskProgressHandler(TaskAccessService tasks, Maintenan
         var row = await tasks.GetMyTaskAsync(actor, taskId, cancellationToken);
         var (task, entity) = await tasks.LoadOpenTaskAsync(row, cancellationToken);
         TaskAccessService.EnsureAccepted(task, "updated");
+        await quotes.EnsureApprovedWhenRequiredAsync(row.AssignmentId, row.QuoteRequired, cancellationToken);
 
         var from = entity.Status;
         task.RecordProgress(note, workflow.Now);

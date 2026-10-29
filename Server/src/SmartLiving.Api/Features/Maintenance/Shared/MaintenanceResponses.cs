@@ -16,7 +16,7 @@ public sealed record MaintenanceRequestDetailResponse(
     IReadOnlyList<MaintenanceAttachmentResponse> Attachments, AiDiagnosisSummaryResponse? AiDiagnosis,
     MaintenanceAssignmentResponse? CurrentAssignment, IReadOnlyList<MaintenanceAssignmentResponse> Assignments,
     IReadOnlyList<MaintenanceEventResponse> Timeline, MaintenanceAssessmentResponse? Assessment,
-    bool CanEdit, bool CanCancel);
+    bool CanEdit, bool CanCancel, IReadOnlyList<MaintenanceQuoteResponse> Quotes);
 
 public sealed record MaintenanceLocationResponse(Guid MiniHouseId, string MiniHouseName, Guid RoomId, string RoomCode);
 
@@ -34,7 +34,16 @@ public sealed record MaintenanceAssignmentResponse(
     Guid Id, Guid TechnicianId, string TechnicianName, string TechnicianPhone, string Specialty, DateTime AssignedAt,
     DateTime? ScheduledAt, string? Note, string Status, DateTime UpdatedAt, Guid? TaskId, string? TaskProgress,
     string? Result, string? FailureReason, decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt,
-    DateTime? CompletedAt);
+    DateTime? CompletedAt, bool QuoteRequired, decimal? CostLimit);
+
+/// <summary>
+/// Price the technician proposed before the repair and the owner's decision. Visible to the owner, administrators and the
+/// technician of the assignment, never to the resident.
+/// </summary>
+public sealed record MaintenanceQuoteResponse(
+    Guid Id, Guid AssignmentId, decimal MaterialCost, decimal LaborCost, decimal TotalCost, string Note, string Status,
+    Guid SubmittedBy, string SubmittedByName, DateTime SubmittedAt, Guid? DecidedBy, string? DecidedByName, DateTime? DecidedAt,
+    string? DecisionNote);
 
 /// <summary>Timeline entry with its actor (BR-36) and the photos uploaded with it.</summary>
 public sealed record MaintenanceEventResponse(
@@ -60,7 +69,8 @@ public sealed record MaintenanceTaskDetailResponse(
     DateTime? ScheduledAt, string? AssignmentNote, string? Note, string? Result, string? FailureReason,
     decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt, DateTime? CompletedAt,
     IReadOnlyList<MaintenanceAttachmentResponse> Attachments, AiDiagnosisSummaryResponse? AiDiagnosis,
-    IReadOnlyList<MaintenanceEventResponse> ProgressNotes);
+    IReadOnlyList<MaintenanceEventResponse> ProgressNotes, bool QuoteRequired, decimal? CostLimit,
+    IReadOnlyList<MaintenanceQuoteResponse> Quotes);
 
 public sealed record MaintenanceTaskLocationResponse(
     Guid MiniHouseId, string MiniHouseName, string Address, decimal? Latitude, decimal? Longitude, Guid RoomId,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { AssignBody } from "../../data/datasources/maintenanceApi";
 import {
   AVAILABILITY_LABEL,
   CATEGORIES,
@@ -11,6 +12,8 @@ import {
   type CompleteForm,
   type CostParty,
   type Priority,
+  type Quote,
+  type QuoteForm,
   type ReportableRoom,
   type RequestDetail,
   type RequestForm,
@@ -59,12 +62,15 @@ function toLocalInput(value: string | null | undefined): string {
 }
 
 // ------------------------------------------------------------------ FE-11 assign / reassign (UC-51 … UC-53)
-export function AssignModal({ request, mode, currentTechnicianId, onClose, onSubmit }: {
+export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRequired = false, initialCostLimit = null, onClose, onSubmit }: {
   request: { requestNo: string; title: string; roomCode: string; category: string };
   mode: "assign" | "reassign";
   currentTechnicianId?: string;
+  /** Reassigning pre-fills the settings of the assignment being replaced. */
+  initialQuoteRequired?: boolean;
+  initialCostLimit?: number | null;
   onClose: () => void;
-  onSubmit: (body: { technicianId: string; scheduledAt?: string; note?: string; reason?: string }) => Promise<void>;
+  onSubmit: (body: AssignBody & { reason?: string }) => Promise<void>;
 }) {
   const api = useMaintenanceApi();
   const [specialty, setSpecialty] = useState("");
@@ -73,6 +79,8 @@ export function AssignModal({ request, mode, currentTechnicianId, onClose, onSub
   const [scheduledAt, setScheduledAt] = useState("");
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
+  const [quoteRequired, setQuoteRequired] = useState(initialQuoteRequired);
+  const [costLimit, setCostLimit] = useState(initialCostLimit === null ? "" : String(initialCostLimit));
   const { busy, error, setError, run } = useSubmit();
 
   useEffect(() => {
@@ -98,7 +106,20 @@ export function AssignModal({ request, mode, currentTechnicianId, onClose, onSub
       setError("Vui lòng chọn một kỹ thuật viên.");
       return;
     }
-    void run(() => onSubmit({ technicianId, scheduledAt: localInputToIso(scheduledAt), note: note.trim(), reason: reason.trim() }));
+    if (costLimit !== "" && !(Number(costLimit) >= 0)) {
+      setError("Hạn mức chi phí phải là số không âm.");
+      return;
+    }
+    void run(() =>
+      onSubmit({
+        technicianId,
+        scheduledAt: localInputToIso(scheduledAt),
+        note: note.trim(),
+        reason: reason.trim(),
+        quoteRequired,
+        costLimit: costLimit === "" ? null : Number(costLimit),
+      }),
+    );
   };
 
   return (
@@ -167,6 +188,22 @@ export function AssignModal({ request, mode, currentTechnicianId, onClose, onSub
             <input className={inputClass} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Mang theo ron 21mm" />
           </Field>
         </div>
+        <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
+          <label className="flex cursor-pointer items-start gap-3 text-xs">
+            <input type="checkbox" checked={quoteRequired} onChange={(e) => setQuoteRequired(e.target.checked)} className="mt-0.5 accent-[#18B878]" />
+            <span>
+              <span className="block font-bold text-[#102A43]">Yêu cầu báo giá trước khi sửa</span>
+              <span className="text-[11px] text-[#60758A]">
+                Kỹ thuật viên phải gửi báo giá và được bạn duyệt mới được cập nhật tiến độ hoặc hoàn thành. Nên bật với việc cần thay vật tư hoặc tốn công.
+              </span>
+            </span>
+          </label>
+          <div className="mt-3">
+            <Field label="Hạn mức chi phí (đ)" hint="Không bắt buộc. Kỹ thuật viên thấy mức này; báo giá vượt hạn mức sẽ được cảnh báo cho bạn.">
+              <input type="number" min={0} step={10000} className={inputClass} value={costLimit} onChange={(e) => setCostLimit(e.target.value)} placeholder="VD: 300000" />
+            </Field>
+          </div>
+        </div>
         {mode === "reassign" && (
           <Field label="Lý do giao lại">
             <input className={inputClass} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Kỹ thuật viên cũ bận đột xuất" />
@@ -224,12 +261,13 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
   onSubmit: (input: AssessmentForm) => Promise<void>;
 }) {
   const completed = [...detail.assignments].reverse().find((a) => a.status === "Completed");
-  // Materials default to what the technician paid; labour is agreed by the owner (older records may carry one).
-  const advance = completed?.materialCost ?? 0;
-  const legacyLabor = completed?.laborCost ?? 0;
+  // Both amounts default to the approved quote of the completed assignment (older records may carry the technician's figures).
+  const approved = [...detail.quotes].reverse().find((q) => q.assignmentId === completed?.id && q.status === "Approved");
+  const startMaterial = approved?.materialCost ?? completed?.materialCost ?? 0;
+  const startLabor = approved?.laborCost ?? completed?.laborCost ?? 0;
   const [costParty, setCostParty] = useState<CostParty>("Owner");
-  const [materialCost, setMaterialCost] = useState(String(advance));
-  const [laborCost, setLaborCost] = useState(legacyLabor ? String(legacyLabor) : "");
+  const [materialCost, setMaterialCost] = useState(String(startMaterial));
+  const [laborCost, setLaborCost] = useState(startLabor ? String(startLabor) : "");
   const [residentShare, setResidentShare] = useState("");
   const [note, setNote] = useState("");
   const { busy, error, setError, run } = useSubmit();
@@ -239,7 +277,12 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
   const total = material + labor;
   const share = costParty === "Owner" ? 0 : costParty === "Resident" ? total : Number(residentShare || 0);
 
-  const submit = () =>
+  const differs = !!approved && (material !== approved.materialCost || labor !== approved.laborCost);
+  const submit = () => {
+    if (differs && !note.trim()) {
+      setError("Số tiền khác báo giá đã duyệt: vui lòng ghi chú lý do để hai bên đối chiếu.");
+      return;
+    }
     void run(() =>
       onSubmit({
         costParty,
@@ -249,6 +292,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
         note: note.trim(),
       }),
     );
+  };
 
   return (
     <Modal
@@ -264,9 +308,16 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
       <div className="rounded-2xl bg-[#F8FAF9] p-3 text-xs text-[#60758A]">
-        Kỹ thuật viên {completed ? <b className="text-[#102A43]">{completed.technicianName}</b> : ""} báo đã ứng tiền vật tư:{" "}
-        <b className="text-[#102A43]">{completed?.materialCost != null ? formatMoney(completed.materialCost) : "không khai"}</b>.
-        Tiền công thợ do chủ nhà thoả thuận và nhập bên dưới.
+        {approved ? (
+          <>
+            Báo giá đã duyệt{completed ? <> của <b className="text-[#102A43]">{completed.technicianName}</b></> : ""}: vật tư{" "}
+            <b className="text-[#102A43]">{formatMoney(approved.materialCost)}</b> + công{" "}
+            <b className="text-[#102A43]">{formatMoney(approved.laborCost)}</b> = <b className="text-[#102A43]">{formatMoney(approved.totalCost)}</b>.
+            Số bên dưới mặc định theo báo giá; nếu sửa thì phải ghi chú lý do.
+          </>
+        ) : (
+          <>Hồ sơ này chưa có báo giá được duyệt. Hãy nhập tiền vật tư và tiền công theo thoả thuận với kỹ thuật viên (có thể đối chiếu ảnh hoá đơn trong nhật ký).</>
+        )}
       </div>
       <div>
         <span className="text-xs font-bold text-[#102A43]">Bên chịu chi phí <span className="text-rose-500">*</span></span>
@@ -284,7 +335,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Tiền vật tư duyệt (đ)" hint="Mặc định bằng số kỹ thuật viên đã ứng; sửa nếu chưa đúng.">
+        <Field label="Tiền vật tư (đ)" hint={approved ? "Mặc định theo báo giá đã duyệt." : "Vật tư đã dùng, đối chiếu hoá đơn."}>
           <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} />
         </Field>
         <Field label="Tiền công thợ (đ)" hint="Không bắt buộc, để trống nếu không tính công.">
@@ -296,7 +347,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
           </Field>
         )}
       </div>
-      <Field label="Ghi chú">
+      <Field label="Ghi chú" required={differs} hint={differs ? "Bắt buộc vì số tiền khác báo giá đã duyệt." : undefined}>
         <textarea rows={2} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Hư hỏng do hao mòn tự nhiên" />
       </Field>
       <div className="rounded-2xl border border-[#E1E9E6] p-3 text-xs">
@@ -486,6 +537,75 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
   );
 }
 
+// ------------------------------------------------------------------ FE-12 quote (price agreed before the repair)
+export function QuoteModal({ requestNo, costLimit, previous, onClose, onSubmit }: {
+  requestNo: string;
+  costLimit: number | null;
+  /** The last rejected quote, to start from its figures. */
+  previous?: Quote;
+  onClose: () => void;
+  onSubmit: (input: QuoteForm) => Promise<void>;
+}) {
+  const [materialCost, setMaterialCost] = useState(previous ? String(previous.materialCost) : "");
+  const [laborCost, setLaborCost] = useState(previous ? String(previous.laborCost) : "");
+  const [note, setNote] = useState(previous?.note ?? "");
+  const { busy, error, setError, run } = useSubmit();
+
+  const material = materialCost === "" ? 0 : Number(materialCost);
+  const labor = laborCost === "" ? 0 : Number(laborCost);
+  const total = material + labor;
+  const overLimit = costLimit !== null && total > costLimit;
+
+  const submit = () => {
+    if (!(material >= 0) || !(labor >= 0) || !(total > 0)) {
+      setError("Nhập ít nhất một khoản tiền lớn hơn 0 (vật tư hoặc công).");
+      return;
+    }
+    if (!note.trim()) {
+      setError("Vui lòng mô tả việc sẽ làm và vật tư sẽ dùng.");
+      return;
+    }
+    void run(() => onSubmit({ materialCost: material, laborCost: labor, note: note.trim() }));
+  };
+
+  return (
+    <Modal
+      wide
+      title="Gửi báo giá cho chủ nhà"
+      subtitle={`${requestNo} — chủ nhà duyệt hoặc từ chối trước khi bạn sửa.`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button busy={busy} onClick={submit}>Gửi báo giá</Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      {costLimit !== null && (
+        <div className="rounded-2xl bg-[#F8FAF9] p-3 text-xs text-[#60758A]">
+          Chủ nhà mong muốn chi phí trong hạn mức <b className="text-[#102A43]">{formatMoney(costLimit)}</b>.
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Tiền vật tư (đ)" hint="Vật tư dự kiến dùng.">
+          <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} placeholder="0" />
+        </Field>
+        <Field label="Tiền công (đ)" hint="Công sửa chữa.">
+          <input type="number" min={0} step={1000} className={inputClass} value={laborCost} onChange={(e) => setLaborCost(e.target.value)} placeholder="0" />
+        </Field>
+      </div>
+      <Field label="Việc sẽ làm và vật tư sẽ dùng" required>
+        <textarea rows={3} maxLength={500} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Thay ổ cắm đôi và 5m dây điện 2.5mm" />
+      </Field>
+      <div className={`rounded-2xl border p-3 text-xs ${overLimit ? "border-amber-300 bg-amber-50 text-amber-800" : "border-[#E1E9E6]"}`}>
+        Tổng báo giá: <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b>
+        {overLimit && <> — <b>vượt hạn mức</b> {formatMoney(costLimit)}, chủ nhà sẽ thấy cảnh báo.</>}
+      </div>
+    </Modal>
+  );
+}
+
 // ------------------------------------------------------------------ FE-12 progress (UC-58)
 export function ProgressModal({ requestNo, onClose, onSubmit }: {
   requestNo: string;
@@ -535,7 +655,6 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
   const [outcome, setOutcome] = useState<CompleteForm["outcome"]>("Success");
   const [result, setResult] = useState("");
   const [failureReason, setFailureReason] = useState("");
-  const [materialCost, setMaterialCost] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const { busy, error, setError, run } = useSubmit();
 
@@ -554,7 +673,6 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
           outcome,
           result: result.trim(),
           failureReason: outcome === "Failed" ? failureReason.trim() : undefined,
-          materialCost: materialCost === "" ? undefined : Number(materialCost),
         },
         images,
       ),
@@ -599,14 +717,9 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
           <textarea rows={2} maxLength={500} className={inputClass} value={failureReason} onChange={(e) => setFailureReason(e.target.value)} placeholder="VD: Cần thay máy nén mới, chờ chủ nhà duyệt" />
         </Field>
       )}
-      <Field
-        label="Tiền vật tư bạn đã ứng trước (đ)"
-        hint="Không bắt buộc. Chỉ nhập số tiền bạn tự bỏ ra mua vật tư để chủ nhà hoàn lại; nên chụp kèm hoá đơn ở mục ảnh. Tiền công do chủ nhà thoả thuận với bạn."
-      >
-        <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} placeholder="Để trống nếu không mua vật tư" />
-      </Field>
       <div>
-        <span className="text-xs font-bold text-[#102A43]">Ảnh nghiệm thu</span>
+        <span className="text-xs font-bold text-[#102A43]">Ảnh nghiệm thu và hoá đơn vật tư</span>
+        <p className="mt-0.5 text-[11px] text-[#8C9BA8]">Chụp kèm hoá đơn nếu có mua vật tư để chủ nhà đối chiếu. Chi phí do chủ nhà chốt theo báo giá đã duyệt.</p>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
       </div>
     </Modal>
