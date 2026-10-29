@@ -20,10 +20,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return (
       <AuthShell
         title="Vui lòng dùng ứng dụng SmartLiving trên điện thoại"
-        subtitle="Cổng web dành cho chủ trọ, quản trị viên, cư dân và kỹ thuật viên."
+        subtitle="Cổng web dành cho chủ trọ, quản trị viên, cư dân, kỹ thuật viên và trạm dịch vụ."
       >
         <p className="text-sm text-slate-600">
-          Bạn đang đăng nhập bằng <b>{user.email}</b>. Nhà cung cấp dịch vụ địa phương vui lòng
+          Bạn đang đăng nhập bằng <b>{user.email}</b>. Tài khoản này chưa dùng được trên cổng web, vui lòng
           dùng ứng dụng SmartLiving trên điện thoại.
         </p>
         <button

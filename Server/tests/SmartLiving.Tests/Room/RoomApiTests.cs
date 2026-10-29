@@ -100,9 +100,9 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
     public async Task OwnerCannotAccessAnotherOwnersHousesOrRoomsByAnyRoute()
     {
         var token = await Login();
-        var otherHouse = await House(await OtherOwner());
-        var admin = await Login("admin@smartliving.local");
-        var id = await NewRoom(otherHouse, admin);
+        var otherOwner = await OtherOwner();
+        var otherHouse = await House(otherOwner);
+        var id = await NewRoom(otherHouse, await Login($"{otherOwner:N}@example.com"));
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get($"/api/v1/rooms?miniHouseId={otherHouse}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get($"/api/v1/rooms/{id}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Create(otherHouse, token, "NEW")).StatusCode);
@@ -112,7 +112,10 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.DoesNotContain(list.EnumerateArray(), r => r.GetProperty("id").GetGuid() == id);
         var houses = (await Body(await _client.Get("/api/v1/rooms/houses", token))).GetProperty("data");
         Assert.DoesNotContain(houses.EnumerateArray(), h => h.GetProperty("id").GetGuid() == otherHouse);
-        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/rooms/{id}", admin)).StatusCode);
+        // Permission Matrix FE-04: rooms are managed by owners only; administrators are refused too.
+        var admin = await Login("admin@smartliving.local");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get($"/api/v1/rooms/{id}", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get("/api/v1/rooms", admin)).StatusCode);
     }
 
     [Theory]

@@ -1,0 +1,153 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SmartLiving.Api.Features.Notifications;
+using SmartLiving.Domain.Entities;
+using SmartLiving.Domain.Exceptions;
+using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Repositories;
+
+namespace SmartLiving.Api.Features.Contracts;
+
+/// <summary>Status changes of a contract, written to the audit log as its history (BR-47, BR-44).</summary>
+public static class ContractAuditAction
+{
+    public const string Created = "CONTRACT_CREATED";
+    public const string Activated = "CONTRACT_ACTIVATED";
+    public const string Renewed = "CONTRACT_RENEWED";
+    public const string Terminated = "CONTRACT_TERMINATED";
+
+    public static readonly IReadOnlyList<string> All = [Created, Activated, Renewed, Terminated];
+}
+
+/// <summary>A contract loaded inside the owner's scope, with the records shown alongside it.</summary>
+public sealed record ManagedContract(RentalContract Contract, Room Room, MiniHouse House, Resident Resident);
+
+/// <summary>
+/// Shared by the FE-22 use cases: owner data scope (BR-05), validation, contract numbers, history entries and resident
+/// notifications. Every change is saved with its history entry in one unit of work.
+/// </summary>
+public sealed class ContractService(
+    SmartLivingDbContext context,
+    IContractRepository contracts,
+    IAuditLogRepository auditLogs,
+    INotificationService notifications,
+    IUnitOfWork unitOfWork,
+    IHttpContextAccessor httpContextAccessor,
+    TimeProvider clock)
+{
+    public const string EntityName = "RentalContract";
+    public const int MaxReasonLength = 300;
+    public const int MaxTermsLength = 4000;
+
+    public DateTime Now => clock.GetUtcNow().UtcDateTime;
+    public DateOnly Today => DateOnly.FromDateTime(Now);
+
+    public async Task<ManagedContract> GetManagedAsync(Guid id, Guid ownerId, CancellationToken cancellationToken)
+    {
+        var contract = await contracts.GetByIdAsync(id, cancellationToken) ?? throw BusinessException.NotFound("contract");
+        var (room, house) = await GetManagedRoomAsync(contract.RoomId, ownerId, cancellationToken);
+        var resident = await context.Set<Resident>().FirstAsync(r => r.Id == contract.ResidentId, cancellationToken);
+        return new ManagedContract(contract, room, house, resident);
+    }
+
+    /// <summary>BR-05 / BR-10: the room must be in a Mini-House of the owner.</summary>
+    public async Task<(Room Room, MiniHouse House)> GetManagedRoomAsync(Guid roomId, Guid ownerId, CancellationToken cancellationToken)
+    {
+        var room = await context.Set<Room>().FirstOrDefaultAsync(r => r.Id == roomId, cancellationToken)
+            ?? throw BusinessException.NotFound("Room");
+        var house = await context.Set<MiniHouse>().FirstAsync(h => h.Id == room.MiniHouseId, cancellationToken);
+        if (house.OwnerId != ownerId)
+        {
+            throw new BusinessException(ErrorKind.Forbidden, "CONTRACT_ACCESS_DENIED", "Bạn không có quyền quản lý hợp đồng của phòng này.");
+        }
+        return (room, house);
+    }
+
+    /// <summary>BR-19: the resident belongs to the same owner.</summary>
+    public async Task<Resident> GetManagedResidentAsync(Guid residentId, Guid ownerId, CancellationToken cancellationToken)
+    {
+        var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == residentId, cancellationToken)
+            ?? throw BusinessException.NotFound("Resident");
+        if (resident.OwnerId != ownerId)
+        {
+            throw new BusinessException(ErrorKind.Forbidden, "CONTRACT_ACCESS_DENIED", "Cư dân này không thuộc nhà trọ của bạn.", "residentId");
+        }
+        return resident;
+    }
+
+    public static void ValidateTerms(DateOnly start, DateOnly end, decimal rent, decimal deposit, int dueDay, string? terms)
+    {
+        if (end <= start) throw Invalid("endDate", "Ngày kết thúc phải sau ngày bắt đầu.");
+        if (rent <= 0) throw Invalid("monthlyRent", "Tiền thuê hằng tháng phải lớn hơn 0.");
+        if (deposit < 0) throw Invalid("depositAmount", "Tiền cọc không được âm.");
+        if (dueDay is < 1 or > 28) throw Invalid("paymentDueDay", "Ngày đóng tiền phải từ 1 đến 28.");
+        if (terms?.Trim().Length > MaxTermsLength) throw Invalid("terms", $"Điều khoản tối đa {MaxTermsLength} ký tự.");
+    }
+
+    /// <summary>BR-47: no overlapping Active contract on the room.</summary>
+    public async Task EnsureNoOverlapAsync(Guid roomId, DateOnly start, DateOnly end, Guid? excludeId, CancellationToken cancellationToken)
+    {
+        if (await contracts.HasOverlappingActiveAsync(roomId, start, end, excludeId, cancellationToken))
+        {
+            throw Overlap();
+        }
+    }
+
+    public async Task<string> NextContractNoAsync(CancellationToken cancellationToken)
+    {
+        var year = Now.Year;
+        return $"HD-{year}-{await contracts.MaxSequenceForYearAsync(year, cancellationToken) + 1:D4}";
+    }
+
+    public async Task RecordAsync(string action, RentalContract contract, Guid actorId, string? detail, CancellationToken cancellationToken)
+    {
+        var http = httpContextAccessor.HttpContext;
+        var traceId = http?.TraceIdentifier;
+        await auditLogs.AddAsync(new AuditLog(Guid.NewGuid(), actorId, action, EntityName, contract.Id.ToString(), detail,
+            http?.Connection.RemoteIpAddress?.ToString(), traceId is { Length: > 64 } ? traceId[..64] : traceId, Now), cancellationToken);
+    }
+
+    /// <summary>Queued with the unit of work; a resident without an app account is simply not notified.</summary>
+    public async Task NotifyResidentAsync(Resident resident, RentalContract contract, string title, string content, CancellationToken cancellationToken)
+    {
+        if (resident.UserId is { } userId)
+        {
+            await notifications.EnqueueSystemAsync(userId, title, content, EntityName, contract.Id, cancellationToken);
+        }
+    }
+
+    public Task SaveAsync(CancellationToken cancellationToken) => MapConflictsAsync(() => unitOfWork.SaveChangesAsync(cancellationToken));
+
+    /// <summary>Saves the released contract before the claim runs, in one transaction (UX_Contracts_ActiveRoom).</summary>
+    public Task SaveInOrderAsync(Func<Task> claim, CancellationToken cancellationToken) =>
+        MapConflictsAsync(() => unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            await claim();
+            await unitOfWork.SaveChangesAsync(ct);
+        }, cancellationToken));
+
+    public static ContractResponse ToResponse(ManagedContract m) => ToResponse(m.Contract, m.Room, m.House, m.Resident);
+
+    public static ContractResponse ToResponse(RentalContract c, Room? room, MiniHouse? house, Resident? resident) => new(
+        c.Id, c.ContractNo, c.MiniHouseId, house?.Name, c.RoomId, room?.RoomCode, c.ResidentId, resident?.FullName,
+        resident?.Phone, c.StartDate, c.EndDate, c.MonthlyRent, c.DepositAmount, c.PaymentDueDay, c.Terms, c.Status,
+        c.RenewedFromId, c.TerminationReason, c.TerminatedAt, c.CreatedAt, c.UpdatedAt);
+
+    public static BusinessException Invalid(string field, string message) => new(ErrorKind.Validation, "MSG03", message, field);
+
+    private static BusinessException Overlap() =>
+        new(ErrorKind.Conflict, "CONTRACT_OVERLAP", "Phòng đã có hợp đồng đang hiệu lực trong khoảng thời gian này.");
+
+    private static async Task MapConflictsAsync(Func<Task> save)
+    {
+        try
+        {
+            await save();
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            throw Overlap();
+        }
+    }
+}

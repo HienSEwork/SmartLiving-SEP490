@@ -84,8 +84,30 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         return id;
     }
 
-    private Task<HttpResponseMessage> CheckIn(string token, Guid id) =>
+    /// <summary>Check-in after making sure the room has an Active rental contract (BR-20).</summary>
+    private async Task<HttpResponseMessage> CheckIn(string token, Guid id)
+    {
+        await EnsureRoomContract(id);
+        return await CheckInWithoutContract(token, id);
+    }
+
+    private Task<HttpResponseMessage> CheckInWithoutContract(string token, Guid id) =>
         _client.Post($"/api/v1/occupancies/{id}/check-in", new { checkInDate = "2026-10-01" }, token);
+
+    private Task<int> EnsureRoomContract(Guid occupancyId) => Db(async db =>
+    {
+        var occupancy = await db.Occupancies.AsNoTracking().SingleOrDefaultAsync(o => o.Id == occupancyId);
+        if (occupancy is null || await db.Set<RentalContract>().AnyAsync(c => c.RoomId == occupancy.RoomId && c.Status == ContractStatus.Active))
+        {
+            return 0;
+        }
+        var room = await db.Rooms.AsNoTracking().SingleAsync(r => r.Id == occupancy.RoomId);
+        var house = await db.MiniHouses.AsNoTracking().SingleAsync(h => h.Id == room.MiniHouseId);
+        db.Add(new RentalContract(Guid.NewGuid(), $"T-{Guid.NewGuid():N}"[..20], room.MiniHouseId, room.Id, occupancy.ResidentId,
+            new DateOnly(2026, 9, 1), new DateOnly(2027, 8, 31), 3_000_000m, 3_000_000m, 5, house.OwnerId, DateTime.UtcNow,
+            status: ContractStatus.Active));
+        return await db.SaveChangesAsync();
+    });
 
     private Task<HttpResponseMessage> CheckOut(string token, Guid id, string date = "2026-10-20") =>
         _client.Post($"/api/v1/occupancies/{id}/check-out", new { checkOutDate = date, note = "Moved out" }, token);
@@ -133,9 +155,12 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         Assert.Equal("2026-10-20", after.GetProperty("checkOutDate").GetString());
         Assert.False(after.GetProperty("isRepresentative").GetBoolean());
 
-        // The last occupant left, so the room is vacant again and the resident can be housed elsewhere.
+        // The last occupant left, so the room is vacant again. Leaving also ends the resident record: renting
+        // again means adding the resident anew (FE-05), not assigning the old record.
         Assert.Equal("Vacant", await RoomStatus(room));
-        Assert.Equal(HttpStatusCode.Created, (await Assign(token, room, resident)).StatusCode);
+        using var again = await Assign(token, room, resident);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal("RESIDENT_INACTIVE", (await Body(again)).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -256,6 +281,24 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task CheckInNeedsAnActiveContractForTheRoom()
+    {
+        var token = await Login();
+        var room = (await Rooms(null, 2))[0];
+        var id = await NewOccupancy(token, room, await Resident());
+
+        using var refused = await CheckInWithoutContract(token, id);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("CONTRACT_REQUIRED", await Code(refused));
+        Assert.Equal("Vacant", await RoomStatus(room));
+
+        // One Active contract covers the room: the responsible resident and the roommates check in under it.
+        Assert.Equal(HttpStatusCode.OK, (await CheckIn(token, id)).StatusCode);
+        var roommate = await NewOccupancy(token, room, await Resident());
+        Assert.Equal(HttpStatusCode.OK, (await CheckInWithoutContract(token, roommate)).StatusCode);
+    }
+
+    [Fact]
     public async Task CheckOutBeforeCheckInDateIsRejected()
     {
         var token = await Login();
@@ -287,14 +330,14 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
     }
 
     [Fact]
-    public async Task OwnerCannotTouchAnotherOwnersOccupanciesButAdminCan()
+    public async Task OwnerCannotTouchAnotherOwnersOccupancies()
     {
         var token = await Login();
-        var admin = await Login("admin@smartliving.local");
+        var otherEmail = $"{Guid.NewGuid():N}@example.com";
         var otherOwner = await Db(async db =>
         {
             var id = Guid.NewGuid();
-            db.Users.Add(new User(id, $"{id:N}@example.com", "Other owner", null, UserRoles.Owner,
+            db.Users.Add(new User(id, otherEmail, "Other owner", null, UserRoles.Owner,
                 DatabaseInitializer.DemoPasswordHash, UserStatus.Active, DateTime.UtcNow));
             await db.SaveChangesAsync();
             return id;
@@ -303,22 +346,22 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         var resident = await Resident(otherOwner);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Assign(token, room, resident)).StatusCode);
-        var id = await NewOccupancy(admin, room, resident);
+        var id = await NewOccupancy(await Login(otherEmail), room, resident);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get($"/api/v1/occupancies/{id}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CheckIn(token, id)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Cancel(token, id)).StatusCode);
         var mine = await Data(await _client.Get("/api/v1/occupancies", token));
         Assert.DoesNotContain(mine.EnumerateArray(), o => o.GetProperty("id").GetGuid() == id);
-
-        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/occupancies/{id}", admin)).StatusCode);
     }
 
+    /// <summary>Permission Matrix FE-06: occupancy is owner-only, administrators included in the refusal.</summary>
     [Theory]
+    [InlineData("admin@smartliving.local")]
     [InlineData("resident@smartliving.local")]
     [InlineData("technician@smartliving.local")]
     [InlineData("provider@smartliving.local")]
-    public async Task NonManagementRolesCannotUseOccupancyRoutes(string email)
+    public async Task OnlyOwnersCanUseOccupancyRoutes(string email)
     {
         var token = await Login(email);
         var id = Guid.NewGuid();

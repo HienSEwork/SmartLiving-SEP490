@@ -54,6 +54,9 @@ public sealed class CheckOutOccupancyHandler(
             occupancy.SetRepresentative(false, now);
         }
 
+        // A resident only exists while renting, so leaving the room ends the resident record (history is kept).
+        resident?.Deactivate(now);
+
         // Other occupants still in the room; this stay is only changed in memory until SaveAsync.
         var remainingActiveCount = await occupancyRepository.CountActiveByRoomAsync(room.Id, occupancy.Id, cancellationToken);
         if (remainingActiveCount == 0 && room.Status == RoomStatus.Occupied)

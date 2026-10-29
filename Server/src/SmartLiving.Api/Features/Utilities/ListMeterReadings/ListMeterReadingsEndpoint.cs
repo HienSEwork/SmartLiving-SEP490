@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Utilities;
 [ApiController]
 [Tags("Utilities")]
 [Route("api/v1/utility/readings")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class ListMeterReadingsEndpoint(ListMeterReadingsHandler handler) : ControllerBase
 {

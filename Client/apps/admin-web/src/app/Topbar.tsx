@@ -3,8 +3,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LogoutButton, useAuth } from "../features/auth";
 import { useUnreadNotificationCount } from "../features/notification";
 import { profileApi } from "../features/profile";
-import { findNav, navForRole } from "./navigation";
-import { ROLE_LABEL } from "./Sidebar";
+import { findNav, homeForRole, navForRole } from "./navigation";
+import { PORTAL_NAME, ROLE_LABEL } from "./Sidebar";
 
 /** Portal top bar: breadcrumb, quick jump to any screen of the role (Ctrl+K), notifications and account menu. */
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
@@ -24,7 +24,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
 
       <nav aria-label="Breadcrumb" className="min-w-0">
         <ol className="flex items-center gap-1.5 text-xs text-slate-500">
-          <li><Link to="/dashboard" className="hover:text-blue-700">Cổng chủ trọ</Link></li>
+          <li><Link to={homeForRole(user?.role)} className="hover:text-blue-700">{PORTAL_NAME[user?.role ?? ""] ?? "Cổng chủ trọ"}</Link></li>
           {current && (
             <>
               <li aria-hidden="true">/</li>

@@ -70,5 +70,10 @@ export interface PropertyListingItem {
 
 export type PropertySort = "popular" | "price-asc" | "price-desc" | "area-desc";
 
-/** "4.500.000đ" */
-export const formatVnd = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
+/** Full amount up to 12 digits ("4.500.000đ"); longer amounts are shown in billions ("1.234,5 Bđ"). */
+export const formatAmount = (value: number) =>
+  Math.abs(value) >= 1e12
+    ? `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} B`
+    : value.toLocaleString("vi-VN");
+
+export const formatVnd = (value: number) => `${formatAmount(value)}đ`;

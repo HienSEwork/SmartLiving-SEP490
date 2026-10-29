@@ -23,6 +23,16 @@ public sealed class AssignOccupancyHandler(
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == request.ResidentId, cancellationToken)
             ?? throw BusinessException.NotFound("Resident");
 
+        // BR-19: only a resident of the same owner, and only one still active, can be given a room.
+        if (resident.OwnerId != house.OwnerId)
+        {
+            throw new BusinessException(ErrorKind.Forbidden, "RESIDENT_ACCESS_DENIED", "Cư dân này không thuộc nhà trọ của bạn.", "residentId");
+        }
+        if (resident.Status != ActiveStatus.Active)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "RESIDENT_INACTIVE", "Cư dân đã ngưng hoạt động, không thể xếp phòng.", "residentId");
+        }
+
         OccupancyValidation.ValidateDates(request.CheckInDate, null);
         OccupancyValidation.ValidateNote(request.TempResidenceNote);
 

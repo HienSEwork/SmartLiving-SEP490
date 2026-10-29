@@ -41,7 +41,7 @@ import {
 import { paymentApi, PaymentApiError, type AuthFetch } from "../../data/datasources/paymentApi";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "dues" | "history" | "accounts";
+export type Tab = "dues" | "history" | "accounts";
 type Toast = { kind: "success" | "error"; text: string };
 
 const DUE_STATUS_STYLE: Record<DueStatus, string> = {
@@ -68,10 +68,12 @@ function errorText(error: unknown): string {
  * FE-23 Monthly Payment Management: UC-107 dues (+ generating a period), UC-108 record, UC-109 confirm/reject,
  * overdue and reminders, UC-110 history; residents report their own payments for the owner to confirm.
  */
-export function PaymentConfirmationPage() {
+export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: Tab } = {}) {
   const { authFetch, user } = useAuth();
   const isOwner = user?.role === "OWNER";
-  const [tab, setTab] = useState<Tab>("dues");
+  const [tab, setTab] = useState<Tab>(initialTab);
+  // The resident menu opens this page on "dues" or "history"; switching between the two items keeps the component.
+  useEffect(() => setTab(initialTab), [initialTab]);
   const [toast, setToast] = useState<Toast | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [generating, setGenerating] = useState(false);

@@ -35,6 +35,12 @@ const DOCUMENT_KIND_LABEL: Record<string, string> = {
 
 const verificationOf = (house: MiniHouse) => String(house.verificationStatus).toUpperCase();
 
+/** Provinces and cities served: the Mekong Delta and the South. */
+const CITIES = [
+  "Cần Thơ", "Hồ Chí Minh", "Vĩnh Long", "An Giang", "Kiên Giang", "Sóc Trăng", "Đồng Tháp", "Hậu Giang",
+  "Bến Tre", "Tiền Giang", "Trà Vinh", "Bạc Liêu", "Cà Mau", "Long An", "Bình Dương", "Đồng Nai", "Bà Rịa - Vũng Tàu",
+];
+
 export function MiniHouseManagementPage() {
   const { user, getAccessToken } = useAuth();
 
@@ -77,7 +83,8 @@ export function MiniHouseManagementPage() {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [docsAlert, setDocsAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const isOwnerOrAdmin = user?.role === "OWNER" || user?.role === "ADMIN";
+  // Owners manage their houses; administrators only view them and review their documents.
+  const isOwner = user?.role === "OWNER";
   const isAdmin = user?.role === "ADMIN";
 
   // Administrator review of a Mini-House waiting for verification
@@ -371,29 +378,15 @@ export function MiniHouseManagementPage() {
           ━━━━━━━━━━━━━━━━━━━━ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-card">
         <div>
-          <nav className="flex items-center gap-2 text-xs text-[#94A3B8] mb-2" aria-label="Breadcrumb">
-            <Link to="/dashboard" className="hover:text-[#0F172A]">
-              Tổng quan
-            </Link>
-            <span>›</span>
-            <span className="font-semibold text-[#2563EB]">Nhà trọ & phòng</span>
-            <span>›</span>
-            <span className="text-[#0F172A] font-bold">Nhà trọ</span>
-          </nav>
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB] bg-blue-50 px-2.5 py-0.5 rounded-full">
-              FE-03
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
-              Danh sách nhà trọ
-            </h1>
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
+            Danh sách nhà trọ
+          </h1>
           <p className="mt-1.5 text-xs text-[#64748B]">
-            Quản lý từng nhà trọ, hồ sơ pháp lý (sổ đỏ, PCCC), gửi duyệt và trạng thái hoạt động. Phòng của mỗi nhà trọ quản lý ở mục Phòng trọ.
+            Thông tin nhà trọ, giấy tờ pháp lý và trạng thái xét duyệt.
           </p>
         </div>
 
-        {isOwnerOrAdmin && (
+        {isOwner && (
           <button
             type="button"
             onClick={openCreateModal}
@@ -488,10 +481,7 @@ export function MiniHouseManagementPage() {
               className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] focus:outline-none cursor-pointer"
             >
               <option value="all">Tất cả thành phố</option>
-              <option value="Cần Thơ">Cần Thơ</option>
-              <option value="Đà Nẵng">Đà Nẵng</option>
-              <option value="Hồ Chí Minh">Hồ Chí Minh</option>
-              <option value="Hà Nội">Hà Nội</option>
+              {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
 
@@ -609,14 +599,15 @@ export function MiniHouseManagementPage() {
 
                   {/* Actions */}
                   <div className="mt-auto space-y-2 pt-4">
-                    <Link
-                      to={`/rooms?miniHouseId=${house.id}`}
-                      className="block rounded-lg bg-[#2563EB] px-3 py-2 text-center text-xs font-bold text-white hover:bg-[#1D4ED8]"
-                    >
-                      Xem phòng trọ →
-                    </Link>
-                    {isOwnerOrAdmin && (
-                      <div className="grid grid-cols-3 gap-1.5">
+                    {isOwner && (
+                      <Link
+                        to={`/rooms?miniHouseId=${house.id}`}
+                        className="block rounded-lg bg-[#2563EB] px-3 py-2 text-center text-xs font-bold text-white hover:bg-[#1D4ED8]"
+                      >
+                        Xem phòng trọ
+                      </Link>
+                    )}
+                    <div className={`grid gap-1.5 ${isOwner ? "grid-cols-3" : "grid-cols-1"}`}>
                         <button
                           type="button"
                           onClick={() => openDocsModal(house)}
@@ -625,6 +616,7 @@ export function MiniHouseManagementPage() {
                         >
                           Hồ sơ
                         </button>
+                        {isOwner && (<>
                         <button
                           type="button"
                           onClick={() => openEditModal(house)}
@@ -652,8 +644,8 @@ export function MiniHouseManagementPage() {
                             Ngừng
                           </button>
                         )}
-                      </div>
-                    )}
+                        </>)}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -736,10 +728,7 @@ export function MiniHouseManagementPage() {
                     onChange={(e) => setCity(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
                   >
-                    <option value="Cần Thơ">Cần Thơ</option>
-                    <option value="Đà Nẵng">Đà Nẵng</option>
-                    <option value="Hồ Chí Minh">Hồ Chí Minh</option>
-                    <option value="Hà Nội">Hà Nội</option>
+                    {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
               </div>
