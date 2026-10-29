@@ -107,6 +107,20 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         await Data(await _client.Post($"/api/v1/maintenance/requests/{requestId}/assign",
             new { technicianId, scheduledAt = DateTime.UtcNow.AddDays(1), note = "Kiểm tra gas." }, _owner));
 
+    private async Task<JsonElement> AssignWithQuote(Guid requestId, Guid technicianId, bool quoteRequired = true, decimal? costLimit = 400000) =>
+        await Data(await _client.Post($"/api/v1/maintenance/requests/{requestId}/assign",
+            new { technicianId, quoteRequired, costLimit }, _owner));
+
+    private Task<HttpResponseMessage> SubmitQuote(Guid taskId, string token, decimal? materialCost = 150000, decimal? laborCost = 100000,
+        string? note = "Thay ổ cắm và dây điện.") =>
+        _client.Post($"/api/v1/maintenance/tasks/{taskId}/quote", new { materialCost, laborCost, note }, token);
+
+    private Task<HttpResponseMessage> Decide(Guid quoteId, string decision, string? note = null) =>
+        _client.Post($"/api/v1/maintenance/quotes/{quoteId}/decision", new { decision, note }, _owner);
+
+    private async Task<Guid> OwnerQuoteId(Guid requestId, int index = 0) =>
+        Id((await Data(await _client.Get($"/api/v1/maintenance/requests/{requestId}", _owner))).GetProperty("quotes")[index]);
+
     private static Guid TaskId(JsonElement detail) => Id(detail.GetProperty("currentAssignment"), "taskId");
 
     private static Guid AssignmentId(JsonElement detail) => Id(detail.GetProperty("currentAssignment"));
@@ -117,7 +131,6 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             ["outcome"] = outcome,
             ["result"] = "Đã nạp gas, máy lạnh hoạt động bình thường.",
             ["failureReason"] = failureReason,
-            ["materialCost"] = "300000",
         }, images: 1);
 
     // ------------------------------------------------------------------ full workflow
@@ -187,9 +200,9 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             MaintenanceEventAction.Progress, MaintenanceEventAction.Completed], actions);
         Assert.All(record.GetProperty("timeline").EnumerateArray(), e => Assert.False(string.IsNullOrEmpty(Str(e, "actorName"))));
 
-        // API-072 assessment: materials default to the technician's advance, the owner adds labour; closes the record; only once
+        // API-072 assessment: no quote here, so the owner enters materials and labour; closes the record; only once
         var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{requestId}/assessment",
-            new { costParty = "shared", laborCost = 200000, residentShare = 100000, note = "Cư dân dùng sai cách." }, _owner));
+            new { costParty = "shared", materialCost = 300000, laborCost = 200000, residentShare = 100000, note = "Cư dân dùng sai cách." }, _owner));
         Assert.Equal(MaintenanceRequestStatus.Closed, Str(assessed, "status"));
         Assert.Equal(300000m, assessed.GetProperty("assessment").GetProperty("materialCost").GetDecimal());
         Assert.Equal(200000m, assessed.GetProperty("assessment").GetProperty("laborCost").GetDecimal());
@@ -580,7 +593,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Contains("Yêu cầu sửa chữa đã hoàn thành", await NotificationTitles(_resident, id));
 
         // UC-64: the resident is told their share without promising an automatic charge on the monthly dues.
-        await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Resident" }, _owner));
+        await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Resident", materialCost = 300000 }, _owner));
         var notices = (await Data(await _client.Get("/api/v1/notifications", _resident))).EnumerateArray()
             .Where(n => n.GetProperty("referenceId").ValueKind == JsonValueKind.String && Id(n, "referenceId") == id)
             .ToList();
@@ -702,32 +715,187 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             new { costParty = "Shared", laborCost = 200000, residentShare = 500000 }, _owner)));
         Assert.Equal("MSG03", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
             new { costParty = "Owner", laborCost = -1 }, _owner)));
-        // The owner corrects the materials the technician reported (300 000 → 250 000) and adds labour.
+        // Without a quote the owner enters both amounts.
         var resident = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
             new { costParty = "Resident", materialCost = 250000, laborCost = 200000 }, _owner));
         Assert.Equal(450000m, resident.GetProperty("assessment").GetProperty("totalCost").GetDecimal());
         Assert.Equal(450000m, resident.GetProperty("assessment").GetProperty("residentShare").GetDecimal());
-        // The technician's own report is kept unchanged for comparison.
-        Assert.Equal(300000m, resident.GetProperty("assignments")[0].GetProperty("materialCost").GetDecimal());
+        // The technician reports no amount any more.
+        Assert.Equal(JsonValueKind.Null, resident.GetProperty("assignments")[0].GetProperty("materialCost").ValueKind);
     }
 
     [Fact]
-    public async Task TechnicianReportsOnlyTheMaterialAdvanceAndItIsOptional()
+    public async Task TechnicianReportsNoAmountWhenCompleting()
     {
-        var id = Id(await CreateRequest("Không tốn vật tư"));
+        var id = Id(await CreateRequest("Không báo tiền khi hoàn thành"));
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await Assign(id, technicianId));
         await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
 
-        // No material amount at all, and a labour figure that is no longer part of the technician's report.
+        // Amount fields sent by an older client are ignored.
         var done = await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician,
-            new Dictionary<string, string?> { ["outcome"] = "Success", ["result"] = "Siết lại ốc, không thay gì.", ["laborCost"] = "999000" }));
+            new Dictionary<string, string?> { ["outcome"] = "Success", ["result"] = "Siết lại ốc.", ["materialCost"] = "999000", ["laborCost"] = "999000" }));
 
         Assert.Equal(TaskProgress.Completed, Str(done, "progress"));
         Assert.Equal(JsonValueKind.Null, done.GetProperty("materialCost").ValueKind);
         Assert.Equal(JsonValueKind.Null, done.GetProperty("laborCost").ValueKind);
         var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Owner" }, _owner));
         Assert.Equal(0m, assessed.GetProperty("assessment").GetProperty("totalCost").GetDecimal());
+    }
+
+    // ------------------------------------------------------------------ quotes: agree the price before the repair
+    [Fact]
+    public async Task OwnerCanRequireAnApprovedQuoteBeforeWorkStarts()
+    {
+        var id = Id(await CreateRequest("Cần báo giá trước"));
+        var (technicianId, technician) = await AddTechnician();
+        var assigned = await AssignWithQuote(id, technicianId);
+        var taskId = TaskId(assigned);
+        Assert.True(assigned.GetProperty("currentAssignment").GetProperty("quoteRequired").GetBoolean());
+        Assert.Equal(400000m, assigned.GetProperty("currentAssignment").GetProperty("costLimit").GetDecimal());
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+
+        // No quote yet: progress and completion are blocked.
+        var progress = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "Bắt đầu sửa." });
+        Assert.Equal(HttpStatusCode.Conflict, progress.StatusCode);
+        Assert.Equal("QUOTE_REQUIRED", await Code(progress));
+        Assert.Equal("QUOTE_REQUIRED", await Code(await Complete(taskId, technician)));
+
+        // A quote waiting for the owner does not unlock the work; the owner sees it with the limit.
+        var sent = await Data(await SubmitQuote(taskId, technician));
+        Assert.Equal(QuoteStatus.Pending, Str(sent.GetProperty("quotes")[0], "status"));
+        Assert.Equal(250000m, sent.GetProperty("quotes")[0].GetProperty("totalCost").GetDecimal());
+        Assert.Equal("QUOTE_NOT_APPROVED", await Code(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "Bắt đầu." })));
+        Assert.Contains("Báo giá mới cần duyệt", await NotificationTitles(_owner, id));
+
+        // Rejecting needs a reason; a rejected quote still blocks until a new one is approved.
+        var quoteId = await OwnerQuoteId(id);
+        Assert.Equal("MSG02", await Code(await Decide(quoteId, "Reject")));
+        await Data(await Decide(quoteId, "Reject", "Giá vật tư cao quá."));
+        Assert.Contains("Báo giá bị từ chối", await NotificationTitles(technician, id));
+        Assert.Equal("QUOTE_NOT_APPROVED", await Code(await Complete(taskId, technician)));
+        Assert.Equal("INVALID_STATUS", await Code(await Decide(quoteId, "Approve")));
+
+        // Resubmit and approve: the work can start.
+        await Data(await SubmitQuote(taskId, technician, materialCost: 100000, laborCost: 100000, note: "Dùng ổ cắm loại thường."));
+        var second = await OwnerQuoteId(id, 1);
+        await Data(await Decide(second, "Approve", "Đồng ý."));
+        Assert.Contains("Báo giá đã được duyệt", await NotificationTitles(technician, id));
+        var working = await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "Đang thay ổ cắm." }));
+        Assert.Equal(TaskProgress.InProgress, Str(working, "progress"));
+        Assert.Equal(TaskProgress.Completed, Str(await Data(await Complete(taskId, technician)), "progress"));
+    }
+
+    [Fact]
+    public async Task AssessmentDefaultsToTheApprovedQuoteAndAnyDifferenceNeedsANote()
+    {
+        var id = Id(await CreateRequest("Chốt theo báo giá"));
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await AssignWithQuote(id, technicianId, costLimit: null));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await SubmitQuote(taskId, technician));
+        await Data(await Decide(await OwnerQuoteId(id), "Approve"));
+        await Data(await Complete(taskId, technician));
+
+        // A different final amount without a note is refused; the approved quote stays the reference.
+        var different = await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
+            new { costParty = "Owner", materialCost = 120000 }, _owner);
+        Assert.Equal("MSG02", await Code(different));
+        var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
+            new { costParty = "Shared", residentShare = 100000 }, _owner));
+
+        var assessment = assessed.GetProperty("assessment");
+        Assert.Equal(150000m, assessment.GetProperty("materialCost").GetDecimal());
+        Assert.Equal(100000m, assessment.GetProperty("laborCost").GetDecimal());
+        Assert.Equal(250000m, assessment.GetProperty("totalCost").GetDecimal());
+        Assert.Equal(100000m, assessment.GetProperty("residentShare").GetDecimal());
+    }
+
+    [Fact]
+    public async Task TechnicianMaySendAQuoteEvenWhenNoneIsRequiredWithoutBlockingTheWork()
+    {
+        var id = Id(await CreateRequest("Báo giá tự nguyện"));
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, technicianId));
+
+        Assert.Equal("TASK_NOT_ACCEPTED", await Code(await SubmitQuote(taskId, technician)));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await SubmitQuote(taskId, technician));
+        Assert.Equal("QUOTE_PENDING", await Code(await SubmitQuote(taskId, technician)));
+
+        var working = await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "Làm trước, chủ nhà duyệt sau." }));
+        Assert.Equal(TaskProgress.InProgress, Str(working, "progress"));
+    }
+
+    [Fact]
+    public async Task QuoteInputIsValidatedAndOnlyTheAssignedTechnicianAndTheOwnerCanUseIt()
+    {
+        var id = Id(await CreateRequest("Kiểm tra báo giá"));
+        var (technicianId, technician) = await AddTechnician();
+        var (_, intruder) = await AddTechnician();
+        var taskId = TaskId(await AssignWithQuote(id, technicianId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+
+        Assert.Equal("MSG03", await Code(await SubmitQuote(taskId, technician, materialCost: 0, laborCost: 0)));
+        Assert.Equal("MSG03", await Code(await SubmitQuote(taskId, technician, materialCost: -5)));
+        Assert.Equal("MSG02", await Code(await SubmitQuote(taskId, technician, note: " ")));
+        Assert.Equal("TASK_NOT_ASSIGNED_TO_YOU", await Code(await SubmitQuote(taskId, intruder)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await SubmitQuote(taskId, _owner)).StatusCode);
+
+        await Data(await SubmitQuote(taskId, technician));
+        var quoteId = await OwnerQuoteId(id);
+        var otherOwner = await factory.TokenAsync(_client, MaintenanceApiFactory.OtherOwnerEmail);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Post($"/api/v1/maintenance/quotes/{quoteId}/decision",
+            new { decision = "Approve" }, otherOwner)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Post($"/api/v1/maintenance/quotes/{quoteId}/decision",
+            new { decision = "Approve" }, technician)).StatusCode);
+        Assert.Equal("MSG03", await Code(await Decide(quoteId, "Maybe")));
+    }
+
+    [Fact]
+    public async Task ReassigningLapsesAPendingQuoteAndTheResidentNeverSeesThePriceAgreement()
+    {
+        var id = Id(await CreateRequest("Giao lại khi đang báo giá"));
+        var (firstId, first) = await AddTechnician();
+        var (secondId, _) = await AddTechnician();
+        var assigned = await AssignWithQuote(id, firstId);
+        var taskId = TaskId(assigned);
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, first));
+        await Data(await SubmitQuote(taskId, first));
+        var quoteId = await OwnerQuoteId(id);
+
+        // The resident sees neither the quote nor the limit nor the quote events on the timeline.
+        var asResident = await Data(await _client.Get($"/api/v1/maintenance/requests/{id}", _resident));
+        Assert.Equal(0, asResident.GetProperty("quotes").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, asResident.GetProperty("currentAssignment").GetProperty("costLimit").ValueKind);
+        Assert.DoesNotContain(asResident.GetProperty("timeline").EnumerateArray(), e => Str(e, "action").StartsWith("Quote", StringComparison.Ordinal));
+
+        var reassigned = await Data(await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/reassign",
+            new { technicianId = secondId, quoteRequired = true }, _owner));
+
+        Assert.Equal(QuoteStatus.Cancelled, Str(reassigned.GetProperty("quotes")[0], "status"));
+        Assert.Equal("INVALID_STATUS", await Code(await Decide(quoteId, "Approve")));
+    }
+
+    [Fact]
+    public async Task QuoteDecisionsAreWrittenToTheAuditLog()
+    {
+        var id = Id(await CreateRequest("Audit báo giá"));
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await AssignWithQuote(id, technicianId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await SubmitQuote(taskId, technician));
+
+        await Data(await Decide(await OwnerQuoteId(id), "Approve"));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var entry = Assert.Single(await db.AuditLogs.Where(a => a.EntityId == id.ToString() && a.Action == "MAINTENANCE_QUOTE_APPROVED").ToListAsync());
+        Assert.Equal(DatabaseInitializer.DemoIds.Owner, entry.ActorUserId);
     }
 
     // ------------------------------------------------------------------ FE-14 technician management

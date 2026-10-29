@@ -20,4 +20,5 @@ public sealed record MaintenanceAssignmentRow(
     Guid Id, Guid RequestId, Guid TechnicianId, string TechnicianName, string TechnicianPhone, string Specialty,
     Guid? TechnicianUserId, Guid AssignedBy, DateTime AssignedAt, DateTime? ScheduledAt, string? Note, string Status,
     DateTime UpdatedAt, Guid? TaskId, string? TaskProgress, string? TaskNote, string? Result, string? FailureReason,
-    decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt, DateTime? CompletedAt);
+    decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt, DateTime? CompletedAt, bool QuoteRequired,
+    decimal? CostLimit);

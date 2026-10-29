@@ -41,7 +41,7 @@ public sealed class MaintenanceTaskRepository(SmartLivingDbContext context)
             x.House.Name, x.House.Address, x.House.Latitude, x.House.Longitude, x.Resident.FullName, x.Resident.Phone,
             x.Assignment.AssignedAt, x.Assignment.ScheduledAt, x.Assignment.Note, x.Task.Note, x.Task.Result,
             x.Task.FailureReason, x.Task.MaterialCost, x.Task.LaborCost, x.Task.StartedAt, x.Task.CompletedAt,
-            x.Task.UpdatedAt));
+            x.Task.UpdatedAt, x.Assignment.QuoteRequired, x.Assignment.CostLimit));
 
     private sealed class TaskJoin
     {

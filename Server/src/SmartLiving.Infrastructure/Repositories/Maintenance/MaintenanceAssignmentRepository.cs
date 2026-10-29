@@ -28,7 +28,8 @@ public sealed class MaintenanceAssignmentRepository(SmartLivingDbContext context
                     task == null ? null : task.MaterialCost,
                     task == null ? null : task.LaborCost,
                     task == null ? null : task.StartedAt,
-                    task == null ? null : task.CompletedAt))
+                    task == null ? null : task.CompletedAt,
+                    a.QuoteRequired, a.CostLimit))
             .ToListAsync(cancellationToken);
         return rows.OrderBy(r => r.AssignedAt).ToList();
     }

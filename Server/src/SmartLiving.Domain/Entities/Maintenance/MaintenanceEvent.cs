@@ -13,9 +13,16 @@ public static class MaintenanceEventAction
     public const string Completed = "Completed";
     public const string Failed = "Failed";
     public const string Assessed = "Assessed";
+    public const string QuoteSubmitted = "QuoteSubmitted";
+    public const string QuoteApproved = "QuoteApproved";
+    public const string QuoteRejected = "QuoteRejected";
 
     public static readonly IReadOnlyList<string> All =
-        [Created, Updated, Cancelled, Assigned, Reassigned, AssignmentCancelled, Accepted, Progress, Completed, Failed, Assessed];
+        [Created, Updated, Cancelled, Assigned, Reassigned, AssignmentCancelled, Accepted, Progress, Completed, Failed, Assessed,
+         QuoteSubmitted, QuoteApproved, QuoteRejected];
+
+    /// <summary>Price agreement between owner and technician; hidden from the resident.</summary>
+    public static bool IsQuote(string action) => action is QuoteSubmitted or QuoteApproved or QuoteRejected;
 }
 
 /// <summary>Append-only timeline entry of a maintenance request: who did what and when (FE-12 progress notes, FE-13 BR-36).</summary>
