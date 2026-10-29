@@ -22,6 +22,6 @@ public sealed class UpdateAvatarEndpoint(UpdateAvatarHandler handler) : Controll
         await using var content = file?.OpenReadStream() ?? Stream.Null;
         var upload = new FileUpload(content, file?.FileName ?? string.Empty, file?.Length ?? 0);
         return Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetUserId(), upload, cancellationToken),
-            "Your avatar has been updated."));
+            "Đã cập nhật ảnh đại diện."));
     }
 }

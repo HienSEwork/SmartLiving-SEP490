@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { MeterReadingItem } from "../../domain/entities/utility";
 import { fetchMeterReadings } from "../../data/datasources/utilityApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function UtilityMeterPage() {
   const [readings, setReadings] = useState<MeterReadingItem[]>([]);
+  const readingPage = usePagination(readings, 20);
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState("2026-10");
-  const [selectedProperty, setSelectedProperty] = useState("SmartLiving Oasis Da Nang");
+  const [selectedProperty, setSelectedProperty] = useState("Nhà trọ Ninh Kiều");
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
 
   // Edit / Input state for quick modal
@@ -64,8 +66,6 @@ export function UtilityMeterPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Điện nước & Năng lượng</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-07 / FE-08</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
             Ghi Chỉ số Đồng hồ Điện & Nước
@@ -83,7 +83,7 @@ export function UtilityMeterPage() {
             <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z" />
             </svg>
-            Lập Hóa đơn (FE-09)
+            Lập Hóa đơn
           </Link>
           <button
             type="button"
@@ -136,9 +136,9 @@ export function UtilityMeterPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-3xl font-extrabold text-[#102A43]">{totalElecKwh.toLocaleString()} kWh</div>
+          <div className="mt-3 text-3xl font-extrabold text-[#102A43]">{totalElecKwh.toLocaleString("vi-VN")} kWh</div>
           <div className="mt-1 text-xs text-[#60758A]">
-            Ước tính: <b className="text-amber-700">{totalElecCost.toLocaleString()} đ</b> (3.500đ/kWh)
+            Ước tính: <b className="text-amber-700">{totalElecCost.toLocaleString("vi-VN")} đ</b> (3.500đ/kWh)
           </div>
         </div>
 
@@ -153,7 +153,7 @@ export function UtilityMeterPage() {
           </div>
           <div className="mt-3 text-3xl font-extrabold text-[#102A43]">{totalWaterM3} m³</div>
           <div className="mt-1 text-xs text-[#60758A]">
-            Ước tính: <b className="text-blue-700">{totalWaterCost.toLocaleString()} đ</b> (15.000đ/m³)
+            Ước tính: <b className="text-blue-700">{totalWaterCost.toLocaleString("vi-VN")} đ</b> (15.000đ/m³)
           </div>
         </div>
 
@@ -180,7 +180,7 @@ export function UtilityMeterPage() {
             </div>
           </div>
           <div className="mt-3 text-3xl font-extrabold text-purple-700">
-            {(totalElecCost + totalWaterCost).toLocaleString()} đ
+            {(totalElecCost + totalWaterCost).toLocaleString("vi-VN")} đ
           </div>
           <div className="mt-1 text-xs text-[#60758A]">Sẵn sàng chuyển sang hóa đơn</div>
         </div>
@@ -209,8 +209,8 @@ export function UtilityMeterPage() {
               onChange={(e) => setSelectedProperty(e.target.value)}
               className="mt-1 block rounded-xl border border-[#D5E5DD] py-2 px-3 text-xs font-bold text-[#102A43] focus:border-[#18B878] focus:outline-none"
             >
-              <option value="SmartLiving Oasis Da Nang">SmartLiving Oasis Da Nang (10 phòng)</option>
-              <option value="SmartLiving Skyline Saigon">SmartLiving Skyline Saigon (12 phòng)</option>
+              <option value="Nhà trọ Ninh Kiều">Nhà trọ Ninh Kiều (10 phòng)</option>
+              <option value="Nhà trọ Bình Thạnh Sài Gòn">Nhà trọ Bình Thạnh Sài Gòn (12 phòng)</option>
             </select>
           </div>
         </div>
@@ -230,6 +230,7 @@ export function UtilityMeterPage() {
         {loading ? (
           <div className="p-8 text-center text-sm text-[#60758A]">Đang tải dữ liệu chỉ số...</div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -244,7 +245,7 @@ export function UtilityMeterPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {readings.map((r) => (
+                {readingPage.items.map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
@@ -268,7 +269,7 @@ export function UtilityMeterPage() {
 
                     <td className="py-3 px-4">
                       <div className="font-mono font-bold text-amber-700">{r.consumptionElectricity} kWh</div>
-                      <div className="text-[11px] text-[#60758A]">{r.electricityCost.toLocaleString()} đ</div>
+                      <div className="text-[11px] text-[#60758A]">{r.electricityCost.toLocaleString("vi-VN")} đ</div>
                     </td>
 
                     <td className="py-3 px-4">
@@ -281,12 +282,12 @@ export function UtilityMeterPage() {
 
                     <td className="py-3 px-4">
                       <div className="font-mono font-bold text-blue-700">{r.consumptionWater} m³</div>
-                      <div className="text-[11px] text-[#60758A]">{r.waterCost.toLocaleString()} đ</div>
+                      <div className="text-[11px] text-[#60758A]">{r.waterCost.toLocaleString("vi-VN")} đ</div>
                     </td>
 
                     <td className="py-3 px-4">
                       <div className="font-bold text-[#102A43]">
-                        {(r.electricityCost + r.waterCost).toLocaleString()} đ
+                        {(r.electricityCost + r.waterCost).toLocaleString("vi-VN")} đ
                       </div>
                     </td>
 
@@ -306,6 +307,8 @@ export function UtilityMeterPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={readingPage} unit="chỉ số" />
+          </>
         )}
       </div>
 

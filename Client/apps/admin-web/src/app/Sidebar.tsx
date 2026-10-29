@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
-import { LogoutButton, MANAGEMENT_ROLES, useAuth } from "../features/auth";
-import { useUnreadNotificationCount } from "../features/notification";
-import { navForRole, type NavGroupId, type NavItem } from "./navigation";
+import { Link, NavLink } from "react-router-dom";
+import { useAuth } from "../features/auth";
+import { BrandMark, Wordmark } from "../shared/ui/PublicChrome";
+import { canSeeOverview, navForRole, type NavGroupId } from "./navigation";
 
 function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
   const iconProps = {
@@ -122,6 +122,19 @@ function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
           <path d="M12 7v5l4 2" />
         </svg>
       );
+    case "/my-home":
+      return (
+        <svg {...iconProps}>
+          <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
+          <path d="M9 21v-6h6v6" />
+        </svg>
+      );
+    case "/my-bills":
+      return <ItemIcon to="/billing" group={group} />;
+    case "/my-payments":
+      return <ItemIcon to="/payments" group={group} />;
+    case "/my-utilities":
+      return <ItemIcon to="/utility" group={group} />;
     case "/my-maintenance":
       return (
         <svg {...iconProps}>
@@ -185,152 +198,111 @@ function ItemIcon({ to, group }: { to: string; group: NavGroupId }) {
   }
 }
 
-export function Sidebar() {
-  const { user } = useAuth();
-  const { pathname } = useLocation();
-  const groups = navForRole(user?.role);
-  const unreadNotifications = useUnreadNotificationCount();
+export const ROLE_LABEL: Record<string, string> = {
+  OWNER: "Chủ trọ",
+  ADMIN: "Quản trị viên",
+  RESIDENT: "Cư dân",
+  TECHNICIAN: "Kỹ thuật viên",
+  PROVIDER: "Trạm dịch vụ",
+};
 
+/** Name of the portal under the logo and at the start of the breadcrumb. */
+export const PORTAL_NAME: Record<string, string> = {
+  ADMIN: "Quản trị",
+  PROVIDER: "Cổng trạm dịch vụ",
+  RESIDENT: "Cổng cư dân",
+  TECHNICIAN: "Cổng kỹ thuật viên",
+};
+
+/** Portal sidebar: fixed on large screens, a slide-in drawer below `lg` (opened from the top bar). */
+export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { user } = useAuth();
+  // Personal screens (profile, password, notifications) live in the avatar menu of the top bar.
+  const groups = navForRole(user?.role)
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.accountMenu) }))
+    .filter((group) => group.items.length > 0);
   const [collapsedGroups, setCollapsedGroups] = useState<Partial<Record<NavGroupId, boolean>>>({});
 
-  const toggleGroup = (id: NavGroupId) => {
-    setCollapsedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const toggleGroup = (id: NavGroupId) => setCollapsedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
 
-  const navItemClass = (to: string) => {
-    const isActive = pathname === to;
-    if (isActive) {
-      return "flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#18B878] text-white font-semibold text-[13px] shadow-sm transition-all";
-    }
-    return "flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-[#60758A] hover:text-[#102A43] hover:bg-[#F4F8F6] font-medium text-[13px] transition-all";
-  };
+  const navItemClass = ({ isActive }: { isActive: boolean }) =>
+    `relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors ${
+      isActive
+        ? "bg-white/10 font-semibold text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-blue-400"
+        : "font-medium text-slate-400 hover:bg-white/5 hover:text-white"
+    }`;
 
   return (
-    <aside className="w-[270px] shrink-0 select-none">
-      <div className="sticky top-5 flex h-[calc(100vh-2.5rem)] flex-col justify-between rounded-3xl border border-[#E1E9E6] bg-white p-5 shadow-card">
-        {/* Top Section */}
-        <div className="flex flex-col min-h-0 flex-1">
-          {/* Brand Logo - links to homepage */}
-          <Link to="/" className="flex items-center gap-3 px-1 pt-1 pb-4 shrink-0 hover:opacity-90 transition-opacity">
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#DDF5EA] text-[#18B878]">
-              <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                <path d="M9 14c0-2 2-3.5 4.5-3.5C13.5 13 12 15 10 15h-1z" />
-                <path d="M10 15l2 3" />
-              </svg>
-            </div>
-            <div>
-              <div className="flex items-center gap-1">
-                <span className="text-xl font-bold tracking-tight text-[#102A43]">SmartLiving</span>
-              </div>
-              <p className="text-[9px] font-bold tracking-[0.16em] text-[#8F9CA9] uppercase">
-                BETTER HOMES. BRIGHTER LIVES.
-              </p>
-            </div>
+    <>
+      {open && <div className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" onClick={onClose} aria-hidden="true" />}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-[260px] select-none flex-col bg-[#0B1B3F] text-slate-300 transition-transform lg:translate-x-0 ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-white/10 px-5">
+          <Link to="/" className="flex items-center gap-2.5" onClick={onClose}>
+            <BrandMark className="h-10 w-10" />
+            <span>
+              <Wordmark tone="dark" className="block text-base leading-tight" />
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{PORTAL_NAME[user?.role ?? ""] ?? "Cổng chủ trọ"}</span>
+            </span>
           </Link>
-
-          {/* Navigation Links with Scrollbar */}
-          <nav className="flex-1 space-y-4 overflow-y-auto pr-1 text-sm pt-2" aria-label="Main Navigation">
-            {/* Overview / Dashboard (management roles only) */}
-            {user && MANAGEMENT_ROLES.includes(user.role) && <div>
-              <NavLink to="/dashboard" end className={navItemClass("/dashboard")}>
-                <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 20v-9.5z" />
-                  <path d="M9 21v-6a1 1 0 011-1h4a1 1 0 011 1v6" />
-                </svg>
-                <span>Overview</span>
-              </NavLink>
-            </div>}
-
-            {/* Dynamic Project Documentation Groups */}
-            {groups.map((group) => {
-              const isCollapsed = !!collapsedGroups[group.id];
-              return (
-                <div key={group.id} className="space-y-1">
-                  {/* Category Header */}
-                  <div
-                    onClick={() => toggleGroup(group.id)}
-                    className="flex cursor-pointer items-center justify-between px-3 pb-1 pt-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8F9CA9] hover:text-[#102A43] transition-colors"
-                  >
-                    <span>{group.title}</span>
-                    <svg
-                      className={`h-3 w-3 shrink-0 transition-transform ${isCollapsed ? "-rotate-90" : ""}`}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                  </div>
-
-                  {/* Category Items */}
-                  {!isCollapsed && (
-                    <div className="space-y-0.5">
-                      {group.items.map((item) => (
-                        <NavLink key={item.to} to={item.to} className={navItemClass(item.to)}>
-                          <ItemIcon to={item.to} group={group.id} />
-                          <span className="truncate">{item.label}</span>
-                          {item.to === "/notifications" && unreadNotifications > 0 && (
-                            <span
-                              className="ml-auto flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold leading-none text-white"
-                              title={`${unreadNotifications} thông báo chưa đọc`}
-                              aria-label={`${unreadNotifications} thông báo chưa đọc`}
-                            >
-                              {unreadNotifications > 99 ? "99+" : unreadNotifications}
-                            </span>
-                          )}
-                        </NavLink>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Bottom User Profile Section */}
-        <div className="pt-3 border-t border-[#E1E9E6] shrink-0 mt-2">
-          <div className="flex items-center justify-between rounded-2xl border border-[#E1E9E6] bg-[#F7FAF8] p-2.5 transition-colors hover:border-[#18B878]/30">
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <img
-                src="/avatar.jpg"
-                alt="Nguyễn Văn Chủ"
-                className="h-9 w-9 shrink-0 rounded-full border border-white object-cover shadow-sm"
-                onError={(e) => {
-                  e.currentTarget.src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80";
-                }}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-[#102A43]">
-                  {user?.displayName || "Nguyễn Văn Chủ"}
-                </p>
-                <p className="truncate text-[10px] text-[#60758A]">
-                  {user?.email || "demo@smartliving.local"}
-                </p>
-                <div className="mt-0.5">
-                  <span className="inline-block rounded-full bg-[#DDF5EA] px-2 py-0.2 text-[9px] font-bold uppercase tracking-wider text-[#18B878]">
-                    {user?.role || "OWNER"}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <svg className="h-4 w-4 shrink-0 text-[#8F9CA9]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="9 18 15 12 9 6" />
+          <button type="button" onClick={onClose} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden" aria-label="Đóng menu">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
             </svg>
-          </div>
-
-          <div className="mt-2 px-1">
-            <LogoutButton className="flex w-full items-center gap-2 rounded-xl py-1.5 px-3 text-xs font-medium text-[#60758A] transition-colors hover:bg-rose-50 hover:text-rose-600" />
-          </div>
+          </button>
         </div>
-      </div>
-    </aside>
+
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4 [scrollbar-color:#334155_transparent]" aria-label="Điều hướng chính" onClick={onClose}>
+          {canSeeOverview(user?.role) && (
+            <NavLink to="/dashboard" end className={navItemClass}>
+              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="9" rx="1.5" />
+                <rect x="14" y="3" width="7" height="5" rx="1.5" />
+                <rect x="14" y="12" width="7" height="9" rx="1.5" />
+                <rect x="3" y="16" width="7" height="5" rx="1.5" />
+              </svg>
+              <span>Tổng quan</span>
+            </NavLink>
+          )}
+
+          {groups.map((group) => {
+            const isCollapsed = !!collapsedGroups[group.id];
+            return (
+              <div key={group.id}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleGroup(group.id);
+                  }}
+                  aria-expanded={!isCollapsed}
+                  className="flex w-full items-center justify-between px-3 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-slate-500 transition-colors hover:text-slate-300"
+                >
+                  <span>{group.title}</span>
+                  <svg className={`h-3 w-3 shrink-0 transition-transform ${isCollapsed ? "-rotate-90" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                {!isCollapsed && (
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => (
+                      <NavLink key={item.to} to={item.to} end className={navItemClass}>
+                        <ItemIcon to={item.to} group={group.id} />
+                        <span className="truncate">{item.label}</span>
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        <p className="shrink-0 border-t border-white/10 px-5 py-3 text-[11px] text-slate-500">© {new Date().getFullYear()} SmartLiving</p>
+      </aside>
+    </>
   );
 }
-
-
-

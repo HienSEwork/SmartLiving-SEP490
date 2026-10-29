@@ -106,7 +106,7 @@ const FALLBACK_INVOICES: InvoiceItem[] = [
 export async function fetchInvoices(): Promise<InvoiceItem[]> {
   try {
     const res = await fetch(`${GATEWAY_API_URL}/invoices`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
     const data = await res.json();
     if (Array.isArray(data?.data) && data.data.length > 0) {
       return data.data.map((inv: any) => ({

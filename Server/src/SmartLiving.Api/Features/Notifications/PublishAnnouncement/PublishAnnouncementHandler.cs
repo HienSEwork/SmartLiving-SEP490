@@ -23,11 +23,11 @@ public sealed class PublishAnnouncementHandler(
     {
         if (request is null)
         {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", "The request body is required.");
+            throw new BusinessException(ErrorKind.Validation, "MSG02", "Thiếu dữ liệu gửi lên.");
         }
         if (request.MiniHouseId == Guid.Empty)
         {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", "The Mini-House field is required.", "miniHouseId");
+            throw new BusinessException(ErrorKind.Validation, "MSG02", "Vui lòng chọn nhà trọ.", "miniHouseId");
         }
         var title = NotificationRules.Required(request.Title, "title", NotificationRules.MinTitleLength, NotificationRules.MaxTitleLength, multiline: false);
         var content = NotificationRules.Required(request.Content, "content", NotificationRules.MinContentLength, NotificationRules.MaxContentLength, multiline: true);
@@ -37,7 +37,7 @@ public sealed class PublishAnnouncementHandler(
         if (miniHouseOwner != ownerId)
         {
             // BR-10: an owner announces only to the Mini-Houses they own.
-            throw new BusinessException(ErrorKind.Forbidden, "MSG10", "You do not have permission to perform this action.");
+            throw new BusinessException(ErrorKind.Forbidden, "MSG10", "Bạn không có quyền thực hiện thao tác này.");
         }
 
         // A double-click or retry must not send the same announcement twice.

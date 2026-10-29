@@ -23,6 +23,22 @@ Codes follow Report 3 §5.3 (`MSG02` required, `MSG03` invalid, `MSG04` duplicat
 `ACCOUNT_TEMPORARILY_LOCKED`, `PASSWORD_MISMATCH`, `INVALID_CURRENT_PASSWORD`, `PASSWORD_UNCHANGED`, `INVALID_REFRESH_TOKEN`.
 Auth endpoints are rate-limited per IP (`Auth:RequestsPerMinutePerIp`, default 20) and answer `429` when exceeded.
 
+Failures answered by the framework use the same error body on every endpoint of the API:
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | no access token ("Please log in to continue.") or an expired / revoked one ("Your session has expired…") |
+| 403 | `MSG10` | signed in, but the role may not call this endpoint |
+| 429 | `TOO_MANY_REQUESTS` | rate limit reached; `Retry-After: 60` |
+
+## Security audit (BR-44)
+
+Every security event is written to `AuditLogs` (entity `User`, actor = the account, IP address, request id), in the
+same transaction as the change it describes: `REGISTER`, `EMAIL_VERIFIED`, `LOGIN`, `LOGIN_FAILED` (wrong password,
+unknown email, unverified or locked account, attempt during a lockout), `ACCOUNT_TEMPORARILY_LOCKED`, `TOKEN_REFRESH`,
+`TOKEN_REUSE_DETECTED`, `LOGOUT`, `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET`, `PASSWORD_CHANGED`.
+Passwords, OTPs and tokens are never written to the log.
+
 ## Rules implemented
 
 - Login lockout: `Auth:MaxFailedLoginAttempts` (5) wrong passwords lock the account for `Auth:LoginLockoutDuration` (15 min).

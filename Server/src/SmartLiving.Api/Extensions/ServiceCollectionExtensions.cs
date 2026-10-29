@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using SmartLiving.Api.Common;
 using SmartLiving.Api.Middlewares;
 using SmartLiving.Infrastructure.Security;
 
@@ -38,6 +39,7 @@ public static class ServiceCollectionExtensions
                     Array.Empty<string>()
                 }
             });
+            o.SchemaFilter<SwaggerSeedDataSchemaFilter>();
         });
         return services;
     }
@@ -77,9 +79,26 @@ public static class ServiceCollectionExtensions
                         var revoked = context.HttpContext.RequestServices.GetRequiredService<ITokenRevocationStore>();
                         if (tokenId is null || await revoked.IsRevokedAsync(tokenId, context.HttpContext.RequestAborted))
                         {
-                            context.Fail("Token has been revoked.");
+                            context.Fail("Phiên đăng nhập đã bị thu hồi.");
                         }
-                    }
+                    },
+                    // Same error body as every other failure, so clients can show a message and redirect to login.
+                    OnChallenge = async context =>
+                    {
+                        context.HandleResponse();
+                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        context.Response.Headers.WWWAuthenticate = "Bearer";
+                        var message = context.AuthenticateFailure is null
+                            ? "Vui lòng đăng nhập để tiếp tục."
+                            : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+                        await context.Response.WriteAsJsonAsync(ErrorResponse.From("UNAUTHORIZED", message));
+                    },
+                    OnForbidden = context =>
+                    {
+                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        return context.Response.WriteAsJsonAsync(
+                            ErrorResponse.From("MSG10", "Bạn không có quyền thực hiện thao tác này."));
+                    },
                 };
             });
         services.AddAuthorization();
@@ -91,6 +110,12 @@ public static class ServiceCollectionExtensions
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            o.OnRejected = (context, cancellationToken) =>
+            {
+                context.HttpContext.Response.Headers.RetryAfter = "60";
+                return new ValueTask(context.HttpContext.Response.WriteAsJsonAsync(
+                    ErrorResponse.From("TOO_MANY_REQUESTS", "Bạn thử quá nhiều lần. Vui lòng đợi một phút rồi thử lại."), cancellationToken));
+            };
             o.AddPolicy(RateLimitPolicies.Auth, http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions

@@ -58,9 +58,11 @@ Settings: `Database:ApplyMigrationsOnStartup` (default `true`), `Database:SeedDe
 | V10_Notification | FE-19 (PhucNV) | Notifications, NotificationPreferences |
 | V11_AI | FE-21 (AnNCH) | AiDiagnoses, AiAnomalyAlerts |
 | V12_Maintenance_Workflow | FE-10..FE-14 (PhucNV) | MaintenanceEvents (request timeline); adds request status `Accepted`, task progress `Assigned`/`Cancelled`, `MaintenanceTasks.FailureReason`, `MaintenanceAttachments.EventId`. Seed `V3_Demo_Maintenance_Timeline` fills the timeline of the demo requests |
+| V16_Maintenance_Assessment_Costs | FE-13 (PhucNV) | `MaintenanceAssessments.MaterialCost` / `LaborCost`: the owner's approved breakdown (total = materials + labour); NULL on older assessments. The technician now reports only `MaintenanceTasks.MaterialCost` |
 | V13_Login_Lockout | FE-01 (HienNN) | `Users.FailedLoginAttempts`, `Users.LockoutEndsAt`: temporary lockout after 5 wrong passwords (15 min) |
 | V14_Provider_Operating_Hours | FE-17 (VinhLT) | `ServiceProviders.OperatingHours` |
 | V15_Local_Service_Review | FE-18 (VinhLT) | `LocalServices.RejectReason` and listing-specific location for the review flow |
+| V17_Resident_Requires_Room | FE-05 / FE-06 (HienNN) | Data only: Active residents with no current stay and no open contract become `Inactive` (a resident is added with a room and ends at check-out) |
 
 Integrity is enforced in the database, not only in code:
 

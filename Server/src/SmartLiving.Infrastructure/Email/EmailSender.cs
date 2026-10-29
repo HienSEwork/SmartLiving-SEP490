@@ -31,7 +31,7 @@ internal static class OtpEmailTemplate
     {
         "PASSWORD_RESET" => ("SmartLiving password reset code",
             $"Your SmartLiving password reset code is {code}. It expires in 5 minutes. If you did not request this, ignore this email."),
-        _ => ("Verify your SmartLiving email",
+        _ => ("Xác thực email SmartLiving của bạn",
             $"Your SmartLiving verification code is {code}. It expires in 5 minutes."),
     };
 }

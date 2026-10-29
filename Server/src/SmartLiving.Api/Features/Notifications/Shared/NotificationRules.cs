@@ -27,18 +27,18 @@ internal static class NotificationRules
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", $"The {field} field is required.", field);
+            throw new BusinessException(ErrorKind.Validation, "MSG02", $"Vui lòng nhập {field}.", field);
         }
         var trimmed = value.Trim();
         if (trimmed.Length < minLength || trimmed.Length > maxLength)
         {
-            throw Invalid(field, $"The {field} must be {minLength}-{maxLength} characters.");
+            throw Invalid(field, $"{field} phải dài {minLength}-{maxLength} ký tự.");
         }
         if (trimmed.Any(c => char.IsControl(c) && !(multiline && c is '\n' or '\r' or '\t')))
         {
             throw Invalid(field, multiline
-                ? $"The {field} contains characters that are not allowed."
-                : $"The {field} must be a single line.");
+                ? $"{field} chứa ký tự không được phép."
+                : $"{field} chỉ được nằm trên một dòng.");
         }
         return trimmed;
     }

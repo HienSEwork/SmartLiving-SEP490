@@ -1,17 +1,33 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createBusinessProfileApi } from "../../data/businessProfileApi";
 import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../../domain/businessProfile";
 import { providerPoint } from "../../domain/providerLocation";
 import { BusinessLocationPicker } from "../widgets/BusinessLocationPicker";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã duyệt", Rejected: "Bị từ chối", Suspended: "Ngừng hoạt động" };
+const STATUS_STYLE = { Draft: "bg-slate-100 text-slate-700", Pending: "bg-amber-50 text-amber-700", Approved: "bg-emerald-50 text-emerald-700",
+  Rejected: "bg-rose-50 text-rose-700", Suspended: "bg-slate-200 text-slate-600" };
+const card = "rounded-2xl border border-slate-200 bg-white p-5 sm:p-6";
+const primary = "rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50";
+const secondary = "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50";
+const danger = "rounded-lg border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50";
+const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100";
+
+function StatusBadge({ status }: { status: BusinessProfile["status"] }) {
+  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[status]}`}>{labels[status]}</span>;
+}
+
+function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
+  return <header><h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{title}</h1><p className="mt-1 text-sm text-slate-500">{subtitle}</p></header>;
+}
+
 const empty = { businessName: "", phone: "", address: "", latitude: "", longitude: "", description: "", operatingHours: "" };
 
 export function BusinessProfilePage() {
   const { status, user, authFetch } = useAuth();
-  const location = useLocation();
   const api = useMemo(() => createBusinessProfileApi(authFetch), [authFetch]);
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [form, setForm] = useState(empty);
@@ -75,82 +91,86 @@ export function BusinessProfilePage() {
     void execute(() => profile ? api.update(input) : api.create(input), profile ? "Đã cập nhật hồ sơ." : "Đã tạo hồ sơ nháp.");
   }
 
-  if (status === "loading") return <p className="p-8" role="status">Đang kiểm tra phiên đăng nhập…</p>;
-  if (status === "anonymous") return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // The portal guards the route; admins review every station, a station manages its own profile.
   if (user?.role === "ADMIN") return <ProviderAdministration />;
-  if (user?.role !== "PROVIDER") return <main className="p-8"><h1 className="text-xl font-bold">Hồ sơ doanh nghiệp</h1><p>Trang này dành cho tài khoản nhà cung cấp dịch vụ.</p><Link to="/">Về trang chủ</Link></main>;
+  if (status !== "authenticated" || user?.role !== "PROVIDER") return null;
 
-  return <section className="space-y-5 text-[#123B35]">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-bold">Hồ sơ doanh nghiệp của tôi</h1><p className="mt-1 text-sm text-slate-600">{user.email}</p></div>
-      </header>
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}{field && <span className="block text-sm">Trường: {field}</span>}</div>}
-      {message && <p role="status" className="rounded-xl bg-emerald-100 p-4">{message}</p>}
-      {loading ? <p role="status">Đang tải hồ sơ…</p> : loadFailed ? <button onClick={() => setReload(value => value + 1)} className="rounded-lg border bg-white p-3">Thử tải lại</button> : <>
-        <ol aria-label="Quy trình hồ sơ" className="grid grid-cols-3 gap-3 text-sm">
-          {["1. Tạo hồ sơ nháp", "2. Gửi xét duyệt", "3. Công khai sau duyệt"].map(step => <li key={step} className="rounded-xl border bg-white p-3">{step}</li>)}
-        </ol>
-        <section className="rounded-2xl border bg-white p-6">
-          <h2 className="font-bold">{profile ? labels[profile.status] : "Chưa có hồ sơ"}</h2>
-          <p className="mt-2 text-sm text-slate-600">Hồ sơ nháp và chờ duyệt chưa xuất hiện trong danh sách nhà cung cấp. Chỉnh sửa thông tin hồ sơ đã duyệt sẽ chuyển lại sang chờ duyệt.</p>
-          {profile?.rejectReason && <p className="mt-2 text-red-700">Lý do từ chối: {profile.rejectReason}</p>}
-          {profile?.status === "Suspended" && <p className="mt-2">Hồ sơ đã ngừng hoạt động. Dữ liệu được giữ lại, không thể sửa hoặc gửi duyệt lại tại đây.</p>}
-          {profile?.status === "Pending" && <p className="mt-2">Đang chờ quản trị viên xét duyệt. Không thể sửa trong thời gian này.</p>}
+  return <div className="mx-auto max-w-4xl space-y-6">
+    <PageHeader title="Hồ sơ trạm dịch vụ" subtitle="Thông tin trạm hiển thị cho cư dân sau khi được duyệt." />
+    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+    {loading ? <div className="space-y-3">{[1, 2].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-100" />)}</div>
+      : loadFailed ? <button type="button" onClick={() => setReload(value => value + 1)} className={secondary}>Thử tải lại</button> : <>
+      <ol aria-label="Quy trình hồ sơ" className="grid grid-cols-3 gap-3 text-sm">
+        {["Tạo hồ sơ nháp", "Gửi xét duyệt", "Công khai sau duyệt"].map((step, index) => <li key={step} className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-slate-700">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">{index + 1}</span>{step}</li>)}
+      </ol>
+      <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3"><h2 className="text-base font-semibold text-slate-900">Trạng thái hồ sơ</h2>{profile ? <StatusBadge status={profile.status} /> : <span className="text-sm text-slate-500">Chưa có hồ sơ</span>}</div>
           <button type="button" disabled={busy} onClick={() => {
             if (!dirty || window.confirm("Tải lại sẽ bỏ các thay đổi chưa lưu. Tiếp tục?")) setReload(value => value + 1);
-          }} className="mt-3 text-sm underline disabled:opacity-50">Làm mới trạng thái</button>
-        </section>
-        {profile && !editing && <section className="rounded-2xl border bg-white p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold">{profile.businessName}</h2>
-            {editable && <button type="button" disabled={busy} onClick={() => { setEditing(true); setMessage(""); setError(""); }} className="rounded-lg border px-4 py-2">Chỉnh sửa hồ sơ</button>}
+          }} className="text-sm font-semibold text-blue-700 hover:underline disabled:opacity-50">Làm mới</button>
+        </div>
+        <p className="mt-2 text-sm text-slate-500">Hồ sơ nháp và chờ duyệt chưa hiển thị với cư dân. Sửa hồ sơ đã duyệt sẽ chuyển lại sang chờ duyệt.</p>
+        {profile?.rejectReason && <p className="mt-2 text-sm text-rose-700">Lý do từ chối: {profile.rejectReason}</p>}
+        {profile?.status === "Suspended" && <p className="mt-2 text-sm text-slate-700">Trạm đã ngừng hoạt động. Dữ liệu được giữ lại, không thể sửa hoặc gửi duyệt lại.</p>}
+        {profile?.status === "Pending" && <p className="mt-2 text-sm text-amber-700">Đang chờ quản trị viên xét duyệt, chưa thể sửa trong thời gian này.</p>}
+      </section>
+      {profile && !editing && <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold text-slate-900">{profile.businessName}</h2>
+          {editable && <button type="button" disabled={busy} onClick={() => { setEditing(true); setMessage(""); setError(""); }} className={secondary}>Chỉnh sửa hồ sơ</button>}
+        </div>
+        <dl className="mt-5 grid gap-5 text-sm sm:grid-cols-2">
+          {[["Điện thoại", profile.phone], ["Địa chỉ", profile.address], ["Giờ hoạt động", profile.operatingHours || "Chưa bổ sung"],
+            ["Mô tả", profile.description || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap text-slate-900">{value}</dd></div>)}
+        </dl>
+        <div className="mt-5"><BusinessLocationPicker value={form} onChange={() => {}} search={api.addresses} readOnly /></div>
+      </section>}
+      <section className={`${card} space-y-4`} aria-busy={busy}>
+      {(!profile || editing) && <form onSubmit={save}>
+        <h2 className="mb-4 text-base font-semibold text-slate-900">{profile ? "Chỉnh sửa hồ sơ" : "Tạo hồ sơ trạm dịch vụ"}</h2>
+        <fieldset disabled={busy || !editable} className="grid gap-4 sm:grid-cols-2">
+          {([
+            ["businessName", "Tên trạm dịch vụ", 150, true], ["phone", "Số điện thoại", 20, true],
+          ] as const).map(([key, label, maxLength, required]) => <label key={key} className="block text-sm font-medium text-slate-700" htmlFor={key}>
+            {label}{required ? " *" : ""}<input id={key} name={key} value={form[key]} required={required} maxLength={maxLength}
+              type={key === "phone" ? "tel" : "text"}
+              aria-invalid={field?.toLowerCase() === key.toLowerCase()}
+              onChange={event => setForm(value => ({ ...value, [key]: event.target.value }))}
+              className={inputClass} /></label>)}
+          <div className="sm:col-span-2"><BusinessLocationPicker value={form} disabled={busy || !editable} invalid={!!field && ["address", "latitude", "longitude"].includes(field.toLowerCase())} search={api.addresses}
+            onChange={value => { setForm(current => ({ ...current, ...value })); setField(undefined); setError(""); }} /></div>
+          <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="operatingHours">Giờ hoạt động (ví dụ 08:00–20:00)
+            <input id="operatingHours" maxLength={100} value={form.operatingHours} onChange={event => setForm(value => ({ ...value, operatingHours: event.target.value }))} className={inputClass} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="description">Mô tả<textarea id="description" maxLength={2000} rows={4} value={form.description} onChange={event => setForm(value => ({ ...value, description: event.target.value }))} className={inputClass} /></label>
+          <div className="flex gap-3 sm:col-span-2">
+            {editable && <button type="submit" className={primary}>{busy ? "Đang xử lý…" : profile ? "Lưu thay đổi" : "Tạo hồ sơ nháp"}</button>}
+            {profile && <button type="button" disabled={busy} onClick={() => { adopt(profile); setError(""); setField(undefined); }} className={secondary}>Hủy</button>}
           </div>
-          <dl className="mt-5 grid gap-5 sm:grid-cols-2">
-            {[["Điện thoại", profile.phone], ["Địa chỉ", profile.address], ["Giờ hoạt động", profile.operatingHours || "Chưa bổ sung"],
-              ["Mô tả", profile.description || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-sm text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap">{value}</dd></div>)}
-          </dl>
-          <div className="mt-5"><BusinessLocationPicker value={form} onChange={() => {}} search={api.addresses} readOnly /></div>
-        </section>}
-        <section className="space-y-4 rounded-2xl border bg-white p-6" aria-busy={busy}>
-        {(!profile || editing) && <form onSubmit={save}>
-          <fieldset disabled={busy || !editable} className="space-y-4">
-            {([
-              ["businessName", "Tên doanh nghiệp", 150, true], ["phone", "Số điện thoại", 20, true],
-            ] as const).map(([key, label, maxLength, required]) => <label key={key} className="block text-sm font-medium" htmlFor={key}>
-              {label}{required ? " *" : ""}<input id={key} name={key} value={form[key]} required={required} maxLength={maxLength}
-                type={key === "phone" ? "tel" : "text"}
-                aria-invalid={field?.toLowerCase() === key.toLowerCase()}
-                onChange={event => setForm(value => ({ ...value, [key]: event.target.value }))}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
-            </label>)}
-            <BusinessLocationPicker value={form} disabled={busy || !editable} invalid={!!field && ["address", "latitude", "longitude"].includes(field.toLowerCase())} search={api.addresses}
-              onChange={value => { setForm(current => ({ ...current, ...value })); setField(undefined); setError(""); }} />
-            <label className="block text-sm font-medium" htmlFor="operatingHours">Giờ hoạt động (ví dụ 08:00–20:00)
-              <input id="operatingHours" maxLength={100} value={form.operatingHours} onChange={event => setForm(value => ({ ...value, operatingHours: event.target.value }))} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
-            </label>
-            <label className="block text-sm font-medium" htmlFor="description">Mô tả<textarea id="description" maxLength={2000} rows={4} value={form.description} onChange={event => setForm(value => ({ ...value, description: event.target.value }))} className="mt-1 block w-full rounded-lg border border-slate-300 p-3 disabled:bg-slate-100" /></label>
-            {editable && <button type="submit" className="rounded-lg bg-[#126B57] px-5 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Đang xử lý…" : profile ? "Lưu thay đổi" : "Tạo hồ sơ nháp"}</button>}
-            {profile && <button type="button" disabled={busy} onClick={() => { adopt(profile); setError(""); setField(undefined); }} className="ml-3 rounded-lg border px-4 py-3">Hủy chỉnh sửa</button>}
-          </fieldset>
-        </form>}
-          {profile && <div className="flex flex-wrap gap-3 border-t pt-4">
-            {(profile.status === "Draft" || profile.status === "Rejected") && <>
-              <button type="button" disabled={busy || dirty || !providerPoint(form)} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className="rounded-lg bg-[#126B57] px-4 py-2 text-white disabled:opacity-50">Gửi duyệt</button>
-              {!providerPoint(form) && <p className="w-full text-sm text-amber-800">Chọn vị trí trên bản đồ trong phần chỉnh sửa và lưu hồ sơ trước khi gửi duyệt.</p>}
-            </>}
-            {profile.status !== "Suspended" && <button type="button" disabled={busy} onClick={() => {
-              if (window.confirm("Ngừng hoạt động hồ sơ doanh nghiệp? Hồ sơ sẽ bị ẩn, dữ liệu lịch sử được giữ lại."))
-                void execute(api.deactivate, "Đã ngừng hoạt động hồ sơ.");
-            }} className="rounded-lg border border-red-300 px-4 py-2 text-red-700 disabled:opacity-50">Ngừng hoạt động</button>}
-            {dirty && <p className="w-full text-sm text-amber-800">Vui lòng lưu thay đổi trước khi gửi duyệt.</p>}
-          </div>}
-        </section>
-        <section className="rounded-2xl border bg-white p-6"><h2 className="font-bold">Thông báo hồ sơ</h2>
-          {noticeError && <p role="status" className="mt-2 text-amber-800">{noticeError}</p>}
-          {notices.length === 0 ? <p className="mt-2 text-sm text-slate-500">Chưa có thông báo hồ sơ.</p> :
-            <ul className="mt-3 space-y-3">{notices.slice(0, 10).map(notice => <li key={notice.id} className="border-t pt-3"><p className="font-medium">{notice.title}</p><p className="text-sm text-slate-600">{notice.content}</p></li>)}</ul>}
-        </section>
-      </>}
-  </section>;
+        </fieldset>
+      </form>}
+        {profile && <div className="flex flex-wrap gap-3">
+          {(profile.status === "Draft" || profile.status === "Rejected") && <>
+            <button type="button" disabled={busy || dirty || !providerPoint(form)} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className={primary}>Gửi duyệt</button>
+            {!providerPoint(form) && <p className="w-full text-sm text-amber-700">Chọn vị trí trên bản đồ trong phần chỉnh sửa và lưu hồ sơ trước khi gửi duyệt.</p>}
+          </>}
+          {profile.status !== "Suspended" && <button type="button" disabled={busy} onClick={() => {
+            if (window.confirm("Ngừng hoạt động trạm dịch vụ? Trạm sẽ bị ẩn, dữ liệu lịch sử được giữ lại."))
+              void execute(api.deactivate, "Đã ngừng hoạt động trạm dịch vụ.");
+          }} className={danger}>Ngừng hoạt động</button>}
+          <Link to="/local-services" className={secondary}>Quản lý dịch vụ</Link>
+          {dirty && <p className="w-full text-sm text-amber-700">Vui lòng lưu thay đổi trước khi gửi duyệt.</p>}
+        </div>}
+      </section>
+      <section className={card}><h2 className="text-base font-semibold text-slate-900">Thông báo hồ sơ</h2>
+        {noticeError && <p role="status" className="mt-2 text-sm text-amber-700">{noticeError}</p>}
+        {notices.length === 0 ? <p className="mt-2 text-sm text-slate-500">Chưa có thông báo hồ sơ.</p> :
+          <ul className="mt-3 divide-y divide-slate-100">{notices.slice(0, 10).map(notice => <li key={notice.id} className="py-3"><p className="text-sm font-semibold text-slate-900">{notice.title}</p><p className="text-sm text-slate-600">{notice.content}</p></li>)}</ul>}
+      </section>
+    </>}
+  </div>;
 }
 
 function ProviderAdministration() {
@@ -175,12 +195,12 @@ function ProviderAdministration() {
     return () => controller.abort();
   }, [api, reload]);
   async function deactivate(profile: BusinessProfile) {
-    if (busy || !window.confirm(`Ngừng hoạt động hồ sơ ${profile.businessName}? Dữ liệu lịch sử được giữ lại.`)) return;
+    if (busy || !window.confirm(`Ngừng hoạt động trạm ${profile.businessName}? Dữ liệu lịch sử được giữ lại.`)) return;
     setBusy(profile.id); setError(""); setMessage("");
     try {
       const updated = await api.deactivateById(profile.id);
       setProfiles(value => value.map(item => item.id === updated.id ? updated : item));
-      setMessage(`Đã ngừng hoạt động hồ sơ ${updated.businessName}.`);
+      setMessage(`Đã ngừng hoạt động trạm ${updated.businessName}.`);
     } catch (e) { setError(e instanceof Error ? e.message : "Không thể ngừng hồ sơ."); }
     finally { setBusy(undefined); }
   }
@@ -199,36 +219,42 @@ function ProviderAdministration() {
   }
   const visible = profiles.filter(profile => (statusFilter === "all" || profile.status === statusFilter)
     && `${profile.businessName} ${profile.phone} ${profile.address}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  return <section className="space-y-5 text-[#123B35]">
-    <h1 className="text-2xl font-bold">Hồ sơ nhà cung cấp</h1>
-    <p>Xem hồ sơ, xét duyệt đăng ký và ngừng hoạt động nhà cung cấp.</p>
-    <div className="grid grid-cols-3 gap-3">{[["Tổng hồ sơ", profiles.length], ["Chờ duyệt", profiles.filter(p => p.status === "Pending").length], ["Đã duyệt", profiles.filter(p => p.status === "Approved").length]].map(([label, count]) => <div key={label} className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">{label}</p><p className="text-2xl font-bold">{count}</p></div>)}</div>
-    {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}<button disabled={!!busy} onClick={() => setReload(value => value + 1)} className="ml-4 underline">Tải lại</button></div>}
-    {message && <p role="status" className="rounded-xl bg-emerald-100 p-4">{message}</p>}
-    <label className="block">Tìm hồ sơ<input value={query} onChange={event => setQuery(event.target.value)} className="ml-3 rounded-lg border p-2" /></label>
-    <label className="block">Trạng thái<select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="ml-3 rounded-lg border p-2"><option value="all">Tất cả</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    <button disabled={!!busy} onClick={() => setReload(value => value + 1)} className="underline">Làm mới danh sách</button>
-    {loading ? <p role="status">Đang tải hồ sơ…</p> : visible.length === 0 ? <p>Không có hồ sơ phù hợp.</p> :
-      <div className="space-y-4">{visible.map(profile => <article key={profile.id} className="rounded-xl border bg-white p-5">
-        <div className="flex flex-wrap justify-between gap-3"><h2 className="font-bold">{profile.businessName}</h2><span>{labels[profile.status]}</span></div>
-        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-          <div><dt className="text-slate-500">Điện thoại</dt><dd>{profile.phone}</dd></div>
-          <div><dt className="text-slate-500">Địa chỉ</dt><dd>{profile.address}</dd></div>
-          <div><dt className="text-slate-500">Giờ hoạt động</dt><dd>{profile.operatingHours || "Chưa bổ sung"}</dd></div>
-          <div><dt className="text-slate-500">Tọa độ</dt><dd>{profile.latitude !== null ? `${profile.latitude}, ${profile.longitude}` : "Chưa bổ sung"}</dd></div>
-          <div><dt className="text-slate-500">Mô tả</dt><dd>{profile.description || "Chưa bổ sung"}</dd></div>
-          {profile.rejectReason && <div><dt className="text-slate-500">Lý do từ chối</dt><dd>{profile.rejectReason}</dd></div>}
+  const profilePage = usePagination(visible, 10);
+  return <div className="space-y-6">
+    <PageHeader title="Trạm dịch vụ" subtitle="Hồ sơ trạm dịch vụ, xét duyệt đăng ký và ngừng hoạt động." />
+    <div className="grid grid-cols-3 gap-3">{([["Tổng số trạm", profiles.length], ["Chờ duyệt", profiles.filter(p => p.status === "Pending").length], ["Đã duyệt", profiles.filter(p => p.status === "Approved").length]] as const).map(([label, count]) =>
+      <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1.5 text-xl font-bold text-slate-900">{count} trạm</p></div>)}</div>
+    {error && <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}<button type="button" disabled={!!busy} onClick={() => setReload(value => value + 1)} className="font-semibold hover:underline">Thử lại</button></div>}
+    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
+      <label className="flex-1"><span className="sr-only">Tìm trạm dịch vụ</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Tên trạm, số điện thoại hoặc địa chỉ" className={`${inputClass} mt-0`} /></label>
+      <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label="Lọc theo trạng thái" className={`${inputClass} mt-0 sm:w-52`}><option value="all">Mọi trạng thái</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <button type="button" disabled={!!busy} onClick={() => setReload(value => value + 1)} className={secondary}>Làm mới</button>
+    </div>
+    {loading ? <div className="space-y-3">{[1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-100" />)}</div>
+      : visible.length === 0 ? <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center text-sm text-slate-500">Không có trạm dịch vụ phù hợp.</div> :
+      <div className="space-y-4">{profilePage.items.map(profile => <article key={profile.id} className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-900">{profile.businessName}</h2><StatusBadge status={profile.status} /></div>
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <div><dt className="text-xs font-medium text-slate-500">Điện thoại</dt><dd className="text-slate-900">{profile.phone}</dd></div>
+          <div><dt className="text-xs font-medium text-slate-500">Địa chỉ</dt><dd className="text-slate-900">{profile.address}</dd></div>
+          <div><dt className="text-xs font-medium text-slate-500">Giờ hoạt động</dt><dd className="text-slate-900">{profile.operatingHours || "Chưa bổ sung"}</dd></div>
+          <div><dt className="text-xs font-medium text-slate-500">Tọa độ</dt><dd className="text-slate-900">{profile.latitude !== null ? `${profile.latitude}, ${profile.longitude}` : "Chưa bổ sung"}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Mô tả</dt><dd className="text-slate-900">{profile.description || "Chưa bổ sung"}</dd></div>
+          {profile.rejectReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do từ chối</dt><dd className="text-rose-700">{profile.rejectReason}</dd></div>}
         </dl>
-        {profile.status === "Pending" && <div className="mt-4 flex gap-3">
-          <button disabled={!!busy} onClick={() => void review(profile, true)} className="rounded-lg bg-[#126B57] px-4 py-2 text-white disabled:opacity-50">Duyệt hồ sơ</button>
-          <button disabled={!!busy} onClick={() => { setReviewTarget(profile); setReason(""); setError(""); }} className="rounded-lg border px-4 py-2">Từ chối</button>
-        </div>}
+        <div className="mt-4 flex flex-wrap gap-3">
+          {profile.status === "Pending" && <>
+            <button type="button" disabled={!!busy} onClick={() => void review(profile, true)} className={primary}>Duyệt hồ sơ</button>
+            <button type="button" disabled={!!busy} onClick={() => { setReviewTarget(profile); setReason(""); setError(""); }} className={secondary}>Từ chối</button>
+          </>}
+          {profile.status !== "Suspended" && <button type="button" disabled={!!busy} onClick={() => void deactivate(profile)} className={danger}>{busy === profile.id ? "Đang xử lý…" : "Ngừng hoạt động"}</button>}
+        </div>
         {reviewTarget?.id === profile.id && <form onSubmit={event => { event.preventDefault(); void review(profile, false); }} className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <label className="block">Lý do từ chối<textarea required maxLength={300} rows={3} value={reason} onChange={event => setReason(event.target.value)} disabled={!!busy} className="mt-2 block w-full rounded-lg border p-3" /></label>
-          <button type="submit" disabled={!!busy} className="mt-3 rounded-lg border border-red-300 px-4 py-2 text-red-700">Xác nhận từ chối</button>
-          <button type="button" disabled={!!busy} onClick={() => setReviewTarget(null)} className="ml-3 underline">Hủy</button>
+          <label className="block text-sm font-medium text-slate-700">Lý do từ chối<textarea required maxLength={300} rows={3} value={reason} onChange={event => setReason(event.target.value)} disabled={!!busy} className={inputClass} /></label>
+          <div className="mt-3 flex gap-3"><button type="submit" disabled={!!busy} className={danger}>Xác nhận từ chối</button>
+            <button type="button" disabled={!!busy} onClick={() => setReviewTarget(null)} className={secondary}>Hủy</button></div>
         </form>}
-        {profile.status !== "Suspended" && <button disabled={!!busy} onClick={() => void deactivate(profile)} className="mt-4 rounded-lg border border-red-300 px-4 py-2 text-red-700 disabled:opacity-50">{busy === profile.id ? "Đang xử lý…" : "Ngừng hoạt động"}</button>}
-      </article>)}</div>}
-  </section>;
+      </article>)}<Pagination state={profilePage} unit="trạm" /></div>}
+  </div>;
 }

@@ -27,7 +27,7 @@ export function ResetPasswordPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const next = {
-      newPassword: validatePassword(password, "new password"),
+      newPassword: validatePassword(password, "mật khẩu mới"),
       confirmPassword: validateConfirmation(password, confirm),
     };
     setErrors(next);
@@ -50,24 +50,47 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell title="Set a new password" subtitle={`For ${email}`}>
+    <AuthShell title="Đặt mật khẩu mới" subtitle={`Cho tài khoản ${email}`}>
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && (
           <Alert>
             {formError.text}{" "}
             {formError.expired && (
               <Link to="/forgot-password" className="font-medium underline">
-                Request a new code
+                Yêu cầu mã mới
               </Link>
             )}
           </Alert>
         )}
-        <TextField label="New password" name="newPassword" type="password" autoComplete="new-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} error={errors.newPassword}
-          hint="At least 8 characters, including letters and numbers." />
-        <TextField label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password"
-          value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirmPassword} />
-        <SubmitButton busy={busy}>Reset password</SubmitButton>
+        <TextField
+          label="Mật khẩu mới"
+          name="newPassword"
+          type="password"
+          autoComplete="new-password"
+          autoFocus
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.newPassword) setErrors((prev) => ({ ...prev, newPassword: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.newPassword}
+          hint="Ít nhất 8 ký tự, gồm cả chữ và số."
+        />
+        <TextField
+          label="Xác nhận mật khẩu mới"
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => {
+            setConfirm(e.target.value);
+            if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.confirmPassword}
+        />
+        <SubmitButton busy={busy}>Đặt lại mật khẩu</SubmitButton>
       </form>
     </AuthShell>
   );

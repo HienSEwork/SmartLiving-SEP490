@@ -37,7 +37,13 @@ Server/src/SmartLiving.Api/storage/
 # Local-only files (never commit)
 backend
 config/
+scratch/
 scripts/*
 !scripts/split_migrations.py
 *.xlsx
 Server/src/SmartLiving.Gateway/appsettings.Development.json
+
+
+# Local Vite overrides (may hold demo credentials); never commit them.
+.env.local
+.env.*.local

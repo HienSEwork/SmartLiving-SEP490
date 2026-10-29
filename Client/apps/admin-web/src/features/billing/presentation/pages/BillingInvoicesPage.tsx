@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { InvoiceItem, InvoiceStatus } from "../../domain/entities/billing";
 import { fetchInvoices } from "../../data/datasources/billingApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function BillingInvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
@@ -42,6 +43,7 @@ export function BillingInvoicesPage() {
     const matchesStatus = statusFilter === "ALL" || inv.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+  const invoicePage = usePagination(filteredInvoices, 20);
 
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,8 +100,6 @@ export function BillingInvoicesPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Tài chính & Thu phí</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-09</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
             Quản lý Hóa đơn & Báo phí Hàng tháng
@@ -117,7 +117,7 @@ export function BillingInvoicesPage() {
             <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            Cổng VietQR (FE-23)
+            Cổng VietQR
           </Link>
           <button
             type="button"
@@ -143,7 +143,7 @@ export function BillingInvoicesPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-[#102A43]">{totalBilled.toLocaleString()} đ</div>
+          <div className="mt-3 text-2xl font-extrabold text-[#102A43]">{totalBilled.toLocaleString("vi-VN")} đ</div>
           <div className="mt-1 text-xs text-[#60758A]">{invoices.length} phòng đã tạo phiếu</div>
         </div>
 
@@ -156,7 +156,7 @@ export function BillingInvoicesPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-emerald-700">{totalPaid.toLocaleString()} đ</div>
+          <div className="mt-3 text-2xl font-extrabold text-emerald-700">{totalPaid.toLocaleString("vi-VN")} đ</div>
           <div className="mt-1 text-xs text-[#60758A]">
             Tỷ lệ thu hồi: <b>{Math.round((totalPaid / (totalBilled || 1)) * 100)}%</b>
           </div>
@@ -171,7 +171,7 @@ export function BillingInvoicesPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-amber-700">{totalUnpaid.toLocaleString()} đ</div>
+          <div className="mt-3 text-2xl font-extrabold text-amber-700">{totalUnpaid.toLocaleString("vi-VN")} đ</div>
           <div className="mt-1 text-xs text-[#60758A]">Đang trong hạn thanh toán</div>
         </div>
 
@@ -184,7 +184,7 @@ export function BillingInvoicesPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-rose-700">{totalOverdue.toLocaleString()} đ</div>
+          <div className="mt-3 text-2xl font-extrabold text-rose-700">{totalOverdue.toLocaleString("vi-VN")} đ</div>
           <div className="mt-1 text-xs text-[#60758A]">Cần gửi tin nhắn cảnh báo</div>
         </div>
       </div>
@@ -262,6 +262,7 @@ export function BillingInvoicesPage() {
             <p className="mt-1 text-xs text-[#60758A]">Vui lòng thử bộ lọc hoặc từ khóa tìm kiếm khác.</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -277,7 +278,7 @@ export function BillingInvoicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {filteredInvoices.map((inv) => (
+                {invoicePage.items.map((inv) => (
                   <tr key={inv.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="font-mono font-bold text-[#102A43]">{inv.invoiceNo}</div>
@@ -296,12 +297,12 @@ export function BillingInvoicesPage() {
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-medium text-[#102A43]">{inv.rentAmount.toLocaleString()} đ</div>
+                      <div className="font-medium text-[#102A43]">{inv.rentAmount.toLocaleString("vi-VN")} đ</div>
                     </td>
 
                     <td className="py-3 px-4">
                       <div className="font-medium text-[#102A43]">
-                        {(inv.electricityAmount + inv.waterAmount + inv.serviceFee + inv.wifiFee).toLocaleString()} đ
+                        {(inv.electricityAmount + inv.waterAmount + inv.serviceFee + inv.wifiFee).toLocaleString("vi-VN")} đ
                       </div>
                       <div className="text-[10px] text-[#60758A]">
                         Điện {inv.electricityKwh}kWh • Nước {inv.waterM3}m³
@@ -310,7 +311,7 @@ export function BillingInvoicesPage() {
 
                     <td className="py-3 px-4">
                       <div className="text-sm font-extrabold text-[#102A43]">
-                        {inv.totalAmount.toLocaleString()} đ
+                        {inv.totalAmount.toLocaleString("vi-VN")} đ
                       </div>
                     </td>
 
@@ -358,6 +359,8 @@ export function BillingInvoicesPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={invoicePage} unit="hoá đơn" />
+          </>
         )}
       </div>
 
@@ -400,9 +403,9 @@ export function BillingInvoicesPage() {
                   <tr>
                     <td className="py-2.5 px-3 font-semibold text-[#102A43]">Tiền thuê căn hộ</td>
                     <td className="py-2.5 px-3 text-[#60758A]">1 tháng</td>
-                    <td className="py-2.5 px-3 text-right text-[#60758A]">{selectedInvoice.rentAmount.toLocaleString()}</td>
+                    <td className="py-2.5 px-3 text-right text-[#60758A]">{selectedInvoice.rentAmount.toLocaleString("vi-VN")}</td>
                     <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.rentAmount.toLocaleString()}
+                      {selectedInvoice.rentAmount.toLocaleString("vi-VN")}
                     </td>
                   </tr>
                   <tr>
@@ -410,7 +413,7 @@ export function BillingInvoicesPage() {
                     <td className="py-2.5 px-3 text-[#60758A]">{selectedInvoice.electricityKwh} kWh</td>
                     <td className="py-2.5 px-3 text-right text-[#60758A]">3.500</td>
                     <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.electricityAmount.toLocaleString()}
+                      {selectedInvoice.electricityAmount.toLocaleString("vi-VN")}
                     </td>
                   </tr>
                   <tr>
@@ -418,7 +421,7 @@ export function BillingInvoicesPage() {
                     <td className="py-2.5 px-3 text-[#60758A]">{selectedInvoice.waterM3} m³</td>
                     <td className="py-2.5 px-3 text-right text-[#60758A]">15.000</td>
                     <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.waterAmount.toLocaleString()}
+                      {selectedInvoice.waterAmount.toLocaleString("vi-VN")}
                     </td>
                   </tr>
                   <tr>
@@ -426,7 +429,7 @@ export function BillingInvoicesPage() {
                     <td className="py-2.5 px-3 text-[#60758A]">Định kỳ</td>
                     <td className="py-2.5 px-3 text-right text-[#60758A]">150.000</td>
                     <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.serviceFee.toLocaleString()}
+                      {selectedInvoice.serviceFee.toLocaleString("vi-VN")}
                     </td>
                   </tr>
                   <tr>
@@ -434,7 +437,7 @@ export function BillingInvoicesPage() {
                     <td className="py-2.5 px-3 text-[#60758A]">Gói tháng</td>
                     <td className="py-2.5 px-3 text-right text-[#60758A]">100.000</td>
                     <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.wifiFee.toLocaleString()}
+                      {selectedInvoice.wifiFee.toLocaleString("vi-VN")}
                     </td>
                   </tr>
                 </tbody>
@@ -444,7 +447,7 @@ export function BillingInvoicesPage() {
                       TỔNG CỘNG PHẢI THANH TOÁN:
                     </td>
                     <td className="py-3 px-3 text-right text-base font-extrabold text-[#102A43]">
-                      {selectedInvoice.totalAmount.toLocaleString()} đ
+                      {selectedInvoice.totalAmount.toLocaleString("vi-VN")} đ
                     </td>
                   </tr>
                 </tfoot>
@@ -530,7 +533,7 @@ export function BillingInvoicesPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#60758A]">Số tiền:</span>
-                  <span className="font-bold text-[#126B57]">{vietQrTarget.totalAmount.toLocaleString()} đ</span>
+                  <span className="font-bold text-[#126B57]">{vietQrTarget.totalAmount.toLocaleString("vi-VN")} đ</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#60758A]">Nội dung CK:</span>
@@ -627,7 +630,7 @@ export function BillingInvoicesPage() {
                     onChange={(e) => setFormElecKwh(Number(e.target.value))}
                     className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
                   />
-                  <span className="text-[10px] text-[#60758A]">{(formElecKwh * 3500).toLocaleString()} đ</span>
+                  <span className="text-[10px] text-[#60758A]">{(formElecKwh * 3500).toLocaleString("vi-VN")} đ</span>
                 </div>
                 <div>
                   <label className="text-xs font-bold text-[#102A43]">Số nước tiêu thụ (m³)</label>
@@ -637,7 +640,7 @@ export function BillingInvoicesPage() {
                     onChange={(e) => setFormWaterM3(Number(e.target.value))}
                     className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
                   />
-                  <span className="text-[10px] text-[#60758A]">{(formWaterM3 * 15000).toLocaleString()} đ</span>
+                  <span className="text-[10px] text-[#60758A]">{(formWaterM3 * 15000).toLocaleString("vi-VN")} đ</span>
                 </div>
               </div>
 
@@ -649,7 +652,7 @@ export function BillingInvoicesPage() {
                 <div className="flex justify-between border-t border-emerald-200 pt-2 mt-2">
                   <span className="font-bold text-[#126B57]">Ước tính tổng tiền:</span>
                   <span className="font-extrabold text-[#102A43]">
-                    {(formRent + formElecKwh * 3500 + formWaterM3 * 15000 + 250000).toLocaleString()} đ
+                    {(formRent + formElecKwh * 3500 + formWaterM3 * 15000 + 250000).toLocaleString("vi-VN")} đ
                   </span>
                 </div>
               </div>

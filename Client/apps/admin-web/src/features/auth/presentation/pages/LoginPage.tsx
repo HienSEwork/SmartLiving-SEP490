@@ -3,13 +3,48 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../../data/authApi";
 import { AuthError } from "../../domain/auth";
 import { errorMessage, useAuth } from "../AuthProvider";
+import { portalHome } from "../../../../shared/ui/PublicChrome";
 import { Alert, AuthShell, SubmitButton, TextField } from "../components";
-import { hasErrors, required, type FieldErrors } from "../validators";
+import { hasErrors, required, validateEmail, type FieldErrors } from "../validators";
 
 interface LocationState {
   from?: string;
   flash?: string;
   email?: string;
+}
+
+// DEMO ONLY: seeded accounts of DB/seeds/V1_Demo_Accounts.sql, shown in development builds or when
+// VITE_SHOW_DEMO_ACCOUNTS=true. Never enable it for a production deployment. The password is read from
+// VITE_DEMO_PASSWORD (set it in the untracked .env.local) so no credential is committed.
+const DEMO_PASSWORD: string = import.meta.env.VITE_DEMO_PASSWORD ?? "";
+const SHOW_DEMO_ACCOUNTS =
+  !!DEMO_PASSWORD && (import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true");
+const DEMO_ACCOUNTS = [
+  { email: "demo@smartliving.local", label: "Chủ trọ" },
+  { email: "admin@smartliving.local", label: "Quản trị viên" },
+  { email: "resident@smartliving.local", label: "Cư dân" },
+  { email: "technician@smartliving.local", label: "Kỹ thuật viên" },
+];
+
+function DemoAccounts({ onPick }: { onPick: (email: string) => void }) {
+  return (
+    <div className="mt-6 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3">
+      <p className="text-xs font-semibold text-amber-800">Tài khoản demo (chỉ dùng để trình diễn) · bấm để điền sẵn</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {DEMO_ACCOUNTS.map((account) => (
+          <button
+            key={account.email}
+            type="button"
+            onClick={() => onPick(account.email)}
+            className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-left text-xs hover:border-blue-300"
+          >
+            <span className="block font-semibold text-slate-800">{account.label}</span>
+            <span className="block truncate text-[11px] text-slate-500">{account.email}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** SCR-04 Login (UC-02). */
@@ -26,15 +61,15 @@ export function LoginPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const next = { email: required(email, "email"), password: required(password, "password") };
+    const next = { email: validateEmail(email), password: required(password, "mật khẩu") };
     setErrors(next);
     setFormError(undefined);
     if (hasErrors(next)) return;
 
     setBusy(true);
     try {
-      await login(email.trim(), password);
-      navigate(state.from ?? "/", { replace: true });
+      const session = await login(email.trim(), password);
+      navigate(state.from ?? portalHome(session.user.role), { replace: true });
     } catch (error) {
       if (error instanceof AuthError && error.code === "EMAIL_NOT_VERIFIED") {
         // UC-02 A3: send a fresh code and continue on Verify Email.
@@ -45,7 +80,7 @@ export function LoginPage() {
       if (error instanceof AuthError && (error.field === "email" || error.field === "password")) {
         setErrors({ [error.field]: error.message });
       } else {
-        setFormError(errorMessage(error)); // MSG07, account locked, network …
+        setFormError(errorMessage(error)); // MSG07, account locked, rate limited, network …
       }
     } finally {
       setBusy(false);
@@ -54,13 +89,13 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Log in"
-      subtitle="Property Owner and Administrator portal"
+      title="Đăng nhập"
+      subtitle="Cổng quản lý dành cho chủ trọ và quản trị viên"
       footer={
         <>
-          New property owner?{" "}
-          <Link to="/register" className="font-medium text-forest-700 hover:underline">
-            Create an account
+          Chưa có tài khoản chủ trọ?{" "}
+          <Link to="/register" className="font-medium text-blue-700 hover:underline">
+            Đăng ký ngay
           </Link>
         </>
       }
@@ -68,17 +103,51 @@ export function LoginPage() {
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {state.flash && <Alert kind="success">{state.flash}</Alert>}
         {formError && <Alert>{formError}</Alert>}
-        <TextField label="Email" name="email" type="email" autoComplete="email" value={email}
-          onChange={(e) => setEmail(e.target.value)} error={errors.email} />
-        <TextField label="Password" name="password" type="password" autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} error={errors.password} />
-        <div className="text-right">
-          <Link to="/forgot-password" className="text-sm font-medium text-forest-700 hover:underline">
-            Forgot password?
+        <TextField
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          autoFocus={!state.email}
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.email}
+        />
+        <TextField
+          label="Mật khẩu"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          autoFocus={!!state.email}
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+            if (formError) setFormError(undefined);
+          }}
+          error={errors.password}
+        />
+        <div className="flex items-center justify-between text-sm">
+          <Link to="/forgot-password" className="ml-auto font-medium text-blue-700 hover:underline">
+            Quên mật khẩu?
           </Link>
         </div>
-        <SubmitButton busy={busy}>Log in</SubmitButton>
+        <SubmitButton busy={busy}>Đăng nhập</SubmitButton>
       </form>
+      {SHOW_DEMO_ACCOUNTS && (
+        <DemoAccounts
+          onPick={(demoEmail) => {
+            setEmail(demoEmail);
+            setPassword(DEMO_PASSWORD);
+            setErrors({});
+            setFormError(undefined);
+          }}
+        />
+      )}
     </AuthShell>
   );
 }

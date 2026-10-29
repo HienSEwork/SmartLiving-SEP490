@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { BankConfig, PaymentMethod, PaymentStatus, PaymentTransactionItem } from "../../domain/entities/payment";
 import { fetchPayments } from "../../data/datasources/paymentApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function PaymentConfirmationPage() {
   const [payments, setPayments] = useState<PaymentTransactionItem[]>([]);
@@ -51,6 +52,7 @@ export function PaymentConfirmationPage() {
     const matchesMethod = methodFilter === "ALL" || p.paymentMethod === methodFilter;
     return matchesSearch && matchesMethod;
   });
+  const paymentPage = usePagination(filteredPayments, 20);
 
   const handleConfirmPending = (id: string) => {
     const updated = payments.map((p) => {
@@ -96,8 +98,6 @@ export function PaymentConfirmationPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Cổng Thanh toán Tự động</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-23</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
             Sổ Quỹ & Đối Soát Thanh Toán
@@ -142,7 +142,7 @@ export function PaymentConfirmationPage() {
               </svg>
             </div>
           </div>
-          <div className="mt-3 text-2xl font-extrabold text-[#102A43]">{totalCollected.toLocaleString()} đ</div>
+          <div className="mt-3 text-2xl font-extrabold text-[#102A43]">{totalCollected.toLocaleString("vi-VN")} đ</div>
           <div className="mt-1 text-xs text-[#60758A]">Tiền thực tế đã vào tài khoản</div>
         </div>
 
@@ -260,6 +260,7 @@ export function PaymentConfirmationPage() {
             <p className="text-sm font-semibold text-[#102A43]">Không tìm thấy giao dịch nào</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -274,7 +275,7 @@ export function PaymentConfirmationPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {filteredPayments.map((p) => (
+                {paymentPage.items.map((p) => (
                   <tr key={p.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="font-mono font-bold text-[#102A43]">{p.transactionRef}</div>
@@ -288,7 +289,7 @@ export function PaymentConfirmationPage() {
 
                     <td className="py-3 px-4">
                       <div className="text-sm font-extrabold text-[#126B57]">
-                        {p.amount.toLocaleString()} đ
+                        {p.amount.toLocaleString("vi-VN")} đ
                       </div>
                     </td>
 
@@ -343,6 +344,8 @@ export function PaymentConfirmationPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={paymentPage} unit="giao dịch" />
+          </>
         )}
       </div>
 

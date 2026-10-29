@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { AiDiagnosisItem, AiTriageScenario } from "../../domain/entities/ai";
 import { fetchAiDiagnoses, SAMPLE_SCENARIOS } from "../../data/datasources/aiApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function AiDiagnosisPage() {
   const [logs, setLogs] = useState<AiDiagnosisItem[]>([]);
+  const logPage = usePagination(logs, 10);
   const [loading, setLoading] = useState(true);
   const [selectedScenario, setSelectedScenario] = useState<AiTriageScenario>(SAMPLE_SCENARIOS[0]);
   const [customSymptom, setCustomSymptom] = useState("");
@@ -33,8 +35,6 @@ export function AiDiagnosisPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
             <span>Trí tuệ nhân tạo & IoT</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-21</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
             Trung tâm AI Chẩn đoán Sự cố & Tiết kiệm Năng lượng
@@ -52,7 +52,7 @@ export function AiDiagnosisPage() {
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
             </svg>
-            Xem Phiếu Bảo trì (FE-10)
+            Xem Phiếu Bảo trì
           </Link>
         </div>
       </div>
@@ -124,7 +124,7 @@ export function AiDiagnosisPage() {
               <h2 className="text-base font-bold text-[#102A43]">Chọn Tình huống Sự cố hoặc Nhập mô tả</h2>
             </div>
             <p className="mt-1 text-xs text-[#60758A]">
-              Mô phỏng chẩn đoán thực tế trên các dòng thiết bị Mini-House
+              Mô phỏng chẩn đoán thực tế trên các thiết bị trong nhà trọ
             </p>
           </div>
 
@@ -301,7 +301,7 @@ export function AiDiagnosisPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E1E9E6]">
-              {logs.map((log) => (
+              {logPage.items.map((log) => (
                 <tr key={log.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                   <td className="py-3 px-4 text-[#60758A] font-mono">{log.createdAt}</td>
                   <td className="py-3 px-4">
@@ -321,6 +321,7 @@ export function AiDiagnosisPage() {
             </tbody>
           </table>
         </div>
+        <Pagination state={logPage} unit="lượt chẩn đoán" />
       </div>
     </div>
   );

@@ -23,8 +23,8 @@ public sealed class PublishAnnouncementEndpoint(PublishAnnouncementHandler handl
     {
         var result = await handler.HandleAsync(User.GetUserId(), request, cancellationToken);
         var message = result.RecipientCount == 0
-            ? "The announcement was published, but the Mini-House has no current residents to notify."
-            : $"The announcement was sent to {result.RecipientCount} resident(s).";
+            ? "Đã đăng thông báo, nhưng nhà trọ hiện chưa có cư dân nào để nhận."
+            : $"Đã gửi thông báo tới {result.RecipientCount} cư dân.";
         return StatusCode(StatusCodes.Status201Created, ApiResponse.Ok(result, message));
     }
 }

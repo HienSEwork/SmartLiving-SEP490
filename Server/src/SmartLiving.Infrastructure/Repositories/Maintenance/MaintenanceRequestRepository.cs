@@ -83,6 +83,7 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                 x.r.Id, x.r.RequestNo, RoomId = x.room.Id, x.room.RoomCode, MiniHouseId = x.house.Id, MiniHouseName = x.house.Name,
                 ResidentId = x.resident.Id, ResidentName = x.resident.FullName, x.r.Category, x.r.Title, x.r.Description,
                 x.r.Priority, x.r.Status, x.r.PreferredTime, x.r.CreatedAt, x.r.UpdatedAt, x.r.CompletedAt, x.r.ClosedAt,
+                ReportImageCount = Context.MaintenanceAttachments.Count(a => a.RequestId == x.r.Id && a.Stage == AttachmentStage.Report),
             })
             .ToListAsync(cancellationToken);
         if (requests.Count == 0)
@@ -118,7 +119,7 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                 return new MaintenanceRequestRow(r.Id, r.RequestNo, r.RoomId, r.RoomCode, r.MiniHouseId, r.MiniHouseName,
                     r.ResidentId, r.ResidentName, r.Category, r.Title, r.Description, r.Priority, r.Status, r.PreferredTime,
                     r.CreatedAt, r.UpdatedAt, r.CompletedAt, r.ClosedAt,
-                    a?.TechnicianId, a?.FullName, a?.Progress, a?.Result, a?.FailureReason);
+                    a?.TechnicianId, a?.FullName, a?.Progress, a?.Result, a?.FailureReason, r.ReportImageCount);
             })
             .ToList();
     }

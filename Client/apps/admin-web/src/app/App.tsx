@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import {
   AuthProvider,
@@ -9,12 +10,13 @@ import {
   RegisterPage,
   RequireAuth,
   ResetPasswordPage,
+  type Role,
   useAuth,
   VerifyEmailPage,
 } from "../features/auth";
-import { MiniHouseManagementPage, PropertiesPage } from "../features/minihouse";
+import { MiniHouseManagementPage } from "../features/minihouse";
 import { RoomManagementPage } from "../features/room";
-import { ResidentManagementPage } from "../features/resident";
+import { ResidentHomePage, ResidentManagementPage } from "../features/resident";
 import { OccupancyManagementPage } from "../features/occupancy";
 import { ContractManagementPage } from "../features/contract";
 import { UtilityMeterPage } from "../features/utility";
@@ -32,24 +34,22 @@ import { UserProfilePage } from "../features/profile";
 import { NotificationCenterPage } from "../features/notification";
 import { UserAdminPage } from "../features/administration";
 import { NearbyDiscoveryPage } from "../features/discovery";
-import { LocalServicesHubPage } from "../features/serviceprovider";
 import { BusinessProfilePage } from "../features/serviceprovider/presentation/pages/BusinessProfilePage";
 import { LocalServiceManagementPage } from "../features/serviceprovider/presentation/pages/LocalServiceManagementPage";
 import { LandingPage } from "../pages/LandingPage";
 import { DashboardPage } from "./DashboardPage";
 import { FeatureFrame } from "./FeatureFrame";
-import { navForRole } from "./navigation";
+import { canSeeOverview, homeForRole, navForRole } from "./navigation";
 import { Sidebar } from "./Sidebar";
+import { Topbar } from "./Topbar";
 
 export function App() {
   return (
     <AuthProvider>
       <Routes>
-        {/* Public Landing Page for guests */}
+        {/* Public company landing page for property owners; the public room catalogue is retired */}
         <Route path="/" element={<ProviderHome />} />
-
-        {/* Public Property Discovery Catalog */}
-        <Route path="/properties" element={<PropertiesPage />} />
+        <Route path="/properties/*" element={<Navigate to="/" replace />} />
 
         {/* FE-01 public screens */}
         <Route path="/login" element={<RedirectIfAuthenticated><LoginPage /></RedirectIfAuthenticated>} />
@@ -59,7 +59,7 @@ export function App() {
         <Route path="/reset-password" element={<RedirectIfAuthenticated><ResetPasswordPage /></RedirectIfAuthenticated>} />
 
         {/* Protected Portal Routes */}
-        <Route path="/*" element={<PortalEntry />} />
+        <Route path="/*" element={<RequireAuth><PortalLayout /></RequireAuth>} />
       </Routes>
     </AuthProvider>
   );
@@ -70,115 +70,44 @@ function ProviderHome() {
   return user?.role === "PROVIDER" ? <Navigate to="/provider-profile" replace /> : <LandingPage />;
 }
 
-function PortalEntry() {
-  const { status, user } = useAuth();
-  // Preserve the existing provider workspace without granting management routes.
-  return status === "authenticated" && user?.role === "PROVIDER"
-    ? <PortalLayout /> : <RequireAuth><PortalLayout /></RequireAuth>;
-}
-
-function AdminRoute({ children }: { children: React.ReactNode }) {
-  const { user, applySession } = useAuth();
-
-  // If user is not ADMIN, show an informative role guard screen with an instant switch for testing
-  if (user?.role !== "ADMIN") {
-    return (
-      <section className="mx-auto my-12 max-w-xl rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center shadow-card">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
-          <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-            <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-        </div>
-        <h2 className="text-xl font-bold text-[#102A43]">Yêu cầu quyền Quản trị viên (Admin)</h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#60758A]">
-          Dashboard chỉ khả dụng cho tài khoản có vai trò <b>ADMIN</b>. Tài khoản hiện tại của bạn là{" "}
-          <span className="font-semibold text-[#102A43]">{user?.email}</span> (Vai trò:{" "}
-          <span className="inline-block rounded-full bg-[#DDF5EA] px-2 py-0.5 text-xs font-bold text-[#18B878]">
-            {user?.role}
-          </span>).
-        </p>
-
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            to="/minihouses"
-            className="rounded-full bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-[#15a26a]"
-          >
-            Đến Không gian Quản lý của bạn
-          </Link>
-          <Link
-            to="/"
-            className="rounded-full border border-[#D5E5DD] bg-white px-5 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
-          >
-            Về Trang chủ
-          </Link>
-          {/* Quick switch helper for development/testing */}
-          <button
-            type="button"
-            onClick={() => {
-              applySession({
-                accessToken: "dev-admin-token",
-                accessTokenExpiresAt: new Date(Date.now() + 86400000).toISOString(),
-                refreshToken: "dev-admin-refresh",
-                refreshTokenExpiresAt: new Date(Date.now() + 86400000 * 30).toISOString(),
-                user: {
-                  id: "20000000-0000-0000-0000-000000000001",
-                  email: "admin@smartliving.local",
-                  displayName: "Quản trị viên SmartLiving",
-                  phone: "0900000001",
-                  role: "ADMIN",
-                  status: "ACTIVE",
-                },
-              });
-            }}
-            className="rounded-full border border-dashed border-[#18B878] bg-[#DDF5EA]/50 px-4 py-2.5 text-xs font-bold text-[#18B878] hover:bg-[#DDF5EA]"
-          >
-            ⚡ Chuyển sang quyền Admin Demo
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  return <>{children}</>;
-}
-
 function PortalLayout() {
   const { user } = useAuth();
   // Only the screens of the user's role get a route, so a hidden item cannot be opened by typing its URL.
   const groups = navForRole(user?.role);
   const manages = !!user && MANAGEMENT_ROLES.includes(user.role);
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div className="min-h-screen bg-[#F4F8F6] text-[#102A43] antialiased">
-      <div className="mx-auto flex max-w-[1600px] gap-6 p-4 sm:p-5 lg:p-6">
-        <Sidebar />
-        <main className="min-w-0 flex-1 pb-10">
-          {user?.role === "PROVIDER" ? <ProviderRoutes />
-            : manages ? <ManagementRoutes groups={groups} /> : <SelfServiceRoutes role={user?.role} />}
+    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+      <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <div className="lg:pl-[260px]">
+        <Topbar onOpenMenu={() => setMenuOpen(true)} />
+        <main className="mx-auto max-w-[1440px] p-4 pb-12 sm:p-6">
+          {manages ? <ManagementRoutes groups={groups} role={user?.role} /> : <SelfServiceRoutes role={user?.role} />}
         </main>
       </div>
     </div>
   );
 }
 
-function ProviderRoutes() {
+/**
+ * Residents and technicians see only their own maintenance screens (FE-10, FE-12), service stations their profile
+ * and services (FE-17, FE-18); everyone also has their account (FE-01, FE-02, FE-19).
+ */
+function SelfServiceRoutes({ role }: { role: Role | undefined }) {
+  const home = homeForRole(role);
   return (
     <Routes>
-      <Route path="/providers" element={<BusinessProfilePage />} />
-      <Route path="/provider-profile" element={<Navigate to="/providers" replace />} />
-      <Route path="/local-services" element={<LocalServiceManagementPage />} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
-  );
-}
-
-/** Self-service screens are restricted to their intended roles. */
-function SelfServiceRoutes({ role }: { role: string | undefined }) {
-  const home = role === "TECHNICIAN" ? "/my-tasks" : "/my-maintenance";
-  return (
-    <Routes>
+      {role === "RESIDENT" && <Route path="/my-home" element={<ResidentHomePage />} />}
+      {role === "RESIDENT" && <Route path="/my-bills" element={<ResidentHomePage initialTab="bills" />} />}
+      {role === "RESIDENT" && <Route path="/my-payments" element={<ResidentHomePage initialTab="payments" />} />}
+      {role === "RESIDENT" && <Route path="/my-utilities" element={<ResidentHomePage initialTab="utilities" />} />}
       {role === "RESIDENT" && <Route path="/my-maintenance" element={<ResidentMaintenancePage />} />}
       {role === "RESIDENT" && <Route path="/discovery" element={<NearbyDiscoveryPage />} />}
       {role === "TECHNICIAN" && <Route path="/my-tasks" element={<TechnicianTasksPage />} />}
+      {role === "PROVIDER" && <Route path="/provider-profile" element={<BusinessProfilePage />} />}
+      {role === "PROVIDER" && <Route path="/providers" element={<Navigate to="/provider-profile" replace />} />}
+      {role === "PROVIDER" && <Route path="/local-services" element={<LocalServiceManagementPage />} />}
+      <Route path="/profile" element={<UserProfilePage />} />
       <Route path="/notifications" element={<NotificationCenterPage />} />
       <Route path="/account/password" element={<ChangePasswordPage />} />
       <Route path="*" element={<Navigate to={home} replace />} />
@@ -186,81 +115,50 @@ function SelfServiceRoutes({ role }: { role: string | undefined }) {
   );
 }
 
-function ManagementRoutes({ groups }: { groups: ReturnType<typeof navForRole> }) {
-  const { user } = useAuth();
+/** Owner and admin screens. A route exists only when the role may see the screen, so typing a hidden URL shows "not found". */
+function ManagementRoutes({ groups, role }: { groups: ReturnType<typeof navForRole>; role: Role | undefined }) {
+  const pages: Record<string, ReactNode> = {
+    "/minihouses": <MiniHouseManagementPage />,
+    "/rooms": <RoomManagementPage />,
+    "/residents": <ResidentManagementPage />,
+    "/occupancy": <OccupancyManagementPage />,
+    "/contracts": <ContractManagementPage />,
+    "/utility": <UtilityMeterPage />,
+    "/billing": <BillingInvoicesPage />,
+    "/payments": <PaymentConfirmationPage />,
+    "/maintenance": <MaintenanceManagementPage />,
+    "/maintenance/history": <MaintenanceHistoryPage />,
+    "/technicians": <TechnicianRosterPage />,
+    "/ai": <AiDiagnosisPage />,
+    "/profile": <UserProfilePage />,
+    "/notifications": <NotificationCenterPage />,
+    "/account/password": <ChangePasswordPage />,
+    "/admin": <UserAdminPage />,
+    "/providers": <BusinessProfilePage />,
+    "/local-services": <LocalServiceManagementPage />,
+  };
+  const items = groups.flatMap((group) => group.items.map((item) => ({ group, item })));
   return (
     <Routes>
-      {/* Admin-only Dashboard */}
-      <Route
-        path="/dashboard"
-        element={
-          <AdminRoute>
-            <DashboardPage />
-          </AdminRoute>
-        }
-      />
-      {/* FE-03 Mini-Houses & FE-04 Rooms Management */}
-      <Route path="/minihouses" element={<MiniHouseManagementPage />} />
-      <Route path="/rooms" element={<RoomManagementPage />} />
-
-      {/* FE-05 Residents, FE-06 Occupancy & FE-22 Rental Contracts */}
-      <Route path="/residents" element={<ResidentManagementPage />} />
-      <Route path="/occupancy" element={<OccupancyManagementPage />} />
-      <Route path="/contracts" element={<ContractManagementPage />} />
-
-      {/* FE-07/FE-08 Utility, FE-09 Billing & FE-23 Payments */}
-      <Route path="/utility" element={<UtilityMeterPage />} />
-      <Route path="/billing" element={<BillingInvoicesPage />} />
-      <Route path="/payments" element={<PaymentConfirmationPage />} />
-
-      {/* FE-10...13 Maintenance, FE-14 Technicians & FE-21 AI Diagnosis */}
-      <Route path="/maintenance" element={<MaintenanceManagementPage />} />
-      <Route path="/maintenance/history" element={<MaintenanceHistoryPage />} />
-      <Route path="/technicians" element={<TechnicianRosterPage />} />
-      <Route path="/ai" element={<AiDiagnosisPage />} />
-
-      {/* FE-02 Profile & FE-19 Notifications */}
-      <Route path="/profile" element={<UserProfilePage />} />
-      <Route path="/notifications" element={<NotificationCenterPage />} />
-
-      {/* FE-20 User Administration (Admin Only) */}
-      <Route
-        path="/admin"
-        element={
-          <AdminRoute>
-            <UserAdminPage />
-          </AdminRoute>
-        }
-      />
-
-      {/* FE-15 & FE-16 Nearby Discovery */}
-      <Route path="/discovery" element={<NearbyDiscoveryPage />} />
-
-      {/* FE-17 Service Providers & FE-18 Local Services */}
-      {user?.role === "ADMIN" && <Route path="/provider-profile" element={<Navigate to="/providers" replace />} />}
-      <Route path="/providers" element={user?.role === "ADMIN" ? <BusinessProfilePage /> : <LocalServicesHubPage initialTab="providers" />} />
-      <Route path="/local-services" element={user?.role === "ADMIN" ? <LocalServiceManagementPage /> : <LocalServicesHubPage initialTab="services" />} />
-
-      <Route path="/account/password" element={<ChangePasswordPage />} />
-      {groups.flatMap((group) =>
-        group.items
-          .filter((item) => !item.customPage)
-          .map((item) => (
-            <Route key={item.to} path={item.to} element={<FeatureFrame group={group} item={item} />} />
-          )),
-      )}
+      <Route path="/dashboard" element={canSeeOverview(role) ? <DashboardPage /> : <Navigate to={homeForRole(role)} replace />} />
+      {role === "ADMIN" && <Route path="/provider-profile" element={<Navigate to="/providers" replace />} />}
+      {items.map(({ group, item }) => (
+        <Route key={item.to} path={item.to} element={pages[item.to] ?? <FeatureFrame group={group} item={item} />} />
+      ))}
+      <Route path="/" element={<Navigate to={homeForRole(role)} replace />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }
 
 function NotFound() {
+  const { user } = useAuth();
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-8">
-      <h2 className="text-2xl font-semibold text-slate-900">Page not found</h2>
-      <p className="mt-2 text-slate-500">This page does not exist or your role cannot open it.</p>
-      <Link to="/dashboard" className="mt-4 inline-block font-semibold text-forest-700 hover:underline">
-        Back to Dashboard
+      <h2 className="text-2xl font-semibold text-slate-900">Không tìm thấy trang</h2>
+      <p className="mt-2 text-slate-500">Trang không tồn tại hoặc vai trò của bạn không được truy cập.</p>
+      <Link to={homeForRole(user?.role)} className="mt-4 inline-block font-semibold text-blue-700 hover:underline">
+        Về trang chính
       </Link>
     </section>
   );

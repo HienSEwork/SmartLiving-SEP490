@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AVAILABILITY_LABEL,
+  MSG01,
   PRIORITY_LABEL,
   PROGRESS_LABEL,
   categoryLabel,
@@ -40,6 +42,7 @@ import {
   inputClass,
   useMaintenanceApi,
 } from "../components/ui";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 type Tab = "tasks" | "history";
 const OPEN: TaskProgress[] = ["Assigned", "Accepted", "InProgress"];
@@ -57,7 +60,9 @@ export function TechnicianTasksPage() {
   const [progress, setProgress] = useState<TaskProgress | "">("");
   const [priority, setPriority] = useState<Priority | "">("");
   const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
+  const taskPage = usePagination(tasks ?? [], 10);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
+  const historyPage = usePagination(history ?? [], 15);
   const [profile, setProfile] = useState<TechnicianOption | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -72,6 +77,18 @@ export function TechnicianTasksPage() {
     });
   }, [api, progress, priority]);
   useEffect(loadTasks, [loadTasks]);
+
+  // `?request=<id>` (e.g. from a notification link) opens the task of that maintenance request once tasks are loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRequest = searchParams.get("request");
+  useEffect(() => {
+    const task = linkedRequest ? tasks?.find((t) => t.requestId === linkedRequest) : undefined;
+    if (task) setTaskId(task.id);
+  }, [linkedRequest, tasks]);
+  const closeTask = () => {
+    setTaskId(null);
+    if (linkedRequest) setSearchParams({}, { replace: true });
+  };
 
   const loadSide = useCallback(() => {
     api.myHistory().then(setHistory).catch(() => setHistory([]));
@@ -109,7 +126,7 @@ export function TechnicianTasksPage() {
       <PageBanner
         eyebrow="Kỹ thuật viên"
         title="Công việc của tôi"
-        description="Nhận việc được giao, cập nhật tiến độ kèm hình ảnh, báo cáo kết quả và chi phí khi hoàn thành."
+        description="Nhận việc được giao, cập nhật tiến độ kèm hình ảnh, báo cáo kết quả và tiền vật tư đã ứng khi hoàn thành."
       />
 
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -174,10 +191,15 @@ export function TechnicianTasksPage() {
         tasks === null ? (
           <Card><Loading /></Card>
         ) : tasks.length === 0 ? (
-          <Card><EmptyState title="Bạn chưa có công việc nào" hint="Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." /></Card>
+          <Card>
+            {progress || priority
+              ? <EmptyState title={MSG01} hint="Không có công việc nào khớp bộ lọc. Hãy chọn “Mọi trạng thái” và “Mọi mức ưu tiên”." />
+              : <EmptyState title="Bạn chưa có công việc nào" hint="Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." />}
+          </Card>
         ) : (
+          <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {tasks.map((t) => (
+            {taskPage.items.map((t) => (
               <button key={t.id} type="button" onClick={() => setTaskId(t.id)} className="rounded-3xl border border-[#E1E9E6] bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -198,6 +220,8 @@ export function TechnicianTasksPage() {
               </button>
             ))}
           </div>
+          <Pagination state={taskPage} unit="công việc" />
+          </>
         )
       ) : (
         <Card className="overflow-hidden">
@@ -206,6 +230,7 @@ export function TechnicianTasksPage() {
           ) : history.length === 0 ? (
             <EmptyState title="Chưa có lịch sử công việc" />
           ) : (
+            <>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
                 <tr>
@@ -217,7 +242,7 @@ export function TechnicianTasksPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {history.map((h) => (
+                {historyPage.items.map((h) => (
                   <tr key={h.id}>
                     <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
                     <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
@@ -228,11 +253,13 @@ export function TechnicianTasksPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination state={historyPage} unit="hồ sơ bảo trì" />
+            </>
           )}
         </Card>
       )}
 
-      {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={() => setTaskId(null)} onChanged={done} />}
+      {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={closeTask} onChanged={done} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
   );
@@ -332,7 +359,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
           </section>
           <section>
             <SectionTitle>Ảnh báo hỏng</SectionTitle>
-            <AttachmentList attachments={task.attachments} />
+            <AttachmentList attachments={task.attachments} requestId={task.requestId} />
           </section>
           <section>
             <SectionTitle>Chẩn đoán AI (tham khảo)</SectionTitle>
@@ -345,15 +372,15 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
                 items={[
                   { label: "Kết quả", value: task.result ?? "—" },
                   { label: "Lý do thất bại", value: task.failureReason ?? "—" },
-                  { label: "Chi phí vật tư", value: formatMoney(task.materialCost) },
-                  { label: "Chi phí nhân công", value: formatMoney(task.laborCost) },
+                  { label: "Tiền vật tư bạn đã ứng", value: task.materialCost != null ? formatMoney(task.materialCost) : "Không khai" },
+                  ...(task.laborCost != null ? [{ label: "Chi phí nhân công (hồ sơ cũ)", value: formatMoney(task.laborCost) }] : []),
                 ]}
               />
             </section>
           )}
           <section>
             <SectionTitle>Nhật ký công việc</SectionTitle>
-            <Timeline events={task.progressNotes} />
+            <Timeline events={task.progressNotes} requestId={task.requestId} />
           </section>
         </>
       )}

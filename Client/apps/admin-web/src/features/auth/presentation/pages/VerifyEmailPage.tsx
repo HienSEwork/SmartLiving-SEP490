@@ -26,6 +26,8 @@ export function VerifyEmailPage() {
   );
   const [busy, setBusy] = useState(false);
 
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const next = { email: validateEmail(email), code: validateOtp(code) };
@@ -52,7 +54,7 @@ export function VerifyEmailPage() {
     try {
       await authApi.sendOtp(email.trim(), "EMAIL_VERIFICATION");
       setCode("");
-      setNotice({ kind: "success", text: `An OTP has been sent to ${email.trim()}.` }); // MSG08
+      setNotice({ kind: "success", text: `Đã gửi mã OTP tới ${email.trim()}.` }); // MSG08
     } catch (error) {
       setNotice({ kind: "error", text: errorMessage(error) });
       throw error;
@@ -61,29 +63,58 @@ export function VerifyEmailPage() {
 
   return (
     <AuthShell
-      title="Verify your email"
-      subtitle="Enter the verification code we emailed you to activate your account."
+      title="Xác thực email"
+      subtitle="Nhập mã xác thực đã gửi tới email để kích hoạt tài khoản."
       footer={
-        <Link to="/login" className="font-medium text-forest-700 hover:underline">
-          Back to log in
+        <Link to="/login" className="font-medium text-blue-700 hover:underline">
+          Quay lại đăng nhập
         </Link>
       }
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
-        {knownEmail ? (
-          <p className="text-sm text-slate-600">
-            Code sent to <b>{email}</b>
-          </p>
-        ) : (
-          <TextField label="Email" name="email" type="email" autoComplete="email" value={email}
-            onChange={(e) => setEmail(e.target.value)} error={errors.email} />
+        {import.meta.env.DEV && (
+          <Alert kind="info">Môi trường demo: email không được gửi thật, mã OTP nằm trong log của API (dòng [DEV EMAIL]).</Alert>
         )}
-        <OtpField value={code} onChange={setCode} error={errors.code} />
+        {knownEmail && !isEditingEmail ? (
+          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+            <span>
+              Mã đã gửi tới <b className="text-slate-900">{email}</b>
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsEditingEmail(true)}
+              className="text-xs font-semibold text-blue-700 hover:underline"
+            >
+              Đổi email
+            </button>
+          </div>
+        ) : (
+          <TextField
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+            }}
+            error={errors.email}
+          />
+        )}
+        <OtpField
+          value={code}
+          onChange={(val) => {
+            setCode(val);
+            if (errors.code) setErrors((prev) => ({ ...prev, code: undefined }));
+          }}
+          error={errors.code}
+        />
         <div className="text-right">
           <ResendButton onResend={resend} />
         </div>
-        <SubmitButton busy={busy}>Verify</SubmitButton>
+        <SubmitButton busy={busy}>Xác thực tài khoản</SubmitButton>
       </form>
     </AuthShell>
   );

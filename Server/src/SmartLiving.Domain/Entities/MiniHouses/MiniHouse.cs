@@ -43,4 +43,63 @@ public sealed class MiniHouse
         Id = id; OwnerId = ownerId; Name = name; Address = address; Ward = ward; District = district; City = city;
         Latitude = latitude; Longitude = longitude; CreatedAt = now; UpdatedAt = now;
     }
+
+    public MiniHouse(Guid id, Guid ownerId, string name, string address, string? ward, string? district, string? city,
+        decimal? latitude, decimal? longitude, string? description, DateTime now)
+        : this(id, ownerId, name, address, ward, district, city, latitude, longitude, now)
+    {
+        Description = description;
+    }
+
+    public void UpdateDetails(string name, string address, string? ward, string? district, string? city,
+        decimal? latitude, decimal? longitude, string? description, DateTime now)
+    {
+        Name = name;
+        Address = address;
+        Ward = ward;
+        District = district;
+        City = city;
+        Latitude = latitude;
+        Longitude = longitude;
+        Description = description;
+        UpdatedAt = now;
+    }
+
+    public void Deactivate(DateTime now)
+    {
+        Status = ActiveStatus.Inactive;
+        UpdatedAt = now;
+    }
+
+    public void Activate(DateTime now)
+    {
+        Status = ActiveStatus.Active;
+        UpdatedAt = now;
+    }
+
+    public void SubmitForVerification(DateTime now)
+    {
+        VerificationStatus = Entities.VerificationStatus.Pending;
+        RejectReason = null;
+        UpdatedAt = now;
+    }
+
+    public void ApproveVerification(Guid verifiedBy, DateTime now)
+    {
+        VerificationStatus = Entities.VerificationStatus.Verified;
+        VerifiedBy = verifiedBy;
+        VerifiedAt = now;
+        RejectReason = null;
+        UpdatedAt = now;
+    }
+
+    public void RejectVerification(Guid verifiedBy, string reason, DateTime now)
+    {
+        VerificationStatus = Entities.VerificationStatus.Rejected;
+        VerifiedBy = verifiedBy;
+        VerifiedAt = now;
+        RejectReason = reason;
+        UpdatedAt = now;
+    }
 }
+

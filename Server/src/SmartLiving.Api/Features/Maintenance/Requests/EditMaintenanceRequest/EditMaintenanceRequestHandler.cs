@@ -1,3 +1,4 @@
+using System.Globalization;
 using SmartLiving.Api.Common;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
@@ -5,15 +6,35 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>UC-48. Every field is replaced.</summary>
+/// <summary>
+/// UC-48. Every text field is replaced; <see cref="RemoveAttachmentIds"/> are report photos to delete and the new
+/// images of the call are added, keeping at most <see cref="MaintenanceRules.MaxImages"/> report photos in total.
+/// </summary>
 public sealed record UpdateMaintenanceRequest(
-    string? Category, string? Title, string? Description, string? Priority, DateTime? PreferredTime);
+    string? Category, string? Title, string? Description, string? Priority, DateTime? PreferredTime,
+    IReadOnlyList<Guid>? RemoveAttachmentIds = null);
+
+/// <summary>Multipart body of UC-48.</summary>
+public sealed class UpdateMaintenanceRequestForm
+{
+    public string? Category { get; set; }
+    public string? Title { get; set; }
+    public string? Description { get; set; }
+    public string? Priority { get; set; }
+    public DateTime? PreferredTime { get; set; }
+    public List<Guid>? RemoveAttachmentIds { get; set; }
+    public IFormFileCollection? Images { get; set; }
+}
 
 public sealed class EditMaintenanceRequestHandler(
     IMaintenanceAssignmentRepository assignmentRepository, MaintenanceWorkflowService workflow, MaintenanceDetailService details)
 {
+    /// <exception cref="BusinessException">
+    /// NOT_FOUND outside the resident's scope or unknown photo, MSG02/MSG03 invalid input or more than 5 photos,
+    /// REQUEST_LOCKED once the request is no longer Pending or has a technician (BR-31).
+    /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid id, UpdateMaintenanceRequest request,
-        CancellationToken cancellationToken)
+        IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
     {
         var scope = await workflow.GetScopeAsync(id, cancellationToken);
         if (!MaintenanceRules.IsResidentOf(scope, actor))
@@ -29,6 +50,7 @@ public sealed class EditMaintenanceRequestHandler(
         {
             throw MaintenanceRules.Invalid("preferredTime");
         }
+        MaintenanceRules.ValidateImages(images, "images");
 
         // BR-31: after assignment the content is locked; only technician notes can be added.
         var entity = await workflow.GetRequestAsync(id, cancellationToken);
@@ -39,9 +61,30 @@ public sealed class EditMaintenanceRequestHandler(
                 "The request can only be edited while it is Pending and not yet assigned to a technician.");
         }
 
+        var removeIds = (request.RemoveAttachmentIds ?? []).ToHashSet();
+        var reportImages = await workflow.GetReportImagesAsync(id, removeIds, cancellationToken);
+        var removed = reportImages.Where(a => removeIds.Contains(a.Id)).ToList();
+        if (reportImages.Count - removed.Count + images.Count > MaintenanceRules.MaxImages)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG03",
+                $"A request can keep at most {MaintenanceRules.MaxImages} images.", "images");
+        }
+
         entity.UpdateContent(category, title, description, priority, request.PreferredTime, now);
-        await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Updated, entity.Status, null, actor.UserId, cancellationToken);
+        workflow.RemoveImages(removed);
+        await workflow.StoreImagesAsync(images, entity.Id, AttachmentStage.Report, actor.UserId, null, cancellationToken);
+        await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Updated, entity.Status,
+            ImageChangeNote(images.Count, removed.Count), actor.UserId, cancellationToken);
         await workflow.SaveAsync(cancellationToken);
         return await details.GetAsync(actor, id, cancellationToken);
     }
+
+    /// <summary>Timeline note of the photo changes; null when only the text changed.</summary>
+    private static string? ImageChangeNote(int added, int removed) => (added, removed) switch
+    {
+        (0, 0) => null,
+        (_, 0) => string.Create(CultureInfo.InvariantCulture, $"Thêm {added} ảnh."),
+        (0, _) => string.Create(CultureInfo.InvariantCulture, $"Xoá {removed} ảnh."),
+        _ => string.Create(CultureInfo.InvariantCulture, $"Thêm {added} ảnh, xoá {removed} ảnh."),
+    };
 }

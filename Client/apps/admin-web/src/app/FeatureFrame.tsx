@@ -20,7 +20,7 @@ export function PageHeader({ group, item }: Props) {
   return (
     <header className="rounded-2xl border border-slate-200 bg-white p-8">
       <nav className="flex items-center gap-2 text-xs text-slate-500" aria-label="Breadcrumb">
-        <Link to="/" className="hover:text-slate-800">Overview</Link>
+        <Link to="/" className="hover:text-slate-800">Tổng quan</Link>
         <span aria-hidden="true">›</span>
         <span className="flex items-center gap-1.5 font-semibold text-forest-700">
           <GroupIcon id={group.id} className="h-3.5 w-3.5" />
@@ -29,8 +29,7 @@ export function PageHeader({ group, item }: Props) {
         <span aria-hidden="true">›</span>
         <span className="text-slate-700">{item.label}</span>
       </nav>
-      <p className="mt-4 text-xs font-bold tracking-[0.16em] text-forest-700">{item.code}</p>
-      <h2 className="mt-1 text-2xl font-semibold text-slate-900">{item.label}</h2>
+      <h2 className="mt-4 text-2xl font-semibold text-slate-900">{item.label}</h2>
       <p className="mt-2 text-slate-500">{item.summary}</p>
     </header>
   );

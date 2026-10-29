@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { CheckInPayload, OccupancyRecord, OccupancyStatus } from "../../domain/entities/occupancy";
 import { fetchOccupancies } from "../../data/datasources/occupancyApi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 export function OccupancyManagementPage() {
   const [occupancies, setOccupancies] = useState<OccupancyRecord[]>([]);
@@ -49,6 +50,7 @@ export function OccupancyManagementPage() {
       o.residentPhone.includes(searchQuery)
     );
   });
+  const recordPage = usePagination(displayedRecords, 20);
 
   const handlePerformCheckIn = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +61,7 @@ export function OccupancyManagementPage() {
       roomId: `r-${ciRoom}`,
       roomCode: ciRoom,
       miniHouseId: "mh-001",
-      miniHouseName: "SmartLiving Oasis Da Nang",
+      miniHouseName: "Nhà trọ Ninh Kiều",
       residentId: `res-${Date.now()}`,
       residentName: ciName,
       residentPhone: ciPhone,
@@ -96,7 +98,7 @@ export function OccupancyManagementPage() {
           checklist: o.checklist
             ? {
                 ...o.checklist,
-                roomConditionNote: `${o.checklist.roomConditionNote} | Trả phòng: Điện cuối ${coFinalElec}, Nước cuối ${coFinalWater}. Trừ cọc: ${coDeduction.toLocaleString()}đ (${coDeductionReason || "Không"}).`,
+                roomConditionNote: `${o.checklist.roomConditionNote} | Trả phòng: Điện cuối ${coFinalElec}, Nước cuối ${coFinalWater}. Trừ cọc: ${coDeduction.toLocaleString("vi-VN")}đ (${coDeductionReason || "Không"}).`,
               }
             : undefined,
         };
@@ -113,16 +115,11 @@ export function OccupancyManagementPage() {
       {/* Top Banner */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-            <span>Quản lý Bàn giao & Lưu trú</span>
-            <span>•</span>
-            <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[#126B57]">FE-06</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
-            Nghiệp vụ Nhận phòng & Trả phòng
+          <h1 className="text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
+            Lưu trú
           </h1>
           <p className="mt-1 text-sm text-[#60758A]">
-            Kiểm soát biên bản bàn giao chìa khóa, chốt chỉ số công tơ điện/nước ban đầu và thủ tục thanh lý hoàn cọc.
+            Cư dân đang ở từng phòng: gán phòng, nhận phòng, trả phòng, chuyển phòng và người đại diện.
           </p>
         </div>
 
@@ -134,7 +131,7 @@ export function OccupancyManagementPage() {
             <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
             </svg>
-            Sơ đồ Phòng (FE-04)
+            Danh sách phòng
           </Link>
           <button
             type="button"
@@ -144,7 +141,7 @@ export function OccupancyManagementPage() {
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            Thực hiện Check-In Mới
+            Nhận phòng mới
           </button>
         </div>
       </div>
@@ -187,7 +184,7 @@ export function OccupancyManagementPage() {
             </div>
           </div>
           <div className="mt-3 text-3xl font-extrabold text-purple-700">{completedRecords.length} hồ sơ</div>
-          <div className="mt-1 text-xs text-[#60758A]">Check-out hoàn tất minh bạch</div>
+          <div className="mt-1 text-xs text-[#60758A]">Trả phòng, quyết toán minh bạch</div>
         </div>
 
         <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
@@ -227,7 +224,7 @@ export function OccupancyManagementPage() {
                 : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
             }`}
           >
-            Lịch sử Check-Out ({completedRecords.length})
+            Lịch sử trả phòng ({completedRecords.length})
           </button>
         </div>
 
@@ -255,6 +252,7 @@ export function OccupancyManagementPage() {
             <p className="mt-1 text-xs text-[#60758A]">Chưa có dữ liệu cho mục này hoặc bộ lọc không khớp.</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -269,7 +267,7 @@ export function OccupancyManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {displayedRecords.map((r) => (
+                {recordPage.items.map((r) => (
                   <tr key={r.id} className="transition-colors hover:bg-[#F4F8F6]/60">
                     <td className="py-3 px-4">
                       <div className="font-bold text-[#102A43]">Phòng {r.roomCode}</div>
@@ -351,7 +349,7 @@ export function OccupancyManagementPage() {
                             }}
                             className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition-all hover:bg-rose-100"
                           >
-                            Check-Out
+                            Trả phòng
                           </button>
                         )}
                       </div>
@@ -361,6 +359,8 @@ export function OccupancyManagementPage() {
               </tbody>
             </table>
           </div>
+          <Pagination state={recordPage} unit="lượt lưu trú" />
+          </>
         )}
       </div>
 
@@ -457,7 +457,7 @@ export function OccupancyManagementPage() {
           <div className="w-full max-w-xl rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl animate-fade-in max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-[#E1E9E6] pb-4">
               <div>
-                <h3 className="text-lg font-bold text-[#102A43]">Quy trình Check-In & Bàn giao</h3>
+                <h3 className="text-lg font-bold text-[#102A43]">Nhận phòng & bàn giao</h3>
                 <p className="text-xs text-[#60758A]">Chốt chỉ số điện nước ban đầu và lập biên bản giao nhận</p>
               </div>
               <button
@@ -605,7 +605,7 @@ export function OccupancyManagementPage() {
                   type="submit"
                   className="rounded-xl bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#15a26a]"
                 >
-                  Ký nhận & Hoàn tất Check-In
+                  Ký nhận & hoàn tất nhận phòng
                 </button>
               </div>
             </form>

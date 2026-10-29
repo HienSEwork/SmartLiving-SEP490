@@ -1,270 +1,159 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import type { MiniHouse, PropertyListingItem } from "../../domain/entities/minihouse";
 
+// Showcase listings for the public catalogue until FE-04 rooms are published with photos and prices. Real
+// Mini-Houses from the API replace the name and address of these templates (see fetchPropertyListings).
 const FALLBACK_LISTINGS: PropertyListingItem[] = [
   {
     id: "p1",
-    type: "Mini-house",
-    title: "Garden View Mini-House",
-    miniHouseName: "SmartLiving Oasis Da Nang",
-    address: "128 Vo Nguyen Giap, Son Tra",
-    district: "Son Tra",
-    city: "Da Nang",
-    beds: 2,
-    baths: 1,
-    area: 60,
-    price: 450,
-    deposit: 450,
-    image: "/assets/properties/garden-mini-house.jpg",
-    gallery: [
-      "/assets/properties/garden-mini-house.jpg",
-      "/assets/hero-banner.jpg",
-      "/assets/properties/modern-mini-house.jpg",
-    ],
-    status: "AVAILABLE",
-    featured: true,
-    rating: 4.95,
-    reviewsCount: 38,
-    ecoScore: 94,
-    amenities: [
-      "Solar Power",
-      "Green Balcony",
-      "Air Conditioning",
-      "High-speed Wifi",
-      "Swimming Pool",
-      "Smart Lock",
-      "Kitchenette",
-    ],
-    description:
-      "Modern eco-friendly mini-house with a private tropical garden patio and floor-to-ceiling glass doors. Enjoy natural lighting, energy-efficient inverter appliances, and direct access to resort-grade amenities.",
-  },
-  {
-    id: "p2",
-    type: "Room",
-    title: "Cozy Room with Balcony",
-    miniHouseName: "SmartLiving Skyline Saigon",
-    address: "45 Nguyen Huu Canh, Binh Thanh",
-    district: "Binh Thanh",
-    city: "Ho Chi Minh City",
+    type: "Apartment",
+    title: "Căn hộ mini Quận 7",
+    miniHouseName: "Nhà trọ Bình Minh Quận 7",
+    address: "12 Nguyễn Thị Thập, Tân Phú",
+    district: "Quận 7",
+    city: "TP.HCM",
     beds: 1,
     baths: 1,
     area: 25,
-    price: 280,
-    deposit: 280,
+    price: 4_500_000,
+    deposit: 4_500_000,
     image: "/assets/properties/cozy-room-balcony.jpg",
-    gallery: [
-      "/assets/properties/cozy-room-balcony.jpg",
-      "/assets/properties/bright-room-campus.jpg",
-    ],
+    gallery: ["/assets/properties/cozy-room-balcony.jpg", "/assets/properties/bright-room-campus.jpg", "/assets/properties/modern-mini-house.jpg"],
     status: "AVAILABLE",
     featured: true,
-    rating: 4.88,
-    reviewsCount: 24,
-    ecoScore: 88,
-    amenities: [
-      "City View Balcony",
-      "Air Conditioning",
-      "High-speed Wifi",
-      "Dedicated Workspace",
-      "Washing Machine",
-      "Elevator",
-    ],
+    rating: 4.8,
+    reviewsCount: 32,
+    amenities: ["Wifi", "Máy lạnh", "Nội thất", "Thang máy", "Tủ lạnh", "An ninh 24/7"],
     description:
-      "Bright, naturally ventilated room on high floor with a cozy balcony overlooking lush urban gardens. Fully furnished with solid oak furniture, Queen bed, and modern ensuite bathroom.",
+      "Căn hộ mini mới xây, đầy đủ nội thất, ban công thoáng mát. Gần Lotte Mart và Đại học Tôn Đức Thắng, di chuyển thuận tiện sang Quận 1. Khu vực an ninh, có bảo vệ và camera 24/7.",
+    host: { name: "Công ty TNHH Nhà Tốt", verified: true, rating: 4.8, reviewsCount: 126 },
+  },
+  {
+    id: "p2",
+    type: "Mini-house",
+    title: "Nhà trọ gần ĐH Bách Khoa",
+    miniHouseName: "Nhà trọ Bách Khoa",
+    address: "268 Lý Thường Kiệt, Phường 14",
+    district: "Quận 10",
+    city: "TP.HCM",
+    beds: 1,
+    baths: 1,
+    area: 20,
+    price: 3_500_000,
+    deposit: 3_500_000,
+    image: "/assets/properties/bright-room-campus.jpg",
+    gallery: ["/assets/properties/bright-room-campus.jpg", "/assets/properties/cozy-room-balcony.jpg"],
+    status: "AVAILABLE",
+    featured: true,
+    rating: 4.6,
+    reviewsCount: 18,
+    amenities: ["Wifi", "Máy lạnh", "An ninh 24/7", "Chỗ để xe"],
+    description:
+      "Phòng trọ sạch sẽ cho sinh viên, cách Đại học Bách Khoa 3 phút đi bộ. Giờ giấc tự do, có khu giặt phơi riêng và chỗ để xe trong nhà.",
+    host: { name: "Chị Nguyễn Thu Hà", verified: true, rating: 4.7, reviewsCount: 41 },
   },
   {
     id: "p3",
-    type: "Mini-house",
-    title: "Modern Mini-House",
-    miniHouseName: "SmartLiving Westlake Retreat",
-    address: "88 Dang Thai Mai, Tay Ho",
-    district: "Tay Ho",
-    city: "Hanoi",
-    beds: 3,
-    baths: 2,
-    area: 90,
-    price: 720,
-    deposit: 1000,
+    type: "Apartment",
+    title: "Căn hộ dịch vụ cao cấp",
+    miniHouseName: "Nhà trọ An Cư",
+    address: "45 Phan Xích Long, Phường 2",
+    district: "Phú Nhuận",
+    city: "TP.HCM",
+    beds: 1,
+    baths: 1,
+    area: 45,
+    price: 7_000_000,
+    deposit: 14_000_000,
     image: "/assets/properties/modern-mini-house.jpg",
-    gallery: [
-      "/assets/properties/modern-mini-house.jpg",
-      "/assets/properties/garden-mini-house.jpg",
-    ],
+    gallery: ["/assets/properties/modern-mini-house.jpg", "/assets/properties/garden-mini-house.jpg", "/assets/editorial-villa.jpg"],
     status: "AVAILABLE",
     featured: true,
-    rating: 4.98,
-    reviewsCount: 42,
-    ecoScore: 96,
-    amenities: [
-      "Private Courtyard",
-      "Smart Home Automation",
-      "Solar Water Heater",
-      "Parking Garage",
-      "Full Modern Kitchen",
-      "Bathtub",
-      "24/7 Security",
-    ],
+    rating: 4.9,
+    reviewsCount: 41,
+    amenities: ["Wifi", "Máy lạnh", "Thang máy", "Nội thất", "Máy giặt"],
     description:
-      "Premium standalone mini-house surrounded by tropical vegetation in the serene West Lake area. Features Scandinavian interior design, smart lighting system, and low-energy consumption climate control.",
+      "Căn hộ dịch vụ phong cách hiện đại, dọn phòng hằng tuần, có lễ tân và thang máy. Phù hợp cho người đi làm và chuyên gia nước ngoài.",
+    host: { name: "Công ty TNHH Nhà Tốt", verified: true, rating: 4.8, reviewsCount: 126 },
   },
   {
     id: "p4",
     type: "Room",
-    title: "Bright Room Near Campus",
-    miniHouseName: "SmartLiving University Hub",
-    address: "240 Ngu Hanh Son, Ngu Hanh Son",
-    district: "Ngu Hanh Son",
-    city: "Da Nang",
+    title: "Phòng trọ full nội thất",
+    miniHouseName: "Nhà trọ Bình Thạnh",
+    address: "120 Xô Viết Nghệ Tĩnh, Phường 21",
+    district: "Bình Thạnh",
+    city: "TP.HCM",
     beds: 1,
     baths: 1,
-    area: 20,
-    price: 260,
-    deposit: 260,
-    image: "/assets/properties/bright-room-campus.jpg",
-    gallery: [
-      "/assets/properties/bright-room-campus.jpg",
-      "/assets/properties/cozy-room-balcony.jpg",
-    ],
+    area: 22,
+    price: 3_800_000,
+    deposit: 3_800_000,
+    image: "/assets/properties/garden-mini-house.jpg",
+    gallery: ["/assets/properties/garden-mini-house.jpg", "/assets/properties/cozy-room-balcony.jpg"],
     status: "AVAILABLE",
     featured: true,
-    rating: 4.82,
-    reviewsCount: 19,
-    ecoScore: 85,
-    amenities: [
-      "Study Desk & Chair",
-      "High-speed Fiber Wifi",
-      "Air Conditioning",
-      "Shared Kitchen",
-      "Rooftop Terrace",
-      "Bicycle Parking",
-    ],
+    rating: 4.7,
+    reviewsCount: 26,
+    amenities: ["Wifi", "Máy lạnh", "Nội thất", "Bếp nấu"],
     description:
-      "Efficient, sunlit studio-style room ideally located within 5 minutes walking distance to campus and tech hub. Equipped with ergonomic study workstation and soundproof double-glazed window.",
+      "Phòng có gác, đầy đủ giường, tủ, bàn làm việc và bếp riêng. Gần chợ Thị Nghè, nhiều tuyến xe buýt đi trung tâm.",
+    host: { name: "Anh Trần Minh Quân", verified: false, rating: 4.5, reviewsCount: 12 },
   },
   {
     id: "p5",
-    type: "Apartment",
-    title: "Eco Panoramic Loft Apartment",
-    miniHouseName: "SmartLiving Green Tower",
-    address: "15 Tran Phu, Hai Chau",
-    district: "Hai Chau",
-    city: "Da Nang",
-    beds: 2,
-    baths: 2,
-    area: 75,
-    price: 520,
-    deposit: 600,
-    image: "/assets/hero-banner.jpg",
-    gallery: ["/assets/hero-banner.jpg", "/assets/properties/garden-mini-house.jpg"],
+    type: "Room",
+    title: "Phòng trọ sinh viên Ninh Kiều",
+    miniHouseName: "Nhà trọ Cần Thơ",
+    address: "56 Nguyễn Văn Cừ, An Khánh",
+    district: "Ninh Kiều",
+    city: "Cần Thơ",
+    beds: 1,
+    baths: 1,
+    area: 18,
+    price: 2_200_000,
+    deposit: 2_200_000,
+    image: "/assets/properties/bright-room-campus.jpg",
+    gallery: ["/assets/properties/bright-room-campus.jpg"],
     status: "AVAILABLE",
-    featured: false,
-    rating: 4.92,
+    rating: 4.5,
     reviewsCount: 15,
-    ecoScore: 92,
-    amenities: [
-      "Panoramic River View",
-      "Gym & Yoga Studio",
-      "Smart Energy Monitor",
-      "EV Charging Station",
-      "Air Conditioning",
-      "Infinity Pool",
-    ],
-    description:
-      "High-ceiling loft apartment with expansive river view and cross-ventilation design reducing AC reliance by 40%. Premium fittings, granite kitchen counter, and integrated smart living panel.",
+    amenities: ["Wifi", "Chỗ để xe", "An ninh 24/7"],
+    description: "Phòng trọ giá tốt gần Đại học FPT và Đại học Cần Thơ, điện nước giá nhà nước, có camera an ninh.",
+    host: { name: "Cô Lê Thị Mai", verified: true, rating: 4.6, reviewsCount: 23 },
   },
   {
     id: "p6",
-    type: "Room",
-    title: "Minimalist Garden Studio",
-    miniHouseName: "SmartLiving Oasis Da Nang",
-    address: "128 Vo Nguyen Giap, Son Tra",
-    district: "Son Tra",
-    city: "Da Nang",
+    type: "Apartment",
+    title: "Căn hộ studio Long Xuyên",
+    miniHouseName: "Nhà trọ Trần Hưng Đạo",
+    address: "210 Trần Hưng Đạo, Mỹ Bình",
+    district: "TP. Long Xuyên",
+    city: "An Giang",
     beds: 1,
     baths: 1,
-    area: 28,
-    price: 310,
-    deposit: 310,
-    image: "/assets/properties/garden-mini-house.jpg",
-    gallery: ["/assets/properties/garden-mini-house.jpg"],
+    area: 35,
+    price: 5_200_000,
+    deposit: 5_200_000,
+    image: "/assets/editorial-villa.jpg",
+    gallery: ["/assets/editorial-villa.jpg", "/assets/properties/modern-mini-house.jpg"],
     status: "AVAILABLE",
-    featured: false,
-    rating: 4.79,
-    reviewsCount: 11,
-    ecoScore: 90,
-    amenities: [
-      "Garden Access",
-      "Silent Inverter AC",
-      "Kitchenette",
-      "Keyless Entry",
-      "High-speed Wifi",
-    ],
-    description:
-      "A peaceful ground-floor studio surrounded by botanical landscaping. Perfect for remote workers and solo professionals seeking serenity and nature.",
+    rating: 4.8,
+    reviewsCount: 20,
+    amenities: ["Wifi", "Máy lạnh", "Nội thất", "Thang máy", "Máy giặt"],
+    description: "Studio nhìn ra sông Hậu, nội thất mới, cách Đại học An Giang 5 phút. Có thang máy và phòng giặt chung.",
+    host: { name: "Công ty TNHH Nhà Tốt", verified: true, rating: 4.8, reviewsCount: 126 },
   },
 ];
 
-const FALLBACK_MINIHOUSES: MiniHouse[] = [
-  {
-    id: "mh-001",
-    name: "SmartLiving Oasis Da Nang",
-    address: "128 Vo Nguyen Giap, Son Tra",
-    district: "Son Tra",
-    city: "Da Nang",
-    verificationStatus: "VERIFIED",
-    roomCount: 12,
-    occupiedRooms: 10,
-    image: "/assets/properties/garden-mini-house.jpg",
-    priceFrom: 310,
-    tags: ["Eco-Living", "Resort Pool", "Solar Powered"],
-    description: "Eco-certified residential enclave located 200m from My Khe beach with communal gardens and rooftop solar array.",
-    amenities: ["Swimming Pool", "Solar Energy", "24/7 Security", "Coworking Space"],
-  },
-  {
-    id: "mh-002",
-    name: "SmartLiving Skyline Saigon",
-    address: "45 Nguyen Huu Canh, Binh Thanh",
-    district: "Binh Thanh",
-    city: "Ho Chi Minh City",
-    verificationStatus: "VERIFIED",
-    roomCount: 18,
-    occupiedRooms: 15,
-    image: "/assets/properties/cozy-room-balcony.jpg",
-    priceFrom: 280,
-    tags: ["Central Location", "Sky Garden", "Fiber Internet"],
-    description: "Boutique residential building with green facade and rainwater harvesting system in Binh Thanh district.",
-    amenities: ["Elevator", "Sky Garden", "Smart Locks", "Fitness Corner"],
-  },
-  {
-    id: "mh-003",
-    name: "SmartLiving Westlake Retreat",
-    address: "88 Dang Thai Mai, Tay Ho",
-    district: "Tay Ho",
-    city: "Hanoi",
-    verificationStatus: "VERIFIED",
-    roomCount: 8,
-    occupiedRooms: 7,
-    image: "/assets/properties/modern-mini-house.jpg",
-    priceFrom: 650,
-    tags: ["Lake Breeze", "Private Courtyard", "Smart Home"],
-    description: "Exclusive cluster of eco-modern mini-villas situated in the tranquil expatriate quarter of West Lake.",
-    amenities: ["Private Patio", "Air Filtration", "Fire Safety", "Parking"],
-  },
-  {
-    id: "mh-004",
-    name: "SmartLiving University Hub",
-    address: "240 Ngu Hanh Son, Ngu Hanh Son",
-    district: "Ngu Hanh Son",
-    city: "Da Nang",
-    verificationStatus: "VERIFIED",
-    roomCount: 24,
-    occupiedRooms: 21,
-    image: "/assets/properties/bright-room-campus.jpg",
-    priceFrom: 220,
-    tags: ["Student Friendly", "High Speed Wifi", "Study Lounge"],
-    description: "Modern, secure student & young professional living community with 24/7 access control and quiet study zones.",
-    amenities: ["Shared Kitchen", "Study Hub", "Laundromat", "Bike Station"],
-  },
+// Cover photos of a Mini-House: sharp building exteriors only (room photos belong to rooms), without baked-in text.
+// Five photos so neighbouring cards in a four-column grid rarely repeat.
+const HOUSE_IMAGES = [
+  "/assets/editorial-villa.jpg",
+  "/assets/houses/green-tower.jpg",
+  "/assets/lifestyle-garden.jpg",
+  "/assets/houses/city-towers.jpg",
+  "/assets/houses/city-blocks.jpg",
 ];
 
 export async function fetchPropertyListings(): Promise<PropertyListingItem[]> {
@@ -283,6 +172,7 @@ export async function fetchPropertyListings(): Promise<PropertyListingItem[]> {
             address: item.address || fallback.address,
             city: item.city || fallback.city,
             district: item.district || fallback.district,
+            description: item.description || fallback.description,
           };
         });
       }
@@ -293,34 +183,284 @@ export async function fetchPropertyListings(): Promise<PropertyListingItem[]> {
   return FALLBACK_LISTINGS;
 }
 
-export async function fetchMiniHouses(): Promise<MiniHouse[]> {
-  try {
-    const res = await fetch(`${GATEWAY_API_URL}/minihouses`);
-    if (res.ok) {
-      const envelope = await res.json();
-      if (envelope.success && Array.isArray(envelope.data) && envelope.data.length > 0) {
-        return envelope.data.map((item: any, idx: number) => {
-          const fb = FALLBACK_MINIHOUSES[idx % FALLBACK_MINIHOUSES.length];
-          return {
-            id: item.id,
-            name: item.name,
-            address: item.address,
-            district: item.district ?? fb.district,
-            city: item.city ?? fb.city,
-            verificationStatus: item.verificationStatus ?? "VERIFIED",
-            roomCount: item.roomCount ?? fb.roomCount,
-            occupiedRooms: item.occupiedRooms ?? fb.occupiedRooms,
-            image: fb.image,
-            priceFrom: fb.priceFrom,
-            tags: fb.tags,
-            description: fb.description,
-            amenities: fb.amenities,
-          };
-        });
-      }
-    }
-  } catch {
-    // Graceful fallback
+export async function fetchPropertyById(id: string): Promise<PropertyListingItem | undefined> {
+  return (await fetchPropertyListings()).find((p) => p.id === id);
+}
+
+export interface MiniHouseFilters {
+  ownerId?: string;
+  city?: string;
+  district?: string;
+  search?: string;
+  status?: string;
+  myHouses?: boolean;
+}
+
+export interface CreateMiniHousePayload {
+  name: string;
+  address: string;
+  ward?: string;
+  district?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  description?: string;
+}
+
+export interface UpdateMiniHousePayload {
+  name: string;
+  address: string;
+  ward?: string;
+  district?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  description?: string;
+}
+
+export async function fetchMiniHouses(
+  filters?: MiniHouseFilters,
+  accessToken?: string
+): Promise<MiniHouse[]> {
+  const params = new URLSearchParams();
+  if (filters?.ownerId) params.append("ownerId", filters.ownerId);
+  if (filters?.city && filters.city !== "all") params.append("city", filters.city);
+  if (filters?.district) params.append("district", filters.district);
+  if (filters?.search) params.append("search", filters.search);
+  if (filters?.status && filters.status !== "all") params.append("status", filters.status);
+  if (filters?.myHouses) params.append("myHouses", "true");
+
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
   }
-  return FALLBACK_MINIHOUSES;
+
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses${qs}`, { headers });
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success || !Array.isArray(envelope.data)) {
+    throw new Error(envelope.message || "Không thể tải danh sách toà nhà.");
+  }
+  // Only the cover photo is cosmetic; every other field is what the API returned.
+  return envelope.data.map((item: MiniHouse, idx: number) => ({
+    ...item,
+    roomCount: item.roomCount ?? 0,
+    occupiedRooms: item.occupiedRooms ?? 0,
+    image: HOUSE_IMAGES[idx % HOUSE_IMAGES.length],
+  }));
+}
+
+export async function getMiniHouseById(id: string, accessToken?: string): Promise<MiniHouse> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, { headers });
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể tải thông tin nhà trọ.");
+  }
+  return envelope.data;
+}
+
+export async function createMiniHouse(
+  payload: CreateMiniHousePayload,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể tạo nhà trọ.");
+  }
+  return envelope.data;
+}
+
+export async function updateMiniHouse(
+  id: string,
+  payload: UpdateMiniHousePayload,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể cập nhật nhà trọ.");
+  }
+  return envelope.data;
+}
+
+export async function deleteMiniHouse(id: string, accessToken: string): Promise<string> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể ngừng hoạt động nhà trọ.");
+  }
+  return envelope.data;
+}
+
+export interface MiniHouseDocumentItem {
+  id: string;
+  miniHouseId: string;
+  kind: "Ownership" | "BusinessLicense" | "FireSafety" | "Other" | string;
+  fileUrl: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export async function fetchMiniHouseDocuments(
+  miniHouseId: string,
+  accessToken: string
+): Promise<MiniHouseDocumentItem[]> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể tải hồ sơ pháp lý.");
+  }
+  return envelope.data;
+}
+
+export async function uploadMiniHouseDocument(
+  miniHouseId: string,
+  kind: string,
+  fileOrUrl: File | string,
+  accessToken: string
+): Promise<MiniHouseDocumentItem> {
+  let res: Response;
+
+  if (typeof fileOrUrl === "string") {
+    res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents/json`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ kind, fileUrl: fileOrUrl }),
+    });
+  } else {
+    const formData = new FormData();
+    formData.append("kind", kind);
+    formData.append("file", fileOrUrl);
+
+    res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: formData,
+    });
+  }
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể tải lên tài liệu.");
+  }
+  return envelope.data;
+}
+
+export async function deleteMiniHouseDocument(
+  miniHouseId: string,
+  documentId: string,
+  accessToken: string
+): Promise<void> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents/${documentId}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể xoá tài liệu.");
+  }
+}
+
+export async function submitMiniHouseForVerification(
+  miniHouseId: string,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/submit-verification`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể gửi duyệt nhà trọ.");
+  }
+  return envelope.data;
+}
+
+
+
+/** Administrator decision on a Mini-House waiting for verification; a reason is required when rejecting. */
+export async function reviewMiniHouse(
+  miniHouseId: string,
+  approved: boolean,
+  reason: string | undefined,
+  accessToken: string
+): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/review`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ approved, reason: reason?.trim() || null }),
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể xét duyệt nhà trọ.");
+  }
+  return envelope.data;
+}
+
+/** Brings a deactivated Mini-House back into operation. */
+export async function activateMiniHouse(miniHouseId: string, accessToken: string): Promise<MiniHouse> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/activate`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const envelope = await res.json();
+  if (!res.ok || !envelope.success) {
+    throw new Error(envelope.message || "Không thể kích hoạt lại nhà trọ.");
+  }
+  return envelope.data;
 }

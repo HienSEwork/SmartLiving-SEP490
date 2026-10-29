@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.Ai;
 [ApiController]
 [Tags("Ai")]
 [Route("api/v1/ai/diagnoses")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class ListDiagnosesEndpoint(ListDiagnosesHandler handler) : ControllerBase
 {

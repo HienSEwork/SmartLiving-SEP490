@@ -70,7 +70,7 @@ const FALLBACK_PAYMENTS: PaymentTransactionItem[] = [
 export async function fetchPayments(): Promise<PaymentTransactionItem[]> {
   try {
     const res = await fetch(`${GATEWAY_API_URL}/payments`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Gateway returned HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
     const data = await res.json();
     if (Array.isArray(data?.data) && data.data.length > 0) {
       return data.data.map((p: any) => ({

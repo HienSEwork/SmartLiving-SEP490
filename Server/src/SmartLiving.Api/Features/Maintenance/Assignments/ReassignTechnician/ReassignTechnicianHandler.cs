@@ -15,6 +15,10 @@ public sealed class ReassignTechnicianHandler(
     MaintenanceWorkflowService workflow,
     MaintenanceDetailService details)
 {
+    /// <exception cref="BusinessException">
+    /// NOT_FOUND outside the owner's scope, ASSIGNMENT_COMPLETED / INVALID_STATUS when the assignment is closed (BR-32),
+    /// MSG02/MSG03 invalid input or the same technician, TECHNICIAN_INACTIVE / UNAVAILABLE / NO_ACCOUNT (BR-33).
+    /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid assignmentId,
         ReassignTechnicianRequest request, CancellationToken cancellationToken)
     {
@@ -44,11 +48,17 @@ public sealed class ReassignTechnicianHandler(
             var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note, ct);
             await workflow.AddEventAsync(entity, assignment.Id, MaintenanceEventAction.Reassigned, from,
                 AssignmentSupportService.WithNote($"Chuyển từ {previous?.FullName} sang {technician.FullName}", reason), actor.UserId, ct);
-            await workflow.NotifyAsync(previous?.UserId, "Công việc đã được chuyển giao",
-                $"{entity.RequestNo} - {entity.Title} đã được giao cho kỹ thuật viên khác.", entity.Id, ct);
-            await workflow.NotifyAsync(technician.UserId, "Bạn được giao việc",
-                $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}.", entity.Id, ct);
         }, cancellationToken);
+
+        // CR12: notify only once the transaction has committed; a failure is only logged.
+        await workflow.DeliverAsync(entity.Id,
+        [
+            new(previous?.UserId, "Công việc đã được chuyển giao",
+                $"{entity.RequestNo} - {entity.Title} đã được giao cho kỹ thuật viên khác."),
+            new(technician.UserId, "Bạn được giao việc", $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}."),
+            new(scope.ResidentUserId, "Đã đổi kỹ thuật viên phụ trách",
+                $"{entity.RequestNo} nay do kỹ thuật viên {technician.FullName} phụ trách."),
+        ], cancellationToken);
 
         return await details.GetAsync(actor, entity.Id, cancellationToken);
     }

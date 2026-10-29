@@ -47,4 +47,10 @@ public sealed class Room
         Status = RoomStatus.Inactive;
         UpdatedAt = now;
     }
+
+    public void SetStatus(string status, DateTime now)
+    {
+        Status = status;
+        UpdatedAt = now;
+    }
 }

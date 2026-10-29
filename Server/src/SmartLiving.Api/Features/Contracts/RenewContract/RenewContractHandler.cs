@@ -1,0 +1,53 @@
+using SmartLiving.Domain.Entities;
+using SmartLiving.Domain.Exceptions;
+using SmartLiving.Infrastructure.Repositories;
+
+namespace SmartLiving.Api.Features.Contracts;
+
+/// <summary>
+/// UC-105 Renew Contract: the Active contract is marked Renewed and an Active successor starts the day after it ends,
+/// with the previous terms unless edited. The resident is notified.
+/// </summary>
+public sealed class RenewContractHandler(ContractService contracts, IContractRepository repository)
+{
+    public async Task<ContractResponse> HandleAsync(Guid id, RenewContractRequest request, Guid ownerId, CancellationToken cancellationToken)
+    {
+        var managed = await contracts.GetManagedAsync(id, ownerId, cancellationToken);
+        var current = managed.Contract;
+        if (current.Status != ContractStatus.Active)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "CONTRACT_NOT_ACTIVE", "Chỉ hợp đồng đang hiệu lực mới có thể gia hạn.");
+        }
+
+        var start = current.EndDate.AddDays(1);
+        var rent = request.MonthlyRent ?? current.MonthlyRent;
+        var deposit = request.DepositAmount ?? current.DepositAmount;
+        var dueDay = request.PaymentDueDay ?? current.PaymentDueDay;
+        var terms = string.IsNullOrWhiteSpace(request.Terms) ? current.Terms : request.Terms.Trim();
+        if (request.NewEndDate <= current.EndDate)
+        {
+            throw ContractService.Invalid("newEndDate", "Ngày kết thúc mới phải sau ngày kết thúc hiện tại.");
+        }
+        ContractService.ValidateTerms(start, request.NewEndDate, rent, deposit, dueDay, terms);
+        await contracts.EnsureNoOverlapAsync(current.RoomId, start, request.NewEndDate, current.Id, cancellationToken);
+
+        var successor = new RentalContract(Guid.NewGuid(), await contracts.NextContractNoAsync(cancellationToken),
+            current.MiniHouseId, current.RoomId, current.ResidentId, start, request.NewEndDate, rent, deposit, dueDay,
+            ownerId, contracts.Now, terms, current.Id, ContractStatus.Active);
+
+        current.MarkRenewed(contracts.Now);
+        await contracts.RecordAsync(ContractAuditAction.Renewed, current, ownerId, $"Gia hạn bằng hợp đồng {successor.ContractNo}", cancellationToken);
+
+        // The current contract leaves Active before its successor claims the room (one Active contract per room).
+        await contracts.SaveInOrderAsync(async () =>
+        {
+            await repository.AddAsync(successor, cancellationToken);
+            await contracts.RecordAsync(ContractAuditAction.Created, successor, ownerId, $"Gia hạn từ hợp đồng {current.ContractNo}", cancellationToken);
+            await contracts.NotifyResidentAsync(managed.Resident, successor, "Hợp đồng thuê đã được gia hạn",
+                $"Hợp đồng phòng {managed.Room.RoomCode} được gia hạn đến {request.NewEndDate:dd/MM/yyyy} (số {successor.ContractNo}).",
+                cancellationToken);
+        }, cancellationToken);
+
+        return ContractService.ToResponse(successor, managed.Room, managed.House, managed.Resident);
+    }
+}

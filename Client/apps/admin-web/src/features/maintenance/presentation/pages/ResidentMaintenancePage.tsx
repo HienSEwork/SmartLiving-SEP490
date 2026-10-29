@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
+  MSG01,
   STATUS_LABEL,
   categoryLabel,
   describeError,
   type HistoryItem,
+  type ReportableRoom,
   type RequestDetail,
   type RequestStatus,
   type RequestSummary,
@@ -28,22 +31,34 @@ import {
   formatDateTime,
   useMaintenanceApi,
 } from "../components/ui";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "requests" | "history";
+type Tab = "requests" | "history" | "room";
 const IN_PROGRESS: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
 
-/** Resident screens of FE-10 (UC-45 … UC-49) and "My Maintenance History" (UC-63). */
+/** Resident screens of FE-10 (UC-45 … UC-49), "My Maintenance History" (UC-63) and the history of the occupied room (UC-62). */
 export function ResidentMaintenancePage() {
   const api = useMaintenanceApi();
   const [tab, setTab] = useState<Tab>("requests");
   const [status, setStatus] = useState<RequestStatus | "ALL">("ALL");
   const [requests, setRequests] = useState<RequestSummary[] | null>(null);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
+  const historyPage = usePagination(history ?? [], 15);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const [creating, setCreating] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  // `?request=<id>` (e.g. from a notification link) opens that request's detail directly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRequest = searchParams.get("request");
+  useEffect(() => {
+    if (linkedRequest) setDetailId(linkedRequest);
+  }, [linkedRequest]);
+  const closeDetail = () => {
+    setDetailId(null);
+    if (linkedRequest) setSearchParams({}, { replace: true });
+  };
   const [reloadKey, setReloadKey] = useState(0);
   const [editTarget, setEditTarget] = useState<RequestDetail | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RequestDetail | null>(null);
@@ -73,6 +88,7 @@ export function ResidentMaintenancePage() {
   }, [requests]);
 
   const visible = (requests ?? []).filter((r) => status === "ALL" || r.status === status);
+  const requestPage = usePagination(visible, 10);
 
   return (
     <div className="space-y-6">
@@ -102,6 +118,7 @@ export function ResidentMaintenancePage() {
           items={[
             { value: "requests", label: "Yêu cầu của tôi", count: requests?.length },
             { value: "history", label: "Lịch sử sửa chữa", count: history?.length },
+            { value: "room", label: "Lịch sử phòng" },
           ]}
         />
         {tab === "requests" && (
@@ -121,11 +138,14 @@ export function ResidentMaintenancePage() {
       {tab === "requests" ? (
         requests === null ? (
           <Card><Loading /></Card>
-        ) : visible.length === 0 ? (
+        ) : requests.length === 0 ? (
           <Card><EmptyState title="Bạn chưa có yêu cầu nào" hint="Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." /></Card>
+        ) : visible.length === 0 ? (
+          <Card><EmptyState title={MSG01} hint="Không có yêu cầu nào ở trạng thái đã chọn. Hãy chọn “Mọi trạng thái” để xem tất cả." /></Card>
         ) : (
+          <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {visible.map((r) => (
+            {requestPage.items.map((r) => (
               <button
                 key={r.id}
                 type="button"
@@ -147,7 +167,11 @@ export function ResidentMaintenancePage() {
               </button>
             ))}
           </div>
+          <Pagination state={requestPage} unit="yêu cầu" />
+          </>
         )
+      ) : tab === "room" ? (
+        <RoomHistoryTab />
       ) : (
         <Card className="overflow-hidden">
           {history === null ? (
@@ -155,6 +179,7 @@ export function ResidentMaintenancePage() {
           ) : history.length === 0 ? (
             <EmptyState title="Chưa có lịch sử sửa chữa" />
           ) : (
+            <>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
                 <tr>
@@ -166,7 +191,7 @@ export function ResidentMaintenancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
-                {history.map((h) => (
+                {historyPage.items.map((h) => (
                   <tr key={h.id} className="cursor-pointer hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(h.id)}>
                     <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
                     <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode}</div></td>
@@ -177,6 +202,8 @@ export function ResidentMaintenancePage() {
                 ))}
               </tbody>
             </table>
+            <Pagination state={historyPage} unit="hồ sơ bảo trì" />
+            </>
           )}
         </Card>
       )}
@@ -185,7 +212,7 @@ export function ResidentMaintenancePage() {
         <RequestDetailDrawer
           load={() => api.getRequest(detailId)}
           reloadKey={reloadKey}
-          onClose={() => setDetailId(null)}
+          onClose={closeDetail}
           actions={(d) =>
             d.canEdit || d.canCancel ? (
               <>
@@ -214,8 +241,8 @@ export function ResidentMaintenancePage() {
         <RequestFormModal
           initial={editTarget}
           onClose={() => setEditTarget(null)}
-          onSubmit={async (input) => {
-            await api.updateRequest(editTarget.id, input);
+          onSubmit={async (input, images) => {
+            await api.updateRequest(editTarget.id, input, images);
             setEditTarget(null);
             done(`Đã cập nhật ${editTarget.requestNo}.`);
           }}
@@ -238,5 +265,95 @@ export function ResidentMaintenancePage() {
       )}
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
+  );
+}
+
+/**
+ * UC-62 for a resident: earlier issues of the room they currently occupy (also reported by previous occupants, without
+ * their names), to see whether a problem keeps coming back. Records of other residents cannot be opened.
+ */
+function RoomHistoryTab() {
+  const api = useMaintenanceApi();
+  const [rooms, setRooms] = useState<ReportableRoom[] | null>(null);
+  const [roomId, setRoomId] = useState("");
+  const [items, setItems] = useState<HistoryItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.reportableRooms()
+      .then((list) => {
+        setRooms(list);
+        if (list.length > 0) setRoomId(list[0].roomId);
+      })
+      .catch((e) => {
+        setRooms([]);
+        setError(describeError(e));
+      });
+  }, [api]);
+
+  useEffect(() => {
+    if (!roomId) return;
+    let cancelled = false;
+    setItems(null);
+    api.roomHistory(roomId)
+      .then((list) => !cancelled && setItems(list))
+      .catch((e) => {
+        if (cancelled) return;
+        setItems([]);
+        setError(describeError(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, roomId]);
+
+  return (
+    <Card className="overflow-hidden">
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      {rooms !== null && rooms.length > 1 && (
+        <div className="border-b border-[#E1E9E6] p-4">
+          <select
+            className="rounded-xl border border-[#D5E5DD] bg-white p-2 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
+            value={roomId}
+            onChange={(e) => setRoomId(e.target.value)}
+          >
+            {rooms.map((r) => <option key={r.roomId} value={r.roomId}>Phòng {r.roomCode} • {r.miniHouseName}</option>)}
+          </select>
+        </div>
+      )}
+      {rooms === null || (roomId && items === null) ? (
+        <Loading />
+      ) : rooms.length === 0 ? (
+        <EmptyState title="Bạn chưa có phòng đang ở" hint="Lịch sử phòng chỉ xem được khi bạn đang ở phòng đó." />
+      ) : items !== null && items.length === 0 ? (
+        <EmptyState title={MSG01} hint="Phòng này chưa có sự cố nào được ghi nhận." />
+      ) : (
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+            <tr>
+              <th className="px-4 py-3">Ngày báo</th>
+              <th className="px-4 py-3">Sự cố</th>
+              <th className="px-4 py-3">Kết quả xử lý</th>
+              <th className="px-4 py-3">Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#E1E9E6]">
+            {(items ?? []).map((h) => (
+              <tr key={h.id}>
+                <td className="px-4 py-3 text-[#60758A]">{formatDateTime(h.createdAt)}</td>
+                <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">{categoryLabel(h.category)}</div></td>
+                <td className="px-4 py-3">
+                  {h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}
+                  {(h.result || h.failureReason) && (
+                    <div className="mt-1 text-[11px] text-[#60758A]">{h.result}{h.failureReason && ` — ${h.failureReason}`}</div>
+                  )}
+                </td>
+                <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }

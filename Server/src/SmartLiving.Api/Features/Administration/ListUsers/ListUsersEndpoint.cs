@@ -15,6 +15,6 @@ public sealed class ListUsersEndpoint(ListUsersHandler handler) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<UserAdminResponse>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Handle(CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(cancellationToken)));
+    public async Task<IActionResult> Handle([FromQuery] ListUsersQuery query, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await handler.HandleAsync(query, cancellationToken)));
 }
