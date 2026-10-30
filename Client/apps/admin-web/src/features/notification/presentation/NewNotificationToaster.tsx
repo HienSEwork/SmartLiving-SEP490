@@ -82,7 +82,7 @@ export function NewNotificationToaster() {
 
   if (popups.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed right-4 top-20 z-[80] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
       {popups.map((p) => (
         <PopupCard
           key={p.item.id}
@@ -113,28 +113,28 @@ function PopupCard({ popup, onClose, onOpen }: { popup: Popup; onClose: () => vo
       role="status"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
-      className="pointer-events-auto rounded-2xl border border-[#E1E9E6] border-l-4 border-l-[#18B878] bg-white p-4 shadow-xl"
+      className="pointer-events-auto rounded-2xl border border-slate-200 border-l-4 border-l-blue-600 bg-white p-4 shadow-xl"
     >
       <div className="flex items-start gap-3">
         <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${TYPE_DOT[item.type] ?? "bg-slate-500"}`} />
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#18B878]">
+          <p className="text-xs font-semibold text-blue-700">
             {summary ? "Thông báo chưa đọc" : `Thông báo mới · ${TYPE_LABELS[item.type] ?? item.type}`}
           </p>
-          <p className="mt-0.5 truncate text-sm font-bold text-[#102A43]">
+          <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
             {summary ? `Bạn có ${summary} thông báo chưa đọc` : item.title}
           </p>
-          <p className="mt-0.5 line-clamp-2 text-xs text-[#60758A]">{summary ? `Mới nhất: ${item.title}` : item.content}</p>
+          <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{summary ? `Mới nhất: ${item.title}` : item.content}</p>
           <div className="mt-2 flex gap-2">
-            <button type="button" onClick={onOpen} className="rounded-lg bg-[#18B878] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#15a26a]">
+            <button type="button" onClick={onOpen} className="rounded-lg bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700">
               {summary ? "Xem tất cả" : "Xem"}
             </button>
-            <button type="button" onClick={onClose} className="rounded-lg px-3 py-1 text-[11px] font-bold text-[#60758A] hover:bg-[#F4F8F6]">
+            <button type="button" onClick={onClose} className="rounded-lg px-3 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50">
               Để sau
             </button>
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Đóng" className="text-lg leading-none text-[#8C9BA8] hover:text-[#102A43]">
+        <button type="button" onClick={onClose} aria-label="Đóng" className="text-lg leading-none text-slate-400 hover:text-slate-900">
           ×
         </button>
       </div>

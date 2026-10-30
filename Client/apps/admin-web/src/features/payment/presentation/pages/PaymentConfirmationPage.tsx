@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, BellRing, CheckCircle2, FilePlus2, Landmark, Receipt, Wallet } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
@@ -45,20 +46,20 @@ export type Tab = "dues" | "history" | "accounts";
 type Toast = { kind: "success" | "error"; text: string };
 
 const DUE_STATUS_STYLE: Record<DueStatus, string> = {
-  Unpaid: "bg-slate-100 text-slate-700",
-  PartiallyPaid: "bg-amber-100 text-amber-700",
-  Paid: "bg-emerald-100 text-emerald-700",
-  Overdue: "bg-red-100 text-red-700",
-  Cancelled: "bg-slate-100 text-slate-500",
+  Unpaid: "bg-slate-100 text-slate-700 ring-slate-200",
+  PartiallyPaid: "bg-amber-50 text-amber-700 ring-amber-200",
+  Paid: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  Overdue: "bg-rose-50 text-rose-700 ring-rose-200",
+  Cancelled: "bg-slate-100 text-slate-500 ring-slate-200",
 };
 
 const PAYMENT_STATUS_STYLE: Record<PaymentStatus, string> = {
-  Pending: "bg-amber-100 text-amber-700",
-  Confirmed: "bg-emerald-100 text-emerald-700",
-  Rejected: "bg-red-100 text-red-700",
+  Pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  Confirmed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  Rejected: "bg-rose-50 text-rose-700 ring-rose-200",
 };
 
-const inputClass = "w-full rounded-xl border border-[#D5E5DD] bg-white px-3 py-2 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none";
+const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 
 function errorText(error: unknown): string {
   return error instanceof PaymentApiError ? error.message : MSG15;
@@ -103,41 +104,49 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
   return (
     <div className="space-y-6">
       {toast && (
-        <div role="status" className={`fixed right-6 top-6 z-[70] rounded-xl px-4 py-3 text-xs font-bold text-white shadow-lg ${toast.kind === "success" ? "bg-[#18B878]" : "bg-red-600"}`}>
+        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+          {toast.kind === "success"
+            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
           {toast.text}
         </div>
       )}
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#18B878]">Thanh toán hàng tháng</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
             {isOwner ? "Khoản phải thu & thanh toán" : "Khoản phải trả của tôi"}
           </h1>
-          <p className="mt-1 text-sm text-[#60758A]">
+          <p className="mt-1 text-sm text-slate-500">
             {isOwner
               ? "Tiền thuê và điện nước theo kỳ của các phòng bạn quản lý; tạo khoản thu, xác nhận và theo dõi thanh toán."
               : "Chọn một khoản để thanh toán bằng chuyển khoản hoặc tiền mặt, trả toàn bộ hoặc trả một phần."}
           </p>
         </div>
         {isOwner && (
-          <button type="button" onClick={() => setGenerating(true)} className="rounded-xl bg-[#18B878] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#15a26a]">
-            + Tạo khoản thu kỳ mới
+          <button type="button" onClick={() => setGenerating(true)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+            <FilePlus2 className="h-4 w-4" aria-hidden="true" /> Tạo khoản thu kỳ mới
           </button>
         )}
-      </div>
+      </header>
 
-      <div className="flex gap-2 border-b border-[#E1E9E6] pb-3">
-        {((isOwner ? ["dues", "history", "accounts"] : ["dues", "history"]) as Tab[]).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${tab === t ? "bg-[#18B878] text-white shadow-sm" : "text-[#60758A] hover:bg-[#F4F8F6]"}`}
-          >
-            {t === "dues" ? (isOwner ? "Khoản phải thu" : "Khoản phải trả") : t === "history" ? "Lịch sử thanh toán" : "Tài khoản nhận tiền"}
-          </button>
-        ))}
+      <div role="tablist" aria-label="Thanh toán" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
+        {((isOwner ? ["dues", "history", "accounts"] : ["dues", "history"]) as Tab[]).map((t) => {
+          const Icon = t === "dues" ? Receipt : t === "history" ? Wallet : Landmark;
+          return (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${tab === t ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {t === "dues" ? (isOwner ? "Khoản phải thu" : "Khoản phải trả") : t === "history" ? "Lịch sử thanh toán" : "Tài khoản nhận tiền"}
+            </button>
+          );
+        })}
       </div>
 
       {tab === "dues" ? (
@@ -275,9 +284,9 @@ function DuesTab({
                 setReminding(false);
               }
             }}
-            className="rounded-lg bg-red-600 px-3 py-1.5 font-bold text-white hover:bg-red-700 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
           >
-            {reminding ? "Đang gửi..." : "Nhắc tất cả khoản quá hạn"}
+            <BellRing className="h-3.5 w-3.5" aria-hidden="true" /> {reminding ? "Đang gửi..." : "Nhắc tất cả khoản quá hạn"}
           </button>
         </div>
       )}
@@ -290,12 +299,12 @@ function DuesTab({
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4">
-        <label className="text-xs font-bold text-[#102A43]">
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <label className="text-xs font-bold text-slate-900">
           Kỳ
-          <input type="month" value={filter.period} onChange={(e) => setFilter({ ...filter, period: e.target.value })} className={`mt-1 ${inputClass}`} />
+          <MonthPicker allowEmpty value={filter.period} onChange={(period) => setFilter({ ...filter, period })} />
         </label>
-        <label className="text-xs font-bold text-[#102A43]">
+        <label className="text-xs font-bold text-slate-900">
           Trạng thái
           <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as DueFilter["status"] })} className={`mt-1 ${inputClass}`}>
             <option value="open">{isOwner ? "Còn phải thu" : "Còn phải trả"}</option>
@@ -306,7 +315,7 @@ function DuesTab({
           </select>
         </label>
         {isOwner && houses.length > 1 && (
-          <label className="text-xs font-bold text-[#102A43]">
+          <label className="text-xs font-bold text-slate-900">
             Mini-House
             <select value={filter.miniHouseId} onChange={(e) => setFilter({ ...filter, miniHouseId: e.target.value })} className={`mt-1 ${inputClass}`}>
               <option value="">Tất cả</option>
@@ -317,7 +326,7 @@ function DuesTab({
           </label>
         )}
         {(filter.period || filter.status !== "open" || filter.miniHouseId) && (
-          <button type="button" onClick={() => setFilter(defaultFilter)} className="rounded-xl px-3 py-2 text-xs font-bold text-[#18B878] hover:underline">
+          <button type="button" onClick={() => setFilter(defaultFilter)} className="rounded-lg px-3 py-2 text-xs font-bold text-blue-700 hover:underline">
             Xóa bộ lọc
           </button>
         )}
@@ -326,9 +335,9 @@ function DuesTab({
       {error ? (
         <ErrorBox text={error} onRetry={() => void load()} />
       ) : dues === null ? (
-        <p className="p-8 text-center text-sm text-[#60758A]">Đang tải...</p>
+        <p className="p-8 text-center text-sm text-slate-500">Đang tải...</p>
       ) : visible.length === 0 ? (
-        <div className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">
+        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-900">
           {hidden > 0
             ? isOwner ? "Tất cả các khoản đã được thu đủ." : "Bạn đã thanh toán đủ tất cả các khoản."
             : isOwner ? `${MSG01} Bấm “Tạo khoản thu kỳ mới” để lập khoản thu cho các hợp đồng đang hiệu lực.` : MSG01}
@@ -337,9 +346,9 @@ function DuesTab({
       ) : (
         <>
         {hidden > 0 && <HiddenNote count={hidden} onShow={() => setFilter({ ...filter, status: "" })} />}
-        <div className="overflow-x-auto rounded-2xl border border-[#E1E9E6] bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAF9] text-[11px] uppercase text-[#60758A]">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3">Kỳ</th>
                 <th className="px-4 py-3">Phòng</th>
@@ -352,22 +361,22 @@ function DuesTab({
                 {!isOwner && <th className="px-4 py-3" />}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100">
               {duePage.items.map((d) => (
-                <tr key={d.id} onClick={() => onOpen(d.id)} className="cursor-pointer border-t border-[#F0F4F2] hover:bg-[#F4F8F6]">
-                  <td className="px-4 py-3 font-bold text-[#102A43]">{formatPeriod(d.periodMonth)}</td>
+                <tr key={d.id} onClick={() => onOpen(d.id)} className="cursor-pointer hover:bg-slate-50">
+                  <td className="px-4 py-3 font-bold text-slate-900">{formatPeriod(d.periodMonth)}</td>
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-[#102A43]">{d.roomCode}</div>
-                    <div className="text-[11px] text-[#8C9BA8]">{d.miniHouseName}</div>
+                    <div className="font-semibold text-slate-900">{d.roomCode}</div>
+                    <div className="text-[11px] text-slate-400">{d.miniHouseName}</div>
                   </td>
-                  {isOwner && <td className="px-4 py-3 text-[#102A43]">{d.residentName}</td>}
-                  <td className="px-4 py-3 text-right font-semibold text-[#102A43]">{formatMoney(d.totalAmount)}</td>
+                  {isOwner && <td className="px-4 py-3 text-slate-900">{d.residentName}</td>}
+                  <td className="px-4 py-3 text-right font-semibold text-slate-900">{formatMoney(d.totalAmount)}</td>
                   <td className="px-4 py-3 text-right text-emerald-700">{formatMoney(d.paidAmount)}</td>
-                  <td className="px-4 py-3 text-right font-bold text-[#102A43]">
+                  <td className="px-4 py-3 text-right font-bold text-slate-900">
                     {formatMoney(d.outstandingAmount)}
                     {d.pendingAmount > 0 && <div className="text-[10px] font-semibold text-amber-700">Chờ xác nhận {formatMoney(d.pendingAmount)}</div>}
                   </td>
-                  <td className="px-4 py-3 text-[#60758A]">{formatDate(d.dueDate)}</td>
+                  <td className="px-4 py-3 text-slate-500">{formatDate(d.dueDate)}</td>
                   <td className="px-4 py-3">
                     <Badge className={DUE_STATUS_STYLE[d.status]}>{DUE_STATUS_LABELS[d.status]}</Badge>
                     {d.daysOverdue > 0 && <div className="mt-1 text-[10px] font-bold text-red-700">Quá hạn {d.daysOverdue} ngày</div>}
@@ -375,7 +384,7 @@ function DuesTab({
                   {!isOwner && (
                     <td className="px-4 py-3 text-right">
                       {d.payableAmount > 0 && d.status !== "Cancelled" && (
-                        <span className="rounded-lg bg-[#18B878] px-3 py-1.5 text-[11px] font-bold text-white">Thanh toán</span>
+                        <span className="rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white">Thanh toán</span>
                       )}
                     </td>
                   )}
@@ -393,9 +402,9 @@ function DuesTab({
 
 function HiddenNote({ count, onShow }: { count: number; onShow: () => void }) {
   return (
-    <p className="mt-2 text-center text-xs font-normal text-[#60758A]">
+    <p className="mt-2 text-center text-xs font-normal text-slate-500">
       Đã ẩn {count} khoản đã thanh toán xong hoặc đã hủy.{" "}
-      <button type="button" onClick={onShow} className="font-bold text-[#18B878] hover:underline">Xem tất cả</button>
+      <button type="button" onClick={onShow} className="font-bold text-blue-700 hover:underline">Xem tất cả</button>
     </p>
   );
 }
@@ -424,12 +433,12 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4">
-        <label className="text-xs font-bold text-[#102A43]">
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <label className="text-xs font-bold text-slate-900">
           Kỳ
-          <input type="month" value={filter.period} onChange={(e) => setFilter({ ...filter, period: e.target.value })} className={`mt-1 ${inputClass}`} />
+          <MonthPicker allowEmpty value={filter.period} onChange={(period) => setFilter({ ...filter, period })} />
         </label>
-        <label className="text-xs font-bold text-[#102A43]">
+        <label className="text-xs font-bold text-slate-900">
           Trạng thái
           <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as PaymentStatus | "" })} className={`mt-1 ${inputClass}`}>
             <option value="">Tất cả</option>
@@ -443,13 +452,13 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
       {error ? (
         <ErrorBox text={error} onRetry={() => void load()} />
       ) : payments === null ? (
-        <p className="p-8 text-center text-sm text-[#60758A]">Đang tải...</p>
+        <p className="p-8 text-center text-sm text-slate-500">Đang tải...</p>
       ) : payments.length === 0 ? (
-        <p className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">{MSG01}</p>
+        <p className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-900">{MSG01}</p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#E1E9E6] bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAF9] text-[11px] uppercase text-[#60758A]">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3">Thời điểm</th>
                 <th className="px-4 py-3">Kỳ / Phòng</th>
@@ -459,17 +468,17 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
                 <th className="px-4 py-3">Trạng thái</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100">
               {paymentPage.items.map((p) => (
-                <tr key={p.id} onClick={() => onOpen(p.monthlyDueId)} className="cursor-pointer border-t border-[#F0F4F2] hover:bg-[#F4F8F6]">
-                  <td className="px-4 py-3 text-[#102A43]">{formatDateTime(p.paidAt)}</td>
+                <tr key={p.id} onClick={() => onOpen(p.monthlyDueId)} className="cursor-pointer hover:bg-slate-50">
+                  <td className="px-4 py-3 text-slate-900">{formatDateTime(p.paidAt)}</td>
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-[#102A43]">{formatPeriod(p.periodMonth)} · {p.roomCode}</div>
-                    <div className="text-[11px] text-[#8C9BA8]">{p.miniHouseName}</div>
+                    <div className="font-semibold text-slate-900">{formatPeriod(p.periodMonth)} · {p.roomCode}</div>
+                    <div className="text-[11px] text-slate-400">{p.miniHouseName}</div>
                   </td>
-                  {isOwner && <td className="px-4 py-3 text-[#102A43]">{p.residentName}</td>}
-                  <td className="px-4 py-3 text-right font-bold text-[#102A43]">{formatMoney(p.amount)}</td>
-                  <td className="px-4 py-3 text-[#60758A]">
+                  {isOwner && <td className="px-4 py-3 text-slate-900">{p.residentName}</td>}
+                  <td className="px-4 py-3 text-right font-bold text-slate-900">{formatMoney(p.amount)}</td>
+                  <td className="px-4 py-3 text-slate-500">
                     {METHOD_LABELS[p.method] ?? p.method}
                     {p.referenceCode && <div className="font-mono text-[10px]">{p.referenceCode}</div>}
                     <div className="text-[10px]">{p.reportedByResident ? "Cư dân báo" : "Chủ nhà ghi nhận"}</div>
@@ -569,20 +578,20 @@ function DueDrawer({
   const open = due && due.status !== "Cancelled" && due.outstandingAmount > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true">
       <div className="h-full w-full max-w-xl overflow-y-auto bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
-          <h3 className="text-lg font-bold text-[#102A43]">{due ? `Kỳ ${formatPeriod(due.periodMonth)} · Phòng ${due.roomCode}` : "Chi tiết khoản phải trả"}</h3>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="text-xl leading-none text-[#8C9BA8] hover:text-[#102A43]">×</button>
+          <h3 className="text-lg font-bold text-slate-900">{due ? `Kỳ ${formatPeriod(due.periodMonth)} · Phòng ${due.roomCode}` : "Chi tiết khoản phải trả"}</h3>
+          <button type="button" onClick={onClose} aria-label="Đóng" className="text-xl leading-none text-slate-400 hover:text-slate-900">×</button>
         </div>
 
         {loadError ? (
           <p className="mt-6 rounded-2xl bg-red-50 p-4 text-sm text-red-700">{loadError}</p>
         ) : !due ? (
-          <p className="mt-6 text-sm text-[#60758A]">Đang tải...</p>
+          <p className="mt-6 text-sm text-slate-500">Đang tải...</p>
         ) : (
           <div className="mt-4 space-y-5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#60758A]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <Badge className={DUE_STATUS_STYLE[due.status]}>{DUE_STATUS_LABELS[due.status]}</Badge>
               <span>{due.miniHouseName}</span>·<span>HĐ {due.contractNo}</span>·<span>{due.residentName}</span>·<span>Hạn {formatDate(due.dueDate)}</span>
             </div>
@@ -595,7 +604,7 @@ function DueDrawer({
             )}
 
             {isOwner && open && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E1E9E6] px-4 py-3 text-xs text-[#60758A]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3 text-xs text-slate-500">
                 <span>
                   {due.lastRemindedAt ? `Đã nhắc lần gần nhất lúc ${formatDateTime(due.lastRemindedAt)}.` : "Chưa gửi nhắc thanh toán cho khoản này."}
                 </span>
@@ -604,18 +613,18 @@ function DueDrawer({
                   disabled={busy || remindedRecently(due)}
                   title={remindedRecently(due) ? `Mỗi khoản chỉ nhắc 1 lần trong ${PAYMENT_RULES.remindCooldownHours} giờ.` : undefined}
                   onClick={() => void act(() => paymentApi.remindDue(authFetch, due.id), `Đã gửi nhắc thanh toán cho ${due.residentName}.`)}
-                  className="rounded-lg border border-[#18B878] px-3 py-1.5 font-bold text-[#18B878] hover:bg-[#E8F7F0] disabled:cursor-not-allowed disabled:border-[#D5E5DD] disabled:text-[#8C9BA8] disabled:hover:bg-transparent"
+                  className="rounded-lg border border-blue-600 px-3 py-1.5 font-bold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-300 disabled:text-slate-400 disabled:hover:bg-transparent"
                 >
                   {remindedRecently(due) ? "Đã nhắc hôm nay" : "Nhắc thanh toán"}
                 </button>
               </div>
             )}
 
-            <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4 text-sm">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
               <Line label="Tiền thuê" value={formatMoney(due.rentAmount)} />
               <Line label="Điện nước" value={formatMoney(due.utilityAmount)} />
               {due.otherAmount > 0 && <Line label="Khác" value={formatMoney(due.otherAmount)} />}
-              <div className="my-2 border-t border-[#E1E9E6]" />
+              <div className="my-2 border-t border-slate-200" />
               <Line label="Tổng" value={formatMoney(due.totalAmount)} bold />
               <Line label="Đã thanh toán (đã xác nhận)" value={formatMoney(due.paidAmount)} />
               {due.pendingAmount > 0 && <Line label="Đang chờ xác nhận" value={formatMoney(due.pendingAmount)} />}
@@ -623,18 +632,18 @@ function DueDrawer({
             </div>
 
             <div>
-              <h4 className="mb-2 text-sm font-bold text-[#102A43]">Các lần thanh toán</h4>
+              <h4 className="mb-2 text-sm font-bold text-slate-900">Các lần thanh toán</h4>
               {detail!.payments.length === 0 ? (
-                <p className="text-xs italic text-[#8C9BA8]">Chưa có thanh toán nào.</p>
+                <p className="text-xs italic text-slate-400">Chưa có thanh toán nào.</p>
               ) : (
                 <ul className="space-y-2">
                   {detail!.payments.map((p) => (
-                    <li key={p.id} className="rounded-xl border border-[#E1E9E6] p-3 text-xs">
+                    <li key={p.id} className="rounded-lg border border-slate-200 p-3 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#102A43]">{formatMoney(p.amount)}</span>
+                        <span className="font-bold text-slate-900">{formatMoney(p.amount)}</span>
                         <Badge className={PAYMENT_STATUS_STYLE[p.status]}>{PAYMENT_STATUS_LABELS[p.status]}</Badge>
                       </div>
-                      <div className="mt-1 text-[#60758A]">
+                      <div className="mt-1 text-slate-500">
                         {METHOD_LABELS[p.method] ?? p.method}
                         {p.referenceCode && <> · <span className="font-mono">{p.referenceCode}</span></>} · {formatDateTime(p.paidAt)}
                         {" · "}
@@ -643,12 +652,12 @@ function DueDrawer({
                       {p.rejectReason && <div className="mt-1 text-red-700">Lý do từ chối: {p.rejectReason}</div>}
                       <div className="mt-2 flex flex-wrap gap-2">
                         {p.receiptNo && (
-                          <button type="button" onClick={() => setReceipt(p)} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 font-bold text-[#18B878] hover:bg-[#F4F8F6]">
+                          <button type="button" onClick={() => setReceipt(p)} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-blue-700 hover:bg-slate-50">
                             Phiếu thu
                           </button>
                         )}
                         {p.hasEvidence && (
-                          <button type="button" onClick={() => void openEvidence(p)} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+                          <button type="button" onClick={() => void openEvidence(p)} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-900 hover:bg-slate-50">
                             Xem biên lai
                           </button>
                         )}
@@ -658,7 +667,7 @@ function DueDrawer({
                               type="button"
                               disabled={busy}
                               onClick={() => void act(() => paymentApi.confirmPayment(authFetch, p.id), "Đã xác nhận thanh toán.")}
-                              className="rounded-lg bg-[#18B878] px-3 py-1.5 font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+                              className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
                             >
                               Xác nhận đã nhận tiền
                             </button>
@@ -681,7 +690,7 @@ function DueDrawer({
                                 void act(() => paymentApi.cancelReport(authFetch, p.id), "Đã hủy báo thanh toán.");
                               }
                             }}
-                            className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 font-bold text-[#60758A] hover:bg-[#F4F8F6] disabled:opacity-60"
+                            className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-60"
                           >
                             Hủy báo thanh toán
                           </button>
@@ -770,23 +779,23 @@ function ReceiptDialog({ payment, due, onClose }: { payment: PaymentRecord; due:
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="text-center">
-          <h3 className="text-lg font-bold tracking-wide text-[#102A43]">PHIẾU THU</h3>
-          <p className="text-[11px] text-[#60758A]">SmartLiving – {due.miniHouseName}</p>
+          <h3 className="text-lg font-bold tracking-wide text-slate-900">PHIẾU THU</h3>
+          <p className="text-[11px] text-slate-500">SmartLiving – {due.miniHouseName}</p>
         </div>
-        <dl className="mt-4 divide-y divide-[#F0F4F2] text-xs">
+        <dl className="mt-4 divide-y divide-slate-100 text-xs">
           {rows.map(([k, v]) => (
             <div key={k} className="flex gap-3 py-2">
-              <dt className="w-24 shrink-0 text-[#60758A]">{k}</dt>
-              <dd className={`font-semibold text-[#102A43] ${k === "Số tiền" ? "text-sm" : ""}`}>{v}</dd>
+              <dt className="w-24 shrink-0 text-slate-500">{k}</dt>
+              <dd className={`font-semibold text-slate-900 ${k === "Số tiền" ? "text-sm" : ""}`}>{v}</dd>
             </div>
           ))}
         </dl>
         <div className="mt-5 flex justify-end gap-3">
-          <button type="button" onClick={onClose} className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Đóng</button>
-          <button type="button" onClick={print} className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a]">In phiếu thu</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">Đóng</button>
+          <button type="button" onClick={print} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700">In phiếu thu</button>
         </div>
       </div>
     </div>
@@ -813,9 +822,9 @@ function RecordPaymentForm({ outstanding, busy, onSubmit }: { outstanding: numbe
   };
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-3 rounded-2xl border border-[#D5E5DD] p-4">
-      <h4 className="text-sm font-bold text-[#102A43]">Ghi nhận tiền đã nhận</h4>
-      <p className="text-[11px] text-[#8C9BA8]">Dùng khi cư dân trả trực tiếp cho bạn. Khoản bạn ghi nhận được xác nhận ngay và cư dân sẽ nhận thông báo.</p>
+    <form onSubmit={submit} noValidate className="space-y-3 rounded-2xl border border-slate-300 p-4">
+      <h4 className="text-sm font-bold text-slate-900">Ghi nhận tiền đã nhận</h4>
+      <p className="text-[11px] text-slate-400">Dùng khi cư dân trả trực tiếp cho bạn. Khoản bạn ghi nhận được xác nhận ngay và cư dân sẽ nhận thông báo.</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label={`Số tiền (còn nợ ${formatMoney(outstanding)}) *`} error={errors.amount}>
           <input inputMode="numeric" value={form.amount} onChange={(e) => edit("amount", e.target.value)} className={inputClass} />
@@ -836,11 +845,11 @@ function RecordPaymentForm({ outstanding, busy, onSubmit }: { outstanding: numbe
           <input type="datetime-local" value={form.paidAt} onChange={(e) => edit("paidAt", e.target.value)} className={inputClass} />
         </Field>
       </div>
-      <p className="text-[11px] text-[#8C9BA8]">
+      <p className="text-[11px] text-slate-400">
         {form.method === "Cash" ? "Tiền mặt không có mã giao dịch. " : ""}Để trống thời điểm thì lấy thời điểm hiện tại.
       </p>
       <div className="flex justify-end">
-        <button type="submit" disabled={busy} className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60">
+        <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
           {busy ? "Đang lưu..." : "Ghi nhận"}
         </button>
       </div>
@@ -881,7 +890,7 @@ function ReportPaymentForm({
     }
   };
   const CopyButton = ({ what, text }: { what: string; text: string }) => (
-    <button type="button" onClick={() => void copy(what, text)} className="rounded-lg border border-[#D5E5DD] bg-white px-3 py-1.5 text-[11px] font-bold text-[#18B878]">
+    <button type="button" onClick={() => void copy(what, text)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-bold text-blue-700">
       {copied === what ? "Đã sao chép" : "Sao chép"}
     </button>
   );
@@ -899,14 +908,14 @@ function ReportPaymentForm({
 
   const transfer = form.method === "BankTransfer";
   return (
-    <form onSubmit={submit} noValidate className="space-y-4 rounded-2xl border border-[#D5E5DD] p-4">
+    <form onSubmit={submit} noValidate className="space-y-4 rounded-2xl border border-slate-300 p-4">
       <div>
-        <h4 className="text-sm font-bold text-[#102A43]">Thanh toán khoản này</h4>
-        <p className="text-[11px] text-[#8C9BA8]">Còn phải trả {formatMoney(due.payableAmount)}. Chủ nhà sẽ kiểm tra và xác nhận khoản bạn báo.</p>
+        <h4 className="text-sm font-bold text-slate-900">Thanh toán khoản này</h4>
+        <p className="text-[11px] text-slate-400">Còn phải trả {formatMoney(due.payableAmount)}. Chủ nhà sẽ kiểm tra và xác nhận khoản bạn báo.</p>
       </div>
 
       <div>
-        <div className="mb-1 text-xs font-bold text-[#102A43]">Hình thức thanh toán *</div>
+        <div className="mb-1 text-xs font-bold text-slate-900">Hình thức thanh toán *</div>
         <div className="grid grid-cols-2 gap-2">
           {(["BankTransfer", "Cash"] as const).map((m) => (
             <Choice key={m} checked={form.method === m} onSelect={() => edit("method", m)} title={METHOD_LABELS[m]}
@@ -916,7 +925,7 @@ function ReportPaymentForm({
       </div>
 
       <div>
-        <div className="mb-1 text-xs font-bold text-[#102A43]">Số tiền *</div>
+        <div className="mb-1 text-xs font-bold text-slate-900">Số tiền *</div>
         <div className="grid grid-cols-2 gap-2">
           <Choice checked={form.option === "full"} onSelect={() => edit("option", "full")} title="Trả toàn bộ" hint={formatMoney(due.payableAmount)} />
           <Choice checked={form.option === "partial"} onSelect={() => edit("option", "partial")} title="Trả một phần" hint="Trả trước một phần, phần còn lại trả sau" />
@@ -932,17 +941,17 @@ function ReportPaymentForm({
       </div>
 
       {transfer ? (
-        <div className="space-y-3 rounded-xl bg-[#F4F8F6] p-3">
+        <div className="space-y-3 rounded-lg bg-slate-50 p-3">
           {account?.configured ? (
             <div className="space-y-1.5 rounded-lg bg-white p-3 text-xs">
-              <div className="text-[11px] font-bold uppercase text-[#60758A]">Tài khoản nhận tiền</div>
-              <div className="flex justify-between gap-2"><span className="text-[#60758A]">Ngân hàng</span><b className="text-[#102A43]">{account.bankName}</b></div>
+              <div className="text-[11px] font-bold uppercase text-slate-500">Tài khoản nhận tiền</div>
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Ngân hàng</span><b className="text-slate-900">{account.bankName}</b></div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#60758A]">Số tài khoản</span>
-                <span className="flex items-center gap-2"><b className="font-mono text-sm text-[#102A43]">{account.accountNumber}</b><CopyButton what="number" text={account.accountNumber ?? ""} /></span>
+                <span className="text-slate-500">Số tài khoản</span>
+                <span className="flex items-center gap-2"><b className="font-mono text-sm text-slate-900">{account.accountNumber}</b><CopyButton what="number" text={account.accountNumber ?? ""} /></span>
               </div>
-              <div className="flex justify-between gap-2"><span className="text-[#60758A]">Chủ tài khoản</span><b className="text-[#102A43]">{account.accountHolder}</b></div>
-              {account.note && <p className="pt-1 text-[11px] text-[#60758A]">{account.note}</p>}
+              <div className="flex justify-between gap-2"><span className="text-slate-500">Chủ tài khoản</span><b className="text-slate-900">{account.accountHolder}</b></div>
+              {account.note && <p className="pt-1 text-[11px] text-slate-500">{account.note}</p>}
             </div>
           ) : (
             <p className="rounded-lg bg-white p-3 text-[11px] text-amber-800">
@@ -950,19 +959,19 @@ function ReportPaymentForm({
             </p>
           )}
           <div>
-            <div className="text-[11px] font-bold uppercase text-[#60758A]">Nội dung chuyển khoản</div>
+            <div className="text-[11px] font-bold uppercase text-slate-500">Nội dung chuyển khoản</div>
             <div className="mt-1 flex items-center gap-2">
-              <code className="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-[#102A43]">{due.transferNote}</code>
+              <code className="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-slate-900">{due.transferNote}</code>
               <CopyButton what="note" text={due.transferNote} />
             </div>
-            <p className="mt-1 text-[11px] text-[#8C9BA8]">Ghi đúng nội dung này khi chuyển khoản để chủ nhà đối chiếu nhanh.</p>
+            <p className="mt-1 text-[11px] text-slate-400">Ghi đúng nội dung này khi chuyển khoản để chủ nhà đối chiếu nhanh.</p>
           </div>
           <Field label="Mã giao dịch ngân hàng *" error={errors.referenceCode}>
             <input value={form.referenceCode} maxLength={100} placeholder="Mã trên biên lai, ví dụ FT26293ABC12" onChange={(e) => edit("referenceCode", e.target.value)} className={inputClass} />
           </Field>
         </div>
       ) : (
-        <p className="rounded-xl bg-[#F4F8F6] p-3 text-[11px] text-[#60758A]">
+        <p className="rounded-lg bg-slate-50 p-3 text-[11px] text-slate-500">
           Đưa tiền mặt trực tiếp cho chủ nhà rồi gửi báo này. Khoản sẽ được tính khi chủ nhà xác nhận đã nhận tiền.
         </p>
       )}
@@ -977,14 +986,14 @@ function ReportPaymentForm({
             type="file"
             accept="image/jpeg,image/png,application/pdf"
             onChange={(e) => edit("evidence", e.target.files?.[0] ?? null)}
-            className="w-full text-[11px] text-[#60758A] file:mr-2 file:rounded-lg file:border-0 file:bg-[#E8F7F0] file:px-3 file:py-1.5 file:text-[11px] file:font-bold file:text-[#18B878]"
+            className="w-full text-[11px] text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-[11px] file:font-bold file:text-blue-700"
           />
         </Field>
       </div>
-      <p className="text-[11px] text-[#8C9BA8]">Để trống thời điểm thì lấy thời điểm hiện tại. Biên lai: JPG, PNG hoặc PDF, tối đa 5 MB.</p>
+      <p className="text-[11px] text-slate-400">Để trống thời điểm thì lấy thời điểm hiện tại. Biên lai: JPG, PNG hoặc PDF, tối đa 5 MB.</p>
 
       <div className="flex justify-end">
-        <button type="submit" disabled={busy} className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60">
+        <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
           {busy ? "Đang gửi..." : "Gửi báo thanh toán"}
         </button>
       </div>
@@ -996,10 +1005,10 @@ function RejectDialog({ payment, busy, onCancel, onSubmit }: { payment: PaymentR
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/30 p-4" onClick={(e) => e.stopPropagation()}>
-      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-        <h3 className="text-lg font-bold text-[#102A43]">Từ chối thanh toán {formatMoney(payment.amount)}</h3>
-        <p className="mt-1 text-xs text-[#60758A]">Khoản phải trả không thay đổi. Cư dân sẽ nhận thông báo kèm lý do.</p>
+    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-slate-900/40 p-4" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <h3 className="text-lg font-bold text-slate-900">Từ chối thanh toán {formatMoney(payment.amount)}</h3>
+        <p className="mt-1 text-xs text-slate-500">Khoản phải trả không thay đổi. Cư dân sẽ nhận thông báo kèm lý do.</p>
         <textarea
           rows={3}
           maxLength={300}
@@ -1013,7 +1022,7 @@ function RejectDialog({ payment, busy, onCancel, onSubmit }: { payment: PaymentR
         />
         {error && <p className="mt-1 text-[11px] font-semibold text-red-600">{error}</p>}
         <div className="mt-4 flex justify-end gap-3">
-          <button type="button" onClick={onCancel} className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Hủy</button>
+          <button type="button" onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">Hủy</button>
           <button
             type="button"
             disabled={busy}
@@ -1022,7 +1031,7 @@ function RejectDialog({ payment, busy, onCancel, onSubmit }: { payment: PaymentR
               setError(invalid);
               if (!invalid) onSubmit(reason);
             }}
-            className="rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
+            className="rounded-lg bg-red-600 px-5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
           >
             Từ chối
           </button>
@@ -1053,13 +1062,13 @@ function AccountsTab({ authFetch, onSaved, onError }: { authFetch: AuthFetch; on
   }, [load]);
 
   if (error) return <ErrorBox text={error} onRetry={() => void load()} />;
-  if (accounts === null) return <p className="p-8 text-center text-sm text-[#60758A]">Đang tải...</p>;
+  if (accounts === null) return <p className="p-8 text-center text-sm text-slate-500">Đang tải...</p>;
   if (accounts.length === 0) {
-    return <p className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">{MSG01} Bạn chưa có nhà trọ nào đang hoạt động.</p>;
+    return <p className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-900">{MSG01} Bạn chưa có nhà trọ nào đang hoạt động.</p>;
   }
   return (
     <div className="space-y-4">
-      <p className="text-xs text-[#60758A]">
+      <p className="text-xs text-slate-500">
         Cư dân sẽ thấy tài khoản này khi chọn chuyển khoản, và trong các thông báo nhắc thanh toán. Hệ thống không trừ tiền tự động; bạn vẫn xác nhận từng khoản đã nhận.
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -1121,9 +1130,9 @@ function AccountCard({
   };
 
   return (
-    <div className="rounded-2xl border border-[#E1E9E6] bg-white p-4">
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-sm font-bold text-[#102A43]">{account.miniHouseName}</h4>
+        <h4 className="text-sm font-bold text-slate-900">{account.miniHouseName}</h4>
         <Badge className={account.configured ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}>
           {account.configured ? "Đã cài đặt" : "Chưa có tài khoản"}
         </Badge>
@@ -1134,10 +1143,10 @@ function AccountCard({
           <Line label="Ngân hàng" value={account.bankName ?? ""} />
           <Line label="Số tài khoản" value={account.accountNumber ?? ""} bold />
           <Line label="Chủ tài khoản" value={account.accountHolder ?? ""} />
-          {account.note && <p className="pt-1 text-[11px] text-[#60758A]">{account.note}</p>}
-          <p className="pt-1 text-[11px] text-[#8C9BA8]">Cập nhật lúc {formatDateTime(account.updatedAt)}</p>
+          {account.note && <p className="pt-1 text-[11px] text-slate-500">{account.note}</p>}
+          <p className="pt-1 text-[11px] text-slate-400">Cập nhật lúc {formatDateTime(account.updatedAt)}</p>
           <div className="flex justify-end pt-2">
-            <button type="button" onClick={() => setEditing(true)} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+            <button type="button" onClick={() => setEditing(true)} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-900 hover:bg-slate-50">
               Sửa
             </button>
           </div>
@@ -1155,17 +1164,17 @@ function AccountCard({
           <Field label="Chủ tài khoản *" error={errors.accountHolder}>
             <input value={form.accountHolder} maxLength={100} placeholder="NGUYEN VAN A" onChange={(e) => edit("accountHolder", e.target.value)} className={inputClass} />
           </Field>
-          {form.accountHolder.trim() && <p className="-mt-2 text-[11px] text-[#8C9BA8]">Sẽ lưu là: {toAccountHolder(form.accountHolder)}</p>}
+          {form.accountHolder.trim() && <p className="-mt-2 text-[11px] text-slate-400">Sẽ lưu là: {toAccountHolder(form.accountHolder)}</p>}
           <Field label="Ghi chú cho cư dân" error={errors.note}>
             <input value={form.note} maxLength={200} placeholder="Ví dụ: chi nhánh Cần Thơ" onChange={(e) => edit("note", e.target.value)} className={inputClass} />
           </Field>
           <div className="flex justify-end gap-2">
             {account.configured && (
-              <button type="button" onClick={() => { setForm(initial); setErrors({}); setEditing(false); }} className="rounded-lg border border-[#D5E5DD] px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+              <button type="button" onClick={() => { setForm(initial); setErrors({}); setEditing(false); }} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-50">
                 Hủy
               </button>
             )}
-            <button type="submit" disabled={busy} className="rounded-lg bg-[#18B878] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60">
+            <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
               {busy ? "Đang lưu..." : "Lưu"}
             </button>
           </div>
@@ -1177,15 +1186,88 @@ function AccountCard({
 
 // ------------------------------------------------------------------ owner: dues of a new period
 
+/** "2026-10" moved by `months` (e.g. -12 … +1). */
+function shiftPeriod(period: string, months: number): string {
+  const [year, month] = period.split("-").map(Number);
+  const date = new Date(year, month - 1 + months, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Vietnamese month picker ("Tháng 01 … Tháng 12" + year) instead of the browser's month input, whose labels follow the
+ * browser language. `allowEmpty` adds "Tất cả các kỳ" (value ""); `min` / `max` (yyyy-MM) limit the choice.
+ */
+function MonthPicker({ value, onChange, allowEmpty = false, min, max }: {
+  value: string;
+  onChange: (period: string) => void;
+  allowEmpty?: boolean;
+  min?: string;
+  max?: string;
+}) {
+  const now = currentPeriod();
+  const first = min ?? shiftPeriod(now, -36);
+  const last = max ?? shiftPeriod(now, 12);
+  const years: number[] = [];
+  for (let y = Number(last.slice(0, 4)); y >= Number(first.slice(0, 4)); y--) years.push(y);
+  const [year, month] = value ? value.split("-") : [now.slice(0, 4), ""];
+  const inRange = (y: string, m: string) => `${y}-${m}` >= first && `${y}-${m}` <= last;
+  const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+
+  const pick = (y: string, m: string) => {
+    if (!m) return onChange("");
+    // Keep the choice inside the allowed range when only the year changes.
+    const clamped = inRange(y, m) ? `${y}-${m}` : `${y}-${m}` < first ? first : last;
+    onChange(clamped);
+  };
+
+  return (
+    <div className="mt-1 flex gap-2">
+      <select aria-label="Tháng" value={month} onChange={(e) => pick(year, e.target.value)} className={inputClass}>
+        {allowEmpty && <option value="">Tất cả các kỳ</option>}
+        {months.map((m) => (
+          <option key={m} value={m} disabled={!inRange(year, m)}>Tháng {m}</option>
+        ))}
+      </select>
+      <select aria-label="Năm" value={year} disabled={allowEmpty && !month} onChange={(e) => pick(e.target.value, month || "01")} className={`${inputClass} w-28`}>
+        {years.map((y) => (
+          <option key={y} value={String(y)}>Năm {y}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFetch; onClose: () => void; onDone: (result: GenerateDuesResult) => void }) {
-  const [period, setPeriod] = useState(currentPeriod());
+  const thisMonth = currentPeriod();
+  const nextMonth = shiftPeriod(thisMonth, 1);
+  const minPeriod = shiftPeriod(thisMonth, -12);
+  const [period, setPeriodState] = useState(thisMonth);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenerateDuesResult | null>(null);
+  const [pastConfirmed, setPastConfirmed] = useState(false);
+  const isPast = period < thisMonth;
+
+  const setPeriod = (value: string) => {
+    setPeriodState(value);
+    setError(null);
+    setPastConfirmed(false);
+  };
+
+  /** Same rules as GenerateDuesHandler, so most mistakes are caught before calling the API. */
+  const validate = (): string | null => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return "Vui lòng chọn kỳ thu.";
+    if (period < minPeriod || period > nextMonth) {
+      return `Chỉ tạo được khoản thu từ kỳ ${formatPeriod(minPeriod)} đến kỳ ${formatPeriod(nextMonth)}.`;
+    }
+    if (isPast && !pastConfirmed) return "Kỳ này đã qua. Vui lòng tích xác nhận bên dưới nếu vẫn muốn tạo khoản thu.";
+    return null;
+  };
 
   const run = async () => {
-    if (!/^\d{4}-\d{2}$/.test(period)) {
-      setError("Vui lòng chọn kỳ thu.");
+    const invalid = validate();
+    if (invalid) {
+      setError(invalid);
       return;
     }
     setBusy(true);
@@ -1202,33 +1284,80 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold text-[#102A43]">Tạo khoản thu kỳ mới</h3>
-        <p className="mt-1 text-xs text-[#60758A]">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-lg font-bold text-slate-900">Tạo khoản thu kỳ mới</h3>
+        <p className="mt-1 text-xs text-slate-500">
           Mỗi hợp đồng đang hiệu lực sẽ có một khoản thu gồm tiền thuê và hóa đơn điện nước đã phát hành của kỳ. Hạn thanh toán là ngày
           thanh toán trong hợp đồng của tháng kế tiếp. Hợp đồng đã có khoản thu của kỳ sẽ được bỏ qua. Cư dân sẽ nhận thông báo.
         </p>
 
         {!result ? (
           <>
-            <label className="mt-4 block text-xs font-bold text-[#102A43]">
-              Kỳ thu *
-              <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className={`mt-1 ${inputClass}`} />
-            </label>
-            {error && <p className="mt-2 text-[11px] font-semibold text-red-600">{error}</p>}
+            <div className="mt-4 text-xs font-bold text-slate-900">Kỳ thu *</div>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              {[
+                { value: thisMonth, title: "Tháng này" },
+                { value: nextMonth, title: "Tháng sau" },
+              ].map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => setPeriod(o.value)}
+                  className={`rounded-lg border p-3 text-left transition-all ${period === o.value ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-slate-300 hover:bg-slate-50"}`}
+                >
+                  <div className="text-xs font-bold text-slate-900">{o.title}</div>
+                  <div className="text-[11px] text-slate-500">Tháng {formatPeriod(o.value)}</div>
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 text-[11px] font-semibold text-slate-500">Hoặc chọn kỳ khác</div>
+            <MonthPicker value={period} onChange={setPeriod} min={minPeriod} max={nextMonth} />
+            <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+              Sẽ tạo khoản thu <b className="text-slate-900">tháng {formatPeriod(period)}</b>, hạn thanh toán trong tháng{" "}
+              <b className="text-slate-900">{formatPeriod(shiftPeriod(period, 1))}</b> (theo ngày thanh toán của từng hợp đồng).
+            </p>
+            {isPast && (
+              <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                <p>
+                  <b>Kỳ {formatPeriod(period)} đã qua.</b> Nếu hạn thanh toán đã qua, khoản thu sẽ được ghi nhận <b>quá hạn ngay</b> và cư dân
+                  nhận thông báo quá hạn. Chỉ nên tạo để bổ sung khoản thu còn thiếu.
+                </p>
+                <label className="mt-2 flex items-center gap-2 font-semibold">
+                  <input type="checkbox" checked={pastConfirmed} onChange={(e) => { setPastConfirmed(e.target.checked); setError(null); }} />
+                  Tôi hiểu, vẫn tạo khoản thu kỳ này
+                </label>
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="mt-5 flex justify-end gap-3">
-              <button type="button" onClick={onClose} className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Hủy</button>
-              <button type="button" disabled={busy} onClick={() => void run()} className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60">
+              <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">Hủy</button>
+              <button type="button" disabled={busy || (isPast && !pastConfirmed)} onClick={() => void run()} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
                 {busy ? "Đang tạo..." : "Tạo khoản thu"}
               </button>
             </div>
           </>
         ) : (
           <div className="mt-4 space-y-3 text-xs">
-            <p className="font-bold text-[#102A43]">Đã tạo {result.createdCount} khoản thu cho kỳ {formatPeriod(result.periodMonth)}.</p>
+            <p className="flex items-center gap-2 font-bold text-slate-900">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              Đã tạo {result.createdCount} khoản thu cho kỳ {formatPeriod(result.periodMonth)}.
+            </p>
+            {result.warnings.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+                <div className="mb-1 font-bold">Cần lưu ý ({result.warnings.length})</div>
+                <ul className="list-disc space-y-0.5 pl-4">
+                  {result.warnings.map((w) => <li key={w}>{w}</li>)}
+                </ul>
+              </div>
+            )}
             {result.created.length > 0 && (
-              <ul className="divide-y divide-[#F0F4F2] rounded-xl border border-[#E1E9E6]">
+              <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
                 {result.created.map((d) => (
                   <li key={d.id} className="flex justify-between px-3 py-2">
                     <span>{d.roomCode} · {d.miniHouseName} · {d.residentName}</span>
@@ -1239,8 +1368,8 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
             )}
             {result.skipped.length > 0 && (
               <div>
-                <div className="mb-1 font-bold text-[#60758A]">Bỏ qua {result.skipped.length} hợp đồng</div>
-                <ul className="space-y-1 text-[#60758A]">
+                <div className="mb-1 font-bold text-slate-500">Bỏ qua {result.skipped.length} hợp đồng</div>
+                <ul className="space-y-1 text-slate-500">
                   {result.skipped.map((s) => (
                     <li key={s.contractNo}>{s.roomCode} · {s.miniHouseName} (HĐ {s.contractNo}): {s.reason}</li>
                   ))}
@@ -1248,7 +1377,7 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
               </div>
             )}
             <div className="flex justify-end">
-              <button type="button" onClick={onClose} className="rounded-xl bg-[#18B878] px-5 py-2 font-bold text-white hover:bg-[#15a26a]">Xong</button>
+              <button type="button" onClick={onClose} className="rounded-lg bg-blue-600 px-5 py-2 font-semibold text-white hover:bg-blue-700">Xong</button>
             </div>
           </div>
         )}
@@ -1260,11 +1389,11 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
 // ------------------------------------------------------------------ small UI pieces
 
 function Kpi({ label, value, tone }: { label: string; value: string; tone?: "green" | "amber" | "red" }) {
-  const color = tone === "green" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : tone === "red" ? "text-red-700" : "text-[#102A43]";
+  const color = tone === "green" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : tone === "red" ? "text-rose-700" : "text-slate-900";
   return (
-    <div className="rounded-2xl border border-[#E1E9E6] bg-white p-4">
-      <div className="text-[11px] font-bold uppercase text-[#60758A]">{label}</div>
-      <div className={`mt-1 text-lg font-bold ${color}`}>{value}</div>
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className={`mt-1.5 text-xl font-bold ${color}`}>{value}</p>
     </div>
   );
 }
@@ -1276,21 +1405,21 @@ function Choice({ checked, onSelect, title, hint }: { checked: boolean; onSelect
       role="radio"
       aria-checked={checked}
       onClick={onSelect}
-      className={`rounded-xl border p-3 text-left transition-all ${checked ? "border-[#18B878] bg-[#E8F7F0] ring-1 ring-[#18B878]" : "border-[#D5E5DD] hover:bg-[#F4F8F6]"}`}
+      className={`rounded-lg border p-3 text-left transition-all ${checked ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-slate-300 hover:bg-slate-50"}`}
     >
-      <div className="text-xs font-bold text-[#102A43]">{title}</div>
-      <div className="mt-0.5 text-[11px] text-[#60758A]">{hint}</div>
+      <div className="text-xs font-bold text-slate-900">{title}</div>
+      <div className="mt-0.5 text-[11px] text-slate-500">{hint}</div>
     </button>
   );
 }
 
 function Badge({ className, children }: { className: string; children: React.ReactNode }) {
-  return <span className={`inline-block rounded-lg px-2 py-1 text-[10px] font-bold ${className}`}>{children}</span>;
+  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${className}`}>{children}</span>;
 }
 
 function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
-    <div className={`flex justify-between py-0.5 ${bold ? "font-bold text-[#102A43]" : "text-[#60758A]"}`}>
+    <div className={`flex justify-between py-0.5 ${bold ? "font-bold text-slate-900" : "text-slate-500"}`}>
       <span>{label}</span>
       <span>{value}</span>
     </div>
@@ -1299,7 +1428,7 @@ function Line({ label, value, bold }: { label: string; value: string; bold?: boo
 
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
-    <label className="block text-xs font-bold text-[#102A43]">
+    <label className="block text-xs font-bold text-slate-900">
       {label}
       <div className="mt-1">{children}</div>
       {error && <span className="mt-1 block text-[11px] font-semibold text-red-600">{error}</span>}
@@ -1309,9 +1438,9 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 
 function ErrorBox({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
-    <div className="rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center">
-      <p className="text-sm text-[#60758A]">{text}</p>
-      <button type="button" onClick={onRetry} className="mt-4 rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white">Thử lại</button>
+    <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+      <p className="text-sm text-slate-500">{text}</p>
+      <button type="button" onClick={onRetry} className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white">Thử lại</button>
     </div>
   );
 }

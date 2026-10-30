@@ -69,7 +69,12 @@ public sealed record PaymentResponse(
     string? ReceiptNo); // receipt of a confirmed payment, e.g. "PT-20261027-1A2B3C4D"; null otherwise
 
 /// <summary>Result of generating the dues of a billing period.</summary>
-public sealed record GenerateDuesResponse(string PeriodMonth, int CreatedCount, IReadOnlyList<DueResponse> Created, IReadOnlyList<SkippedDueResponse> Skipped);
+public sealed record GenerateDuesResponse(
+    string PeriodMonth,
+    int CreatedCount,
+    IReadOnlyList<DueResponse> Created,
+    IReadOnlyList<SkippedDueResponse> Skipped,
+    IReadOnlyList<string> Warnings);     // created but worth checking: no utility invoice yet, due date already passed
 
 /// <summary>A contract that did not get a due, and why.</summary>
 public sealed record SkippedDueResponse(string ContractNo, string RoomCode, string MiniHouseName, string Reason);

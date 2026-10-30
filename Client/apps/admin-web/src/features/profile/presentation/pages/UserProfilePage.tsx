@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, CheckCircle2, KeyRound, Pencil } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
@@ -23,7 +24,7 @@ import { profileApi, ProfileApiError } from "../../data/datasources/profileApi";
 type Toast = { kind: "success" | "error"; text: string };
 
 const inputClass =
-  "mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none";
+  "mt-1 w-full rounded-lg border p-2.5 text-xs text-slate-900 focus:outline-none";
 
 function errorText(error: unknown): string {
   return error instanceof ProfileApiError ? error.message : "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
@@ -177,13 +178,13 @@ export function UserProfilePage() {
 
   if (loadError) {
     return (
-      <section className="mx-auto my-12 max-w-xl rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center shadow-sm">
-        <h2 className="text-lg font-bold text-[#102A43]">Không tải được hồ sơ</h2>
-        <p className="mt-2 text-sm text-[#60758A]">{loadError}</p>
+      <section className="mx-auto my-12 max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <h2 className="text-lg font-bold text-slate-900">Không tải được hồ sơ</h2>
+        <p className="mt-2 text-sm text-slate-500">{loadError}</p>
         <button
           type="button"
           onClick={() => void load()}
-          className="mt-5 rounded-xl bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#15a26a]"
+          className="mt-5 rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
         >
           Thử lại
         </button>
@@ -192,7 +193,7 @@ export function UserProfilePage() {
   }
 
   if (!profile) {
-    return <div className="p-8 text-center text-sm text-[#60758A]">Đang tải hồ sơ...</div>;
+    return <div className="p-8 text-center text-sm text-slate-500">Đang tải hồ sơ...</div>;
   }
 
   const initials = profile.displayName
@@ -205,55 +206,49 @@ export function UserProfilePage() {
   return (
     <div className="space-y-6">
       {toast && (
-        <div
-          role="status"
-          className={`fixed right-6 top-6 z-[60] rounded-xl px-4 py-3 text-xs font-bold shadow-lg ${
-            toast.kind === "success" ? "bg-[#18B878] text-white" : "bg-red-600 text-white"
-          }`}
-        >
+        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+          {toast.kind === "success"
+            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
           {toast.text}
         </div>
       )}
 
-      {/* Top Banner */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-            <span>Tài khoản & Hồ sơ</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Hồ sơ cá nhân</h1>
-          <p className="mt-1 text-sm text-[#60758A]">Thông tin tài khoản, ảnh đại diện và thông tin liên hệ của bạn.</p>
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Hồ sơ cá nhân</h1>
+          <p className="mt-1 text-sm text-slate-500">Thông tin tài khoản, ảnh đại diện và thông tin liên hệ của bạn.</p>
         </div>
 
         <div className="flex items-center gap-3">
           <Link
             to="/account/password"
-            className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] transition-all hover:bg-[#F4F8F6]"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Đổi mật khẩu
+            <KeyRound className="h-4 w-4" aria-hidden="true" /> Đổi mật khẩu
           </Link>
           <button
             type="button"
             onClick={openEdit}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#18B878] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#15a26a]"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
           >
-            Chỉnh sửa hồ sơ
+            <Pencil className="h-4 w-4" aria-hidden="true" /> Chỉnh sửa hồ sơ
           </button>
         </div>
-      </div>
+      </header>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Avatar card (UC-09) */}
-        <div className="space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 text-center shadow-sm lg:col-span-4">
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm lg:col-span-4">
           <div className="relative mx-auto h-28 w-28">
             {avatarSrc ? (
               <img
                 src={avatarSrc}
                 alt={profile.displayName}
-                className="h-28 w-28 rounded-3xl border-4 border-[#DDF5EA] object-cover shadow-md"
+                className="h-28 w-28 rounded-2xl border-4 border-blue-50 object-cover shadow-md"
               />
             ) : (
-              <div className="flex h-28 w-28 items-center justify-center rounded-3xl border-4 border-[#DDF5EA] bg-[#EEF7F2] text-3xl font-bold text-[#126B57] shadow-md">
+              <div className="flex h-28 w-28 items-center justify-center rounded-2xl border-4 border-blue-50 bg-blue-50 text-3xl font-bold text-blue-700 shadow-md">
                 {initials || "?"}
               </div>
             )}
@@ -264,24 +259,24 @@ export function UserProfilePage() {
             type="button"
             disabled={uploadingAvatar}
             onClick={() => avatarInput.current?.click()}
-            className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6] disabled:opacity-60"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50 disabled:opacity-60"
           >
             {uploadingAvatar ? "Đang tải lên..." : "Đổi ảnh đại diện"}
           </button>
-          <p className="text-[11px] text-[#8C9BA8]">{AVATAR_RULE.label}</p>
+          <p className="text-[11px] text-slate-400">{AVATAR_RULE.label}</p>
 
           <div>
-            <h2 className="text-xl font-bold text-[#102A43]">{profile.displayName}</h2>
-            <p className="mt-0.5 text-xs text-[#60758A]">{profile.email}</p>
-            <span className="mt-2 inline-block rounded-full bg-[#DDF5EA] px-3 py-1 text-xs font-bold text-[#126B57]">
+            <h2 className="text-xl font-bold text-slate-900">{profile.displayName}</h2>
+            <p className="mt-0.5 text-xs text-slate-500">{profile.email}</p>
+            <span className="mt-2 inline-block rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
               Vai trò: {profile.role}
             </span>
           </div>
         </div>
 
         {/* Personal information (UC-07) */}
-        <div className="space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm lg:col-span-8">
-          <h3 className="border-b border-[#E1E9E6] pb-4 text-base font-bold text-[#102A43]">Thông tin cá nhân</h3>
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-8">
+          <h3 className="border-b border-slate-200 pb-4 text-base font-bold text-slate-900">Thông tin cá nhân</h3>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Info label="Tên hiển thị" value={profile.displayName} />
             <Info label="Email" value={profile.email} />
@@ -297,9 +292,9 @@ export function UserProfilePage() {
 
       {/* Edit Profile Modal (UC-08) */}
       {editOpen && form && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-[#102A43]">Chỉnh sửa thông tin cá nhân</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-slate-900">Chỉnh sửa thông tin cá nhân</h3>
 
             <form onSubmit={saveProfile} noValidate className="mt-4 space-y-3">
               <Field label="Tên hiển thị *" error={fieldErrors.displayName}>
@@ -308,7 +303,7 @@ export function UserProfilePage() {
                   maxLength={PROFILE_RULES.name.max}
                   value={form.displayName}
                   onChange={(e) => edit("displayName", e.target.value)}
-                  className={`${inputClass} ${fieldErrors.displayName ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
+                  className={`${inputClass} ${fieldErrors.displayName ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
                 />
               </Field>
               <Field label="Số điện thoại" error={fieldErrors.phone}>
@@ -318,7 +313,7 @@ export function UserProfilePage() {
                   placeholder="0901234567"
                   value={form.phone}
                   onChange={(e) => edit("phone", e.target.value)}
-                  className={`${inputClass} ${fieldErrors.phone ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
+                  className={`${inputClass} ${fieldErrors.phone ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
                 />
               </Field>
               <div className="grid grid-cols-2 gap-3">
@@ -329,14 +324,14 @@ export function UserProfilePage() {
                     min={isoDateYearsAgo(PROFILE_RULES.age.max)}
                     max={isoDateYearsAgo(PROFILE_RULES.age.min)}
                     onChange={(e) => edit("dateOfBirth", e.target.value)}
-                    className={`${inputClass} ${fieldErrors.dateOfBirth ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
+                    className={`${inputClass} ${fieldErrors.dateOfBirth ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
                   />
                 </Field>
                 <Field label="Giới tính" error={fieldErrors.gender}>
                   <select
                     value={form.gender}
                     onChange={(e) => edit("gender", e.target.value as Gender | "")}
-                    className={`${inputClass} border-[#D5E5DD] focus:border-[#18B878]`}
+                    className={`${inputClass} border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100`}
                   >
                     <option value="">—</option>
                     {(Object.keys(GENDER_LABELS) as Gender[]).map((g) => (
@@ -354,23 +349,23 @@ export function UserProfilePage() {
                   value={form.address}
                   placeholder="Ví dụ: Số 12, đường Nguyễn Văn Cừ, phường An Hòa, quận Ninh Kiều, TP. Cần Thơ"
                   onChange={(e) => edit("address", e.target.value)}
-                  className={`${inputClass} ${fieldErrors.address ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]"}`}
+                  className={`${inputClass} ${fieldErrors.address ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
                 />
               </Field>
-              <p className="-mt-2 text-[11px] text-[#8C9BA8]">Ghi đúng như mục “Nơi thường trú” trên căn cước công dân.</p>
+              <p className="-mt-2 text-[11px] text-slate-400">Ghi đúng như mục “Nơi thường trú” trên căn cước công dân.</p>
 
-              <div className="flex justify-end gap-3 border-t border-[#E1E9E6] pt-3">
+              <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
                 <button
                   type="button"
                   onClick={closeEdit}
-                  className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+                  className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
                 >
                   {saving ? "Đang lưu..." : "Lưu thay đổi"}
                 </button>
@@ -385,9 +380,9 @@ export function UserProfilePage() {
 
 function Info({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
-      <dt className="text-[11px] font-bold uppercase text-[#60758A]">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium text-[#102A43]">{value}</dd>
+    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+      <dt className="text-[11px] font-bold uppercase text-slate-500">{label}</dt>
+      <dd className="mt-1 break-words text-sm font-medium text-slate-900">{value}</dd>
     </div>
   );
 }
@@ -395,7 +390,7 @@ function Info({ label, value }: { label: string; value: string }) {
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-xs font-bold text-[#102A43]">{label}</span>
+      <span className="text-xs font-bold text-slate-900">{label}</span>
       {children}
       {error && <span className="mt-1 block text-[11px] font-semibold text-red-600">{error}</span>}
     </label>
@@ -451,17 +446,17 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
   };
 
   return (
-    <div className="space-y-5 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
-      <div className="border-b border-[#E1E9E6] pb-4">
-        <h3 className="text-base font-bold text-[#102A43]">Giấy tờ định danh</h3>
-        <p className="text-xs text-[#60758A]">
+    <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="border-b border-slate-200 pb-4">
+        <h3 className="text-base font-bold text-slate-900">Giấy tờ định danh</h3>
+        <p className="text-xs text-slate-500">
           Dùng để xác minh hợp đồng thuê. Tệp được lưu riêng tư, chỉ bạn và chủ trọ đang quản lý bạn xem được. Đã tải{" "}
           {documents?.length ?? 0}/{PROFILE_RULES.maxIdentityDocuments} giấy tờ.
         </p>
       </div>
 
       {docType === "IdCard" && hasIdCard && (
-        <p className={`rounded-xl px-3 py-2 text-[11px] ${pendingIdCard ? "bg-amber-50 text-amber-800" : "bg-[#F4F8F6] text-[#60758A]"}`}>
+        <p className={`rounded-lg px-3 py-2 text-[11px] ${pendingIdCard ? "bg-amber-50 text-amber-800" : "bg-slate-50 text-slate-500"}`}>
           {pendingIdCard
             ? "CCCD mới của bạn đang chờ chủ trọ xác minh. Bạn sẽ nhận thông báo khi có kết quả."
             : "Bạn đã có CCCD. CCCD tải lên từ lần thứ 2 sẽ được gửi cho chủ trọ xác minh trước khi sử dụng."}
@@ -470,11 +465,11 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
 
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="block">
-          <span className="text-xs font-bold text-[#102A43]">Loại giấy tờ</span>
+          <span className="text-xs font-bold text-slate-900">Loại giấy tờ</span>
           <select
             value={docType}
             onChange={(e) => setDocType(e.target.value as IdentityDocType)}
-            className={`${inputClass} border-[#D5E5DD]`}
+            className={`${inputClass} border-slate-300`}
           >
             {(Object.keys(DOC_TYPE_LABELS) as IdentityDocType[]).map((t) => (
               <option key={t} value={t}>
@@ -484,19 +479,19 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
           </select>
         </label>
         <label className="block flex-1">
-          <span className="text-xs font-bold text-[#102A43]">Tệp ({IDENTITY_DOC_RULE.label})</span>
+          <span className="text-xs font-bold text-slate-900">Tệp ({IDENTITY_DOC_RULE.label})</span>
           <input
             ref={fileInput}
             type="file"
             accept={IDENTITY_DOC_RULE.types.join(",")}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="mt-1 block w-full text-xs text-[#60758A]"
+            className="mt-1 block w-full text-xs text-slate-500"
           />
         </label>
         <button
           type="submit"
           disabled={uploading || atLimit || blockedByReview}
-          className="rounded-xl bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+          className="rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
         >
           {uploading ? "Đang tải lên..." : atLimit ? "Đã đủ số lượng" : blockedByReview ? "Đang chờ xác minh" : "Tải lên"}
         </button>
@@ -504,16 +499,16 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
 
       {documents === null ? (
-        <p className="text-sm text-[#60758A]">Đang tải danh sách...</p>
+        <p className="text-sm text-slate-500">Đang tải danh sách...</p>
       ) : documents.length === 0 ? (
-        <p className="text-sm text-[#60758A]">Bạn chưa tải lên giấy tờ nào.</p>
+        <p className="text-sm text-slate-500">Bạn chưa tải lên giấy tờ nào.</p>
       ) : (
-        <ul className="divide-y divide-[#E1E9E6]">
+        <ul className="divide-y divide-slate-100">
           {documents.map((d) => (
             <li key={d.id} className="flex items-center justify-between py-3 text-sm">
               <div>
-                <p className="font-bold text-[#102A43]">{DOC_TYPE_LABELS[d.docType] ?? d.docType}</p>
-                <p className="text-[11px] text-[#8C9BA8]">
+                <p className="font-bold text-slate-900">{DOC_TYPE_LABELS[d.docType] ?? d.docType}</p>
+                <p className="text-[11px] text-slate-400">
                   <span
                     className={
                       d.requiresReview && d.status === "Uploaded"
@@ -534,7 +529,7 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
               <button
                 type="button"
                 onClick={() => profileApi.openIdentityDocument(authFetch, d.id).catch((e) => setError(errorText(e)))}
-                className="rounded-xl border border-[#D5E5DD] px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-50"
               >
                 Xem tệp
               </button>

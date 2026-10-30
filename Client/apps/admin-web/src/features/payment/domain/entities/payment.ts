@@ -97,6 +97,8 @@ export interface GenerateDuesResult {
   createdCount: number;
   created: Due[];
   skipped: SkippedDue[];
+  /** Created but worth checking: no utility invoice yet, due date already passed. */
+  warnings: string[];
 }
 
 /** Resident payment report: the full payable amount or a part of it, by bank transfer or cash. */
@@ -217,6 +219,8 @@ const FIELD_LABEL: Record<string, string> = {
 /** User-facing Vietnamese message for an API error code (and field for MSG02 / MSG03). */
 export function paymentErrorText(code: string, field: string | null, fallback: string): string {
   if (code === "MSG02") return field && FIELD_LABEL[field] ? `Vui lòng nhập ${FIELD_LABEL[field]}.` : "Vui lòng nhập đủ thông tin bắt buộc.";
+  // Generating dues explains the problem in Vietnamese (allowed range of periods), so that message is kept as is.
+  if (code === "MSG03" && field === "period" && fallback) return fallback;
   if (code === "MSG03") return (field && FIELD_TEXT[field]) || "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.";
   return ERROR_TEXT[code] ?? fallback;
 }

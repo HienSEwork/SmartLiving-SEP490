@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, CheckCircle2, Inbox as InboxIcon, Megaphone, Settings2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
@@ -41,7 +42,7 @@ function formatTime(value: string): string {
 }
 
 const tabClass = (active: boolean) =>
-  `rounded-xl px-4 py-2 text-xs font-bold transition-all ${active ? "bg-[#18B878] text-white shadow-sm" : "text-[#60758A] hover:bg-[#F4F8F6]"}`;
+  `flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${active ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`;
 
 /** FE-19 Notification Management: UC-88 view, UC-89 mark read, UC-90 preferences, UC-91 building announcement (owner). */
 export function NotificationCenterPage() {
@@ -57,34 +58,29 @@ export function NotificationCenterPage() {
   return (
     <div className="space-y-6">
       {toast && (
-        <div
-          role="status"
-          className={`fixed right-6 top-6 z-[60] rounded-xl px-4 py-3 text-xs font-bold shadow-lg ${
-            toast.kind === "success" ? "bg-[#18B878] text-white" : "bg-red-600 text-white"
-          }`}
-        >
+        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+          {toast.kind === "success"
+            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
           {toast.text}
         </div>
       )}
 
-      <div>
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-          <span>Trung tâm thông báo</span>
-        </div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Thông báo</h1>
-        <p className="mt-1 text-sm text-[#60758A]">Hóa đơn, thanh toán, bảo trì, hợp đồng và thông báo tòa nhà.</p>
-      </div>
+      <header>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Thông báo</h1>
+        <p className="mt-1 text-sm text-slate-500">Hóa đơn, thanh toán, bảo trì, hợp đồng và thông báo tòa nhà.</p>
+      </header>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#E1E9E6] pb-3">
-        <button type="button" className={tabClass(tab === "inbox")} onClick={() => setTab("inbox")}>
-          Hộp thư
+      <div role="tablist" aria-label="Thông báo" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
+        <button type="button" role="tab" aria-selected={tab === "inbox"} className={tabClass(tab === "inbox")} onClick={() => setTab("inbox")}>
+          <InboxIcon className="h-4 w-4" aria-hidden="true" /> Hộp thư
         </button>
-        <button type="button" className={tabClass(tab === "preferences")} onClick={() => setTab("preferences")}>
-          Cài đặt nhận thông báo
+        <button type="button" role="tab" aria-selected={tab === "preferences"} className={tabClass(tab === "preferences")} onClick={() => setTab("preferences")}>
+          <Settings2 className="h-4 w-4" aria-hidden="true" /> Cài đặt nhận thông báo
         </button>
         {user?.role === "OWNER" && (
-          <button type="button" className={tabClass(tab === "announce")} onClick={() => setTab("announce")}>
-            Đăng thông báo tòa nhà
+          <button type="button" role="tab" aria-selected={tab === "announce"} className={tabClass(tab === "announce")} onClick={() => setTab("announce")}>
+            <Megaphone className="h-4 w-4" aria-hidden="true" /> Đăng thông báo tòa nhà
           </button>
         )}
       </div>
@@ -182,9 +178,9 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
 
   if (loadError) {
     return (
-      <div className="rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center">
-        <p className="text-sm text-[#60758A]">{loadError}</p>
-        <button type="button" onClick={() => void load()} className="mt-4 rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white">
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+        <p className="text-sm text-slate-500">{loadError}</p>
+        <button type="button" onClick={() => void load()} className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white">
           Thử lại
         </button>
       </div>
@@ -198,7 +194,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as "ALL" | NotificationType)}
-            className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-2 text-xs font-bold text-[#102A43]"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
           >
             <option value="ALL">Tất cả loại ({items?.length ?? 0})</option>
             {NOTIFICATION_TYPES.map((t) => (
@@ -207,7 +203,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-2 text-xs font-semibold text-[#60758A]">
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
             <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
             Chỉ chưa đọc ({unreadCount})
           </label>
@@ -216,7 +212,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
           <button
             type="button"
             onClick={markAllRead}
-            className="rounded-xl border border-[#D5E5DD] bg-white px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
           >
             ✓ Đánh dấu tất cả đã đọc
           </button>
@@ -224,11 +220,11 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
       </div>
 
       {items === null ? (
-        <div className="p-8 text-center text-sm text-[#60758A]">Đang tải thông báo...</div>
+        <div className="p-8 text-center text-sm text-slate-500">Đang tải thông báo...</div>
       ) : filtered.length === 0 ? (
         // AC-02 (MSG01): no matching records
-        <div className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center">
-          <p className="text-sm font-semibold text-[#102A43]">Không có thông báo nào.</p>
+        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+          <p className="text-sm font-semibold text-slate-900">Không có thông báo nào.</p>
         </div>
       ) : (
         <>
@@ -240,8 +236,8 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
               tabIndex={0}
               onClick={() => openDetail(item)}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(item))}
-              className={`flex cursor-pointer items-start justify-between rounded-2xl border p-4 transition-all hover:border-[#18B878]/50 ${
-                item.isRead ? "border-[#E1E9E6] bg-white" : "border-emerald-200 bg-[#EEF7F2]/60 shadow-sm"
+              className={`flex cursor-pointer items-start justify-between rounded-2xl border p-4 transition-all hover:border-blue-600/50 ${
+                item.isRead ? "border-slate-200 bg-white" : "border-blue-200 bg-blue-50/60 shadow-sm"
               }`}
             >
               <div className="flex min-w-0 items-start gap-3">
@@ -250,11 +246,11 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-[#102A43]">{item.title}</h3>
-                    {!item.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-[#18B878]" aria-label="Chưa đọc" />}
+                    <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
+                    {!item.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" aria-label="Chưa đọc" />}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#60758A]">{item.content}</p>
-                  <span className="mt-2 inline-block text-[11px] text-[#8C9BA8]">{formatTime(item.createdAt)}</span>
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{item.content}</p>
+                  <span className="mt-2 inline-block text-[11px] text-slate-400">{formatTime(item.createdAt)}</span>
                 </div>
               </div>
               {!item.isRead && (
@@ -264,7 +260,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
                     e.stopPropagation();
                     void markRead(item);
                   }}
-                  className="ml-4 shrink-0 text-[11px] font-bold text-[#18B878] hover:underline"
+                  className="ml-4 shrink-0 text-[11px] font-bold text-blue-700 hover:underline"
                 >
                   Đánh dấu đã đọc
                 </button>
@@ -294,41 +290,41 @@ function NotificationDetail({ item, onClose }: { item: NotificationItem; onClose
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="notification-detail-title"
     >
-      <div className="w-full max-w-lg rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <span className={`rounded-lg px-2 py-1 text-[10px] font-bold ${TYPE_STYLES[item.type] ?? TYPE_STYLES.System}`}>
             {TYPE_LABELS[item.type] ?? item.type}
           </span>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="text-lg leading-none text-[#8C9BA8] hover:text-[#102A43]">
+          <button type="button" onClick={onClose} aria-label="Đóng" className="text-lg leading-none text-slate-400 hover:text-slate-900">
             ×
           </button>
         </div>
 
-        <h3 id="notification-detail-title" className="mt-3 text-lg font-bold text-[#102A43]">
+        <h3 id="notification-detail-title" className="mt-3 text-lg font-bold text-slate-900">
           {item.title}
         </h3>
-        <p className="mt-1 text-[11px] text-[#8C9BA8]">
+        <p className="mt-1 text-[11px] text-slate-400">
           {formatTime(item.createdAt)} ·{" "}
-          {item.isRead ? `Đã đọc${item.readAt ? ` lúc ${formatTime(item.readAt)}` : ""}` : <span className="font-bold text-[#18B878]">Chưa đọc</span>}
+          {item.isRead ? `Đã đọc${item.readAt ? ` lúc ${formatTime(item.readAt)}` : ""}` : <span className="font-bold text-blue-700">Chưa đọc</span>}
         </p>
 
-        <p className="mt-4 max-h-[50vh] overflow-y-auto whitespace-pre-line rounded-2xl bg-[#F8FAF9] p-4 text-sm leading-relaxed text-[#102A43]">
+        <p className="mt-4 max-h-[50vh] overflow-y-auto whitespace-pre-line rounded-2xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-900">
           {item.content}
         </p>
 
-        <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-[#E1E9E6] pt-4">
+        <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
           {link && (
-            <Link to={link} className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+            <Link to={link} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">
               Mở trang liên quan →
             </Link>
           )}
-          <button type="button" onClick={onClose} className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a]">
+          <button type="button" onClick={onClose} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700">
             Đóng
           </button>
         </div>
@@ -378,18 +374,18 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
   };
 
   if (!saved) {
-    return <div className="p-8 text-center text-sm text-[#60758A]">{error ?? "Đang tải cài đặt..."}</div>;
+    return <div className="p-8 text-center text-sm text-slate-500">{error ?? "Đang tải cài đặt..."}</div>;
   }
 
   return (
-    <div className="space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
-      <p className="text-xs text-[#60758A]">
+    <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <p className="text-xs text-slate-500">
         Chọn kênh nhận cho từng loại thông báo. Đẩy (push) dành cho ứng dụng di động. Thông báo hệ thống (tài khoản, bảo mật)
         luôn hiển thị trong ứng dụng.
       </p>
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-[#E1E9E6] text-[11px] uppercase text-[#60758A]">
+          <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
             <th className="py-2">Loại thông báo</th>
             <th className="py-2 text-center">Trong ứng dụng</th>
             <th className="py-2 text-center">Đẩy (push)</th>
@@ -398,8 +394,8 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
         </thead>
         <tbody>
           {draft.map((p) => (
-            <tr key={p.type} className="border-b border-[#F0F4F2]">
-              <td className="py-3 font-semibold text-[#102A43]">{TYPE_LABELS[p.type] ?? p.type}</td>
+            <tr key={p.type} className="border-b border-slate-100">
+              <td className="py-3 font-semibold text-slate-900">{TYPE_LABELS[p.type] ?? p.type}</td>
               {(["inApp", "push", "email"] as const).map((channel) => {
                 const locked = channel === "inApp" && p.type === LOCKED_IN_APP_TYPE;
                 return (
@@ -425,7 +421,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
           type="button"
           disabled={!dirty || saving}
           onClick={() => setDraft(saved)}
-          className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6] disabled:opacity-50"
+          className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
         >
           Hủy thay đổi
         </button>
@@ -433,7 +429,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
           type="button"
           disabled={!dirty || saving}
           onClick={save}
-          className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-50"
+          className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
         >
           {saving ? "Đang lưu..." : "Lưu cài đặt"}
         </button>
@@ -500,19 +496,19 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
 
   const houseName = houses?.find((h) => h.id === form.miniHouseId)?.name ?? "";
   const { title: titleRule, content: contentRule } = ANNOUNCEMENT_RULES;
-  const border = (field: keyof AnnouncementInput) => (errors[field] ? "border-red-400" : "border-[#D5E5DD] focus:border-[#18B878]");
+  const border = (field: keyof AnnouncementInput) => (errors[field] ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100");
 
   return (
-    <form onSubmit={submit} noValidate className="max-w-2xl space-y-4 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
-      <p className="text-xs text-[#60758A]">
+    <form onSubmit={submit} noValidate className="max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <p className="text-xs text-slate-500">
         Thông báo được gửi tới tất cả cư dân đang ở trong nhà trọ (ví dụ: cúp điện, lịch vệ sinh).
       </p>
       <label className="block">
-        <span className="text-xs font-bold text-[#102A43]">Nhà trọ *</span>
+        <span className="text-xs font-bold text-slate-900">Nhà trọ *</span>
         <select
           value={form.miniHouseId}
           onChange={(e) => edit("miniHouseId", e.target.value)}
-          className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("miniHouseId")}`}
+          className={`mt-1 w-full rounded-lg border p-2.5 text-xs text-slate-900 focus:outline-none ${border("miniHouseId")}`}
         >
           <option value="">{houses === null ? "Đang tải..." : "— Chọn nhà trọ —"}</option>
           {houses?.map((h) => (
@@ -524,7 +520,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
         {errors.miniHouseId && <span className="mt-1 block text-[11px] font-semibold text-red-600">{errors.miniHouseId}</span>}
       </label>
       <label className="block">
-        <span className="text-xs font-bold text-[#102A43]">
+        <span className="text-xs font-bold text-slate-900">
           Tiêu đề * ({form.title.trim().length}/{titleRule.max}, tối thiểu {titleRule.min})
         </span>
         <input
@@ -532,12 +528,12 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
           maxLength={titleRule.max}
           value={form.title}
           onChange={(e) => edit("title", e.target.value)}
-          className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("title")}`}
+          className={`mt-1 w-full rounded-lg border p-2.5 text-xs text-slate-900 focus:outline-none ${border("title")}`}
         />
         {errors.title && <span className="mt-1 block text-[11px] font-semibold text-red-600">{errors.title}</span>}
       </label>
       <label className="block">
-        <span className="text-xs font-bold text-[#102A43]">
+        <span className="text-xs font-bold text-slate-900">
           Nội dung * ({form.content.trim().length}/{contentRule.max}, tối thiểu {contentRule.min})
         </span>
         <textarea
@@ -545,12 +541,12 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
           maxLength={contentRule.max}
           value={form.content}
           onChange={(e) => edit("content", e.target.value)}
-          className={`mt-1 w-full rounded-xl border p-2.5 text-xs text-[#102A43] focus:outline-none ${border("content")}`}
+          className={`mt-1 w-full rounded-lg border p-2.5 text-xs text-slate-900 focus:outline-none ${border("content")}`}
         />
         {errors.content && <span className="mt-1 block text-[11px] font-semibold text-red-600">{errors.content}</span>}
       </label>
       {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
-      <div className="flex justify-end gap-3 border-t border-[#E1E9E6] pt-3">
+      <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
         <button
           type="button"
           onClick={() => {
@@ -558,33 +554,33 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
             setErrors({});
             setError(null);
           }}
-          className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
+          className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
         >
           Hủy
         </button>
         <button
           type="submit"
           disabled={sending || houses === null}
-          className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+          className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
         >
           Đăng thông báo
         </button>
       </div>
 
       {confirming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-          <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-[#102A43]">Xác nhận đăng thông báo</h3>
-            <p className="mt-2 text-sm text-[#60758A]">
-              Thông báo <b className="text-[#102A43]">“{form.title.trim()}”</b> sẽ được gửi tới tất cả cư dân đang ở tại{" "}
-              <b className="text-[#102A43]">{houseName}</b>. Thông báo đã gửi không thể thu hồi. Bạn có chắc muốn tiếp tục?
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-slate-900">Xác nhận đăng thông báo</h3>
+            <p className="mt-2 text-sm text-slate-500">
+              Thông báo <b className="text-slate-900">“{form.title.trim()}”</b> sẽ được gửi tới tất cả cư dân đang ở tại{" "}
+              <b className="text-slate-900">{houseName}</b>. Thông báo đã gửi không thể thu hồi. Bạn có chắc muốn tiếp tục?
             </p>
             <div className="mt-5 flex justify-end gap-3">
               <button
                 type="button"
                 disabled={sending}
                 onClick={() => setConfirming(false)}
-                className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6] disabled:opacity-60"
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50 disabled:opacity-60"
               >
                 Quay lại
               </button>
@@ -592,7 +588,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
                 type="button"
                 disabled={sending}
                 onClick={() => void publish()}
-                className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+                className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
               >
                 {sending ? "Đang gửi..." : "Xác nhận gửi"}
               </button>
