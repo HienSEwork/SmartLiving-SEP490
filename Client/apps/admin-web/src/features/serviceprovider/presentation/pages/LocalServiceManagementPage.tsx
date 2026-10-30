@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createLocalServiceApi } from "../../data/localServiceApi";
+import { createBusinessProfileApi } from "../../data/businessProfileApi";
+import { ServiceLocationPicker, serviceLocationPayload } from "../widgets/ServiceLocationPicker";
 import { LocalServiceError, type LocalService, type ListingStatus, type ServiceCategory, type ServiceNotice } from "../../domain/localService";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { formatVnd } from "../../../minihouse";
@@ -18,6 +20,7 @@ const money = (value: number | null) => value === null ? "Chưa ghi giá" : form
 export function LocalServiceManagementPage() {
   const { status, user, authFetch } = useAuth();
   const api = useMemo(() => createLocalServiceApi(authFetch), [authFetch]);
+  const addressApi = useMemo(() => createBusinessProfileApi(authFetch), [authFetch]);
   const admin = user?.role === "ADMIN";
   const [list, setList] = useState<LocalService[]>([]);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
@@ -36,6 +39,8 @@ export function LocalServiceManagementPage() {
   const [selected, setSelected] = useState<LocalService | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(blank);
+  const [useStation, setUseStation] = useState(true);
+  const [locationLabel, setLocationLabel] = useState("");
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -61,13 +66,14 @@ export function LocalServiceManagementPage() {
     return () => controller.abort();
   }, [api, status, user?.id, user?.role, admin, reload]);
 
-  function closeEditor() { setSelected(null); setEditing(false); setForm(blank); }
+  function closeEditor() { setSelected(null); setEditing(false); setForm(blank); setUseStation(true); setLocationLabel(""); }
   function openService(service: LocalService) {
     if (editing) { setConfirmation({ text: "Bỏ các thay đổi chưa lưu?", run: () => { closeEditor(); setSelected(service); } }); return; }
     setSelected(service); setEditing(false); setError(""); setField(undefined);
   }
   function startEdit(service: LocalService | null) {
     setSelected(service); setEditing(true); setField(undefined); setError("");
+    setUseStation(!service || (service.latitude === null && service.longitude === null)); setLocationLabel("");
     setForm(service ? { categoryId: service.categoryId, name: service.name, description: service.description ?? "",
       priceFrom: service.priceFrom?.toString() ?? "", priceTo: service.priceTo?.toString() ?? "", priceNote: service.priceNote ?? "",
       openingHours: service.openingHours ?? "", imageUrl: service.imageUrl ?? "", latitude: service.latitude?.toString() ?? "", longitude: service.longitude?.toString() ?? "" }
@@ -83,9 +89,12 @@ export function LocalServiceManagementPage() {
   function save(event: FormEvent) {
     event.preventDefault();
     const number = (text: string) => text.trim() === "" ? null : Number(text);
-    const numbers = { priceFrom: number(form.priceFrom), priceTo: number(form.priceTo), latitude: number(form.latitude), longitude: number(form.longitude) };
-    if (Object.values(numbers).some(value => value !== null && !Number.isFinite(value))) { setError("Giá và tọa độ phải là số hợp lệ."); return; }
-    const data = { ...form, ...numbers, description: form.description.trim() || null, priceNote: form.priceNote.trim() || null,
+    const numbers = { priceFrom: number(form.priceFrom), priceTo: number(form.priceTo) };
+    if (Object.values(numbers).some(value => value !== null && !Number.isFinite(value))) { setError("Giá phải là số hợp lệ."); return; }
+    let location;
+    try { location = serviceLocationPayload({ address: locationLabel, latitude: form.latitude, longitude: form.longitude }, useStation); }
+    catch (e) { if (e instanceof LocalServiceError) { setError(e.message); setField(e.field); } return; }
+    const data = { ...form, ...numbers, ...location, description: form.description.trim() || null, priceNote: form.priceNote.trim() || null,
       openingHours: form.openingHours.trim() || null, imageUrl: form.imageUrl.trim() || null };
     void execute(() => selected ? api.update(selected.id, data) : api.create(data), "Đã lưu dịch vụ. Nội dung đã duyệt nếu thay đổi sẽ được xét duyệt lại.");
   }
@@ -106,6 +115,7 @@ export function LocalServiceManagementPage() {
   const servicePage = usePagination(visible, 10);
   const suspended = profile?.status === "Suspended";
   const canEdit = !admin && !!profile && !suspended;
+  const stationPoint = profile?.latitude != null && profile.longitude != null ? { latitude: profile.latitude, longitude: profile.longitude } : null;
 
   // The portal guards the route and only gives it to admins and service stations.
   if (status !== "authenticated" || (!admin && user?.role !== "PROVIDER")) return null;
@@ -159,11 +169,16 @@ export function LocalServiceManagementPage() {
           <label className="block text-sm">Tên dịch vụ *<input required maxLength={150} className={inputClass} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
           <label className="block text-sm">Danh mục *<select required className={inputClass} value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })}><option value="">Chọn danh mục</option>{categories.filter(c => c.isActive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}{form.categoryId && !categories.some(c => c.id === form.categoryId && c.isActive) && <option value={form.categoryId} disabled>Danh mục đã ngừng sử dụng — hãy chọn lại</option>}</select></label>
           <label className="block text-sm">Mô tả<textarea maxLength={2000} className={inputClass} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
-          <div className="grid gap-4 sm:grid-cols-2">{([['priceFrom', 'Giá từ (đ)', '0.01', '0', undefined], ['priceTo', 'Giá đến (đ)', '0.01', '0', undefined], ['latitude', 'Vĩ độ (-90 đến 90)', '0.000001', '-90', '90'], ['longitude', 'Kinh độ (-180 đến 180)', '0.000001', '-180', '180']] as const).map(([key, label, step, min, max]) => <label key={key} className="text-sm">{label}<input type="number" min={min} max={max} step={step} className={inputClass} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}</div>
-          <p className="text-sm text-slate-600">Để trống cả hai tọa độ để dùng vị trí của trạm{profile?.latitude != null ? ` (${profile.latitude}, ${profile.longitude})` : ""}.</p>
+          <div className="grid gap-4 sm:grid-cols-2">{([['priceFrom', 'Giá từ (đ)'], ['priceTo', 'Giá đến (đ)']] as const).map(([key, label]) => <label key={key} className="text-sm">{label}<input type="number" min="0" step="0.01" className={inputClass} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}</div>
+          <ServiceLocationPicker key={selected?.id ?? "new-service"} value={{ address: locationLabel, latitude: form.latitude, longitude: form.longitude }} useStation={useStation} station={stationPoint}
+            onChange={value => { setLocationLabel(value.address); setForm(current => ({ ...current, latitude: value.latitude, longitude: value.longitude })); setField(undefined); }}
+            onModeChange={value => { setUseStation(value); setLocationLabel(""); setForm(current => ({ ...current, latitude: "", longitude: "" })); setField(undefined); }}
+            search={addressApi.addresses} disabled={busy} invalid={field === "latitude" || field === "longitude"} />
           {([['priceNote', 'Ghi chú giá', 80], ['openingHours', 'Giờ hoạt động', 80], ['imageUrl', 'Đường dẫn ảnh (http/https)', 500]] as const).map(([key, label, max]) => <label key={key} className="block text-sm">{label}<input type={key === 'imageUrl' ? 'url' : 'text'} maxLength={max} className={inputClass} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}
           <div className="flex gap-2"><button className={primary}>Lưu {selected ? "thay đổi" : "bản nháp"}</button><button type="button" className={button} onClick={closeEditor}>Hủy chỉnh sửa</button></div>
-        </fieldset></form> : selected && <><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">{[["Trạng thái", labels[selected.publishStatus]], ["Danh mục", categoryName(selected.categoryId)], ["Mô tả", selected.description ?? "Chưa có"], ["Giá", `${money(selected.priceFrom)} – ${money(selected.priceTo)}`], ["Ghi chú giá", selected.priceNote ?? "Chưa có"], ["Giờ hoạt động", selected.openingHours ?? "Chưa có"], ["Vị trí riêng", selected.latitude === null ? "Theo vị trí của trạm" : `${selected.latitude}, ${selected.longitude}`], ["Xét duyệt gần nhất", selected.reviewedAt ? new Date(selected.reviewedAt).toLocaleString("vi-VN") : "Chưa duyệt"]].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
+        </fieldset></form> : selected && <><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">{[["Trạng thái", labels[selected.publishStatus]], ["Danh mục", categoryName(selected.categoryId)], ["Mô tả", selected.description ?? "Chưa có"], ["Giá", `${money(selected.priceFrom)} – ${money(selected.priceTo)}`], ["Ghi chú giá", selected.priceNote ?? "Chưa có"], ["Giờ hoạt động", selected.openingHours ?? "Chưa có"], ["Xét duyệt gần nhất", selected.reviewedAt ? new Date(selected.reviewedAt).toLocaleString("vi-VN") : "Chưa duyệt"]].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
+          <div className="mt-4"><ServiceLocationPicker value={{ address: "", latitude: selected.latitude?.toString() ?? "", longitude: selected.longitude?.toString() ?? "" }} useStation={selected.latitude === null && selected.longitude === null}
+            station={stationPoint} onChange={() => {}} onModeChange={() => {}} search={addressApi.addresses} readOnly /></div>
           {selected.imageUrl && <a href={selected.imageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block underline">Xem ảnh dịch vụ</a>}<div className="mt-4"><button className={button} onClick={closeEditor}>Đóng chi tiết</button></div></>}
       </section>}
       {admin && <section className={card}><div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold text-slate-900">Danh mục dịch vụ</h2><p className="mt-1 text-sm text-slate-600">Mã danh mục là duy nhất. Danh mục đang được dùng chỉ có thể ngừng sử dụng để giữ lịch sử.</p></div><button className={primary} disabled={busy || categoryOpen} onClick={() => editCategory(null)}>Thêm danh mục</button></div>
