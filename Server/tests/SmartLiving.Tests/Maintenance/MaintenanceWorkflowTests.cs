@@ -247,7 +247,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var pdf = await _client.PostForm("/api/v1/maintenance/requests", _resident, new Dictionary<string, string?>
         {
             ["category"] = "Plumbing", ["title"] = "Rò rỉ", ["description"] = "Rò rỉ nước.",
-        }, images: 1, contentType: "application/pdf", fileName: "doc.pdf");
+        }, images: 1, contentType: "application/pdf", fileName: "doc.pdf", content: "%PDF-1.4 sample document"u8.ToArray());
         Assert.Equal("MSG03", await Code(pdf));
     }
 
@@ -286,6 +286,83 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var (technicianId, _) = await AddTechnician();
         var assign = await _client.Post($"/api/v1/maintenance/requests/{id}/assign", new { technicianId }, _owner);
         Assert.Equal(HttpStatusCode.Conflict, assign.StatusCode);
+    }
+
+    private static readonly Dictionary<string, string?> ReportFields = new()
+    {
+        ["category"] = "Electrical", ["title"] = "Ổ cắm hỏng", ["description"] = "Ổ cắm chập điện.",
+    };
+
+    [Fact]
+    public async Task FilesThatAreNotImagesAreRejectedEvenWhenRenamedToAnImageName()
+    {
+        // Each of these claims to be an image (name and content type) but the bytes say otherwise.
+        (string Name, string Type, byte[] Content)[] fakes =
+        [
+            ("photo.jpg", "image/jpeg", "This is a plain text document, not a picture."u8.ToArray()),
+            ("photo.png", "image/png", "%PDF-1.4 renamed document"u8.ToArray()),
+            ("photo.webp", "image/webp", "<html><script>alert(1)</script></html>"u8.ToArray()),
+            ("photo.jpg", "image/jpeg", [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00]),   // Windows executable ("MZ")
+            ("photo.jpg", "image/jpeg", [0xFF, 0xD8]),                                                              // too short to be a JPEG
+        ];
+        var before = (await Data(await _client.Get("/api/v1/maintenance/requests", _resident))).GetArrayLength();
+
+        foreach (var (name, type, content) in fakes)
+        {
+            var response = await _client.PostForm("/api/v1/maintenance/requests", _resident, ReportFields, 1, type, name, content);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await Body(response);
+            Assert.Equal("MSG03", body.GetProperty("code").GetString());
+            Assert.Equal("images", body.GetProperty("field").GetString());
+        }
+
+        // Nothing was created.
+        Assert.Equal(before, (await Data(await _client.Get("/api/v1/maintenance/requests", _resident))).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task ImagesAreRecognisedByContentAndStoredWithTheirRealType()
+    {
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+        var webp = "RIFFabcdWEBPVP8 "u8.ToArray();
+
+        // A real PNG named photo.jpg is an image; it is stored and served as PNG, not as the JPEG the client claimed.
+        var asPng = await Data(await _client.PostForm("/api/v1/maintenance/requests", _resident, ReportFields, 1, "image/jpeg", "photo.jpg", png),
+            HttpStatusCode.Created);
+        var pngResponse = await _client.Get(
+            $"/api/v1/maintenance/requests/{Id(asPng)}/attachments/{ReportImageIds(asPng)[0]}", _resident);
+        Assert.Equal(HttpStatusCode.OK, pngResponse.StatusCode);
+        Assert.Equal("image/png", pngResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", Assert.Single(pngResponse.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal(png, await pngResponse.Content.ReadAsByteArrayAsync());
+
+        // A WebP is accepted whatever the name says.
+        var asWebp = await Data(await _client.PostForm("/api/v1/maintenance/requests", _resident, ReportFields, 1, "application/octet-stream", "scan.bin", webp),
+            HttpStatusCode.Created);
+        var webpResponse = await _client.Get(
+            $"/api/v1/maintenance/requests/{Id(asWebp)}/attachments/{ReportImageIds(asWebp)[0]}", _resident);
+        Assert.Equal("image/webp", webpResponse.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task ProgressAndCompletionPhotosAreCheckedByContentToo()
+    {
+        var id = Id(await CreateRequest("Ảnh giả khi sửa"));
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await Assign(id, technicianId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        var fake = "not an image at all"u8.ToArray();
+
+        var progress = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
+            new Dictionary<string, string?> { ["note"] = "Đã kiểm tra." }, 1, "image/jpeg", "during.jpg", fake);
+        var complete = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician,
+            new Dictionary<string, string?> { ["outcome"] = "Success", ["result"] = "Đã sửa xong." }, 1, "image/png", "after.png", fake);
+
+        Assert.Equal("MSG03", await Code(progress));
+        Assert.Equal("MSG03", await Code(complete));
+        // The task is untouched: it can still be completed with a genuine photo.
+        Assert.Equal(TaskProgress.Completed, Str(await Data(await Complete(taskId, technician)), "progress"));
     }
 
     [Fact]

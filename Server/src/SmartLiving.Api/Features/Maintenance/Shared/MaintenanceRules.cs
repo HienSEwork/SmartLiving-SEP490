@@ -18,8 +18,6 @@ internal static class MaintenanceRules
 
     public const int MaxImages = 5;
     public const long MaxImageBytes = 5 * 1024 * 1024;
-    private static readonly HashSet<string> ImageTypes = new(StringComparer.OrdinalIgnoreCase) { "image/jpeg", "image/png", "image/webp" };
-    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
 
     public static bool IsOwnerOf(MaintenanceRequestScope scope, Actor actor) =>
         actor.Role == AppRoles.Owner && scope.OwnerId == actor.UserId;
@@ -35,14 +33,26 @@ internal static class MaintenanceRules
         }
         foreach (var image in images)
         {
-            if (image.Length is <= 0 or > MaxImageBytes
-                || !ImageTypes.Contains(image.ContentType)
-                || !ImageExtensions.Contains(Path.GetExtension(image.FileName)))
+            if (image.Length is <= 0 or > MaxImageBytes)
             {
                 throw new BusinessException(ErrorKind.Validation, "MSG03",
-                    $"Images must be JPEG, PNG or WebP files of at most {MaxImageBytes / 1024 / 1024} MB.", field);
+                    $"Each image must be a non-empty file of at most {MaxImageBytes / 1024 / 1024} MB.", field);
+            }
+            // The content decides: a document renamed to photo.jpg or sent with an image content type is not an image.
+            if (image.DetectedType is null)
+            {
+                throw new BusinessException(ErrorKind.Validation, "MSG03",
+                    $"\"{DisplayName(image.FileName)}\" is not a valid JPEG, PNG or WebP image. The file content is checked, so renaming another type of file does not make it an image.",
+                    field);
             }
         }
+    }
+
+    /// <summary>The file name as shown in a message: no folders, at most 60 characters.</summary>
+    private static string DisplayName(string fileName)
+    {
+        var name = Path.GetFileName(fileName);
+        return name.Length > 60 ? name[..60] + "…" : name;
     }
 
     public static string Required(string? value, string field, string label, int maxLength)

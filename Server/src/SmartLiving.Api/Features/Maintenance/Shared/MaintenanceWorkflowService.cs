@@ -95,9 +95,12 @@ public sealed partial class MaintenanceWorkflowService(
     {
         foreach (var image in images)
         {
-            var path = await fileStorage.StorePrivateAsync(image.Content, image.FileName, image.ContentType, cancellationToken);
-            await attachmentRepository.AddAsync(new MaintenanceAttachment(Guid.NewGuid(), requestId, stage, path,
-                image.ContentType.ToLowerInvariant(), uploadedBy, Now, eventId), cancellationToken);
+            // Stored with the type found in the content and a matching extension, never with what the client claimed.
+            var type = image.DetectedType
+                       ?? throw new InvalidOperationException("Images must be validated with MaintenanceRules.ValidateImages before they are stored.");
+            var path = await fileStorage.StorePrivateAsync(image.Content, "image" + ImageSignature.Extension(type), type, cancellationToken);
+            await attachmentRepository.AddAsync(new MaintenanceAttachment(Guid.NewGuid(), requestId, stage, path, type,
+                uploadedBy, Now, eventId), cancellationToken);
         }
     }
 
