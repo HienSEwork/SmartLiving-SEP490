@@ -36,7 +36,9 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-076 | PUT | `/technicians/me/availability` | Technician | UC-68 `{ availability: Available\|Busy\|Off }` |
 | API-077 | POST | `/technicians/{id}/status` | Owner | UC-69 `{ status: Active\|Inactive, phone?, specialty? }` (phone + specialty required to reactivate) |
 
-Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each; a request keeps at most 5 report photos after an edit.
+Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each. The type is recognised from the **file content** (signature bytes), not from the file
+name or the client's content type: a document renamed to `photo.jpg` is rejected with `MSG03`, and an accepted image is stored and
+served with the type found in its content. The attachment endpoint also sends `X-Content-Type-Options: nosniff`; a request keeps at most 5 report photos after an edit.
 Enum values are case-insensitive. Stored images are private: clients load them through the attachment endpoint with
 the bearer token, never by `fileUrl`.
 

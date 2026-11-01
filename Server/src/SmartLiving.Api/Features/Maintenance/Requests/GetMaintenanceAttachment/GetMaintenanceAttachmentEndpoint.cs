@@ -22,6 +22,7 @@ public sealed class GetMaintenanceAttachmentEndpoint(GetMaintenanceAttachmentHan
     {
         var file = await handler.HandleAsync(User.GetActor(), id, attachmentId, cancellationToken);
         Response.Headers.CacheControl = "private, max-age=300";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";     // the browser must not guess another type from the bytes
         return File(file.Content, file.ContentType);
     }
 }

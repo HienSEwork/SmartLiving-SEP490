@@ -14,7 +14,8 @@ public static class UploadExtensions
             {
                 var stream = file.OpenReadStream();
                 streams.Add(stream);
-                uploads.Add(new UploadedFile(file.FileName, file.ContentType ?? string.Empty, file.Length, stream));
+                uploads.Add(new UploadedFile(file.FileName, file.ContentType ?? string.Empty, file.Length, stream,
+                    await ImageSignature.DetectAsync(stream)));
             }
             return await action(uploads);
         }

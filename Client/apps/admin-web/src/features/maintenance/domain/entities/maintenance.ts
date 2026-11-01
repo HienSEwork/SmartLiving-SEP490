@@ -400,6 +400,20 @@ export const MSG01 = "Không tìm thấy dữ liệu phù hợp.";
 /** Client-side mirror of the server image rules (BR-31 attachments): JPEG / PNG / WebP, 5 MB, at most 5 per request. */
 export const IMAGE_RULES = { maxFiles: 5, maxBytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] } as const;
 
+/**
+ * True when the first bytes of the file are a JPEG, PNG or WebP signature. The browser derives `file.type` from the file
+ * extension, so a renamed document passes that check; the server checks the content again and stays the authority.
+ */
+export async function hasImageSignature(file: Blob): Promise<boolean> {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const startsWith = (...signature: number[]) => signature.every((value, index) => bytes[index] === value);
+  return (
+    startsWith(0xff, 0xd8, 0xff) ||
+    startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) ||
+    (startsWith(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50)
+  );
+}
+
 // ------------------------------------------------------------------ errors
 /** Error returned by the Core API: `{ success: false, code, message, field }`. */
 export class MaintenanceApiError extends Error {
@@ -476,6 +490,10 @@ const FIELD_LABEL: Record<string, string> = {
 
 export function describeError(error: unknown): string {
   if (!(error instanceof MaintenanceApiError)) return "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.";
+  // The server checks the file content, so the generic MSG03 text would hide why the photo was refused.
+  if (error.code === "MSG03" && error.field === "images") {
+    return "Ảnh đính kèm không hợp lệ: chỉ nhận ảnh thật định dạng JPG, PNG hoặc WebP (hệ thống kiểm tra theo nội dung tệp, đổi đuôi tệp không có tác dụng), mỗi ảnh tối đa 5 MB và tối đa 5 ảnh.";
+  }
   const base = CODE_MESSAGE[error.code] ?? error.message;
   const field = error.field ? FIELD_LABEL[error.field] ?? error.field : null;
   return field && (error.code === "MSG02" || error.code === "MSG03") ? `${base} (Trường: ${field})` : base;
