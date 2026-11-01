@@ -17,7 +17,9 @@ using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Infrastructure.Email;
 using SmartLiving.Infrastructure.Storage;
+using SmartLiving.Tests.Auth;
 
 namespace SmartLiving.Tests.Maintenance;
 
@@ -44,6 +46,9 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
     private readonly Dictionary<string, string> _tokens = new(StringComparer.OrdinalIgnoreCase);
     private bool _seeded;
 
+    /// <summary>Emails (invitations, OTPs) are captured instead of being sent.</summary>
+    public CapturingEmailSender Emails { get; } = new();
+
     protected override void ConfigureClient(HttpClient client)
     {
         base.ConfigureClient(client);
@@ -66,6 +71,8 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
             services.AddDistributedMemoryCache();
             services.RemoveAll<IFileStorage>();
             services.AddSingleton<IFileStorage, MemoryFileStorage>();
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Emails);
         });
     }
 

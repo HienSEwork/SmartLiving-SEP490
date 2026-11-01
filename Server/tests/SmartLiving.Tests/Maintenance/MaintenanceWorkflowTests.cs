@@ -909,6 +909,34 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     }
 
     [Fact]
+    public async Task OwnerListFlagsRequestsWhoseQuoteWaitsForADecisionButTheResidentListDoesNot()
+    {
+        var id = Id(await CreateRequest("Báo giá chờ duyệt"));
+        var (technicianId, technician) = await AddTechnician();
+        var taskId = TaskId(await AssignWithQuote(id, technicianId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+
+        async Task<bool> Flag(string token) =>
+            (await Data(await _client.Get("/api/v1/maintenance/requests", token))).EnumerateArray()
+            .Single(r => Str(r, "id") == id.ToString()).GetProperty("hasPendingQuote").GetBoolean();
+
+        async Task<bool> TaskFlag() =>
+            (await Data(await _client.Get("/api/v1/maintenance/tasks/mine", technician))).EnumerateArray()
+            .Single(t => Str(t, "id") == taskId.ToString()).GetProperty("hasPendingQuote").GetBoolean();
+
+        Assert.False(await Flag(_owner));
+        Assert.False(await TaskFlag());
+        await Data(await SubmitQuote(taskId, technician));
+        Assert.True(await Flag(_owner));
+        Assert.True(await TaskFlag());
+        Assert.False(await Flag(_resident));
+
+        await Data(await Decide(await OwnerQuoteId(id), "Approve"));
+        Assert.False(await Flag(_owner));
+        Assert.False(await TaskFlag());
+    }
+
+    [Fact]
     public async Task QuoteInputIsValidatedAndOnlyTheAssignedTechnicianAndTheOwnerCanUseIt()
     {
         var id = Id(await CreateRequest("Kiểm tra báo giá"));
