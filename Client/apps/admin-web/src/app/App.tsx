@@ -28,7 +28,7 @@ import {
   ResidentMaintenancePage,
   TechnicianTasksPage,
 } from "../features/maintenance";
-import { TechnicianRosterPage } from "../features/technician";
+import { AcceptInvitationPage, TechnicianRosterPage } from "../features/technician";
 import { AiDiagnosisPage } from "../features/ai";
 import { IdentityReviewsPage, UserProfilePage } from "../features/profile";
 import { NewNotificationToaster, NotificationCenterPage } from "../features/notification";
@@ -56,6 +56,8 @@ export function App() {
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/forgot-password" element={<RedirectIfAuthenticated><ForgotPasswordPage /></RedirectIfAuthenticated>} />
         <Route path="/reset-password" element={<RedirectIfAuthenticated><ResetPasswordPage /></RedirectIfAuthenticated>} />
+        {/* FE-14 public screen: an invited technician sets their own password */}
+        <Route path="/technician-invite" element={<AcceptInvitationPage />} />
 
         {/* Protected Portal Routes */}
         <Route path="/*" element={<RequireAuth><PortalLayout /></RequireAuth>} />

@@ -8,7 +8,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 |---|---|---|---|---|
 | API-053 | GET | `/maintenance/requests/rooms` | Resident | UC-45 rooms the resident currently occupies (BR-08), to choose `roomId` |
 | API-053 | POST | `/maintenance/requests` | Resident | UC-45 report an issue (multipart: `roomId?`, `category`, `title`, `description`, `priority?`, `preferredTime?`, `aiDiagnosisId?`, `images[]`) |
-| API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests · owner: managed Mini-Houses |
+| API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests · owner: managed Mini-Houses; each row has `hasPendingQuote` (a quote waits for the owner, always `false` for residents) |
 | API-055 | GET | `/maintenance/requests/{id}` | Resident, Owner, Admin, Technician | UC-47 report, images, AI diagnosis, assignments, timeline, assessment |
 | API-055 | GET | `/maintenance/requests/{id}/attachments/{attachmentId}` | Resident, Owner, Admin, Technician | UC-47 image file (report, progress or completion photo) for the viewers of the request |
 | API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned (multipart: `category`, `title`, `description`, `priority?`, `preferredTime?`, `removeAttachmentIds[]`, `images[]`) |
@@ -18,7 +18,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-060 | POST | `/maintenance/requests/{id}/assign` | Owner | UC-52 `{ technicianId, scheduledAt?, note?, quoteRequired?, costLimit? }` (`quoteRequired`: the technician must have a quote approved before working; `costLimit`: expected maximum, VND) |
 | API-061 | POST | `/maintenance/assignments/{id}/reassign` | Owner | UC-53 `{ technicianId, scheduledAt?, note?, reason?, quoteRequired?, costLimit? }` |
 | API-062 | POST | `/maintenance/assignments/{id}/cancel` | Owner | UC-54 `{ reason? }`; request returns to Pending |
-| API-063 | GET | `/maintenance/tasks/mine?status=&priority=` | Technician | UC-55 open tasks + tasks finished in the last 30 days |
+| API-063 | GET | `/maintenance/tasks/mine?status=&priority=` | Technician | UC-55 open tasks + tasks finished in the last 30 days; `hasPendingQuote` = the technician's quote waits for the owner |
 | API-064 | GET | `/maintenance/tasks/{id}` | Technician | UC-56 request, images, AI diagnosis, location, progress notes |
 | API-065 | POST | `/maintenance/tasks/{id}/accept` | Technician | UC-57 |
 | API-066 | POST | `/maintenance/tasks/{id}/progress` | Technician | UC-58 multipart: `note`, `images[]` |
@@ -35,6 +35,10 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-075 | PUT | `/technicians/{id}` | Owner | UC-67 `{ fullName, phone, specialty }` |
 | API-076 | PUT | `/technicians/me/availability` | Technician | UC-68 `{ availability: Available\|Busy\|Off }` |
 | API-077 | POST | `/technicians/{id}/status` | Owner | UC-69 `{ status: Active\|Inactive, phone?, specialty? }` (phone + specialty required to reactivate) |
+| API-077b | POST | `/technicians/{id}/invitation` | Owner | FE-14 `{ email }` invite the technician to create their own login (one-time link, 7 days; sending again replaces the link). An email that already belongs to a free technician account is linked at once (`linked: true`) |
+| API-077c | DELETE | `/technicians/{id}/invitation` | Owner | FE-14 withdraw the pending invitation |
+| API-077d | POST | `/technician-invitations/preview` | Public | FE-14 `{ token }` technician name, owner name, masked email, expiry (rate limited) |
+| API-077e | POST | `/technician-invitations/accept` | Public | FE-14 `{ token, password, confirmPassword }` creates an active Technician login linked to the roster entry (rate limited) |
 
 Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each. The type is recognised from the **file content** (signature bytes), not from the file
 name or the client's content type: a document renamed to `photo.jpg` is rejected with `MSG03`, and an accepted image is stored and
@@ -100,4 +104,8 @@ Progress and completion photos are attached to their timeline entry.
 | `TASK_CLOSED` | 409 | the task's assignment was reassigned or cancelled |
 | `TECHNICIAN_HAS_OPEN_TASKS` | 409 | deactivate with incomplete assignments |
 | `TECHNICIAN_ROLE_REQUIRED` | 400 | linked account is not a Technician (BR-16) |
+| `TECHNICIAN_ALREADY_LINKED` | 409 | inviting a technician that already has a login |
+| `EMAIL_IN_USE` | 409 | the invited email belongs to an account with another role, or already has an account when accepting |
+| `INVITATION_INVALID` | 400 | unknown, used, revoked or expired invitation link (one answer for all) |
+| `PASSWORD_POLICY`, `PASSWORD_MISMATCH` | 400 | invitation password: 8–128 characters with letters and numbers; confirmation differs |
 | `CONCURRENCY_CONFLICT` | 409 | the request was changed at the same time by someone else |

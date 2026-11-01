@@ -36,7 +36,7 @@ import {
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "board" | "all";
+type Tab = "board" | "quotes" | "assess" | "all";
 const ACTIVE: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
 
 /** FE-10 (owner view of requests) and FE-11 Maintenance Assignment Management (UC-50, UC-52 … UC-54). */
@@ -121,6 +121,18 @@ export function MaintenanceManagementPage() {
     };
   }, [requests]);
 
+  // The technician cannot start the repair until the owner decides on the quote, so these come first.
+  const quoteQueue = useMemo(
+    () => requests && requests.filter((r) => r.hasPendingQuote).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
+    [requests],
+  );
+  // Completed work waits for the cost assessment that closes the record (BR-37); oldest completion first.
+  const assessQueue = useMemo(
+    () => requests && requests.filter((r) => r.status === "Completed")
+      .sort((a, b) => (a.completedAt ?? a.updatedAt).localeCompare(b.completedAt ?? b.updatedAt)),
+    [requests],
+  );
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return (requests ?? []).filter(
@@ -130,7 +142,7 @@ export function MaintenanceManagementPage() {
     );
   }, [requests, status, search]);
 
-  const rows = tab === "board" ? board : requests && filtered;
+  const rows = tab === "board" ? board : tab === "quotes" ? quoteQueue : tab === "assess" ? assessQueue : requests && filtered;
   const rowPage = usePagination(rows ?? [], 15);
 
   return (
@@ -151,8 +163,9 @@ export function MaintenanceManagementPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard label="Chờ phân công" value={counts.pending} hint="Yêu cầu chưa có kỹ thuật viên" tone="blue" icon={ICONS.inbox} />
+        <KpiCard label="Chờ duyệt báo giá" value={quoteQueue?.length ?? 0} hint="Thợ chờ bạn duyệt giá để sửa" tone="rose" icon={ICONS.money} />
         <KpiCard label="Đang xử lý" value={counts.active} hint="Đã giao, đã nhận hoặc đang sửa" tone="amber" icon={ICONS.clock} />
         <KpiCard label="Chờ đánh giá chi phí" value={counts.completed} hint="Đã sửa xong, chưa đóng hồ sơ" tone="purple" icon={ICONS.money} />
         <KpiCard label="Đã đóng" value={counts.closed} hint="Đã đánh giá chi phí" tone="emerald" icon={ICONS.check} />
@@ -167,6 +180,8 @@ export function MaintenanceManagementPage() {
             onChange={setTab}
             items={[
               { value: "board", label: "Bảng chờ phân công", count: board?.length },
+              { value: "quotes", label: "Chờ duyệt báo giá", count: quoteQueue?.length },
+              { value: "assess", label: "Chờ đánh giá chi phí", count: assessQueue?.length },
               { value: "all", label: "Tất cả yêu cầu", count: requests?.length },
             ]}
           />
@@ -202,6 +217,10 @@ export function MaintenanceManagementPage() {
               </select>
             </label>
           </div>
+        ) : tab === "quotes" ? (
+          <p className="text-[11px] text-[#60758A]">Kỹ thuật viên chỉ được sửa sau khi bạn duyệt báo giá. Bấm vào yêu cầu để xem và duyệt hoặc từ chối; báo giá gửi sớm nhất ở trên cùng.</p>
+        ) : tab === "assess" ? (
+          <p className="text-[11px] text-[#60758A]">Kỹ thuật viên đã báo hoàn thành. Bấm vào yêu cầu để đánh giá chi phí và đóng hồ sơ; việc xong sớm nhất ở trên cùng.</p>
         ) : (
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs<RequestStatus | "ALL">
@@ -226,8 +245,8 @@ export function MaintenanceManagementPage() {
           <Loading />
         ) : rows.length === 0 ? (
           <EmptyState
-            title={tab === "board" && !miniHouseId && !boardPriority ? "Không có yêu cầu nào đang chờ phân công" : MSG01}
-            hint={tab === "board" && !miniHouseId && !boardPriority ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
+            title={tab === "quotes" ? "Không có báo giá nào chờ duyệt" : tab === "assess" ? "Không có yêu cầu nào chờ đánh giá chi phí" : tab === "board" && !miniHouseId && !boardPriority ? "Không có yêu cầu nào đang chờ phân công" : MSG01}
+            hint={tab === "quotes" ? "Báo giá kỹ thuật viên gửi sẽ xuất hiện ở đây." : tab === "assess" ? "Việc kỹ thuật viên sửa xong sẽ xuất hiện ở đây." : tab === "board" && !miniHouseId && !boardPriority ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
           />
         ) : (
           <>
@@ -263,7 +282,10 @@ export function MaintenanceManagementPage() {
                     <td className="px-4 py-3">
                       {r.technicianName ? <span className="font-semibold text-[#102A43]">{r.technicianName}</span> : <span className="italic text-[#8C9BA8]">Chưa phân công</span>}
                     </td>
-                    <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={r.status} />
+                      {r.hasPendingQuote && <div className="mt-1 text-[10px] font-bold text-rose-600">Báo giá chờ duyệt</div>}
+                    </td>
                     <td className="px-4 py-3 text-[11px] text-[#60758A]">
                       <div>{formatDateTime(r.createdAt)}</div>
                       <div>{formatDateTime(r.updatedAt)}</div>
@@ -397,6 +419,7 @@ function toSummary(d: RequestDetail): RequestSummary {
     category: d.category, title: d.title, priority: d.priority, status: d.status, technicianId: null,
     technicianName: null, createdAt: d.createdAt, updatedAt: d.updatedAt, completedAt: d.completedAt,
     reportImageCount: d.attachments.filter((a) => a.stage === "Report").length,
+    hasPendingQuote: d.quotes.some((q) => q.status === "Pending"),
   };
 }
 
