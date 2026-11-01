@@ -16,10 +16,12 @@ public static class MaintenanceEventAction
     public const string QuoteSubmitted = "QuoteSubmitted";
     public const string QuoteApproved = "QuoteApproved";
     public const string QuoteRejected = "QuoteRejected";
+    public const string ShareCollected = "ShareCollected";
+    public const string ShareWaived = "ShareWaived";
 
     public static readonly IReadOnlyList<string> All =
         [Created, Updated, Cancelled, Assigned, Reassigned, AssignmentCancelled, Accepted, Progress, Completed, Failed, Assessed,
-         QuoteSubmitted, QuoteApproved, QuoteRejected];
+         QuoteSubmitted, QuoteApproved, QuoteRejected, ShareCollected, ShareWaived];
 
     /// <summary>Price agreement between owner and technician; hidden from the resident.</summary>
     public static bool IsQuote(string action) => action is QuoteSubmitted or QuoteApproved or QuoteRejected;

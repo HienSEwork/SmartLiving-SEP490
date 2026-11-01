@@ -4,12 +4,13 @@ namespace SmartLiving.Api.Features.Maintenance;
 
 /// <summary>
 /// Row of a request list (UC-46, UC-50); <see cref="ReportImageCount"/> = photos the resident attached,
-/// <see cref="HasPendingQuote"/> = a technician quote waits for the owner's decision (always false for residents).
+/// <see cref="HasPendingQuote"/> = a technician quote waits for the owner's decision (always false for residents),
+/// <see cref="ResidentShareDue"/> = the resident's part of the cost not collected or waived yet.
 /// </summary>
 public sealed record MaintenanceRequestSummaryResponse(
     Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, string ResidentName,
     string Category, string Title, string Priority, string Status, Guid? TechnicianId, string? TechnicianName,
-    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount, bool HasPendingQuote);
+    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue);
 
 /// <summary>Full request (UC-47, UC-61): report, images, AI diagnosis, assignments, timeline and assessment.</summary>
 public sealed record MaintenanceRequestDetailResponse(
@@ -53,10 +54,13 @@ public sealed record MaintenanceEventResponse(
     Guid Id, Guid? AssignmentId, string Action, string? FromStatus, string? ToStatus, string? Note, Guid ActorUserId,
     string ActorName, string ActorRole, DateTime CreatedAt, IReadOnlyList<MaintenanceAttachmentResponse> Attachments);
 
-/// <summary>UC-64 assessment; <see cref="MaterialCost"/> and <see cref="LaborCost"/> are null on records assessed before the breakdown existed.</summary>
+/// <summary>
+/// UC-64 assessment; <see cref="MaterialCost"/> and <see cref="LaborCost"/> are null on records assessed before the breakdown existed.
+/// <see cref="ShareStatus"/>: None, Pending, Collected or Waived (collection of <see cref="ResidentShare"/>).
+/// </summary>
 public sealed record MaintenanceAssessmentResponse(
     Guid Id, string CostParty, decimal? MaterialCost, decimal? LaborCost, decimal TotalCost, decimal ResidentShare, string? Note,
-    Guid AssessedBy, DateTime AssessedAt);
+    Guid AssessedBy, DateTime AssessedAt, string ShareStatus, DateTime? SettledAt, string? SettlementNote);
 
 /// <summary>Row of a technician's task list (UC-55) and of a technician's open assignments (UC-66).</summary>
 public sealed record MaintenanceTaskSummaryResponse(

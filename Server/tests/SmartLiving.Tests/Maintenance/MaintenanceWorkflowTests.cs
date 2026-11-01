@@ -802,6 +802,51 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     }
 
     [Fact]
+    public async Task OwnerRecordsWhetherTheResidentShareWasCollectedOrWaived()
+    {
+        async Task<Guid> AssessedRequest(string title, object assessment)
+        {
+            var id = Id(await CreateRequest(title));
+            var (technicianId, technician) = await AddTechnician();
+            var taskId = TaskId(await Assign(id, technicianId));
+            await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+            await Data(await Complete(taskId, technician));
+            await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", assessment, _owner));
+            return id;
+        }
+        Task<HttpResponseMessage> Settle(Guid id, string outcome, string? note = null, string? token = null) =>
+            _client.Post($"/api/v1/maintenance/history/{id}/resident-share", new { outcome, note }, token ?? _owner);
+        async Task<JsonElement> Row(Guid id) =>
+            (await Data(await _client.Get("/api/v1/maintenance/requests", _owner))).EnumerateArray().Single(r => Str(r, "id") == id.ToString());
+
+        var shared = await AssessedRequest("Cư dân chịu một phần", new { costParty = "Shared", laborCost = 300000, residentShare = 100000 });
+        Assert.Equal(100000m, (await Row(shared)).GetProperty("residentShareDue").GetDecimal());
+        Assert.Equal("MSG02", await Code(await Settle(shared, "Waived")));
+        Assert.Equal("MSG03", await Code(await Settle(shared, "Paid")));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Settle(shared, "Collected", token: _resident)).StatusCode);
+        var otherOwner = await factory.TokenAsync(_client, MaintenanceApiFactory.OtherOwnerEmail);
+        Assert.Equal(HttpStatusCode.NotFound, (await Settle(shared, "Collected", token: otherOwner)).StatusCode);
+
+        var collected = await Data(await Settle(shared, "Collected", "Tiền mặt"));
+        Assert.Equal(ResidentShareStatus.Collected, Str(collected.GetProperty("assessment"), "shareStatus"));
+        Assert.Contains(collected.GetProperty("timeline").EnumerateArray(), e => Str(e, "action") == MaintenanceEventAction.ShareCollected);
+        Assert.Equal(JsonValueKind.Null, (await Row(shared)).GetProperty("residentShareDue").ValueKind);
+        Assert.Equal("INVALID_STATUS", await Code(await Settle(shared, "Waived", "Đổi ý")));
+
+        var waived = await AssessedRequest("Chủ nhà miễn", new { costParty = "Resident", laborCost = 200000 });
+        Assert.Equal(ResidentShareStatus.Waived,
+            Str((await Data(await Settle(waived, "Waived", "Cư dân mới, hỗ trợ lần đầu"))).GetProperty("assessment"), "shareStatus"));
+
+        var ownerPays = await AssessedRequest("Chủ nhà chịu", new { costParty = "Owner", laborCost = 200000 });
+        Assert.Equal("INVALID_STATUS", await Code(await Settle(ownerPays, "Collected")));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        Assert.Single(await db.AuditLogs.Where(a => a.EntityId == shared.ToString() && a.Action == "MAINTENANCE_RESIDENT_SHARE_COLLECTED").ToListAsync());
+        Assert.Single(await db.AuditLogs.Where(a => a.EntityId == waived.ToString() && a.Action == "MAINTENANCE_RESIDENT_SHARE_WAIVED").ToListAsync());
+    }
+
+    [Fact]
     public async Task TechnicianReportsNoAmountWhenCompleting()
     {
         var id = Id(await CreateRequest("Không báo tiền khi hoàn thành"));

@@ -46,4 +46,4 @@ public sealed record MaintenanceRequestRow(
     Guid ResidentId, string ResidentName, string Category, string Title, string Description, string Priority,
     string Status, DateTime? PreferredTime, DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, DateTime? ClosedAt,
     Guid? TechnicianId, string? TechnicianName, string? TaskProgress, string? Result, string? FailureReason,
-    int ReportImageCount, bool HasPendingQuote);
+    int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue);
