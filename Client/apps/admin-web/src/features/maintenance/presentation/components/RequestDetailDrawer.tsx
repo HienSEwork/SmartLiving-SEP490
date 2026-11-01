@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ASSIGNMENT_LABEL,
   COST_PARTY_LABEL,
+  SHARE_STATUS_LABEL,
   QUOTE_STATUS_LABEL,
   categoryLabel,
   describeError,
@@ -161,6 +162,12 @@ function DetailBody({ detail, quoteActions }: { detail: RequestDetail; quoteActi
                 : []),
               { label: "Tổng chi phí", value: formatMoney(detail.assessment.totalCost) },
               { label: "Cư dân chịu", value: formatMoney(detail.assessment.residentShare) },
+              ...(detail.assessment.shareStatus !== "None"
+                ? [{
+                    label: "Thu phần cư dân chịu",
+                    value: `${SHARE_STATUS_LABEL[detail.assessment.shareStatus]}${detail.assessment.settledAt ? ` lúc ${formatDateTime(detail.assessment.settledAt)}` : ""}${detail.assessment.settlementNote ? ` • ${detail.assessment.settlementNote}` : ""}`,
+                  }]
+                : []),
               { label: "Đánh giá lúc", value: formatDateTime(detail.assessment.assessedAt) },
               ...(detail.assessment.note ? [{ label: "Ghi chú", value: detail.assessment.note }] : []),
             ]}

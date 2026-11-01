@@ -36,7 +36,7 @@ import {
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "board" | "quotes" | "assess" | "all";
+type Tab = "board" | "quotes" | "assess" | "charges" | "all";
 const ACTIVE: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
 
 /** FE-10 (owner view of requests) and FE-11 Maintenance Assignment Management (UC-50, UC-52 … UC-54). */
@@ -78,6 +78,7 @@ export function MaintenanceManagementPage() {
   const [assessTarget, setAssessTarget] = useState<RequestDetail | null>(null);
   const [rejectQuote, setRejectQuote] = useState<{ quote: Quote; detail: RequestDetail } | null>(null);
   const [decidingQuote, setDecidingQuote] = useState<string | null>(null);
+  const [settleTarget, setSettleTarget] = useState<{ detail: RequestDetail; outcome: "Collected" | "Waived" } | null>(null);
 
   const loadAll = useCallback(() => {
     api.listRequests().then(setRequests).catch((e) => setError(describeError(e)));
@@ -132,6 +133,11 @@ export function MaintenanceManagementPage() {
       .sort((a, b) => (a.completedAt ?? a.updatedAt).localeCompare(b.completedAt ?? b.updatedAt)),
     [requests],
   );
+  // Resident shares the owner still has to collect (or waive), oldest first.
+  const chargeQueue = useMemo(
+    () => requests && requests.filter((r) => r.residentShareDue != null).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
+    [requests],
+  );
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -142,7 +148,7 @@ export function MaintenanceManagementPage() {
     );
   }, [requests, status, search]);
 
-  const rows = tab === "board" ? board : tab === "quotes" ? quoteQueue : tab === "assess" ? assessQueue : requests && filtered;
+  const rows = tab === "board" ? board : tab === "quotes" ? quoteQueue : tab === "assess" ? assessQueue : tab === "charges" ? chargeQueue : requests && filtered;
   const rowPage = usePagination(rows ?? [], 15);
 
   return (
@@ -182,6 +188,7 @@ export function MaintenanceManagementPage() {
               { value: "board", label: "Bảng chờ phân công", count: board?.length },
               { value: "quotes", label: "Chờ duyệt báo giá", count: quoteQueue?.length },
               { value: "assess", label: "Chờ đánh giá chi phí", count: assessQueue?.length },
+              { value: "charges", label: "Phí cư dân chờ thu", count: chargeQueue?.length },
               { value: "all", label: "Tất cả yêu cầu", count: requests?.length },
             ]}
           />
@@ -221,6 +228,8 @@ export function MaintenanceManagementPage() {
           <p className="text-[11px] text-[#60758A]">Kỹ thuật viên chỉ được sửa sau khi bạn duyệt báo giá. Bấm vào yêu cầu để xem và duyệt hoặc từ chối; báo giá gửi sớm nhất ở trên cùng.</p>
         ) : tab === "assess" ? (
           <p className="text-[11px] text-[#60758A]">Kỹ thuật viên đã báo hoàn thành. Bấm vào yêu cầu để đánh giá chi phí và đóng hồ sơ; việc xong sớm nhất ở trên cùng.</p>
+        ) : tab === "charges" ? (
+          <p className="text-[11px] text-[#60758A]">Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Thu trực tiếp (tiền mặt hoặc chuyển khoản) rồi bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.</p>
         ) : (
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs<RequestStatus | "ALL">
@@ -245,8 +254,8 @@ export function MaintenanceManagementPage() {
           <Loading />
         ) : rows.length === 0 ? (
           <EmptyState
-            title={tab === "quotes" ? "Không có báo giá nào chờ duyệt" : tab === "assess" ? "Không có yêu cầu nào chờ đánh giá chi phí" : tab === "board" && !miniHouseId && !boardPriority ? "Không có yêu cầu nào đang chờ phân công" : MSG01}
-            hint={tab === "quotes" ? "Báo giá kỹ thuật viên gửi sẽ xuất hiện ở đây." : tab === "assess" ? "Việc kỹ thuật viên sửa xong sẽ xuất hiện ở đây." : tab === "board" && !miniHouseId && !boardPriority ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
+            title={tab === "quotes" ? "Không có báo giá nào chờ duyệt" : tab === "assess" ? "Không có yêu cầu nào chờ đánh giá chi phí" : tab === "charges" ? "Không có khoản phí nào chờ thu" : tab === "board" && !miniHouseId && !boardPriority ? "Không có yêu cầu nào đang chờ phân công" : MSG01}
+            hint={tab === "quotes" ? "Báo giá kỹ thuật viên gửi sẽ xuất hiện ở đây." : tab === "assess" ? "Việc kỹ thuật viên sửa xong sẽ xuất hiện ở đây." : tab === "charges" ? "Khi bạn chọn cư dân chịu hoặc chia sẻ chi phí, khoản đó sẽ ở đây đến khi thu xong." : tab === "board" && !miniHouseId && !boardPriority ? "Yêu cầu mới của cư dân sẽ xuất hiện ở đây." : "Thử đổi bộ lọc hoặc từ khoá tìm kiếm."}
           />
         ) : (
           <>
@@ -285,6 +294,7 @@ export function MaintenanceManagementPage() {
                     <td className="px-4 py-3">
                       <StatusBadge status={r.status} />
                       {r.hasPendingQuote && <div className="mt-1 text-[10px] font-bold text-rose-600">Báo giá chờ duyệt</div>}
+                      {r.residentShareDue != null && <div className="mt-1 text-[10px] font-bold text-amber-700">Chờ thu {formatMoney(r.residentShareDue)}</div>}
                     </td>
                     <td className="px-4 py-3 text-[11px] text-[#60758A]">
                       <div>{formatDateTime(r.createdAt)}</div>
@@ -333,7 +343,7 @@ export function MaintenanceManagementPage() {
               <Button size="sm" variant="danger" onClick={() => setRejectQuote({ quote, detail })}>Từ chối</Button>
             </>
           ) : undefined}
-          actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} />}
+          actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} onSettle={(outcome) => setSettleTarget({ detail: d, outcome })} />}
         />
       )}
 
@@ -395,6 +405,22 @@ export function MaintenanceManagementPage() {
           }}
         />
       )}
+      {settleTarget?.detail.assessment && (
+        <ReasonModal
+          danger={settleTarget.outcome === "Waived"}
+          required={settleTarget.outcome === "Waived"}
+          title={settleTarget.outcome === "Collected" ? "Xác nhận đã thu tiền cư dân" : "Miễn phần cư dân chịu"}
+          subtitle={`${settleTarget.detail.requestNo} • ${settleTarget.detail.resident.fullName} • ${formatMoney(settleTarget.detail.assessment.residentShare)}`}
+          label={settleTarget.outcome === "Collected" ? "Ghi chú (không bắt buộc, ví dụ: tiền mặt, chuyển khoản)" : "Lý do miễn (cư dân sẽ thấy)"}
+          confirmText={settleTarget.outcome === "Collected" ? "Xác nhận đã thu" : "Miễn phí"}
+          onClose={() => setSettleTarget(null)}
+          onSubmit={async (note) => {
+            await api.settleShare(settleTarget.detail.id, settleTarget.outcome, note);
+            setSettleTarget(null);
+            done(settleTarget.outcome === "Collected" ? `Đã ghi nhận thu tiền ${settleTarget.detail.requestNo}. Cư dân được thông báo.` : `Đã miễn phần cư dân chịu ${settleTarget.detail.requestNo}.`);
+          }}
+        />
+      )}
       {assessTarget && (
         <AssessmentModal
           detail={assessTarget}
@@ -420,13 +446,16 @@ function toSummary(d: RequestDetail): RequestSummary {
     technicianName: null, createdAt: d.createdAt, updatedAt: d.updatedAt, completedAt: d.completedAt,
     reportImageCount: d.attachments.filter((a) => a.stage === "Report").length,
     hasPendingQuote: d.quotes.some((q) => q.status === "Pending"),
+    residentShareDue: d.assessment?.shareStatus === "Pending" ? d.assessment.residentShare : null,
   };
 }
 
 /** Owner actions allowed by the request state (completed work cannot be reassigned or cancelled). */
-export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess }: {
+export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess, onSettle }: {
   detail: RequestDetail; onAssign: () => void; onReassign: () => void; onCancel: () => void; onAssess: () => void;
+  onSettle?: (outcome: "Collected" | "Waived") => void;
 }) {
+  const shareDue = detail.assessment?.shareStatus === "Pending";
   const open = detail.currentAssignment?.status === "Active";
   return (
     <>
@@ -434,7 +463,9 @@ export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess 
       {open && <Button size="sm" variant="secondary" onClick={onReassign}>Giao lại</Button>}
       {open && <Button size="sm" variant="danger" onClick={onCancel}>Huỷ phân công</Button>}
       {detail.status === "Completed" && !detail.assessment && <Button size="sm" onClick={onAssess}>Đánh giá chi phí</Button>}
-      {!["Pending", "Completed"].includes(detail.status) && !open && (
+      {shareDue && onSettle && <Button size="sm" onClick={() => onSettle("Collected")}>Đã thu tiền cư dân</Button>}
+      {shareDue && onSettle && <Button size="sm" variant="secondary" onClick={() => onSettle("Waived")}>Miễn cho cư dân</Button>}
+      {!shareDue && !["Pending", "Completed"].includes(detail.status) && !open && (
         <span className="text-[11px] italic text-[#8C9BA8]">Yêu cầu đang ở trạng thái “{STATUS_LABEL[detail.status]}”, không có thao tác khả dụng.</span>
       )}
     </>

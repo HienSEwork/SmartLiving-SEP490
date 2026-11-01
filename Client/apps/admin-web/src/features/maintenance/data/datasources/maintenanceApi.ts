@@ -190,6 +190,8 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
     roomHistory: (roomId: string, category?: string) =>
       get<HistoryItem[]>(`/rooms/${roomId}/maintenance-history`, { category }),
     myHistory: () => get<HistoryItem[]>("/maintenance/history/mine"),
+    settleShare: (id: string, outcome: "Collected" | "Waived", note?: string) =>
+      post<RequestDetail>(`/maintenance/history/${id}/resident-share`, { outcome, note: note || null }),
     assess: (id: string, input: AssessmentForm) =>
       post<RequestDetail>(`/maintenance/history/${id}/assessment`, {
         costParty: input.costParty,

@@ -8,7 +8,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 |---|---|---|---|---|
 | API-053 | GET | `/maintenance/requests/rooms` | Resident | UC-45 rooms the resident currently occupies (BR-08), to choose `roomId` |
 | API-053 | POST | `/maintenance/requests` | Resident | UC-45 report an issue (multipart: `roomId?`, `category`, `title`, `description`, `priority?`, `preferredTime?`, `aiDiagnosisId?`, `images[]`) |
-| API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests · owner: managed Mini-Houses; each row has `hasPendingQuote` (a quote waits for the owner, always `false` for residents) |
+| API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests · owner: managed Mini-Houses; each row has `hasPendingQuote` (a quote waits for the owner, always `false` for residents) and `residentShareDue` (resident share not collected or waived yet) |
 | API-055 | GET | `/maintenance/requests/{id}` | Resident, Owner, Admin, Technician | UC-47 report, images, AI diagnosis, assignments, timeline, assessment |
 | API-055 | GET | `/maintenance/requests/{id}/attachments/{attachmentId}` | Resident, Owner, Admin, Technician | UC-47 image file (report, progress or completion photo) for the viewers of the request |
 | API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned (multipart: `category`, `title`, `description`, `priority?`, `preferredTime?`, `removeAttachmentIds[]`, `images[]`) |
@@ -30,6 +30,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-070 | GET | `/rooms/{id}/maintenance-history?category=` | Owner, Admin, Resident, Technician | UC-62 room (and equipment category) history with outcome; resident: the room they occupy · technician: rooms they were assigned work in |
 | API-071 | GET | `/maintenance/history/mine` | Resident, Technician | UC-63 own requests / handled tasks |
 | API-072 | POST | `/maintenance/history/{id}/assessment` | Owner | UC-64 `{ costParty: Owner\|Resident\|Shared, materialCost?, laborCost?, residentShare?, note? }` (amounts default to the approved quote; a `note` is required when they differ from it) |
+| API-072b | POST | `/maintenance/history/{id}/resident-share` | Owner | `{ outcome: Collected\|Waived, note? }` record that the resident's cost share was collected, or waive it (`note` required to waive); the resident is notified |
 | API-073 | POST | `/technicians` | Owner | UC-65 `{ fullName, phone, specialty, userEmail? }` |
 | API-074 | GET | `/technicians?search=&specialty=&status=&availability=`, `/technicians/{id}` | Owner, Admin | UC-66 list (with open-task count) and details (with open assignments) |
 | API-075 | PUT | `/technicians/{id}` | Owner | UC-67 `{ fullName, phone, specialty }` |
@@ -83,7 +84,9 @@ Progress and completion photos are attached to their timeline entry.
   (UC-90) apply and a delivery failure is only logged, never undoing the assignment (CR12). Cancelling an assignment is
   written to the audit log (`MAINTENANCE_ASSIGNMENT_CANCELLED`, BR-44), and so are technician status changes
   (`TECHNICIAN_DEACTIVATED`, `TECHNICIAN_REACTIVATED`, UC-69).
-- The resident cost share (BR-37) is recorded on the assessment only; it is not posted to the monthly dues (FE-23) yet.
+- The resident cost share (BR-37) is collected by the owner directly: the assessment starts it as `Pending` (`shareStatus`), and
+  the owner records `Collected` or `Waived` (with a reason). Both are on the timeline and in the audit log
+  (`MAINTENANCE_RESIDENT_SHARE_COLLECTED`, `MAINTENANCE_RESIDENT_SHARE_WAIVED`). It is not posted to the monthly dues (FE-23) yet.
 
 ## Errors
 
