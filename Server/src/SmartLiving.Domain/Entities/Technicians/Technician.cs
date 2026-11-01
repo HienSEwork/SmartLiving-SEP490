@@ -44,6 +44,13 @@ public sealed class Technician
         UpdatedAt = now;
     }
 
+    /// <summary>Links the technician's own login: after they accept an invitation, or an existing technician account (US-065).</summary>
+    public void LinkAccount(Guid userId, DateTime now)
+    {
+        UserId = userId;
+        UpdatedAt = now;
+    }
+
     public void SetAvailability(string availability, DateTime now)
     {
         Availability = availability;
