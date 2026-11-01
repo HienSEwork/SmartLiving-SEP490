@@ -2,11 +2,14 @@ using SmartLiving.Domain.Entities;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>Row of a request list (UC-46, UC-50); <see cref="ReportImageCount"/> = photos the resident attached.</summary>
+/// <summary>
+/// Row of a request list (UC-46, UC-50); <see cref="ReportImageCount"/> = photos the resident attached,
+/// <see cref="HasPendingQuote"/> = a technician quote waits for the owner's decision (always false for residents).
+/// </summary>
 public sealed record MaintenanceRequestSummaryResponse(
     Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, string ResidentName,
     string Category, string Title, string Priority, string Status, Guid? TechnicianId, string? TechnicianName,
-    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount);
+    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount, bool HasPendingQuote);
 
 /// <summary>Full request (UC-47, UC-61): report, images, AI diagnosis, assignments, timeline and assessment.</summary>
 public sealed record MaintenanceRequestDetailResponse(
@@ -59,7 +62,7 @@ public sealed record MaintenanceAssessmentResponse(
 public sealed record MaintenanceTaskSummaryResponse(
     Guid Id, Guid AssignmentId, string AssignmentStatus, Guid RequestId, string RequestNo, string Category, string Title,
     string Priority, string Progress, string RequestStatus, string RoomCode, string MiniHouseName, string Address,
-    DateTime AssignedAt, DateTime? ScheduledAt, DateTime? CompletedAt);
+    DateTime AssignedAt, DateTime? ScheduledAt, DateTime? CompletedAt, bool HasPendingQuote = false);
 
 /// <summary>Task details for the technician (UC-56): request content, images, AI diagnosis, location and progress notes.</summary>
 public sealed record MaintenanceTaskDetailResponse(
