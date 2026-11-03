@@ -1,5 +1,6 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
 import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../domain/businessProfile";
+import type { ProviderAddressChoice } from "../domain/providerLocation";
 
 export function createBusinessProfileApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
   async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal, resource = "providers"): Promise<T> {
@@ -17,6 +18,7 @@ export function createBusinessProfileApi(authFetch: (input: string, init?: Reque
     return payload.data as T;
   }
   return {
+    addresses: (query: string, signal?: AbortSignal) => request<ProviderAddressChoice[]>(`/addresses?query=${encodeURIComponent(query)}`, "GET", undefined, signal),
     mine: (signal?: AbortSignal) => request<BusinessProfile | null>("/me", "GET", undefined, signal),
     create: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "POST", input),
     update: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "PUT", input),
