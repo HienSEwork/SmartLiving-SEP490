@@ -1,3 +1,5 @@
+using System.Net.Mail;
+using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 
 namespace SmartLiving.Api.Features.Technicians;
@@ -30,6 +32,45 @@ internal static class TechnicianRules
         return allowed.FirstOrDefault(a => string.Equals(a, value.Trim(), StringComparison.OrdinalIgnoreCase))
                ?? throw Invalid(field);
     }
+
+    /// <summary>Trimmed, lower-case email; MSG02 when missing, MSG03 when it is not an address.</summary>
+    public static string NormalizeEmail(string? email, string field)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("email"), field);
+        }
+        var normalized = User.NormalizeEmail(email);
+        return normalized.Length <= 254 && MailAddress.TryCreate(normalized, out var parsed) && parsed.Address == normalized
+            ? normalized
+            : throw Invalid(field);
+    }
+
+    /// <summary>
+    /// Same rule and codes as the password of every other account (BR-03, Auth): 8–128 characters with letters and numbers.
+    /// Repeated here because one feature may not call another; keep both in step.
+    /// </summary>
+    public static void ValidateNewPassword(string? password, string? confirmation)
+    {
+        if (string.IsNullOrEmpty(password))
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("password"), "password");
+        }
+        if (password.Length is < 8 or > 128 || !password.Any(char.IsLetter) || !password.Any(char.IsDigit))
+        {
+            throw new BusinessException(ErrorKind.Validation, "PASSWORD_POLICY",
+                "Password must be at least 8 characters and contain both letters and numbers.", "password");
+        }
+        if (password != confirmation)
+        {
+            throw new BusinessException(ErrorKind.Validation, "PASSWORD_MISMATCH", "Mật khẩu xác nhận không khớp.", "confirmPassword");
+        }
+    }
+
+    /// <summary>One answer for an unknown, used, revoked or expired link, so tokens cannot be probed.</summary>
+    public static BusinessException InvalidInvitation() =>
+        new(ErrorKind.Validation, "INVITATION_INVALID",
+            "The invitation link is invalid, already used or expired. Ask the owner to send a new invitation.", "token");
 
     public static BusinessException DuplicatePhone() => new(ErrorKind.Conflict, "MSG04", Msg04, "phone");
 

@@ -9,6 +9,7 @@ namespace SmartLiving.Api.Features.Technicians;
 public sealed class ChangeTechnicianStatusHandler(
     ITechnicianRepository technicianRepository,
     IMaintenanceAssignmentRepository assignmentRepository,
+    ITechnicianInvitationRepository invitationRepository,
     IAuditLogRepository auditLogRepository,
     TechnicianRosterService roster,
     IUnitOfWork unitOfWork,
@@ -45,6 +46,8 @@ public sealed class ChangeTechnicianStatusHandler(
                     "Kỹ thuật viên vẫn còn việc chưa hoàn thành. Hãy chuyển hoặc huỷ các việc đó trước.");
             }
             technician.Deactivate(now);
+            // A deactivated technician must not be able to create a login from an earlier invitation.
+            (await invitationRepository.GetPendingForTechnicianAsync(id, cancellationToken))?.Revoke(now);
         }
         else
         {

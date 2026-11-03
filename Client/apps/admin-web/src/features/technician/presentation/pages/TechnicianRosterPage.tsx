@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createTechnicianApi } from "../../data/datasources/technicianApi";
 import {
+  ACCOUNT_STATUS_LABEL,
   AVAILABILITY_LABEL,
   PROGRESS_LABEL,
   SPECIALTY_SUGGESTIONS,
   STATUS_LABEL,
   describeTechnicianError,
   type Technician,
+  type TechnicianAccountStatus,
   type TechnicianAvailability,
   type TechnicianDetail,
   type TechnicianInput,
@@ -35,6 +37,8 @@ export function TechnicianRosterPage() {
   const [adding, setAdding] = useState(false);
   const [editTarget, setEditTarget] = useState<Technician | null>(null);
   const [statusTarget, setStatusTarget] = useState<Technician | null>(null);
+  const [inviteTarget, setInviteTarget] = useState<Technician | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<Technician | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -158,13 +162,27 @@ export function TechnicianRosterPage() {
                 <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-3 text-xs">
                   <div><span className="text-[11px] text-[#60758A]">Việc đang mở</span><p className="font-bold text-[#102A43]">{t.openTaskCount}</p></div>
                   <div><span className="text-[11px] text-[#60758A]">Đánh giá</span><p className="font-bold text-[#102A43]">{t.rating !== null ? `⭐ ${t.rating}` : "—"}</p></div>
-                  <div><span className="text-[11px] text-[#60758A]">Tài khoản</span><p className={`font-bold ${t.userId ? "text-emerald-700" : "text-amber-700"}`}>{t.userId ? "Đã liên kết" : "Chưa có"}</p></div>
+                  <div><span className="text-[11px] text-[#60758A]">Tài khoản</span><p className={`font-bold ${ACCOUNT_TONE[t.accountStatus]}`}>{ACCOUNT_STATUS_LABEL[t.accountStatus]}</p></div>
                 </div>
+                {t.invitedEmail && (t.accountStatus === "Invited" || t.accountStatus === "InvitationExpired") && (
+                  <p className="mt-2 text-[11px] text-[#60758A]">
+                    Đã mời <b className="text-[#102A43]">{t.invitedEmail}</b>
+                    {t.accountStatus === "Invited" && t.invitationExpiresAt ? ` • hết hạn ${formatDate(t.invitationExpiresAt)}` : " • lời mời đã hết hạn, hãy gửi lại"}
+                  </p>
+                )}
               </div>
               <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setDetailId(t.id)} className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Chi tiết</button>
                 {isOwner && (
                   <>
+                    {t.status === "Active" && t.accountStatus !== "Linked" && (
+                      <button type="button" onClick={() => setInviteTarget(t)} className="rounded-xl border border-[#18B878] bg-[#EEF7F2] px-3 py-1.5 text-xs font-bold text-[#126B57] hover:bg-[#DDF5EA]">
+                        {t.accountStatus === "None" ? "Mời tạo tài khoản" : "Gửi lại lời mời"}
+                      </button>
+                    )}
+                    {t.accountStatus === "Invited" && (
+                      <button type="button" onClick={() => setRevokeTarget(t)} className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">Thu hồi lời mời</button>
+                    )}
                     <button type="button" onClick={() => setEditTarget(t)} className="rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Sửa</button>
                     <button
                       type="button"
@@ -216,6 +234,32 @@ export function TechnicianRosterPage() {
           }}
         />
       )}
+      {inviteTarget && (
+        <InviteModal
+          technician={inviteTarget}
+          onClose={() => setInviteTarget(null)}
+          onSubmit={async (email) => {
+            const result = await api.invite(inviteTarget.id, email);
+            setInviteTarget(null);
+            done(result.linked
+              ? `${email} đã có tài khoản kỹ thuật viên nên được liên kết ngay với ${inviteTarget.fullName}.`
+              : result.emailSent
+                ? `Đã gửi lời mời tới ${email}. Liên kết có hiệu lực 7 ngày.`
+                : `Đã tạo lời mời nhưng chưa gửi được email tới ${email}. Hãy bấm "Gửi lại lời mời".`);
+          }}
+        />
+      )}
+      {revokeTarget && (
+        <RevokeInvitationModal
+          technician={revokeTarget}
+          onClose={() => setRevokeTarget(null)}
+          onSubmit={async () => {
+            await api.revokeInvitation(revokeTarget.id);
+            setRevokeTarget(null);
+            done(`Đã thu hồi lời mời của ${revokeTarget.fullName}. Liên kết cũ không còn dùng được.`);
+          }}
+        />
+      )}
       {detailId && <DetailDrawer load={() => api.get(detailId)} reloadKey={reloadKey} onClose={() => setDetailId(null)} />}
 
       {toast && (
@@ -228,6 +272,85 @@ export function TechnicianRosterPage() {
 }
 
 // ------------------------------------------------------------------ pieces
+const ACCOUNT_TONE: Record<TechnicianAccountStatus, string> = {
+  Linked: "text-emerald-700",
+  Invited: "text-sky-700",
+  InvitationExpired: "text-rose-700",
+  None: "text-amber-700",
+};
+
+/** Invite (or invite again): the technician gets a one-time link to set their own password. */
+function InviteModal({ technician, onClose, onSubmit }: {
+  technician: Technician;
+  onClose: () => void;
+  onSubmit: (email: string) => Promise<void>;
+}) {
+  const [email, setEmail] = useState(technician.invitedEmail ?? "");
+  const { busy, error, setError, run } = useSubmit();
+  const again = technician.accountStatus !== "None";
+  const submit = () => {
+    const value = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      setError("Vui lòng nhập email hợp lệ của kỹ thuật viên.");
+      return;
+    }
+    void run(() => onSubmit(value));
+  };
+  return (
+    <Modal
+      title={again ? "Gửi lại lời mời" : "Mời tạo tài khoản"}
+      subtitle={`${technician.fullName} • ${technician.phone}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={secondaryBtn} onClick={onClose}>Huỷ</button>
+          <button type="button" className={primaryBtn} disabled={busy} onClick={submit}>{busy ? "Đang gửi..." : "Gửi lời mời"}</button>
+        </>
+      }
+    >
+      {error && <Alert message={error} onClose={() => setError(null)} />}
+      <p className="rounded-xl bg-[#F8FAF9] p-3 text-xs text-[#60758A]">
+        Kỹ thuật viên nhận email có liên kết dùng một lần, hiệu lực 7 ngày, để tự đặt mật khẩu. Bạn không đặt và không biết mật khẩu của họ.
+        Nếu email đã là tài khoản kỹ thuật viên, hệ thống liên kết ngay mà không gửi email.
+        {again && " Gửi lại sẽ làm liên kết cũ hết hiệu lực."}
+      </p>
+      <label className="block text-xs font-bold text-[#102A43]">
+        Email của kỹ thuật viên <span className="text-rose-500">*</span>
+        <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="VD: tho.dien@gmail.com" autoFocus />
+      </label>
+    </Modal>
+  );
+}
+
+function RevokeInvitationModal({ technician, onClose, onSubmit }: {
+  technician: Technician;
+  onClose: () => void;
+  onSubmit: () => Promise<void>;
+}) {
+  const { busy, error, setError, run } = useSubmit();
+  return (
+    <Modal
+      title="Thu hồi lời mời"
+      subtitle={technician.fullName}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={secondaryBtn} onClick={onClose}>Đóng</button>
+          <button type="button" disabled={busy} onClick={() => void run(onSubmit)}
+            className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50">
+            {busy ? "Đang thu hồi..." : "Thu hồi lời mời"}
+          </button>
+        </>
+      }
+    >
+      {error && <Alert message={error} onClose={() => setError(null)} />}
+      <p className="text-xs text-[#60758A]">
+        Liên kết đã gửi tới <b className="text-[#102A43]">{technician.invitedEmail}</b> sẽ không dùng được nữa. Bạn có thể mời lại bất cứ lúc nào.
+      </p>
+    </Modal>
+  );
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
   return (parts.length > 1 ? parts[parts.length - 2][0] + parts[parts.length - 1][0] : parts[0]?.[0] ?? "?").toUpperCase();

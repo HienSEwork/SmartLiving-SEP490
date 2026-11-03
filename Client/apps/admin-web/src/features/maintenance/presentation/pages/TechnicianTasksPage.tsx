@@ -4,7 +4,6 @@ import {
   AVAILABILITY_LABEL,
   MSG01,
   PRIORITY_LABEL,
-  PROGRESS_LABEL,
   categoryLabel,
   describeError,
   type Availability,
@@ -16,7 +15,7 @@ import {
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
 import { CompleteModal, ProgressModal, QuoteModal } from "../components/modals";
-import { QuoteCard } from "../components/RequestDetailDrawer";
+import { QuoteCard, RequestDetailDrawer } from "../components/RequestDetailDrawer";
 import {
   AiDiagnosisCard,
   AttachmentList,
@@ -45,8 +44,14 @@ import {
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "tasks" | "history";
+type Tab = "waiting" | "working" | "quotes" | "history";
 const OPEN: TaskProgress[] = ["Assigned", "Accepted", "InProgress"];
+
+const EMPTY_TAB: Record<Exclude<Tab, "history">, { title: string; hint: string }> = {
+  waiting: { title: "Không có việc nào chờ nhận", hint: "Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." },
+  working: { title: "Không có việc nào đang làm", hint: "Việc bạn đã nhận sẽ xuất hiện ở đây." },
+  quotes: { title: "Không có báo giá nào chờ duyệt", hint: "Báo giá bạn gửi sẽ ở đây đến khi chủ nhà duyệt hoặc từ chối." },
+};
 
 const CLOSED_TASK_NOTE: Record<string, string> = {
   Completed: "Công việc đã hoàn thành, không còn thao tác nào.",
@@ -57,11 +62,22 @@ const CLOSED_TASK_NOTE: Record<string, string> = {
 /** FE-12 Maintenance Task Management (UC-55 … UC-59) plus the technician's availability (UC-68) and history (UC-63). */
 export function TechnicianTasksPage() {
   const api = useMaintenanceApi();
-  const [tab, setTab] = useState<Tab>("tasks");
-  const [progress, setProgress] = useState<TaskProgress | "">("");
+  const [tab, setTab] = useState<Tab>("waiting");
   const [priority, setPriority] = useState<Priority | "">("");
   const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
-  const taskPage = usePagination(tasks ?? [], 10);
+  // Each tab is one step of the technician's work: accept, repair, wait for the owner's price decision.
+  const queues = useMemo(() => {
+    const list = tasks ?? [];
+    const open = list.filter((t) => t.assignmentStatus === "Active");
+    return {
+      waiting: open.filter((t) => t.progress === "Assigned"),
+      working: open.filter((t) => t.progress === "Accepted" || t.progress === "InProgress"),
+      quotes: open.filter((t) => t.hasPendingQuote),
+    };
+  }, [tasks]);
+  const shown = tab === "history" ? [] : queues[tab];
+  const taskPage = usePagination(shown, 10);
+  const [historyRequestId, setHistoryRequestId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const historyPage = usePagination(history ?? [], 15);
   const [profile, setProfile] = useState<TechnicianOption | null>(null);
@@ -72,11 +88,11 @@ export function TechnicianTasksPage() {
 
   const loadTasks = useCallback(() => {
     setTasks(null);
-    api.myTasks({ status: progress, priority }).then(setTasks).catch((e) => {
+    api.myTasks({ status: "", priority }).then(setTasks).catch((e) => {
       setTasks([]);
       setError(describeError(e));
     });
-  }, [api, progress, priority]);
+  }, [api, priority]);
   useEffect(loadTasks, [loadTasks]);
 
   // `?request=<id>` (e.g. from a notification link) opens the task of that maintenance request once tasks are loaded.
@@ -170,16 +186,14 @@ export function TechnicianTasksPage() {
           value={tab}
           onChange={setTab}
           items={[
-            { value: "tasks", label: "Việc được giao", count: tasks?.length },
+            { value: "waiting", label: "Chờ nhận việc", count: tasks ? queues.waiting.length : undefined },
+            { value: "working", label: "Đang làm", count: tasks ? queues.working.length : undefined },
+            { value: "quotes", label: "Chờ duyệt báo giá", count: tasks ? queues.quotes.length : undefined },
             { value: "history", label: "Lịch sử đã làm", count: history?.length },
           ]}
         />
-        {tab === "tasks" && (
+        {tab !== "history" && (
           <div className="flex gap-2">
-            <select className={`${inputClass} mt-0`} value={progress} onChange={(e) => setProgress(e.target.value as TaskProgress | "")}>
-              <option value="">Mọi trạng thái</option>
-              {(["Assigned", "Accepted", "InProgress", "Completed", "Failed"] as TaskProgress[]).map((p) => <option key={p} value={p}>{PROGRESS_LABEL[p]}</option>)}
-            </select>
             <select className={`${inputClass} mt-0`} value={priority} onChange={(e) => setPriority(e.target.value as Priority | "")}>
               <option value="">Mọi mức ưu tiên</option>
               {(["Urgent", "High", "Medium", "Low"] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
@@ -188,14 +202,14 @@ export function TechnicianTasksPage() {
         )}
       </Card>
 
-      {tab === "tasks" ? (
+      {tab !== "history" ? (
         tasks === null ? (
           <Card><Loading /></Card>
-        ) : tasks.length === 0 ? (
+        ) : shown.length === 0 ? (
           <Card>
-            {progress || priority
-              ? <EmptyState title={MSG01} hint="Không có công việc nào khớp bộ lọc. Hãy chọn “Mọi trạng thái” và “Mọi mức ưu tiên”." />
-              : <EmptyState title="Bạn chưa có công việc nào" hint="Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn." />}
+            {priority
+              ? <EmptyState title={MSG01} hint="Không có công việc nào khớp bộ lọc. Hãy chọn “Mọi mức ưu tiên”." />
+              : <EmptyState title={EMPTY_TAB[tab].title} hint={EMPTY_TAB[tab].hint} />}
           </Card>
         ) : (
           <>
@@ -208,7 +222,10 @@ export function TechnicianTasksPage() {
                     <div className="mt-1 text-sm font-bold text-[#102A43]">{t.title}</div>
                     <div className="mt-0.5 text-[11px] text-[#60758A]">{categoryLabel(t.category)}</div>
                   </div>
-                  <ProgressBadge progress={t.progress} />
+                  <div className="flex flex-col items-end gap-1">
+                    <ProgressBadge progress={t.progress} />
+                    {t.hasPendingQuote && <span className="text-[10px] font-bold text-rose-600">Báo giá chờ duyệt</span>}
+                  </div>
                 </div>
                 <div className="mt-3 rounded-2xl bg-[#F8FAF9] p-3 text-[11px] text-[#60758A]">
                   <div className="font-semibold text-[#102A43]">Phòng {t.roomCode} • {t.miniHouseName}</div>
@@ -240,16 +257,18 @@ export function TechnicianTasksPage() {
                   <th className="px-4 py-3">Kết quả của bạn</th>
                   <th className="px-4 py-3">Trạng thái yêu cầu</th>
                   <th className="px-4 py-3">Hoàn thành</th>
+                  <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
                 {historyPage.items.map((h) => (
-                  <tr key={h.id}>
+                  <tr key={h.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setHistoryRequestId(h.id)}>
                     <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
                     <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
                     <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-[#60758A]">{h.result}</div>}</td>
                     <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
                     <td className="px-4 py-3 text-[11px] text-[#60758A]">{formatDateTime(h.completedAt)}</td>
+                    <td className="px-4 py-3 text-right"><Button size="sm" variant="secondary" onClick={() => setHistoryRequestId(h.id)}>Chi tiết</Button></td>
                   </tr>
                 ))}
               </tbody>
@@ -261,6 +280,9 @@ export function TechnicianTasksPage() {
       )}
 
       {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={closeTask} onChanged={done} />}
+      {historyRequestId && (
+        <RequestDetailDrawer load={() => api.getRequest(historyRequestId)} reloadKey={reloadKey} onClose={() => setHistoryRequestId(null)} />
+      )}
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
   );

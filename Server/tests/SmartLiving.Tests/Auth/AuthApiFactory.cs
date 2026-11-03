@@ -81,6 +81,32 @@ public sealed class CapturingEmailSender : IEmailSender
         return Task.CompletedTask;
     }
 
+    private readonly ConcurrentDictionary<string, List<string>> _invitations = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task SendTechnicianInvitationAsync(string email, string technicianName, string ownerName, string link, DateTime expiresAt,
+        CancellationToken cancellationToken)
+    {
+        var list = _invitations.GetOrAdd(email, _ => []);
+        lock (list)
+        {
+            list.Add(link);
+        }
+        return Task.CompletedTask;
+    }
+
+    public int InvitationCount(string email) => _invitations.TryGetValue(email, out var list) ? list.Count : 0;
+
+    /// <summary>The token of the latest invitation link sent to <paramref name="email"/>.</summary>
+    public string LastInvitationToken(string email)
+    {
+        var list = _invitations[email];
+        lock (list)
+        {
+            var link = list[^1];
+            return Uri.UnescapeDataString(link[(link.IndexOf("token=", StringComparison.Ordinal) + "token=".Length)..]);
+        }
+    }
+
     public int Count(string email) => _sent.TryGetValue(email, out var list) ? list.Count : 0;
 
     public string LastCode(string email, string purpose)
@@ -112,6 +138,9 @@ internal static class HttpTestExtensions
 
     public static Task<HttpResponseMessage> Get(this HttpClient client, string path, string? bearer = null) =>
         client.Send(HttpMethod.Get, path, null, bearer);
+
+    public static Task<HttpResponseMessage> Delete(this HttpClient client, string path, string? bearer = null) =>
+        client.Send(HttpMethod.Delete, path, null, bearer);
 
     private static async Task<HttpResponseMessage> Send(this HttpClient client, HttpMethod method, string path, object? body, string? bearer)
     {

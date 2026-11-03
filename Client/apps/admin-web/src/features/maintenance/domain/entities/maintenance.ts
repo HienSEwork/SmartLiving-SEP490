@@ -28,6 +28,10 @@ export interface RequestSummary {
   completedAt: string | null;
   /** Photos the resident attached to the report. */
   reportImageCount: number;
+  /** A technician quote waits for the owner's decision (always false for residents). */
+  hasPendingQuote: boolean;
+  /** Resident share of the cost not collected or waived yet. */
+  residentShareDue: number | null;
 }
 
 export interface Attachment {
@@ -120,7 +124,20 @@ export interface Assessment {
   note: string | null;
   assessedBy: string;
   assessedAt: string;
+  /** Collection of the resident share: None (nothing owed), Pending, Collected or Waived. */
+  shareStatus: ShareStatus;
+  settledAt: string | null;
+  settlementNote: string | null;
 }
+
+export type ShareStatus = "None" | "Pending" | "Collected" | "Waived";
+
+export const SHARE_STATUS_LABEL: Record<ShareStatus, string> = {
+  None: "Không có",
+  Pending: "Chờ thu",
+  Collected: "Đã thu",
+  Waived: "Đã miễn",
+};
 
 export interface RequestDetail {
   id: string;
@@ -166,6 +183,8 @@ export interface TaskSummary {
   assignedAt: string;
   scheduledAt: string | null;
   completedAt: string | null;
+  /** The technician's quote waits for the owner's decision. */
+  hasPendingQuote: boolean;
 }
 
 export interface TaskDetail {
@@ -363,6 +382,8 @@ export const EVENT_LABEL: Record<string, string> = {
   QuoteSubmitted: "Kỹ thuật viên gửi báo giá",
   QuoteApproved: "Chủ nhà duyệt báo giá",
   QuoteRejected: "Chủ nhà từ chối báo giá",
+  ShareCollected: "Chủ nhà đã thu phần cư dân chịu",
+  ShareWaived: "Chủ nhà miễn phần cư dân chịu",
 };
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -440,7 +461,7 @@ const CODE_MESSAGE: Record<string, string> = {
   INVALID_STATUS: "Thao tác không hợp lệ với trạng thái hiện tại.",
   TECHNICIAN_INACTIVE: "Kỹ thuật viên đã ngưng hoạt động.",
   TECHNICIAN_UNAVAILABLE: "Kỹ thuật viên hiện không sẵn sàng nhận việc mới.",
-  TECHNICIAN_NO_ACCOUNT: "Kỹ thuật viên chưa có tài khoản SmartLiving nên không thể nhận việc.",
+  TECHNICIAN_NO_ACCOUNT: "Kỹ thuật viên chưa có tài khoản SmartLiving nên không thể nhận việc. Hãy mời họ tạo tài khoản ở trang Kỹ thuật viên.",
   ASSIGNMENT_COMPLETED: "Công việc đã hoàn thành, không thể giao lại hoặc huỷ.",
   TASK_NOT_ASSIGNED_TO_YOU: "Công việc này được giao cho kỹ thuật viên khác.",
   TASK_NOT_ACCEPTED: "Bạn cần nhận việc trước khi cập nhật hoặc hoàn thành.",
