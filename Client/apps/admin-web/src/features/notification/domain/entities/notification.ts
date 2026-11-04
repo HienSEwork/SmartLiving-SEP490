@@ -66,6 +66,7 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
     : "";
   if (role === "RESIDENT") {
     if (item.referenceType === "MaintenanceRequest") return `/my-maintenance${request}`;
+    if (item.referenceType === "Invoice") return "/my-utilities";          // FE-09: the resident's utility bills
     if (item.referenceType === "IdentityDocument") return "/profile";
     return item.referenceType === "MonthlyDue" ? `/payments${due}` : null;
   }
@@ -90,6 +91,21 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
     default:
       return null;
   }
+}
+
+/** "Dọn thông báo cũ": read notifications older than these ages can be removed at once (0 = every read one). */
+export const CLEAN_UP_OPTIONS: readonly { days: number; label: string }[] = [
+  { days: 30, label: "Đã đọc, cũ hơn 30 ngày" },
+  { days: 90, label: "Đã đọc, cũ hơn 3 tháng" },
+  { days: 180, label: "Đã đọc, cũ hơn 6 tháng" },
+  { days: 365, label: "Đã đọc, cũ hơn 1 năm" },
+  { days: 0, label: "Tất cả thông báo đã đọc" },
+];
+
+/** Read notifications a clean-up of `days` would remove (same rule as the server). */
+export function cleanUpTargets(items: NotificationItem[], days: number, now = new Date()): NotificationItem[] {
+  const before = now.getTime() - days * 24 * 60 * 60 * 1000;
+  return items.filter((n) => n.isRead && (days === 0 || new Date(n.createdAt).getTime() < before));
 }
 
 export type AnnouncementErrors = Partial<Record<keyof AnnouncementInput, string>>;

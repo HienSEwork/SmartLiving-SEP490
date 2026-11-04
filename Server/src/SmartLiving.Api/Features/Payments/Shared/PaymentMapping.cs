@@ -14,7 +14,23 @@ public static class PaymentMapping
         return new DueResponse(row.Id, row.PeriodMonth, row.ContractNo, row.MiniHouseId, row.MiniHouseName, row.RoomId,
             row.RoomCode, row.ResidentName, row.RentAmount, row.UtilityAmount, row.OtherAmount,
             row.TotalAmount, row.PaidAmount, row.PendingAmount, outstanding,
-            Math.Max(0, outstanding - row.PendingAmount), row.DueDate, daysOverdue, row.Status, TransferNote(row), row.LastRemindedAt);
+            Math.Max(0, outstanding - row.PendingAmount), row.DueDate, daysOverdue, row.Status, TransferNote(row), row.LastRemindedAt,
+            RentDays(row, out var daysInPeriod), daysInPeriod);
+    }
+
+    /// <summary>Days of the due's period the contract covers (the whole month unless it starts or ends within it).</summary>
+    private static int RentDays(MonthlyDueRow row, out int daysInPeriod)
+    {
+        if (!DateOnly.TryParseExact(row.PeriodMonth + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+        {
+            daysInPeriod = 0;
+            return 0;
+        }
+        var end = start.AddMonths(1).AddDays(-1);
+        daysInPeriod = end.Day;
+        var from = row.ContractStart > start ? row.ContractStart : start;
+        var to = row.ContractEnd < end ? row.ContractEnd : end;
+        return Math.Clamp(to.DayNumber - from.DayNumber + 1, 0, daysInPeriod);
     }
 
     public static PaymentResponse ToResponse(PaymentRow row) =>

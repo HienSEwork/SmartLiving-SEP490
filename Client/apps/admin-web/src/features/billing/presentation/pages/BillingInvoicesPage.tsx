@@ -1,681 +1,481 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import type { InvoiceItem, InvoiceStatus } from "../../domain/entities/billing";
-import { fetchInvoices } from "../../data/datasources/billingApi";
-import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { AlertCircle, CheckCircle2, FilePlus2, Info, ReceiptText, Search, Tag } from "lucide-react";
+import { useAuth } from "../../../auth";
+import {
+  BILL_STATUS_LABELS,
+  BILL_STATUS_STYLE,
+  CHARGE_STATUS_LABELS,
+  CHARGE_STATUS_STYLE,
+  MSG01,
+  RATE_RULES,
+  billingPeriod,
+  currentPeriod,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPeriod,
+  shiftPeriod,
+  type BillLine,
+  type RoomCharge,
+  type UtilityBill,
+} from "../../domain/entities/utilityBill";
+import { utilityBillApi, type AuthFetch } from "../../data/datasources/utilityBillApi";
+import { Dialog, RatePanel, errorText, field } from "../components/RatePanel";
 
+type Tab = "generate" | "bills" | "rates";
+type Toast = { kind: "success" | "error"; text: string };
+
+/**
+ * FE-09 Utility Billing Management (owner): calculate the charges of a period (UC-41 / UC-42), generate the bills
+ * (UC-43), review bills and history (UC-44) and configure the rates (UC-39 / UC-40). The monthly due (Thanh toán)
+ * then charges each issued bill together with the rent.
+ */
 export function BillingInvoicesPage() {
-  const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<"ALL" | InvoiceStatus>("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
+  const { authFetch } = useAuth();
+  const [tab, setTab] = useState<Tab>("generate");
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [opened, setOpened] = useState<UtilityBill | null>(null);
 
-  // Modals
-  const [selectedInvoice, setSelectedInvoice] = useState<InvoiceItem | null>(null);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [vietQrTarget, setVietQrTarget] = useState<InvoiceItem | null>(null);
-
-  // Create form state
-  const [formRoom, setFormRoom] = useState("103");
-  const [formName, setFormName] = useState("Hoàng Tuấn Anh");
-  const [formRent, setFormRent] = useState(7800000);
-  const [formElecKwh, setFormElecKwh] = useState(150);
-  const [formWaterM3, setFormWaterM3] = useState(8);
-
-  useEffect(() => {
-    fetchInvoices().then((data) => {
-      setInvoices(data);
-      setLoading(false);
-    });
+  const showToast = useCallback((next: Toast) => {
+    setToast(next);
+    window.setTimeout(() => setToast(null), 4000);
   }, []);
+  const onError = useCallback((text: string) => showToast({ kind: "error", text }), [showToast]);
 
-  const totalBilled = invoices.reduce((sum, inv) => sum + inv.totalAmount, 0);
-  const totalPaid = invoices.filter((i) => i.status === "PAID").reduce((sum, i) => sum + i.totalAmount, 0);
-  const totalUnpaid = invoices.filter((i) => i.status === "UNPAID").reduce((sum, i) => sum + i.totalAmount, 0);
-  const totalOverdue = invoices.filter((i) => i.status === "OVERDUE").reduce((sum, i) => sum + i.totalAmount, 0);
-
-  const filteredInvoices = invoices.filter((inv) => {
-    const matchesSearch =
-      inv.invoiceNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.roomCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.residentName.toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesStatus = statusFilter === "ALL" || inv.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
-  const invoicePage = usePagination(filteredInvoices, 20);
-
-  const handleCreateInvoice = (e: React.FormEvent) => {
-    e.preventDefault();
-    const elecAmount = formElecKwh * 3500;
-    const waterAmount = formWaterM3 * 15000;
-    const serviceFee = 150000;
-    const wifiFee = 100000;
-    const total = formRent + elecAmount + waterAmount + serviceFee + wifiFee;
-
-    const newInv: InvoiceItem = {
-      id: `inv-${Date.now()}`,
-      invoiceNo: `INV-202610-${formRoom}`,
-      roomId: `r-${formRoom}`,
-      roomCode: formRoom,
-      residentName: formName,
-      residentPhone: "0905123999",
-      periodMonth: "2026-10",
-      rentAmount: formRent,
-      electricityKwh: formElecKwh,
-      electricityAmount: elecAmount,
-      waterM3: formWaterM3,
-      waterAmount: waterAmount,
-      serviceFee,
-      wifiFee,
-      totalAmount: total,
-      dueDate: "2026-10-05",
-      status: "UNPAID",
-    };
-
-    setInvoices([newInv, ...invoices]);
-    setIsCreateModalOpen(false);
-  };
-
-  const handleSimulatePayment = (inv: InvoiceItem) => {
-    const updated = invoices.map((i) => {
-      if (i.id === inv.id) {
-        return {
-          ...i,
-          status: "PAID" as InvoiceStatus,
-          paidDate: new Date().toISOString().split("T")[0],
-          paymentMethod: "VIETQR",
-        };
-      }
-      return i;
-    });
-    setInvoices(updated);
-    setVietQrTarget(null);
+  const open = async (id: string) => {
+    try {
+      setOpened(await utilityBillApi.get(authFetch, id));
+    } catch (e) {
+      onError(errorText(e));
+    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-            <span>Tài chính & Thu phí</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
-            Quản lý Hóa đơn & Báo phí Hàng tháng
-          </h1>
-          <p className="mt-1 text-sm text-[#60758A]">
-            Bảng kê tổng hợp tiền thuê phòng, điện, nước và phí dịch vụ; phát hành hóa đơn tự động và theo dõi công nợ.
-          </p>
+      {toast && (
+        <div role="status" className="fixed bottom-6 right-6 z-[70] flex max-w-md items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+          {toast.kind === "success" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" /> : <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />}
+          {toast.text}
         </div>
+      )}
 
-        <div className="flex items-center gap-3">
-          <Link
-            to="/payments"
-            className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] transition-all hover:bg-[#F4F8F6]"
-          >
-            <svg className="h-4 w-4 text-[#126B57]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            Cổng VietQR
-          </Link>
-          <button
-            type="button"
-            onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#18B878] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#15a26a]"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Lập Hóa đơn Mới
+      <header>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Hóa đơn điện nước</h1>
+        <p className="mt-1 text-sm text-slate-500">Tính tiền điện nước theo chỉ số đã chốt và đơn giá của nhà, tạo hóa đơn cho từng phòng và xem lại lịch sử hóa đơn.</p>
+      </header>
+
+      <div role="tablist" aria-label="Hóa đơn điện nước" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
+        {([["generate", "Tạo hóa đơn", FilePlus2], ["bills", "Danh sách hóa đơn", ReceiptText], ["rates", "Đơn giá điện nước", Tag]] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+            <Icon className="h-4 w-4" aria-hidden="true" /> {label}
           </button>
-        </div>
+        ))}
       </div>
 
-      {/* KPI Statistic Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Tổng phát hành kỳ này</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#DDF5EA] text-[#126B57]">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-2xl font-extrabold text-[#102A43]">{totalBilled.toLocaleString("vi-VN")} đ</div>
-          <div className="mt-1 text-xs text-[#60758A]">{invoices.length} phòng đã tạo phiếu</div>
-        </div>
+      {tab === "generate" && (
+        <GenerateTab authFetch={authFetch} reloadKey={reloadKey} onOpen={(id) => void open(id)} onError={onError}
+          onCreated={(text) => { setReloadKey((k) => k + 1); showToast({ kind: "success", text }); }} />
+      )}
+      {tab === "bills" && <BillsTab authFetch={authFetch} reloadKey={reloadKey} onOpen={setOpened} onError={onError} />}
+      {tab === "rates" && <RatePanel authFetch={authFetch} onSaved={(text) => { setReloadKey((k) => k + 1); showToast({ kind: "success", text }); }} onError={onError} />}
 
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Đã thu thực tế</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-2xl font-extrabold text-emerald-700">{totalPaid.toLocaleString("vi-VN")} đ</div>
-          <div className="mt-1 text-xs text-[#60758A]">
-            Tỷ lệ thu hồi: <b>{Math.round((totalPaid / (totalBilled || 1)) * 100)}%</b>
-          </div>
-        </div>
+      {opened && (
+        <BillDialog bill={opened} onClose={() => setOpened(null)}
+          onVoid={async (reason) => {
+            try {
+              const bill = await utilityBillApi.voidBill(authFetch, opened.id, reason);
+              setOpened(null);
+              setReloadKey((k) => k + 1);
+              showToast({ kind: "success", text: `Đã hủy hóa đơn ${bill.invoiceNo}. Chỉ số đã mở khóa để sửa và lập lại hóa đơn.` });
+            } catch (e) {
+              onError(errorText(e));
+            }
+          }} />
+      )}
+    </div>
+  );
+}
 
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Đang chờ thanh toán</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-2xl font-extrabold text-amber-700">{totalUnpaid.toLocaleString("vi-VN")} đ</div>
-          <div className="mt-1 text-xs text-[#60758A]">Đang trong hạn thanh toán</div>
-        </div>
+// ------------------------------------------------------------------ UC-41 / UC-42 / UC-43
 
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Quá hạn / Nợ đọng</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-2xl font-extrabold text-rose-700">{totalOverdue.toLocaleString("vi-VN")} đ</div>
-          <div className="mt-1 text-xs text-[#60758A]">Cần gửi tin nhắn cảnh báo</div>
-        </div>
+function GenerateTab({ authFetch, reloadKey, onOpen, onCreated, onError }: {
+  authFetch: AuthFetch;
+  reloadKey: number;
+  onOpen: (invoiceId: string) => void;
+  onCreated: (text: string) => void;
+  onError: (text: string) => void;
+}) {
+  const [period, setPeriod] = useState(billingPeriod());
+  const [house, setHouse] = useState("");
+  const [rows, setRows] = useState<RoomCharge[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<{ roomCode: string; reason: string }[]>([]);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    setRows(null);
+    try {
+      setRows(await utilityBillApi.charges(authFetch, period));
+    } catch (e) {
+      setLoadError(errorText(e));
+    }
+  }, [authFetch, period]);
+
+  useEffect(() => {
+    void load();
+  }, [load, reloadKey]);
+
+  const houses = useMemo(() => [...new Map((rows ?? []).map((r) => [r.miniHouseId, r.miniHouseName])).entries()], [rows]);
+  // Empty rooms without any reading are not part of the period's billing.
+  const visible = (rows ?? []).filter((r) => (!house || r.miniHouseId === house) && !(r.status === "NoReadings" && !r.residentName));
+  const ready = visible.filter((r) => r.status === "Ready");
+  const stats = {
+    ready: ready.length,
+    billed: visible.filter((r) => r.status === "Billed").length,
+    blocked: visible.filter((r) => r.status !== "Ready" && r.status !== "Billed").length,
+    total: ready.reduce((sum, r) => sum + r.totalAmount, 0),
+  };
+  const months = Array.from({ length: RATE_RULES.monthsBack + 1 }, (_, i) => shiftPeriod(currentPeriod(), -i));
+
+  const generateOne = async (row: RoomCharge) => {
+    setBusy(row.roomId);
+    try {
+      const bill = await utilityBillApi.generate(authFetch, row.roomId, period);
+      onCreated(`Đã tạo hóa đơn ${bill.invoiceNo} cho phòng ${row.roomCode}: ${formatMoney(bill.totalAmount)}.`);
+    } catch (e) {
+      onError(errorText(e));
+      void load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const generateAll = async () => {
+    if (!window.confirm(`Tạo ${ready.length} hóa đơn điện nước kỳ ${formatPeriod(period)}, tổng ${formatMoney(stats.total)}? Chỉ số đã tính tiền sẽ bị khóa.`)) return;
+    setBusy("all");
+    try {
+      const result = await utilityBillApi.generateAll(authFetch, period, house || undefined);
+      setSkipped(result.skipped.filter((s) => s.status !== "Billed"));
+      onCreated(`Đã tạo ${result.created.length} hóa đơn điện nước kỳ ${formatPeriod(period)}.`);
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <p>
+          Tiền điện nước = (chỉ số mới − chỉ số cũ) × đơn giá của kỳ. Cần đủ chỉ số điện và nước của kỳ (trang <Link to="/utility" className="font-semibold underline">Chỉ số điện nước</Link>)
+          và đơn giá của nhà. Sau khi tạo hóa đơn, vào <Link to="/payments" className="font-semibold underline">Thanh toán</Link> → <b>Tạo khoản thu</b> để cộng
+          hóa đơn vào cùng khoản thu với tiền phòng.
+        </p>
       </div>
 
-      {/* Filter & Search Toolbar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#E1E9E6] bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setStatusFilter("ALL")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-              statusFilter === "ALL"
-                ? "bg-[#18B878] text-white shadow-sm"
-                : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
-            }`}
-          >
-            Tất cả ({invoices.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("PAID")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-              statusFilter === "PAID"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
-            }`}
-          >
-            Đã thanh toán
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("UNPAID")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-              statusFilter === "UNPAID"
-                ? "bg-amber-500 text-white shadow-sm"
-                : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
-            }`}
-          >
-            Chưa thanh toán
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("OVERDUE")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-              statusFilter === "OVERDUE"
-                ? "bg-rose-600 text-white shadow-sm"
-                : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
-            }`}
-          >
-            Quá hạn
-          </button>
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo số HĐ, phòng, tên..."
-            className="w-full rounded-xl border border-[#D5E5DD] py-2 pl-9 pr-3 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-          />
-          <svg className="absolute left-3 top-2.5 h-4 w-4 text-[#8C9BA8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-        </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Sẵn sàng tạo" value={`${stats.ready} phòng`} tone={stats.ready ? "blue" : undefined} />
+        <Stat label="Tổng tiền sẽ tạo" value={formatMoney(stats.total)} />
+        <Stat label="Đã có hóa đơn" value={`${stats.billed} phòng`} tone="green" />
+        <Stat label="Chưa tạo được" value={`${stats.blocked} phòng`} tone={stats.blocked ? "amber" : undefined} />
       </div>
 
-      {/* Invoices Table */}
-      <div className="overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white shadow-sm">
-        {loading ? (
-          <div className="p-8 text-center text-sm text-[#60758A]">Đang tải dữ liệu hóa đơn...</div>
-        ) : filteredInvoices.length === 0 ? (
-          <div className="p-12 text-center">
-            <p className="text-sm font-semibold text-[#102A43]">Không có hóa đơn phù hợp</p>
-            <p className="mt-1 text-xs text-[#60758A]">Vui lòng thử bộ lọc hoặc từ khóa tìm kiếm khác.</p>
-          </div>
-        ) : (
-          <>
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label className="text-sm font-medium text-slate-700">
+            Kỳ hóa đơn
+            <select value={period} onChange={(e) => { setPeriod(e.target.value); setSkipped([]); }} className={`${field} sm:w-44`}>
+              {months.map((m) => <option key={m} value={m}>Tháng {formatPeriod(m)}</option>)}
+            </select>
+          </label>
+          {houses.length > 1 && (
+            <label className="text-sm font-medium text-slate-700">
+              Nhà trọ
+              <select value={house} onChange={(e) => setHouse(e.target.value)} className={`${field} sm:w-60`}>
+                <option value="">Tất cả nhà trọ</option>
+                {houses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <button type="button" disabled={busy !== null || ready.length === 0} onClick={() => void generateAll()}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+          <FilePlus2 className="h-4 w-4" aria-hidden="true" /> {busy === "all" ? "Đang tạo…" : `Tạo ${ready.length || ""} hóa đơn sẵn sàng`}
+        </button>
+      </div>
+
+      {skipped.length > 0 && (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <div className="mb-1 font-semibold">Chưa tạo được {skipped.length} phòng</div>
+          <ul className="list-disc space-y-0.5 pl-5">{skipped.map((s) => <li key={s.roomCode}>Phòng {s.roomCode}: {s.reason}</li>)}</ul>
+        </div>
+      )}
+
+      {loadError ? (
+        <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {loadError}
+          <button type="button" onClick={() => void load()} className="font-semibold hover:underline">Thử lại</button>
+        </div>
+      ) : rows === null ? (
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">{[1, 2, 3].map((i) => <div key={i} className="h-14 animate-pulse rounded-lg bg-slate-100" />)}</div>
+      ) : visible.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center text-sm text-slate-500">{MSG01}</div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
-                  <th className="py-3.5 px-4">Số Hóa đơn</th>
-                  <th className="py-3.5 px-4">Phòng & Cư dân</th>
-                  <th className="py-3.5 px-4">Kỳ tháng</th>
-                  <th className="py-3.5 px-4">Tiền thuê phòng</th>
-                  <th className="py-3.5 px-4">Điện + Nước + Dịch vụ</th>
-                  <th className="py-3.5 px-4">Tổng phải trả</th>
-                  <th className="py-3.5 px-4">Trạng thái</th>
-                  <th className="py-3.5 px-4 text-right">Thao tác</th>
+            <table className="w-full min-w-[860px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Phòng</th>
+                  <th className="px-4 py-3">Chi tiết tiêu thụ</th>
+                  <th className="px-4 py-3 text-right">Thành tiền</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                  <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E1E9E6]">
-                {invoicePage.items.map((inv) => (
-                  <tr key={inv.id} className="transition-colors hover:bg-[#F4F8F6]/60">
-                    <td className="py-3 px-4">
-                      <div className="font-mono font-bold text-[#102A43]">{inv.invoiceNo}</div>
-                      <div className="text-[11px] text-[#60758A]">Hạn: {inv.dueDate}</div>
+              <tbody className="divide-y divide-slate-100">
+                {visible.map((r) => (
+                  <tr key={r.roomId} className="align-top">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-900">{r.roomCode}</p>
+                      <p className="text-xs text-slate-500">{r.miniHouseName}</p>
+                      <p className="text-xs text-slate-500">{r.residentName ?? "Phòng trống"}</p>
                     </td>
-
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-[#102A43]">Phòng {inv.roomCode}</div>
-                      <div className="text-[11px] text-[#60758A]">{inv.residentName}</div>
+                    <td className="px-4 py-3">
+                      {r.lines.length > 0 ? <Lines lines={r.lines} /> : <span className="text-xs text-slate-500">{r.reason}</span>}
                     </td>
-
-                    <td className="py-3 px-4">
-                      <span className="rounded bg-[#EEF7F2] px-2 py-0.5 font-semibold text-[#126B57]">
-                        {inv.periodMonth}
-                      </span>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{r.lines.length ? formatMoney(r.totalAmount) : "—"}</td>
+                    <td className="px-4 py-3">
+                      <Badge className={CHARGE_STATUS_STYLE[r.status]}>{CHARGE_STATUS_LABELS[r.status]}</Badge>
+                      {r.invoiceNo && <p className="mt-1 text-xs text-slate-500">{r.invoiceNo}</p>}
                     </td>
-
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-[#102A43]">{inv.rentAmount.toLocaleString("vi-VN")} đ</div>
-                    </td>
-
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-[#102A43]">
-                        {(inv.electricityAmount + inv.waterAmount + inv.serviceFee + inv.wifiFee).toLocaleString("vi-VN")} đ
-                      </div>
-                      <div className="text-[10px] text-[#60758A]">
-                        Điện {inv.electricityKwh}kWh • Nước {inv.waterM3}m³
-                      </div>
-                    </td>
-
-                    <td className="py-3 px-4">
-                      <div className="text-sm font-extrabold text-[#102A43]">
-                        {inv.totalAmount.toLocaleString("vi-VN")} đ
-                      </div>
-                    </td>
-
-                    <td className="py-3 px-4">
-                      {inv.status === "PAID" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                          Đã thanh toán
-                        </span>
-                      ) : inv.status === "UNPAID" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                          Chưa thanh toán
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-rose-500"></span>
-                          Quá hạn
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedInvoice(inv)}
-                          className="rounded-lg border border-[#D5E5DD] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#102A43] transition-all hover:bg-[#F4F8F6]"
-                        >
-                          Chi tiết
+                    <td className="px-4 py-3 text-right">
+                      {r.status === "Ready" && (
+                        <button type="button" disabled={busy !== null} onClick={() => void generateOne(r)}
+                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                          {busy === r.roomId ? "Đang tạo…" : "Tạo hóa đơn"}
                         </button>
-                        {inv.status !== "PAID" && (
-                          <button
-                            type="button"
-                            onClick={() => setVietQrTarget(inv)}
-                            className="rounded-lg bg-[#18B878] px-2.5 py-1.5 text-[11px] font-bold text-white transition-all hover:bg-[#15a26a]"
-                          >
-                            VietQR
-                          </button>
-                        )}
-                      </div>
+                      )}
+                      {r.status === "Billed" && r.invoiceId && (
+                        <button type="button" onClick={() => onOpen(r.invoiceId!)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                          Xem hóa đơn
+                        </button>
+                      )}
+                      {(r.status === "MissingReading" || r.status === "NoReadings") && (
+                        <Link to="/utility" className="text-xs font-semibold text-blue-700 hover:underline">Chốt số</Link>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <Pagination state={invoicePage} unit="hoá đơn" />
-          </>
-        )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ UC-44
+
+function BillsTab({ authFetch, reloadKey, onOpen, onError }: {
+  authFetch: AuthFetch;
+  reloadKey: number;
+  onOpen: (bill: UtilityBill) => void;
+  onError: (text: string) => void;
+}) {
+  const [period, setPeriod] = useState("");
+  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [bills, setBills] = useState<UtilityBill[] | null>(null);
+
+  useEffect(() => {
+    setBills(null);
+    utilityBillApi.list(authFetch, { periodMonth: period || undefined, status: status || undefined })
+      .then(setBills)
+      .catch((e) => { setBills([]); onError(errorText(e)); });
+  }, [authFetch, period, status, reloadKey, onError]);
+
+  const months = Array.from({ length: RATE_RULES.monthsBack + 1 }, (_, i) => shiftPeriod(currentPeriod(), -i));
+  const visible = (bills ?? []).filter((b) => !search.trim()
+    || `${b.invoiceNo} ${b.roomCode} ${b.residentName ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const total = visible.reduce((sum, b) => sum + b.totalAmount, 0);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-end">
+        <label className="text-sm font-medium text-slate-700">
+          Kỳ
+          <select value={period} onChange={(e) => setPeriod(e.target.value)} className={`${field} lg:w-44`}>
+            <option value="">Tất cả các kỳ</option>
+            {months.map((m) => <option key={m} value={m}>Tháng {formatPeriod(m)}</option>)}
+          </select>
+        </label>
+        <label className="text-sm font-medium text-slate-700">
+          Trạng thái
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${field} lg:w-44`}>
+            <option value="">Tất cả</option>
+            <option value="Issued">Chờ thanh toán</option>
+            <option value="Paid">Đã thanh toán</option>
+            <option value="Void">Đã hủy</option>
+          </select>
+        </label>
+        <label className="relative flex-1 text-sm font-medium text-slate-700">
+          <span className="sr-only">Tìm hóa đơn</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Số hóa đơn, phòng hoặc cư dân" className={`${field} mt-0 pl-9`} />
+        </label>
       </div>
 
-      {/* Itemized Invoice Details Modal */}
-      {selectedInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-xl rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl animate-fade-in max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#E1E9E6] pb-4">
-              <div>
-                <span className="rounded bg-[#DDF5EA] px-2 py-0.5 text-[10px] font-bold text-[#126B57]">
-                  PHIẾU BÁO TIỀN NHÀ & DỊCH VỤ
-                </span>
-                <h3 className="mt-1 text-xl font-bold text-[#102A43]">{selectedInvoice.invoiceNo}</h3>
-                <p className="text-xs text-[#60758A]">
-                  Phòng {selectedInvoice.roomCode} • Cư dân: {selectedInvoice.residentName} (Kỳ {selectedInvoice.periodMonth})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedInvoice(null)}
-                className="rounded-full p-1.5 text-[#60758A] hover:bg-[#F4F8F6]"
-              >
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3 text-xs">
-              <table className="w-full text-left border-collapse border border-[#E1E9E6] rounded-xl overflow-hidden">
-                <thead className="bg-[#F8FAF9] text-[11px] font-bold uppercase text-[#60758A]">
-                  <tr>
-                    <th className="py-2.5 px-3">Khoản mục</th>
-                    <th className="py-2.5 px-3">Số lượng / Chỉ số</th>
-                    <th className="py-2.5 px-3 text-right">Đơn giá</th>
-                    <th className="py-2.5 px-3 text-right">Thành tiền (VNĐ)</th>
+      {bills === null ? (
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">{[1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
+      ) : visible.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center text-sm text-slate-500">{MSG01}</div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Số hóa đơn</th>
+                  <th className="px-4 py-3">Kỳ</th>
+                  <th className="px-4 py-3">Phòng</th>
+                  <th className="px-4 py-3">Cư dân</th>
+                  <th className="px-4 py-3 text-right">Tổng tiền</th>
+                  <th className="px-4 py-3">Hạn</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visible.map((b) => (
+                  <tr key={b.id} onClick={() => onOpen(b)} className="cursor-pointer hover:bg-slate-50">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900">{b.invoiceNo}</td>
+                    <td className="px-4 py-3">{formatPeriod(b.periodMonth)}</td>
+                    <td className="px-4 py-3"><p className="font-semibold text-slate-900">{b.roomCode}</p><p className="text-xs text-slate-500">{b.miniHouseName}</p></td>
+                    <td className="px-4 py-3 text-slate-600">{b.residentName ?? "—"}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{formatMoney(b.totalAmount)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(b.dueDate)}</td>
+                    <td className="px-4 py-3"><Badge className={BILL_STATUS_STYLE[b.status]}>{BILL_STATUS_LABELS[b.status]}</Badge></td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E1E9E6]">
-                  <tr>
-                    <td className="py-2.5 px-3 font-semibold text-[#102A43]">Tiền thuê căn hộ</td>
-                    <td className="py-2.5 px-3 text-[#60758A]">1 tháng</td>
-                    <td className="py-2.5 px-3 text-right text-[#60758A]">{selectedInvoice.rentAmount.toLocaleString("vi-VN")}</td>
-                    <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.rentAmount.toLocaleString("vi-VN")}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-3 font-semibold text-[#102A43]">Tiền điện sinh hoạt</td>
-                    <td className="py-2.5 px-3 text-[#60758A]">{selectedInvoice.electricityKwh} kWh</td>
-                    <td className="py-2.5 px-3 text-right text-[#60758A]">3.500</td>
-                    <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.electricityAmount.toLocaleString("vi-VN")}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-3 font-semibold text-[#102A43]">Tiền nước sạch</td>
-                    <td className="py-2.5 px-3 text-[#60758A]">{selectedInvoice.waterM3} m³</td>
-                    <td className="py-2.5 px-3 text-right text-[#60758A]">15.000</td>
-                    <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.waterAmount.toLocaleString("vi-VN")}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-3 font-semibold text-[#102A43]">Phí quản lý & Vệ sinh rác</td>
-                    <td className="py-2.5 px-3 text-[#60758A]">Định kỳ</td>
-                    <td className="py-2.5 px-3 text-right text-[#60758A]">150.000</td>
-                    <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.serviceFee.toLocaleString("vi-VN")}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-3 font-semibold text-[#102A43]">Internet cáp quang tốc độ cao</td>
-                    <td className="py-2.5 px-3 text-[#60758A]">Gói tháng</td>
-                    <td className="py-2.5 px-3 text-right text-[#60758A]">100.000</td>
-                    <td className="py-2.5 px-3 text-right font-bold text-[#102A43]">
-                      {selectedInvoice.wifiFee.toLocaleString("vi-VN")}
-                    </td>
-                  </tr>
-                </tbody>
-                <tfoot>
-                  <tr className="bg-[#EEF7F2] font-bold text-[#126B57]">
-                    <td colSpan={3} className="py-3 px-3 text-right text-xs">
-                      TỔNG CỘNG PHẢI THANH TOÁN:
-                    </td>
-                    <td className="py-3 px-3 text-right text-base font-extrabold text-[#102A43]">
-                      {selectedInvoice.totalAmount.toLocaleString("vi-VN")} đ
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-
-              <div className="rounded-xl border border-slate-200 bg-[#F8FAF9] p-3 text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-[#60758A]">Hạn nộp:</span>
-                  <span className="font-bold text-rose-700">{selectedInvoice.dueDate}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#60758A]">Trạng thái:</span>
-                  <span className="font-bold text-[#102A43]">{selectedInvoice.status}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setSelectedInvoice(null)}
-                className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
-              >
-                Đóng
-              </button>
-              <button
-                type="button"
-                onClick={() => alert("Tính năng in phiếu báo tiền nhà đã sẵn sàng!")}
-                className="rounded-xl border border-[#D5E5DD] bg-white px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
-              >
-                In Phiếu Thu
-              </button>
-              {selectedInvoice.status !== "PAID" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVietQrTarget(selectedInvoice);
-                    setSelectedInvoice(null);
-                  }}
-                  className="rounded-xl bg-[#18B878] px-4 py-2 text-xs font-bold text-white hover:bg-[#15a26a]"
-                >
-                  Thanh toán qua VietQR
-                </button>
-              )}
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
-      )}
-
-      {/* VietQR Quick Payment Modal */}
-      {vietQrTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl animate-fade-in text-center">
-            <h3 className="text-lg font-bold text-[#102A43]">Cổng Thanh toán VietQR</h3>
-            <p className="mt-1 text-xs text-[#60758A]">
-              Hóa đơn {vietQrTarget.invoiceNo} • Phòng {vietQrTarget.roomCode}
-            </p>
-
-            {/* Simulated VietQR Card */}
-            <div className="mx-auto mt-4 max-w-xs rounded-2xl border-2 border-dashed border-[#18B878] bg-[#F4F8F6] p-5">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                <span className="font-extrabold text-blue-700 tracking-wider">VietQR | NAPAS 247</span>
-                <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">MB BANK</span>
-              </div>
-
-              {/* QR Image representation */}
-              <div className="my-3 flex justify-center">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=2|99|0905123456|${vietQrTarget.totalAmount}|SL%20${vietQrTarget.roomCode}%20${vietQrTarget.periodMonth}`}
-                  alt="VietQR Code"
-                  className="h-44 w-44 rounded-xl border border-slate-200 bg-white p-2 shadow-sm"
-                />
-              </div>
-
-              <div className="space-y-1 text-left text-xs">
-                <div className="flex justify-between">
-                  <span className="text-[#60758A]">Số tài khoản:</span>
-                  <span className="font-mono font-bold text-[#102A43]">0905 123 456</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#60758A]">Chủ tài khoản:</span>
-                  <span className="font-bold text-[#102A43]">SMARTLIVING RESIDENCE</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#60758A]">Số tiền:</span>
-                  <span className="font-bold text-[#126B57]">{vietQrTarget.totalAmount.toLocaleString("vi-VN")} đ</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#60758A]">Nội dung CK:</span>
-                  <span className="font-mono font-bold text-amber-900">
-                    SL {vietQrTarget.roomCode} {vietQrTarget.periodMonth}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setVietQrTarget(null)}
-                className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
-              >
-                Đóng
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSimulatePayment(vietQrTarget)}
-                className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#15a26a]"
-              >
-                ⚡ Giả lập Quét mã & Đã thanh toán
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Create Invoice Modal */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-2xl animate-fade-in max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#E1E9E6] pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-[#102A43]">Lập Hóa đơn Tiền nhà mới</h3>
-                <p className="text-xs text-[#60758A]">Kỳ thanh toán Tháng 10 / 2026</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="rounded-full p-1.5 text-[#60758A] hover:bg-[#F4F8F6]"
-              >
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateInvoice} className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#102A43]">Phòng lập hóa đơn *</label>
-                  <select
-                    value={formRoom}
-                    onChange={(e) => setFormRoom(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  >
-                    <option value="103">Phòng 103</option>
-                    <option value="203">Phòng 203</option>
-                    <option value="302">Phòng 302</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#102A43]">Tên cư dân nhận bill *</label>
-                  <input
-                    type="text"
-                    required
-                    value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#102A43]">Tiền thuê phòng (VNĐ) *</label>
-                <input
-                  type="number"
-                  required
-                  value={formRent}
-                  onChange={(e) => setFormRent(Number(e.target.value))}
-                  className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs font-bold text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#102A43]">Số điện tiêu thụ (kWh)</label>
-                  <input
-                    type="number"
-                    value={formElecKwh}
-                    onChange={(e) => setFormElecKwh(Number(e.target.value))}
-                    className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  />
-                  <span className="text-[10px] text-[#60758A]">{(formElecKwh * 3500).toLocaleString("vi-VN")} đ</span>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#102A43]">Số nước tiêu thụ (m³)</label>
-                  <input
-                    type="number"
-                    value={formWaterM3}
-                    onChange={(e) => setFormWaterM3(Number(e.target.value))}
-                    className="mt-1 w-full rounded-xl border border-[#D5E5DD] p-2.5 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-                  />
-                  <span className="text-[10px] text-[#60758A]">{(formWaterM3 * 15000).toLocaleString("vi-VN")} đ</span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-emerald-200 bg-[#EEF7F2] p-4 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-[#60758A]">Dịch vụ + WiFi:</span>
-                  <span className="font-bold text-[#102A43]">250.000 đ</span>
-                </div>
-                <div className="flex justify-between border-t border-emerald-200 pt-2 mt-2">
-                  <span className="font-bold text-[#126B57]">Ước tính tổng tiền:</span>
-                  <span className="font-extrabold text-[#102A43]">
-                    {(formRent + formElecKwh * 3500 + formWaterM3 * 15000 + 250000).toLocaleString("vi-VN")} đ
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-[#E1E9E6]">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white hover:bg-[#15a26a]"
-                >
-                  Phát hành Hóa đơn
-                </button>
-              </div>
-            </form>
+          <div className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-500">
+            {visible.length} hóa đơn · tổng <b className="text-slate-900">{formatMoney(total)}</b>
           </div>
         </div>
       )}
     </div>
   );
+}
+
+function BillDialog({ bill, onClose, onVoid }: { bill: UtilityBill; onClose: () => void; onVoid: (reason: string) => Promise<void> }) {
+  const [voiding, setVoiding] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reasonError = reason.trim().length > 0 && (reason.trim().length < 5 || reason.trim().length > 300) ? "Lý do phải từ 5 đến 300 ký tự." : null;
+  return (
+    <Dialog title={`Hóa đơn ${bill.invoiceNo}`} icon={<ReceiptText className="h-5 w-5 text-blue-600" />} onClose={onClose} wide>
+      <div className="space-y-4 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <Badge className={BILL_STATUS_STYLE[bill.status]}>{BILL_STATUS_LABELS[bill.status]}</Badge>
+          <span>Kỳ {formatPeriod(bill.periodMonth)}</span>·<span>Phòng {bill.roomCode} ({bill.miniHouseName})</span>·
+          <span>{bill.residentName ?? "—"}</span>·<span>Hạn {formatDate(bill.dueDate)}</span>
+        </div>
+        <div className="overflow-hidden rounded-xl border border-slate-200">
+          <table className="w-full text-left">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+              <tr>
+                <th className="px-3 py-2">Khoản</th>
+                <th className="px-3 py-2 text-right">Tiêu thụ</th>
+                <th className="px-3 py-2 text-right">Đơn giá</th>
+                <th className="px-3 py-2 text-right">Thành tiền</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {bill.lines.map((l, i) => (
+                <tr key={i}>
+                  <td className="px-3 py-2 text-slate-700">{l.description}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatNumber(l.quantity)} {l.unit}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatMoney(l.unitPrice)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{formatMoney(l.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="bg-slate-50">
+              <tr>
+                <td colSpan={3} className="px-3 py-2 text-right font-bold text-slate-900">Tổng cộng</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-slate-900">{formatMoney(bill.totalAmount)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p className="text-xs text-slate-500">Tiền điện nước được thu cùng tiền phòng trong khoản thu hằng tháng (trang Thanh toán).</p>
+        {bill.status === "Issued" && !voiding && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-xs text-slate-500">
+            <span>Lập sai (nhập nhầm chỉ số, sai đơn giá)? Hủy hóa đơn để sửa chỉ số rồi lập lại.</span>
+            <button type="button" onClick={() => setVoiding(true)} className="shrink-0 rounded-lg border border-red-200 px-3 py-1.5 font-bold text-red-700 hover:bg-red-50">
+              Hủy hóa đơn
+            </button>
+          </div>
+        )}
+        {voiding && (
+          <div className="space-y-2 rounded-xl border border-red-200 bg-red-50/50 p-4 text-xs">
+            <p className="font-bold text-red-800">Hủy hóa đơn {bill.invoiceNo}</p>
+            <p className="text-slate-600">
+              Hóa đơn được giữ lại với trạng thái "Đã hủy", chỉ số được mở khóa để sửa. Nếu hóa đơn đã nằm trong khoản thu, hãy xóa khoản thu đó
+              ở trang Thanh toán trước (khi chưa có thanh toán).
+            </p>
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} placeholder="Lý do, ví dụ: nhập nhầm chỉ số điện"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none" />
+            {reasonError && <p className="font-semibold text-red-600">{reasonError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => { setVoiding(false); setReason(""); }} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-white">Không hủy</button>
+              <button type="button" disabled={busy || reason.trim().length < 5 || !!reasonError}
+                onClick={() => { setBusy(true); void onVoid(reason).finally(() => setBusy(false)); }}
+                className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+                {busy ? "Đang hủy..." : "Xác nhận hủy"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ small UI pieces
+
+function Lines({ lines }: { lines: BillLine[] }) {
+  return (
+    <ul className="space-y-1 text-xs text-slate-600">
+      {lines.map((l, i) => (
+        <li key={i}>
+          <span className="text-slate-800">{l.description}</span>
+          <span className="block text-slate-500">{formatNumber(l.quantity)} {l.unit} × {formatMoney(l.unitPrice)} = <b className="text-slate-800">{formatMoney(l.amount)}</b></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "green" | "amber" | "blue" }) {
+  const color = tone === "green" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : tone === "blue" ? "text-blue-700" : "text-slate-900";
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className={`mt-1.5 text-xl font-bold ${color}`}>{value}</p>
+    </div>
+  );
+}
+
+function Badge({ className, children }: { className: string; children: React.ReactNode }) {
+  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${className}`}>{children}</span>;
 }

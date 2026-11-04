@@ -74,22 +74,57 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
                       && contract.StartDate <= periodEnd && contract.EndDate >= periodStart
                 select new
                 {
-                    contract.Id, contract.ContractNo, HouseId = house.Id, HouseName = house.Name, room.RoomCode,
-                    resident.FullName, resident.UserId, contract.MonthlyRent, contract.PaymentDueDay,
-                    HasDue = Set.Any(d => d.ContractId == contract.Id && d.PeriodMonth == period),
+                    contract.Id, contract.ContractNo, HouseId = house.Id, HouseName = house.Name, RoomId = room.Id, room.RoomCode,
+                    resident.FullName, resident.UserId, contract.MonthlyRent, contract.PaymentDueDay, contract.StartDate, contract.EndDate,
+                    Due = Set.Where(d => d.ContractId == contract.Id && d.PeriodMonth == period)
+                        .Select(d => new { d.Id, d.Status, HasBill = d.InvoiceId != null })
+                        .FirstOrDefault(),
+                    // An issued bill no due charges yet; a bill already charged by a due is never charged again.
                     Invoice = Context.Invoices
                         .Where(i => i.RoomId == room.Id && i.PeriodMonth == period
-                                    && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.Paid))
-                        .Select(i => new { i.Id, i.TotalAmount })
+                                    && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.Paid)
+                                    && !Set.Any(d => d.InvoiceId == i.Id))
+                        .Select(i => new { i.Id, i.InvoiceNo, i.TotalAmount })
                         .FirstOrDefault(),
                 })
             .ToListAsync(cancellationToken);
         return rows
-            .Select(r => new DueCandidateRow(r.Id, r.ContractNo, r.HouseId, r.HouseName, r.RoomCode, r.FullName, r.UserId,
-                r.MonthlyRent, r.PaymentDueDay, r.HasDue, r.Invoice?.Id, r.Invoice?.TotalAmount))
+            .Select(r => new DueCandidateRow(r.Id, r.ContractNo, r.HouseId, r.HouseName, r.RoomId, r.RoomCode, r.FullName, r.UserId,
+                r.MonthlyRent, r.PaymentDueDay, r.StartDate, r.EndDate, r.Due?.Id, r.Due?.Status, r.Due?.HasBill ?? false,
+                r.Invoice?.Id, r.Invoice?.InvoiceNo, r.Invoice?.TotalAmount))
             .OrderBy(r => r.MiniHouseName).ThenBy(r => r.RoomCode)
             .ToList();
     }
+
+    public async Task<IReadOnlyList<DueUtilityLineRow>> ListUtilityLinesAsync(Guid dueId, CancellationToken cancellationToken)
+    {
+        var lines = await (
+                from due in Set.AsNoTracking()
+                where due.Id == dueId
+                join item in Context.InvoiceItems on due.InvoiceId equals (Guid?)item.InvoiceId
+                join reading in Context.MeterReadings on item.MeterReadingId equals reading.Id into readings
+                from reading in readings.DefaultIfEmpty()
+                select new DueUtilityLineRow(item.ItemType, item.Description, item.Quantity, item.UnitPrice, item.Amount,
+                    reading == null ? null : reading.PeriodMonth,
+                    reading == null ? null : reading.PreviousIndex,
+                    reading == null ? null : reading.CurrentIndex))
+            .ToListAsync(cancellationToken);
+        return lines.OrderBy(l => l.PeriodMonth).ThenBy(l => l.ItemType).ToList();
+    }
+
+    public Task<Invoice?> FindInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken) =>
+        Context.Invoices.FirstOrDefaultAsync(i => i.Id == invoiceId, cancellationToken);
+
+    public async Task<IReadOnlyList<Guid>> ListOwnersWithOpenDuesAsync(CancellationToken cancellationToken) =>
+        await (from due in Set.AsNoTracking()
+               join contract in Context.Contracts on due.ContractId equals contract.Id
+               join room in Context.Rooms on contract.RoomId equals room.Id
+               join house in Context.MiniHouses on room.MiniHouseId equals house.Id
+               where due.Status == MonthlyDueStatus.Unpaid || due.Status == MonthlyDueStatus.PartiallyPaid
+                     || due.Status == MonthlyDueStatus.Overdue
+               select house.OwnerId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
     public Task<bool> IsActiveMiniHouseOfOwnerAsync(Guid ownerId, Guid miniHouseId, CancellationToken cancellationToken) =>
         Context.MiniHouses.AnyAsync(h => h.Id == miniHouseId && h.OwnerId == ownerId && h.Status == ActiveStatus.Active, cancellationToken);
@@ -121,7 +156,7 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
             x.Due.PeriodMonth, x.Due.RentAmount, x.Due.UtilityAmount, x.Due.OtherAmount,
             x.Due.TotalAmount, x.Due.PaidAmount,
             0m,
-            x.Due.DueDate, x.Due.Status, x.Due.LastRemindedAt, x.Due.UpdatedAt));
+            x.Due.DueDate, x.Due.Status, x.Due.LastRemindedAt, x.Due.UpdatedAt, x.Contract.StartDate, x.Contract.EndDate));
 
     private sealed class DueJoin
     {

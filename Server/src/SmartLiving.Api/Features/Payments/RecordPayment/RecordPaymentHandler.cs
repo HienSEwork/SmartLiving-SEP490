@@ -47,6 +47,7 @@ public sealed class RecordPaymentHandler(
         payment.Confirm(actor.UserId, now);
         await paymentRepository.AddAsync(payment, cancellationToken);
         due.ApplyPayment(amount, access.Today, now);
+        await access.SettleInvoiceAsync(due, cancellationToken);
         await access.AuditAsync(actor, PaymentAuditAction.RecordPayment, nameof(Payment), payment.Id,
             $"Due {dueId}: {amount:0} VND by {method}.", cancellationToken);
         await access.SaveAsync(cancellationToken);

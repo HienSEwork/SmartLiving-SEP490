@@ -29,7 +29,12 @@ public static class FeatureRegistration
                      .Where(t => t is { IsClass: true, IsAbstract: false, IsNested: false }
                                  && t.Namespace?.StartsWith(FeaturesNamespace, StringComparison.Ordinal) == true))
         {
-            if (type.Name.EndsWith("Handler", StringComparison.Ordinal))
+            // Background jobs ({Name}Job) of a feature run for the lifetime of the host.
+            if (typeof(IHostedService).IsAssignableFrom(type))
+            {
+                services.AddSingleton(typeof(IHostedService), type);
+            }
+            else if (type.Name.EndsWith("Handler", StringComparison.Ordinal))
             {
                 services.AddScoped(type);
             }

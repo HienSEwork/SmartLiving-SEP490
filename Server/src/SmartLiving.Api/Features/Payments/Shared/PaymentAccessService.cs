@@ -16,6 +16,8 @@ public static class PaymentAuditAction
     public const string ConfirmPayment = "ConfirmPayment";
     public const string RejectPayment = "RejectPayment";
     public const string GenerateDues = "GenerateDues";
+    public const string AddDueUtilities = "AddDueUtilities";
+    public const string DeleteDue = "DeleteDue";
     public const string RemindDue = "RemindDue";
     public const string UpdatePaymentAccount = "UpdatePaymentAccount";
 }
@@ -139,8 +141,21 @@ public sealed partial class PaymentAccessService(
         var row = await GetDueRowAsync(scope, dueId, cancellationToken);
         var payments = await paymentRepository.ListRowsAsync(scope, new PaymentFilter(dueId, null, null, null), cancellationToken);
         var account = await accountRepository.FindForMiniHouseAsync(row.MiniHouseId, cancellationToken);
+        var lines = await dueRepository.ListUtilityLinesAsync(dueId, cancellationToken);
         return new DueDetailResponse(PaymentMapping.ToResponse(row, Today), payments.Select(PaymentMapping.ToResponse).ToList(),
-            account is null ? null : PaymentMapping.ToResponse(row.MiniHouseId, row.MiniHouseName, account));
+            account is null ? null : PaymentMapping.ToResponse(row.MiniHouseId, row.MiniHouseName, account),
+            lines.Select(l => new UtilityLineResponse(l.ItemType, l.Description, l.PeriodMonth, l.PreviousIndex, l.CurrentIndex,
+                l.Quantity, l.UnitPrice, l.Amount)).ToList());
+    }
+
+    /// <summary>A due paid in full also settles the utility bill it charges (the resident's bill shows it as paid).</summary>
+    public async Task SettleInvoiceAsync(MonthlyDue due, CancellationToken cancellationToken)
+    {
+        if (due.Status == MonthlyDueStatus.Paid && due.InvoiceId is { } invoiceId
+            && await dueRepository.FindInvoiceAsync(invoiceId, cancellationToken) is { } invoice)
+        {
+            invoice.MarkPaid(Now);
+        }
     }
 
     /// <summary>Adds an audit entry (BR-44) saved with the use case's own unit of work, so it commits with the change.</summary>

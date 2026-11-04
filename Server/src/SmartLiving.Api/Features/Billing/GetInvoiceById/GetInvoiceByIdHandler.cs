@@ -1,15 +1,15 @@
-using AutoMapper;
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Billing;
 
-public sealed class GetInvoiceByIdHandler(IInvoiceRepository invoiceRepository, IMapper mapper)
+public sealed class GetInvoiceByIdHandler(IInvoiceRepository invoices, BillingService billing)
 {
-    public async Task<InvoiceResponse> HandleAsync(Guid id, CancellationToken cancellationToken)
+    /// <exception cref="BusinessException">NOT_FOUND when the bill does not exist or is outside the caller's scope (BR-05).</exception>
+    public async Task<InvoiceResponse> HandleAsync(Actor actor, Guid id, CancellationToken cancellationToken)
     {
-        var entity = await invoiceRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw BusinessException.NotFound("invoice");
-        return mapper.Map<InvoiceResponse>(entity);
+        var row = await invoices.GetRowAsync(BillingService.ScopeOf(actor), id, cancellationToken) ?? throw BusinessException.NotFound("invoice");
+        return (await billing.ResponsesAsync([row], cancellationToken))[0];
     }
 }

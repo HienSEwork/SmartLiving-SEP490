@@ -523,17 +523,49 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         var second = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period });
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        var created = (await Data(first)).GetProperty("created").EnumerateArray().ToList();
+        var firstData = await Data(first);
+        var created = firstData.GetProperty("created").EnumerateArray().ToList();
         Assert.Equal(["A101", "A102"], created.Select(d => d.GetProperty("roomCode").GetString()).Order());
         var a101 = created.Single(d => d.GetProperty("roomCode").GetString() == "A101");
         Assert.Equal(3_500_000m, a101.GetProperty("totalAmount").GetDecimal());
         var next = DateTime.UtcNow.AddMonths(1);
         Assert.Equal(new DateOnly(next.Year, next.Month, 5), DateOnly.Parse(a101.GetProperty("dueDate").GetString()!, CultureInfo.InvariantCulture));
         Assert.Equal(1, await factory.NotificationCountAsync(DatabaseInitializer.DemoIds.Resident, a101.GetProperty("id").GetGuid()));
+        // No utility bill is issued in the test data: each room is billed rent only, with a warning.
+        Assert.Equal(2, firstData.GetProperty("warnings").EnumerateArray()
+            .Count(w => w.GetString()!.Contains("chưa phát hành hóa đơn điện nước", StringComparison.Ordinal)));
 
-        var again = await Data(second);
-        Assert.Equal(0, again.GetProperty("createdCount").GetInt32());
-        Assert.Equal(2, again.GetProperty("skipped").GetArrayLength());
+        // Running it again would bill twice: refused with the reason.
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("DUES_ALREADY_GENERATED", await Code(second));
+    }
+
+    [Fact]
+    public async Task GeneratingAPeriodWithoutActiveContractsIsRefused()
+    {
+        // The seeded contracts start six months ago, so nine months ago no contract was active.
+        var period = DateTime.UtcNow.AddMonths(-9).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+        var response = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await Body(response);
+        Assert.Equal("NO_CONTRACTS_IN_PERIOD", error.GetProperty("code").GetString());
+        Assert.Contains("Không có hợp đồng nào", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APastPeriodIsBilledAsOverdueWithAWarning()
+    {
+        var period = DateTime.UtcNow.AddMonths(-2).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+        var response = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = await Data(response);
+        Assert.All(data.GetProperty("created").EnumerateArray(),
+            d => Assert.Equal(MonthlyDueStatus.Overdue, d.GetProperty("status").GetString()));
+        Assert.Contains(data.GetProperty("warnings").EnumerateArray(), w => w.GetString()!.Contains("đã qua", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -548,6 +580,20 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         var error = await Body(response);
         Assert.Equal(code, error.GetProperty("code").GetString());
         Assert.Equal("period", error.GetProperty("field").GetString());
+    }
+
+    [Fact]
+    public async Task AFutureMonthCannotBeBilledYet()
+    {
+        var next = DateTime.UtcNow.AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+        var response = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period = next });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await Body(response);
+        Assert.Equal("MSG03", error.GetProperty("code").GetString());
+        Assert.Equal("period", error.GetProperty("field").GetString());
+        Assert.Contains("chưa có hóa đơn điện nước", error.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -28,4 +28,7 @@ public sealed class InvoiceItem
         Id = id; InvoiceId = invoiceId; MeterReadingId = meterReadingId; ItemType = itemType; Description = description;
         Quantity = quantity; UnitPrice = unitPrice; Amount = decimal.Round(quantity * unitPrice, 2);
     }
+
+    /// <summary>The bill was cancelled: the line keeps its text and amount but no longer holds the reading (BR-27).</summary>
+    public void ReleaseReading() => MeterReadingId = null;
 }

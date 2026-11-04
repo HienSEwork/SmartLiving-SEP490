@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { IDENTITY_REJECT_REASON, type IdentityReview } from "../../domain/entities/profile";
@@ -81,49 +82,51 @@ export function IdentityReviewsPage() {
   return (
     <div className="space-y-6">
       {toast && (
-        <div role="status" className={`fixed right-6 top-6 z-[70] rounded-xl px-4 py-3 text-xs font-bold text-white shadow-lg ${toast.kind === "success" ? "bg-[#18B878]" : "bg-red-600"}`}>
+        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+          {toast.kind === "success"
+            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
           {toast.text}
         </div>
       )}
 
-      <div>
-        <div className="text-xs font-semibold uppercase tracking-wider text-[#18B878]">Cư dân</div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">Xác minh CCCD</h1>
-        <p className="mt-1 text-sm text-[#60758A]">
+      <header>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Xác minh CCCD</h1>
+        <p className="mt-1 text-sm text-slate-500">
           Khi cư dân tải căn cước công dân từ lần thứ 2 trở đi, bạn kiểm tra ảnh mới so với CCCD đang dùng rồi xác minh hoặc từ chối.
         </p>
-      </div>
+      </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-[#102A43]">
+        <p className="text-sm font-semibold text-slate-900">
           {pending.length > 0 ? `${pending.length} CCCD đang chờ bạn xác minh` : "Không có CCCD nào đang chờ xác minh"}
         </p>
-        <label className="flex items-center gap-2 text-xs font-semibold text-[#60758A]">
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
           Hiện cả CCCD đã xử lý
         </label>
       </div>
 
       {error ? (
-        <div className="rounded-3xl border border-[#E1E9E6] bg-white p-8 text-center">
-          <p className="text-sm text-[#60758A]">{error}</p>
-          <button type="button" onClick={() => void load()} className="mt-4 rounded-xl bg-[#18B878] px-5 py-2 text-xs font-bold text-white">Thử lại</button>
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <p className="text-sm text-slate-500">{error}</p>
+          <button type="button" onClick={() => void load()} className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white">Thử lại</button>
         </div>
       ) : reviews === null ? (
-        <p className="p-8 text-center text-sm text-[#60758A]">Đang tải...</p>
+        <p className="p-8 text-center text-sm text-slate-500">Đang tải...</p>
       ) : visible.length === 0 ? (
-        <p className="rounded-3xl border border-[#E1E9E6] bg-white p-12 text-center text-sm font-semibold text-[#102A43]">Không tìm thấy dữ liệu phù hợp.</p>
+        <p className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-900">Không tìm thấy dữ liệu phù hợp.</p>
       ) : (
         <ul className="space-y-3">
           {visible.map((r) => (
             <li
               key={r.id}
-              className={`rounded-2xl border bg-white p-4 ${r.id === highlighted ? "border-[#18B878] ring-1 ring-[#18B878]" : "border-[#E1E9E6]"}`}
+              className={`rounded-2xl border bg-white p-4 ${r.id === highlighted ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-200"}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-bold text-[#102A43]">{r.residentName}</p>
-                  <p className="text-[11px] text-[#8C9BA8]">
+                  <p className="text-sm font-bold text-slate-900">{r.residentName}</p>
+                  <p className="text-[11px] text-slate-400">
                     {r.residentPhone ?? "Chưa có số điện thoại"} · Tải lên lúc {formatDateTime(r.uploadedAt)}
                   </p>
                 </div>
@@ -131,20 +134,20 @@ export function IdentityReviewsPage() {
               </div>
 
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <button type="button" onClick={() => void open(r.id)} className="rounded-xl border border-[#18B878] px-3 py-2 text-xs font-bold text-[#18B878] hover:bg-[#E8F7F0]">
+                <button type="button" onClick={() => void open(r.id)} className="rounded-lg border border-blue-600 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">
                   Xem CCCD mới
                 </button>
                 {r.previousDocumentId ? (
-                  <button type="button" onClick={() => void open(r.previousDocumentId!)} className="rounded-xl border border-[#D5E5DD] px-3 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
+                  <button type="button" onClick={() => void open(r.previousDocumentId!)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">
                     Xem CCCD đang dùng ({formatDateTime(r.previousUploadedAt)})
                   </button>
                 ) : (
-                  <span className="rounded-xl bg-[#F4F8F6] px-3 py-2 text-center text-[11px] text-[#8C9BA8]">Không còn CCCD cũ để so sánh</span>
+                  <span className="rounded-lg bg-slate-50 px-3 py-2 text-center text-[11px] text-slate-400">Không còn CCCD cũ để so sánh</span>
                 )}
               </div>
 
               {r.status === "Rejected" && r.rejectReason && <p className="mt-2 text-xs text-red-700">Lý do từ chối: {r.rejectReason}</p>}
-              {r.status !== "Uploaded" && <p className="mt-2 text-[11px] text-[#8C9BA8]">Đã xử lý lúc {formatDateTime(r.reviewedAt)}</p>}
+              {r.status !== "Uploaded" && <p className="mt-2 text-[11px] text-slate-400">Đã xử lý lúc {formatDateTime(r.reviewedAt)}</p>}
 
               {r.status === "Uploaded" && (
                 <div className="mt-3 flex justify-end gap-2">
@@ -160,7 +163,7 @@ export function IdentityReviewsPage() {
                     type="button"
                     disabled={busy === r.id}
                     onClick={() => void decide(r, () => profileApi.verifyIdentityDocument(authFetch, r.id), `Đã xác minh CCCD của ${r.residentName}.`)}
-                    className="rounded-lg bg-[#18B878] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#15a26a] disabled:opacity-60"
+                    className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
                   >
                     Xác minh
                   </button>
@@ -198,10 +201,10 @@ function RejectDialog({ review, busy, onCancel, onSubmit }: { review: IdentityRe
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onCancel} role="dialog" aria-modal="true">
-      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold text-[#102A43]">Từ chối CCCD của {review.residentName}</h3>
-        <p className="mt-1 text-xs text-[#60758A]">Cư dân sẽ nhận thông báo kèm lý do và có thể tải lại CCCD hợp lệ.</p>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" onClick={onCancel} role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-lg font-bold text-slate-900">Từ chối CCCD của {review.residentName}</h3>
+        <p className="mt-1 text-xs text-slate-500">Cư dân sẽ nhận thông báo kèm lý do và có thể tải lại CCCD hợp lệ.</p>
         <textarea
           rows={3}
           maxLength={max}
@@ -211,12 +214,12 @@ function RejectDialog({ review, busy, onCancel, onSubmit }: { review: IdentityRe
             setError(null);
           }}
           placeholder="Ví dụ: Ảnh bị mờ, không đọc được số CCCD"
-          className="mt-3 w-full rounded-xl border border-[#D5E5DD] bg-white px-3 py-2 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
+          className="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
         />
         {error && <p className="mt-1 text-[11px] font-semibold text-red-600">{error}</p>}
         <div className="mt-4 flex justify-end gap-3">
-          <button type="button" onClick={onCancel} className="rounded-xl border border-[#D5E5DD] px-4 py-2 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">Hủy</button>
-          <button type="button" disabled={busy} onClick={submit} className="rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60">
+          <button type="button" onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">Hủy</button>
+          <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-red-600 px-5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60">
             Từ chối
           </button>
         </div>

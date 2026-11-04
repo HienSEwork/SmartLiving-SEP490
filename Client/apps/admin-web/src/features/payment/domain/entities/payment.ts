@@ -32,7 +32,30 @@ export interface Due {
   transferNote: string;
   /** When the owner last reminded the resident by hand (one reminder per day). */
   lastRemindedAt: string | null;
+  /** Days of the period the contract covers: a month started or ended midway is charged for those days only. */
+  rentDays: number;
+  daysInPeriod: number;
 }
+
+/** What "Tạo khoản thu" will do for one contract: create a due, add the utility bill to an existing one, or skip it. */
+export interface DuePreview {
+  contractNo: string;
+  roomCode: string;
+  miniHouseName: string;
+  residentName: string;
+  action: "Create" | "AddUtilities" | "Skip";
+  rentAmount: number | null;
+  rentDays: number;
+  daysInPeriod: number;
+  utilityAmount: number;
+  invoiceNo: string | null;
+  totalAmount: number;
+  dueDate: string;
+  note: string | null;
+}
+
+/** Same limits as DeleteDueHandler (and the reject reason). */
+export const DELETE_REASON = { min: 5, max: 300 } as const;
 
 /** UC-110: one payment event. Only confirmed payments count towards the paid amount. */
 export interface PaymentRecord {
@@ -96,7 +119,11 @@ export interface GenerateDuesResult {
   periodMonth: string;
   createdCount: number;
   created: Due[];
+  /** Dues created before the meters were read that now include the electricity and water. */
+  updated: Due[];
   skipped: SkippedDue[];
+  /** Created but worth checking: meters not read yet, due date already passed. */
+  warnings: string[];
 }
 
 /** Resident payment report: the full payable amount or a part of it, by bank transfer or cash. */
@@ -109,11 +136,25 @@ export interface ReportPaymentInput {
   evidence: File | null;
 }
 
+/** One electricity or water line of a due: old → new index × unit price (index fields null for other lines). */
+export interface UtilityLine {
+  utilityType: "Electricity" | "Water" | string;
+  description: string;
+  periodMonth: string | null;
+  previousIndex: number | null;
+  currentIndex: number | null;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+}
+
 export interface DueDetail {
   due: Due;
   payments: PaymentRecord[];
   /** Where the resident transfers to; null while the owner has not set it. */
   receivingAccount: PaymentAccount | null;
+  /** Electricity and water charged with the rent (empty when the due has no utilities). */
+  utilityLines: UtilityLine[];
 }
 
 export interface DueFilter {
@@ -217,6 +258,8 @@ const FIELD_LABEL: Record<string, string> = {
 /** User-facing Vietnamese message for an API error code (and field for MSG02 / MSG03). */
 export function paymentErrorText(code: string, field: string | null, fallback: string): string {
   if (code === "MSG02") return field && FIELD_LABEL[field] ? `Vui lòng nhập ${FIELD_LABEL[field]}.` : "Vui lòng nhập đủ thông tin bắt buộc.";
+  // Generating dues explains the problem in Vietnamese (allowed range of periods), so that message is kept as is.
+  if (code === "MSG03" && field === "period" && fallback) return fallback;
   if (code === "MSG03") return (field && FIELD_TEXT[field]) || "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.";
   return ERROR_TEXT[code] ?? fallback;
 }
@@ -225,6 +268,13 @@ const VND = new Intl.NumberFormat("vi-VN");
 
 export function formatMoney(amount: number): string {
   return `${VND.format(amount)} đ`;
+}
+
+const QUANTITY = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+
+/** Consumption such as "150" or "10,5". */
+export function formatNumber(value: number): string {
+  return QUANTITY.format(value);
 }
 
 /** "2026-08" -> "08/2026". */
@@ -297,6 +347,25 @@ export function validateReportPayment(input: ReportPaymentInput, payable: number
 /** "2026-10" for the given date (local time). */
 export function currentPeriod(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** "2026-10" moved by `months` (e.g. -12 … +1). */
+export function shiftPeriod(period: string, months: number): string {
+  const [year, month] = period.split("-").map(Number);
+  const date = new Date(year, month - 1 + months, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Days at the start of a month during which the month just ended is still the one being billed. */
+export const BILLING_GRACE_DAYS = 10;
+
+/**
+ * The month the owner is most likely billing today: the month just ended during the first days of a month (meters are
+ * read at the end of the month and the bill is sent at the start of the next one), otherwise the current month.
+ */
+export function billingPeriod(now = new Date()): string {
+  const month = currentPeriod(now);
+  return now.getDate() <= BILLING_GRACE_DAYS ? shiftPeriod(month, -1) : month;
 }
 
 export type PaymentAccountErrors = Partial<Record<keyof PaymentAccountInput, string>>;

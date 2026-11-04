@@ -27,4 +27,10 @@ public sealed class UtilityTariff
         Id = id; MiniHouseId = miniHouseId; UtilityType = utilityType; UnitPrice = unitPrice; Unit = unit;
         EffectiveFrom = effectiveFrom; CreatedBy = createdBy; CreatedAt = now;
     }
+
+    /// <summary>Corrects the price of this tariff; bills already issued keep the price they were issued with.</summary>
+    public void ChangePrice(decimal unitPrice) => UnitPrice = unitPrice;
+
+    /// <summary>A newer tariff takes over from the day after <paramref name="lastDay"/>.</summary>
+    public void EndOn(DateOnly lastDay) => EffectiveTo = lastDay;
 }

@@ -36,4 +36,43 @@ public sealed class Invoice
         Id = id; InvoiceNo = invoiceNo; RoomId = roomId; OccupancyId = occupancyId; PeriodMonth = periodMonth;
         DueDate = dueDate; CreatedBy = createdBy; CreatedAt = now; UpdatedAt = now;
     }
+
+    /// <summary>Issues the bill with the sum of its lines; an issued bill is what the monthly due charges (FE-23).</summary>
+    public void Issue(decimal subtotal, DateTime now)
+    {
+        if (Status != InvoiceStatus.Draft)
+        {
+            throw new InvalidOperationException("Only a draft bill can be issued.");
+        }
+        SubtotalAmount = subtotal;
+        TotalAmount = subtotal + AdjustmentAmount;
+        Status = InvoiceStatus.Issued;
+        IssuedAt = now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Cancels a wrong bill that no monthly due charges: it stays in the history as Void with the reason, and the room
+    /// can be billed again for the period (BR-30 only counts non-void bills).
+    /// </summary>
+    public void MarkVoid(string reason, DateTime now)
+    {
+        if (Status != InvoiceStatus.Issued)
+        {
+            throw new InvalidOperationException("Only an issued, unpaid bill can be cancelled.");
+        }
+        Status = InvoiceStatus.Void;
+        VoidReason = reason;
+        UpdatedAt = now;
+    }
+
+    /// <summary>The monthly due that charges this bill has been paid in full.</summary>
+    public void MarkPaid(DateTime now)
+    {
+        if (Status == InvoiceStatus.Issued)
+        {
+            Status = InvoiceStatus.Paid;
+            UpdatedAt = now;
+        }
+    }
 }

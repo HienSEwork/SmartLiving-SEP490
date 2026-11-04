@@ -40,6 +40,7 @@ public sealed class ConfirmPaymentHandler(
         var now = access.Now;
         payment.Confirm(actor.UserId, now);
         due.ApplyPayment(payment.Amount, access.Today, now);
+        await access.SettleInvoiceAsync(due, cancellationToken);
         await access.AuditAsync(actor, PaymentAuditAction.ConfirmPayment, nameof(Payment), payment.Id,
             $"Due {due.Id}: {payment.Amount:0} VND by {payment.Method}; due is now {due.Status}.", cancellationToken);
         await access.SaveAsync(cancellationToken);
