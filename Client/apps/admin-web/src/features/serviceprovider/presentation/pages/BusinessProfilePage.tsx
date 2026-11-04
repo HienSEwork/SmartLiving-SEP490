@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createBusinessProfileApi } from "../../data/businessProfileApi";
 import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../../domain/businessProfile";
+import { providerPoint } from "../../domain/providerLocation";
+import { BusinessLocationPicker } from "../widgets/BusinessLocationPicker";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã duyệt", Rejected: "Bị từ chối", Suspended: "Ngừng hoạt động" };
@@ -77,6 +79,9 @@ export function BusinessProfilePage() {
 
   function save(event: FormEvent) {
     event.preventDefault();
+    if (profile?.status === "Approved" && !providerPoint(form)) {
+      setError("Vui lòng chọn lại vị trí doanh nghiệp trên bản đồ trước khi lưu hồ sơ đã duyệt."); setField("address"); return;
+    }
     const input: BusinessProfileInput = { ...form, latitude: form.latitude.trim() === "" ? null : Number(form.latitude),
       longitude: form.longitude.trim() === "" ? null : Number(form.longitude), description: form.description.trim() || null,
       operatingHours: form.operatingHours.trim() || null };
@@ -118,9 +123,9 @@ export function BusinessProfilePage() {
         </div>
         <dl className="mt-5 grid gap-5 text-sm sm:grid-cols-2">
           {[["Điện thoại", profile.phone], ["Địa chỉ", profile.address], ["Giờ hoạt động", profile.operatingHours || "Chưa bổ sung"],
-            ["Tọa độ", profile.latitude !== null ? `${profile.latitude}, ${profile.longitude}` : "Chưa bổ sung"],
             ["Mô tả", profile.description || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap text-slate-900">{value}</dd></div>)}
         </dl>
+        <div className="mt-5"><BusinessLocationPicker value={form} onChange={() => {}} search={api.addresses} readOnly /></div>
       </section>}
       <section className={`${card} space-y-4`} aria-busy={busy}>
       {(!profile || editing) && <form onSubmit={save}>
@@ -128,18 +133,18 @@ export function BusinessProfilePage() {
         <fieldset disabled={busy || !editable} className="grid gap-4 sm:grid-cols-2">
           {([
             ["businessName", "Tên trạm dịch vụ", 150, true], ["phone", "Số điện thoại", 20, true],
-            ["address", "Địa chỉ", 300, true], ["operatingHours", "Giờ hoạt động (ví dụ 08:00–20:00)", 100, false],
-            ["latitude", "Vĩ độ (-90 đến 90)", undefined, false], ["longitude", "Kinh độ (-180 đến 180)", undefined, false],
           ] as const).map(([key, label, maxLength, required]) => <label key={key} className="block text-sm font-medium text-slate-700" htmlFor={key}>
             {label}{required ? " *" : ""}<input id={key} name={key} value={form[key]} required={required} maxLength={maxLength}
-              type={key === "phone" ? "tel" : key === "latitude" || key === "longitude" ? "number" : "text"}
-              min={key === "latitude" ? -90 : key === "longitude" ? -180 : undefined}
-              max={key === "latitude" ? 90 : key === "longitude" ? 180 : undefined} step="0.000001"
+              type={key === "phone" ? "tel" : "text"}
               aria-invalid={field?.toLowerCase() === key.toLowerCase()}
               onChange={event => setForm(value => ({ ...value, [key]: event.target.value }))}
               className={inputClass} /></label>)}
+          <div className="sm:col-span-2"><BusinessLocationPicker value={form} disabled={busy || !editable} invalid={!!field && ["address", "latitude", "longitude"].includes(field.toLowerCase())} search={api.addresses}
+            onChange={value => { setForm(current => ({ ...current, ...value })); setField(undefined); setError(""); }} /></div>
+          <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="operatingHours">Giờ hoạt động (ví dụ 08:00–20:00)
+            <input id="operatingHours" maxLength={100} value={form.operatingHours} onChange={event => setForm(value => ({ ...value, operatingHours: event.target.value }))} className={inputClass} />
+          </label>
           <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="description">Mô tả<textarea id="description" maxLength={2000} rows={4} value={form.description} onChange={event => setForm(value => ({ ...value, description: event.target.value }))} className={inputClass} /></label>
-          <p className="text-xs text-slate-500 sm:col-span-2">Tọa độ có thể để trống khi tạo nháp; cần nhập cả vĩ độ và kinh độ trước khi gửi duyệt.</p>
           <div className="flex gap-3 sm:col-span-2">
             {editable && <button type="submit" className={primary}>{busy ? "Đang xử lý…" : profile ? "Lưu thay đổi" : "Tạo hồ sơ nháp"}</button>}
             {profile && <button type="button" disabled={busy} onClick={() => { adopt(profile); setError(""); setField(undefined); }} className={secondary}>Hủy</button>}
@@ -147,7 +152,10 @@ export function BusinessProfilePage() {
         </fieldset>
       </form>}
         {profile && <div className="flex flex-wrap gap-3">
-          {(profile.status === "Draft" || profile.status === "Rejected") && <button type="button" disabled={busy || dirty} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className={primary}>Gửi duyệt</button>}
+          {(profile.status === "Draft" || profile.status === "Rejected") && <>
+            <button type="button" disabled={busy || dirty || !providerPoint(form)} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className={primary}>Gửi duyệt</button>
+            {!providerPoint(form) && <p className="w-full text-sm text-amber-700">Chọn vị trí trên bản đồ trong phần chỉnh sửa và lưu hồ sơ trước khi gửi duyệt.</p>}
+          </>}
           {profile.status !== "Suspended" && <button type="button" disabled={busy} onClick={() => {
             if (window.confirm("Ngừng hoạt động trạm dịch vụ? Trạm sẽ bị ẩn, dữ liệu lịch sử được giữ lại."))
               void execute(api.deactivate, "Đã ngừng hoạt động trạm dịch vụ.");

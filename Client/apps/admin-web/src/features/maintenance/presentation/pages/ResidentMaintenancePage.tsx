@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   MSG01,
-  STATUS_LABEL,
   categoryLabel,
   describeError,
   type HistoryItem,
@@ -29,21 +28,31 @@ import {
   Tabs,
   Toast,
   formatDateTime,
+  formatMoney,
   useMaintenanceApi,
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "requests" | "history" | "room";
+type Tab = "pending" | "progress" | "charges" | "history" | "room";
+type CardTab = "pending" | "progress" | "charges";
 const IN_PROGRESS: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
+const FINISHED: RequestStatus[] = ["Completed", "Closed", "Cancelled"];
+
+const EMPTY_TAB: Record<CardTab, { title: string; hint: string }> = {
+  pending: { title: "Không có yêu cầu nào chờ phân công", hint: "Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." },
+  progress: { title: "Không có yêu cầu nào đang xử lý", hint: "Yêu cầu đã có kỹ thuật viên phụ trách sẽ ở đây." },
+  charges: { title: "Bạn không có khoản chi phí nào cần trả", hint: "Khi chủ nhà đánh giá bạn chịu một phần chi phí sửa chữa, khoản đó sẽ ở đây đến khi chủ nhà xác nhận đã thu." },
+};
 
 /** Resident screens of FE-10 (UC-45 … UC-49), "My Maintenance History" (UC-63) and the history of the occupied room (UC-62). */
 export function ResidentMaintenancePage() {
   const api = useMaintenanceApi();
-  const [tab, setTab] = useState<Tab>("requests");
-  const [status, setStatus] = useState<RequestStatus | "ALL">("ALL");
+  const [tab, setTab] = useState<Tab>("pending");
   const [requests, setRequests] = useState<RequestSummary[] | null>(null);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
-  const historyPage = usePagination(history ?? [], 15);
+  // Finished records only: open requests are followed in their own tabs.
+  const finished = useMemo(() => (history ?? []).filter((h) => FINISHED.includes(h.status)), [history]);
+  const historyPage = usePagination(finished, 15);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -87,8 +96,19 @@ export function ResidentMaintenancePage() {
     };
   }, [requests]);
 
-  const visible = (requests ?? []).filter((r) => status === "ALL" || r.status === status);
+  // Each tab is what the resident can still do or follow: edit / cancel, watch the repair, pay their share.
+  const queues = useMemo(() => {
+    const list = requests ?? [];
+    return {
+      pending: list.filter((r) => r.status === "Pending"),
+      progress: list.filter((r) => IN_PROGRESS.includes(r.status)),
+      charges: list.filter((r) => r.residentShareDue != null),
+    };
+  }, [requests]);
+  const visible = tab === "pending" || tab === "progress" || tab === "charges" ? queues[tab] : [];
   const requestPage = usePagination(visible, 10);
+  const ownRequestIds = useMemo(() => new Set((requests ?? []).map((r) => r.id)), [requests]);
+  const owed = queues.charges.reduce((sum, r) => sum + (r.residentShareDue ?? 0), 0);
 
   return (
     <div className="space-y-6">
@@ -116,32 +136,23 @@ export function ResidentMaintenancePage() {
           value={tab}
           onChange={setTab}
           items={[
-            { value: "requests", label: "Yêu cầu của tôi", count: requests?.length },
-            { value: "history", label: "Lịch sử sửa chữa", count: history?.length },
+            { value: "pending", label: "Chờ phân công", count: requests ? queues.pending.length : undefined },
+            { value: "progress", label: "Đang xử lý", count: requests ? queues.progress.length : undefined },
+            { value: "charges", label: "Chi phí cần trả", count: requests ? queues.charges.length : undefined },
+            { value: "history", label: "Lịch sử sửa chữa", count: history ? finished.length : undefined },
             { value: "room", label: "Lịch sử phòng" },
           ]}
         />
-        {tab === "requests" && (
-          <select
-            className="rounded-xl border border-[#D5E5DD] bg-white p-2 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as RequestStatus | "ALL")}
-          >
-            <option value="ALL">Mọi trạng thái</option>
-            {(["Pending", "Assigned", "Accepted", "InProgress", "Completed", "Closed", "Cancelled"] as RequestStatus[]).map((s) => (
-              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
-            ))}
-          </select>
+        {tab === "charges" && queues.charges.length > 0 && (
+          <span className="text-xs text-[#60758A]">Tổng cần trả chủ nhà: <b className="text-amber-700">{formatMoney(owed)}</b></span>
         )}
       </Card>
 
-      {tab === "requests" ? (
+      {tab === "pending" || tab === "progress" || tab === "charges" ? (
         requests === null ? (
           <Card><Loading /></Card>
-        ) : requests.length === 0 ? (
-          <Card><EmptyState title="Bạn chưa có yêu cầu nào" hint="Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." /></Card>
         ) : visible.length === 0 ? (
-          <Card><EmptyState title={MSG01} hint="Không có yêu cầu nào ở trạng thái đã chọn. Hãy chọn “Mọi trạng thái” để xem tất cả." /></Card>
+          <Card><EmptyState title={EMPTY_TAB[tab].title} hint={EMPTY_TAB[tab].hint} /></Card>
         ) : (
           <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -158,7 +169,10 @@ export function ResidentMaintenancePage() {
                     <div className="mt-1 text-sm font-bold text-[#102A43]">{r.title}</div>
                     <div className="mt-0.5 text-[11px] text-[#60758A]">{categoryLabel(r.category)}</div>
                   </div>
-                  <StatusBadge status={r.status} />
+                  <div className="flex flex-col items-end gap-1">
+                    <StatusBadge status={r.status} />
+                    {r.residentShareDue != null && <span className="text-[10px] font-bold text-amber-700">Cần trả {formatMoney(r.residentShareDue)}</span>}
+                  </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-[#60758A]">
                   <span className="flex items-center gap-2"><PriorityBadge priority={r.priority} /> Gửi lúc {formatDateTime(r.createdAt)}</span>
@@ -171,13 +185,13 @@ export function ResidentMaintenancePage() {
           </>
         )
       ) : tab === "room" ? (
-        <RoomHistoryTab />
+        <RoomHistoryTab ownRequestIds={ownRequestIds} onOpen={setDetailId} />
       ) : (
         <Card className="overflow-hidden">
           {history === null ? (
             <Loading />
-          ) : history.length === 0 ? (
-            <EmptyState title="Chưa có lịch sử sửa chữa" />
+          ) : finished.length === 0 ? (
+            <EmptyState title="Chưa có lịch sử sửa chữa" hint="Yêu cầu đã hoàn thành, đã đóng hoặc đã huỷ sẽ ở đây." />
           ) : (
             <>
             <table className="w-full text-left text-xs">
@@ -188,6 +202,7 @@ export function ResidentMaintenancePage() {
                   <th className="px-4 py-3">Kỹ thuật viên</th>
                   <th className="px-4 py-3">Kết quả</th>
                   <th className="px-4 py-3">Trạng thái</th>
+                  <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E9E6]">
@@ -198,6 +213,7 @@ export function ResidentMaintenancePage() {
                     <td className="px-4 py-3">{h.technicianName ?? "—"}</td>
                     <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-[#60758A]">{h.result}</div>}</td>
                     <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
+                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="secondary" onClick={() => setDetailId(h.id)}>Chi tiết</Button></td>
                   </tr>
                 ))}
               </tbody>
@@ -272,7 +288,7 @@ export function ResidentMaintenancePage() {
  * UC-62 for a resident: earlier issues of the room they currently occupy (also reported by previous occupants, without
  * their names), to see whether a problem keeps coming back. Records of other residents cannot be opened.
  */
-function RoomHistoryTab() {
+function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>; onOpen: (id: string) => void }) {
   const api = useMaintenanceApi();
   const [rooms, setRooms] = useState<ReportableRoom[] | null>(null);
   const [roomId, setRoomId] = useState("");
@@ -335,11 +351,12 @@ function RoomHistoryTab() {
               <th className="px-4 py-3">Sự cố</th>
               <th className="px-4 py-3">Kết quả xử lý</th>
               <th className="px-4 py-3">Trạng thái</th>
+              <th className="px-4 py-3 text-right">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E1E9E6]">
             {(items ?? []).map((h) => (
-              <tr key={h.id}>
+              <tr key={h.id} className={ownRequestIds.has(h.id) ? "cursor-pointer hover:bg-[#F4F8F6]/60" : undefined} onClick={ownRequestIds.has(h.id) ? () => onOpen(h.id) : undefined}>
                 <td className="px-4 py-3 text-[#60758A]">{formatDateTime(h.createdAt)}</td>
                 <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">{categoryLabel(h.category)}</div></td>
                 <td className="px-4 py-3">
@@ -349,6 +366,11 @@ function RoomHistoryTab() {
                   )}
                 </td>
                 <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
+                <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                  {ownRequestIds.has(h.id)
+                    ? <Button size="sm" variant="secondary" onClick={() => onOpen(h.id)}>Chi tiết</Button>
+                    : <span className="text-[10px] italic text-[#8C9BA8]">Người thuê trước báo</span>}
+                </td>
               </tr>
             ))}
           </tbody>

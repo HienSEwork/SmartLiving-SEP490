@@ -76,6 +76,7 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(30);
         });
         services.AddSingleton<IMapsClient, GoogleMapsClient>();
+        services.AddSingleton<IAddressSearchClient, OpenStreetMapAddressSearchClient>();
         services.AddSingleton<IPushSender, NullPushSender>();
         services.AddSingleton<IFileStorage>(new LocalFileStorage(configuration["Storage:RootPath"] ?? "storage"));
         return services;

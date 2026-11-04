@@ -17,7 +17,9 @@ using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
+using SmartLiving.Infrastructure.Email;
 using SmartLiving.Infrastructure.Storage;
+using SmartLiving.Tests.Auth;
 
 namespace SmartLiving.Tests.Maintenance;
 
@@ -44,6 +46,9 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
     private readonly Dictionary<string, string> _tokens = new(StringComparer.OrdinalIgnoreCase);
     private bool _seeded;
 
+    /// <summary>Emails (invitations, OTPs) are captured instead of being sent.</summary>
+    public CapturingEmailSender Emails { get; } = new();
+
     protected override void ConfigureClient(HttpClient client)
     {
         base.ConfigureClient(client);
@@ -66,6 +71,8 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
             services.AddDistributedMemoryCache();
             services.RemoveAll<IFileStorage>();
             services.AddSingleton<IFileStorage, MemoryFileStorage>();
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Emails);
         });
     }
 
@@ -195,9 +202,13 @@ public sealed class MemoryFileStorage : IFileStorage
 
 internal static class MultipartExtensions
 {
-    /// <summary>Sends a multipart form with text <paramref name="fields"/> and <paramref name="images"/> JPEG files.</summary>
+    /// <summary>
+    /// Sends a multipart form with text <paramref name="fields"/> and <paramref name="images"/> files. Unless
+    /// <paramref name="content"/> is given, every file is a minimal JPEG (valid signature).
+    /// </summary>
     public static async Task<HttpResponseMessage> PostForm(this HttpClient client, string path, string bearer,
-        IReadOnlyDictionary<string, string?> fields, int images = 0, string contentType = "image/jpeg", string fileName = "photo.jpg")
+        IReadOnlyDictionary<string, string?> fields, int images = 0, string contentType = "image/jpeg", string fileName = "photo.jpg",
+        byte[]? content = null)
     {
         using var form = new MultipartFormDataContent();
         foreach (var (name, value) in fields)
@@ -209,7 +220,7 @@ internal static class MultipartExtensions
         }
         for (var i = 0; i < images; i++)
         {
-            var file = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)i]);
+            var file = new ByteArrayContent(content ?? [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)i]);
             file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
             form.Add(file, "images", fileName);
         }

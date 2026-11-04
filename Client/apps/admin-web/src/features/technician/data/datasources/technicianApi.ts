@@ -3,6 +3,8 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import {
   TechnicianApiError,
+  type InvitationPreview,
+  type InviteResult,
   type Technician,
   type TechnicianDetail,
   type TechnicianInput,
@@ -52,6 +54,19 @@ export function createTechnicianApi(authFetch: AuthFetch) {
       })),
     changeStatus: (id: string, status: TechnicianStatus, review?: { phone: string; specialty: string }) =>
       send<TechnicianDetail>(authFetch, `/technicians/${id}/status`, json("POST", { status, ...review })),
+    /** Invite the technician to create their own login; sending again replaces the earlier link. */
+    invite: (id: string, email: string) => send<InviteResult>(authFetch, `/technicians/${id}/invitation`, json("POST", { email })),
+    revokeInvitation: (id: string) => send<TechnicianDetail>(authFetch, `/technicians/${id}/invitation`, { method: "DELETE" }),
+  };
+}
+
+/** Public calls of the invitation page (no session). The token travels in the body, never in the API URL. */
+export function createInvitationApi() {
+  const anonymous: AuthFetch = (input, init) => fetch(input, init);
+  return {
+    preview: (token: string) => send<InvitationPreview>(anonymous, "/technician-invitations/preview", json("POST", { token })),
+    accept: (token: string, password: string, confirmPassword: string) =>
+      send<{ email: string }>(anonymous, "/technician-invitations/accept", json("POST", { token, password, confirmPassword })),
   };
 }
 

@@ -29,6 +29,8 @@ public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository
             _ => throw new BusinessException(ErrorKind.Forbidden, "FORBIDDEN", "You do not have permission to perform this action."),
         };
         var rows = await requestRepository.SearchAsync(filter, cancellationToken);
-        return mapper.Map<List<MaintenanceRequestSummaryResponse>>(rows.OrderByDescending(r => r.UpdatedAt));
+        var summaries = mapper.Map<List<MaintenanceRequestSummaryResponse>>(rows.OrderByDescending(r => r.UpdatedAt));
+        // Quotes are between the owner and the technician; residents never learn that one is waiting.
+        return actor.Role == AppRoles.Resident ? summaries.Select(s => s with { HasPendingQuote = false }).ToList() : summaries;
     }
 }

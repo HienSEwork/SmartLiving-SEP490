@@ -12,7 +12,9 @@ public sealed class TechnicianRosterService(
     ITechnicianRepository technicianRepository,
     IMaintenanceAssignmentRepository assignmentRepository,
     IMaintenanceTaskRepository taskRepository,
-    IMapper mapper)
+    ITechnicianInvitationRepository invitationRepository,
+    IMapper mapper,
+    TimeProvider clock)
 {
     /// <summary>A technician of the caller's roster; NOT_FOUND otherwise.</summary>
     public async Task<Technician> GetOwnedAsync(Actor actor, Guid id, CancellationToken cancellationToken)
@@ -32,7 +34,8 @@ public sealed class TechnicianRosterService(
             throw BusinessException.NotFound("technician");
         }
         var open = await taskRepository.ListForTechnicianAsync(technician.Id, DateTime.MaxValue, cancellationToken);
-        var response = mapper.Map<TechnicianResponse>(technician) with { OpenTaskCount = open.Count };
+        var response = (await WithAccountAsync([mapper.Map<TechnicianResponse>(technician) with { OpenTaskCount = open.Count }],
+            cancellationToken))[0];
         return new TechnicianDetailResponse(response, mapper.Map<List<TechnicianAssignmentResponse>>(open));
     }
 
@@ -42,8 +45,31 @@ public sealed class TechnicianRosterService(
         var counts = technicians.Count == 0
             ? new Dictionary<Guid, int>()
             : await assignmentRepository.CountOpenByTechnicianAsync(technicians.Select(t => t.Id).ToList(), cancellationToken);
-        return technicians
+        var responses = technicians
             .Select(t => mapper.Map<TechnicianResponse>(t) with { OpenTaskCount = counts.GetValueOrDefault(t.Id) })
+            .ToList();
+        return await WithAccountAsync(responses, cancellationToken);
+    }
+
+    /// <summary>Technicians without a login show their pending invitation (still valid or expired).</summary>
+    private async Task<List<TechnicianResponse>> WithAccountAsync(List<TechnicianResponse> technicians, CancellationToken cancellationToken)
+    {
+        var withoutLogin = technicians.Where(t => t.UserId is null).Select(t => t.Id).ToList();
+        if (withoutLogin.Count == 0)
+        {
+            return technicians;
+        }
+        var invitations = await invitationRepository.ListPendingForTechniciansAsync(withoutLogin, cancellationToken);
+        var now = clock.GetUtcNow().UtcDateTime;
+        return technicians
+            .Select(t => invitations.TryGetValue(t.Id, out var invitation)
+                ? t with
+                {
+                    AccountStatus = invitation.ExpiresAt > now ? TechnicianAccountStatus.Invited : TechnicianAccountStatus.InvitationExpired,
+                    InvitedEmail = invitation.Email,
+                    InvitationExpiresAt = invitation.ExpiresAt,
+                }
+                : t)
             .ToList();
     }
 }

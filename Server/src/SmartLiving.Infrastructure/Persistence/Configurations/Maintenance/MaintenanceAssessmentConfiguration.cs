@@ -14,6 +14,7 @@ public sealed class MaintenanceAssessmentConfiguration : IEntityTypeConfiguratio
             t.HasCheckConstraint("CK_MaintenanceAssessments_Cost", "TotalCost >= 0 AND ResidentShare >= 0 AND ResidentShare <= TotalCost");
             t.HasCheckConstraint("CK_MaintenanceAssessments_Breakdown",
                 "(MaterialCost IS NULL AND LaborCost IS NULL) OR (MaterialCost >= 0 AND LaborCost >= 0 AND TotalCost = MaterialCost + LaborCost)");
+            t.HasCheckConstraint("CK_MaintenanceAssessments_ShareStatus", ModelConstraints.In("ShareStatus", [.. ResidentShareStatus.All]));
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.CostParty).HasMaxLength(10).IsRequired();
@@ -22,8 +23,11 @@ public sealed class MaintenanceAssessmentConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.TotalCost).HasPrecision(18, 2);
         builder.Property(x => x.ResidentShare).HasPrecision(18, 2);
         builder.Property(x => x.Note).HasMaxLength(300);
+        builder.Property(x => x.ShareStatus).HasMaxLength(10).IsRequired().HasDefaultValue(ResidentShareStatus.None);
+        builder.Property(x => x.SettlementNote).HasMaxLength(300);
         builder.HasIndex(x => x.RequestId).IsUnique();
         builder.HasOne<MaintenanceRequest>().WithMany().HasForeignKey(x => x.RequestId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.AssessedBy).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.SettledBy).OnDelete(DeleteBehavior.Restrict);
     }
 }

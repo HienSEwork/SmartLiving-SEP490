@@ -15,6 +15,8 @@ public static class MaintenanceAuditAction
     public const string AssignmentCancelled = "MAINTENANCE_ASSIGNMENT_CANCELLED";
     public const string QuoteApproved = "MAINTENANCE_QUOTE_APPROVED";
     public const string QuoteRejected = "MAINTENANCE_QUOTE_REJECTED";
+    public const string ShareCollected = "MAINTENANCE_RESIDENT_SHARE_COLLECTED";
+    public const string ShareWaived = "MAINTENANCE_RESIDENT_SHARE_WAIVED";
 }
 
 /// <summary>Notification about a request, sent by <see cref="MaintenanceWorkflowService.DeliverAsync"/>; skipped when <see cref="UserId"/> is null (no login).</summary>
@@ -95,9 +97,12 @@ public sealed partial class MaintenanceWorkflowService(
     {
         foreach (var image in images)
         {
-            var path = await fileStorage.StorePrivateAsync(image.Content, image.FileName, image.ContentType, cancellationToken);
-            await attachmentRepository.AddAsync(new MaintenanceAttachment(Guid.NewGuid(), requestId, stage, path,
-                image.ContentType.ToLowerInvariant(), uploadedBy, Now, eventId), cancellationToken);
+            // Stored with the type found in the content and a matching extension, never with what the client claimed.
+            var type = image.DetectedType
+                       ?? throw new InvalidOperationException("Images must be validated with MaintenanceRules.ValidateImages before they are stored.");
+            var path = await fileStorage.StorePrivateAsync(image.Content, "image" + ImageSignature.Extension(type), type, cancellationToken);
+            await attachmentRepository.AddAsync(new MaintenanceAttachment(Guid.NewGuid(), requestId, stage, path, type,
+                uploadedBy, Now, eventId), cancellationToken);
         }
     }
 

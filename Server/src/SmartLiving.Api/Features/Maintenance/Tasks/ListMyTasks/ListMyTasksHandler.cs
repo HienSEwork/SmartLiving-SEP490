@@ -9,7 +9,8 @@ namespace SmartLiving.Api.Features.Maintenance;
 public sealed record MaintenanceTaskQuery(string? Status, string? Priority);
 
 public sealed class ListMyTasksHandler(
-    IMaintenanceTaskRepository taskRepository, TaskAccessService tasks, MaintenanceWorkflowService workflow, IMapper mapper)
+    IMaintenanceTaskRepository taskRepository, IMaintenanceQuoteRepository quoteRepository, TaskAccessService tasks,
+    MaintenanceWorkflowService workflow, IMapper mapper)
 {
     /// <summary>How long a finished task stays in "my tasks".</summary>
     public static readonly TimeSpan RecentlyFinished = TimeSpan.FromDays(30);
@@ -26,7 +27,15 @@ public sealed class ListMyTasksHandler(
             .Where(r => (progress is null || r.Progress == progress) && (priority is null || r.Priority == priority))
             .OrderBy(r => TaskProgress.IsFinished(r.Progress))                 // open tasks first
             .ThenBy(r => MaintenancePriority.Rank(r.Priority))
-            .ThenBy(r => r.ScheduledAt ?? r.AssignedAt);
-        return mapper.Map<List<MaintenanceTaskSummaryResponse>>(filtered);
+            .ThenBy(r => r.ScheduledAt ?? r.AssignedAt)
+            .ToList();
+
+        // Tasks whose quote waits for the owner: the technician cannot start the repair yet.
+        var assignmentIds = filtered.Select(r => r.AssignmentId).ToList();
+        var waiting = (await quoteRepository.FindAsync(q => assignmentIds.Contains(q.AssignmentId) && q.Status == QuoteStatus.Pending,
+            cancellationToken)).Select(q => q.AssignmentId).ToHashSet();
+        return mapper.Map<List<MaintenanceTaskSummaryResponse>>(filtered)
+            .Select(s => waiting.Contains(s.AssignmentId) ? s with { HasPendingQuote = true } : s)
+            .ToList();
     }
 }

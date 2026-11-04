@@ -28,11 +28,12 @@ import {
   ResidentMaintenancePage,
   TechnicianTasksPage,
 } from "../features/maintenance";
-import { TechnicianRosterPage } from "../features/technician";
+import { AcceptInvitationPage, TechnicianRosterPage } from "../features/technician";
 import { AiDiagnosisPage } from "../features/ai";
 import { IdentityReviewsPage, UserProfilePage } from "../features/profile";
 import { NewNotificationToaster, NotificationCenterPage } from "../features/notification";
 import { UserAdminPage } from "../features/administration";
+import { NearbyDiscoveryPage } from "../features/discovery";
 import { BusinessProfilePage } from "../features/serviceprovider/presentation/pages/BusinessProfilePage";
 import { LocalServiceManagementPage } from "../features/serviceprovider/presentation/pages/LocalServiceManagementPage";
 import { LandingPage } from "../pages/LandingPage";
@@ -56,6 +57,8 @@ export function App() {
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/forgot-password" element={<RedirectIfAuthenticated><ForgotPasswordPage /></RedirectIfAuthenticated>} />
         <Route path="/reset-password" element={<RedirectIfAuthenticated><ResetPasswordPage /></RedirectIfAuthenticated>} />
+        {/* FE-14 public screen: an invited technician sets their own password */}
+        <Route path="/technician-invite" element={<AcceptInvitationPage />} />
 
         {/* Protected Portal Routes */}
         <Route path="/*" element={<RequireAuth><PortalLayout /></RequireAuth>} />
@@ -103,8 +106,10 @@ function SelfServiceRoutes({ role }: { role: Role | undefined }) {
       {role === "RESIDENT" && <Route path="/my-payments" element={<PaymentConfirmationPage initialTab="history" />} />}
       {role === "RESIDENT" && <Route path="/my-utilities" element={<ResidentHomePage initialTab="utilities" />} />}
       {role === "RESIDENT" && <Route path="/my-maintenance" element={<ResidentMaintenancePage />} />}
+      {role === "RESIDENT" && <Route path="/discovery" element={<NearbyDiscoveryPage />} />}
       {role === "TECHNICIAN" && <Route path="/my-tasks" element={<TechnicianTasksPage />} />}
       {role === "PROVIDER" && <Route path="/provider-profile" element={<BusinessProfilePage />} />}
+      {role === "PROVIDER" && <Route path="/providers" element={<Navigate to="/provider-profile" replace />} />}
       {role === "PROVIDER" && <Route path="/local-services" element={<LocalServiceManagementPage />} />}
       <Route path="/profile" element={<UserProfilePage />} />
       <Route path="/notifications" element={<NotificationCenterPage />} />
@@ -142,6 +147,7 @@ function ManagementRoutes({ groups, role }: { groups: ReturnType<typeof navForRo
   return (
     <Routes>
       <Route path="/dashboard" element={canSeeOverview(role) ? <DashboardPage /> : <Navigate to={homeForRole(role)} replace />} />
+      {role === "ADMIN" && <Route path="/provider-profile" element={<Navigate to="/providers" replace />} />}
       {items.map(({ group, item }) => (
         <Route key={item.to} path={item.to} element={pages[item.to] ?? <FeatureFrame group={group} item={item} />} />
       ))}

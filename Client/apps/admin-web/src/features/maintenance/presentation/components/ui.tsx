@@ -9,6 +9,7 @@ import {
   EVENT_LABEL,
   IMAGE_RULES,
   PRIORITY_LABEL,
+  hasImageSignature,
   PROGRESS_LABEL,
   ROLE_LABEL,
   STATUS_LABEL,
@@ -411,13 +412,19 @@ export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
   const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
 
-  const add = (list: FileList | null) => {
+  const add = async (list: FileList | null) => {
     if (!list) return;
-    const picked = Array.from(list);
+    const picked = Array.from(list);   // read before the first await: the input is cleared right after this call
     const bad = picked.find((f) => !(IMAGE_RULES.types as readonly string[]).includes(f.type) || f.size > IMAGE_RULES.maxBytes);
     if (bad) {
       setError(`"${bad.name}" không hợp lệ: chỉ nhận JPG, PNG, WebP tối đa 5 MB.`);
       return;
+    }
+    for (const file of picked) {
+      if (!(await hasImageSignature(file))) {
+        setError(`"${file.name}" không phải ảnh thật: nội dung tệp không phải JPG, PNG hoặc WebP (đổi đuôi tệp không có tác dụng).`);
+        return;
+      }
     }
     const next = [...files, ...picked];
     if (next.length > max) {
@@ -454,7 +461,7 @@ export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
               multiple
               className="hidden"
               onChange={(event) => {
-                add(event.target.files);
+                void add(event.target.files);
                 event.target.value = "";
               }}
             />
