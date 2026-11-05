@@ -21,6 +21,7 @@ import { notificationApi, NotificationApiError, type MiniHouseOption } from "../
 import { NOTIFICATIONS_CHANGED_EVENT, notifyNotificationsChanged } from "../useUnreadNotificationCount";
 import { OPEN_NOTIFICATION_PARAM } from "../NewNotificationToaster";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 type Tab = "inbox" | "preferences" | "announce";
 type Toast = { kind: "success" | "error"; text: string };
@@ -163,17 +164,24 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
     }
   };
 
+  const [asking, setAsking] = useState<NotificationItem | null>(null);
+  const [removing, setRemoving] = useState(false);
+
   const remove = async (item: NotificationItem) => {
-    if (!window.confirm(`Xóa thông báo "${item.title}"?`)) return;
+    setRemoving(true);
     try {
       await notificationApi.remove(authFetch, item.id);
       setItems((current) => current?.filter((n) => n.id !== item.id) ?? null);
       if (selectedId === item.id) setSelectedId(null);
+      setAsking(null);
       notifyNotificationsChanged();
       showToast({ kind: "success", text: "Đã xóa thông báo." });
     } catch (error) {
+      setAsking(null);
       if (error instanceof NotificationApiError && error.status === 404) void load();
       showToast({ kind: "error", text: errorText(error) });
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -338,7 +346,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
                   title="Xóa thông báo"
                   onClick={(e) => {
                     e.stopPropagation();
-                    void remove(item);
+                    setAsking(item);
                   }}
                   className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                 >
@@ -352,7 +360,21 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
         </>
       )}
 
-      {selected && <NotificationDetail item={selected} onClose={() => setSelectedId(null)} onDelete={() => void remove(selected)} />}
+      {selected && <NotificationDetail item={selected} onClose={() => setSelectedId(null)} onDelete={() => setAsking(selected)} />}
+
+      {asking && (
+        <ConfirmDialog
+          title="Xóa thông báo này?"
+          confirmLabel="Xóa"
+          tone="danger"
+          busy={removing}
+          onClose={() => setAsking(null)}
+          onConfirm={() => void remove(asking)}
+        >
+          <p className="font-semibold text-slate-900">{asking.title}</p>
+          <p>Thông báo đã xóa không khôi phục được. Hóa đơn, khoản thu hay yêu cầu liên quan không bị ảnh hưởng.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
