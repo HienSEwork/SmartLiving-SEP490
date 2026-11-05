@@ -46,6 +46,7 @@ import {
 } from "../../domain/entities/payment";
 import { paymentApi, PaymentApiError, type AuthFetch } from "../../data/datasources/paymentApi";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 export type Tab = "dues" | "history" | "accounts";
 type Toast = { kind: "success" | "error"; text: string };
@@ -523,6 +524,7 @@ function DueDrawer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState<PaymentRecord | null>(null);
+  const [cancelling, setCancelling] = useState<PaymentRecord | null>(null);
   const [receipt, setReceipt] = useState<PaymentRecord | null>(null);
 
   useEffect(() => {
@@ -712,11 +714,7 @@ function DueDrawer({
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => {
-                              if (window.confirm(`Hủy báo thanh toán ${formatMoney(p.amount)}?`)) {
-                                void act(() => paymentApi.cancelReport(authFetch, p.id), "Đã hủy báo thanh toán.");
-                              }
-                            }}
+                            onClick={() => setCancelling(p)}
                             className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-60"
                           >
                             Hủy báo thanh toán
@@ -783,6 +781,21 @@ function DueDrawer({
             if (await act(() => paymentApi.rejectPayment(authFetch, rejecting.id, reason), "Đã từ chối thanh toán.")) setRejecting(null);
           }}
         />
+      )}
+
+      {cancelling && (
+        <ConfirmDialog
+          title={`Hủy báo thanh toán ${formatMoney(cancelling.amount)}?`}
+          confirmLabel="Hủy báo thanh toán"
+          tone="danger"
+          busy={busy}
+          onClose={() => setCancelling(null)}
+          onConfirm={async () => {
+            if (await act(() => paymentApi.cancelReport(authFetch, cancelling.id), "Đã hủy báo thanh toán.")) setCancelling(null);
+          }}
+        >
+          <p>Chủ nhà sẽ không xác nhận khoản này nữa. Bạn có thể gửi báo thanh toán lại sau.</p>
+        </ConfirmDialog>
       )}
 
       {receipt && due && <ReceiptDialog payment={receipt} due={due} onClose={() => setReceipt(null)} />}
@@ -915,7 +928,8 @@ function ReportPaymentForm({
   busy: boolean;
   onSubmit: (input: ReportPaymentInput) => Promise<boolean>;
 }) {
-  const empty: ReportPaymentInput = { option: "full", amount: "", method: "BankTransfer", referenceCode: "", paidAt: "", evidence: null };
+  const canTransfer = !!account?.configured;
+  const empty: ReportPaymentInput = { option: "full", amount: "", method: canTransfer ? "BankTransfer" : "Cash", referenceCode: "", paidAt: "", evidence: null };
   const [form, setForm] = useState<ReportPaymentInput>(empty);
   const [errors, setErrors] = useState<ReportPaymentErrors>({});
   const [copied, setCopied] = useState<string | null>(null);
@@ -965,9 +979,15 @@ function ReportPaymentForm({
         <div className="grid grid-cols-2 gap-2">
           {(["BankTransfer", "Cash"] as const).map((m) => (
             <Choice key={m} checked={form.method === m} onSelect={() => edit("method", m)} title={METHOD_LABELS[m]}
-              hint={m === "BankTransfer" ? "Chuyển vào tài khoản của chủ nhà" : "Đưa tiền mặt trực tiếp cho chủ nhà"} />
+              disabled={m === "BankTransfer" && !canTransfer}
+              hint={m === "BankTransfer" ? (canTransfer ? "Chuyển vào tài khoản của chủ nhà" : "Chủ nhà chưa cài tài khoản nhận tiền") : "Đưa tiền mặt trực tiếp cho chủ nhà"} />
           ))}
         </div>
+        {!canTransfer && (
+          <p className="mt-2 rounded-lg bg-amber-50 p-3 text-[11px] text-amber-800">
+            Chủ nhà chưa cập nhật tài khoản nhận tiền nên chưa thể chuyển khoản. Hãy trả tiền mặt hoặc nhắn chủ nhà cập nhật tài khoản.
+          </p>
+        )}
       </div>
 
       <div>
@@ -986,10 +1006,13 @@ function ReportPaymentForm({
         {form.option === "full" && errors.amount && <p className="mt-1 text-[11px] font-semibold text-red-600">{errors.amount}</p>}
       </div>
 
-      {transfer ? (
+      {transfer && account?.configured ? (
         <div className="space-y-3 rounded-lg bg-slate-50 p-3">
-          {account?.configured ? (
-            <div className="space-y-1.5 rounded-lg bg-white p-3 text-xs">
+          <div role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-[11px] text-amber-900">
+            <b>Chỉ chuyển vào đúng tài khoản bên dưới.</b> Kiểm tra số tài khoản và tên chủ tài khoản trước khi chuyển.
+            Chuyển nhầm sang tài khoản khác sẽ không được chủ nhà xác nhận.
+          </div>
+          <div className="space-y-1.5 rounded-lg bg-white p-3 text-xs">
               <div className="text-[11px] font-bold uppercase text-slate-500">Tài khoản nhận tiền</div>
               <div className="flex justify-between gap-2"><span className="text-slate-500">Ngân hàng</span><b className="text-slate-900">{account.bankName}</b></div>
               <div className="flex items-center justify-between gap-2">
@@ -998,12 +1021,7 @@ function ReportPaymentForm({
               </div>
               <div className="flex justify-between gap-2"><span className="text-slate-500">Chủ tài khoản</span><b className="text-slate-900">{account.accountHolder}</b></div>
               {account.note && <p className="pt-1 text-[11px] text-slate-500">{account.note}</p>}
-            </div>
-          ) : (
-            <p className="rounded-lg bg-white p-3 text-[11px] text-amber-800">
-              Chủ nhà chưa cập nhật tài khoản nhận tiền. Vui lòng hỏi chủ nhà số tài khoản trước khi chuyển khoản.
-            </p>
-          )}
+          </div>
           <div>
             <div className="text-[11px] font-bold uppercase text-slate-500">Nội dung chuyển khoản</div>
             <div className="mt-1 flex items-center gap-2">
@@ -1012,7 +1030,8 @@ function ReportPaymentForm({
             </div>
             <p className="mt-1 text-[11px] text-slate-400">Ghi đúng nội dung này khi chuyển khoản để chủ nhà đối chiếu nhanh.</p>
           </div>
-          <Field label="Mã giao dịch ngân hàng *" error={errors.referenceCode}>
+          <p className="text-[11px] font-semibold text-slate-700">Bắt buộc gửi ảnh biên lai hoặc nhập mã giao dịch (có thể gửi cả hai).</p>
+          <Field label="Mã giao dịch ngân hàng" error={errors.referenceCode}>
             <input value={form.referenceCode} maxLength={100} placeholder="Mã trên biên lai, ví dụ FT26293ABC12" onChange={(e) => edit("referenceCode", e.target.value)} className={inputClass} />
           </Field>
         </div>
@@ -1026,12 +1045,15 @@ function ReportPaymentForm({
         <Field label="Thời điểm thanh toán" error={errors.paidAt}>
           <input type="datetime-local" value={form.paidAt} onChange={(e) => edit("paidAt", e.target.value)} className={inputClass} />
         </Field>
-        <Field label={`Ảnh biên lai${transfer ? " (khuyến khích)" : ""}`} error={errors.evidence}>
+        <Field label={transfer ? "Ảnh biên lai (hoặc nhập mã giao dịch)" : "Ảnh biên lai"} error={errors.evidence}>
           <input
             key={fileKey}
             type="file"
             accept="image/jpeg,image/png,application/pdf"
-            onChange={(e) => edit("evidence", e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              edit("evidence", e.target.files?.[0] ?? null);
+              setErrors((x) => ({ ...x, referenceCode: undefined }));
+            }}
             className="w-full text-[11px] text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-[11px] file:font-bold file:text-blue-700"
           />
         </Field>
@@ -1544,14 +1566,15 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: "gre
   );
 }
 
-function Choice({ checked, onSelect, title, hint }: { checked: boolean; onSelect: () => void; title: string; hint: string }) {
+function Choice({ checked, onSelect, title, hint, disabled = false }: { checked: boolean; onSelect: () => void; title: string; hint: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="radio"
       aria-checked={checked}
+      disabled={disabled}
       onClick={onSelect}
-      className={`rounded-lg border p-3 text-left transition-all ${checked ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-slate-300 hover:bg-slate-50"}`}
+      className={`rounded-lg border p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-slate-300 hover:bg-slate-50"}`}
     >
       <div className="text-xs font-bold text-slate-900">{title}</div>
       <div className="mt-0.5 text-[11px] text-slate-500">{hint}</div>

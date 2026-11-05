@@ -336,6 +336,10 @@ export function validateReportPayment(input: ReportPaymentInput, payable: number
     errors.amount = "Số tiền trả một phần phải nhỏ hơn số còn phải trả. Hãy chọn Trả toàn bộ.";
   }
   const file = input.evidence;
+  if (input.method === "BankTransfer" && !input.referenceCode.trim()) {
+    if (file) delete errors.referenceCode;
+    else errors.referenceCode = "Gửi ảnh biên lai hoặc nhập mã giao dịch để chủ nhà xác nhận.";
+  }
   if (file) {
     const { maxBytes, types } = PAYMENT_RULES.evidence;
     if (!(types as readonly string[]).includes(file.type)) errors.evidence = "Biên lai phải là ảnh JPG, PNG hoặc file PDF.";
