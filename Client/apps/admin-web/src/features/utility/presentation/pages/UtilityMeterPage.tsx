@@ -106,8 +106,13 @@ export function UtilityMeterPage() {
         <tbody>{page.items.map(r => <tr key={r.id} className="border-t"><td className="p-3">{roomName(r.roomId)}</td><td className="p-3">{r.periodMonth}</td><td className="p-3">{kindLabels[r.readingKind]}</td><td className="p-3">{r.previousIndex} → {r.currentIndex}</td><td className="p-3">{r.consumption.toLocaleString("vi-VN")} kWh</td><td className="p-3">{r.isBilled ? "Đã lập hóa đơn · Khóa sửa" : "Chưa lập hóa đơn"}</td><td className="p-3"><button className="text-emerald-700 underline disabled:text-slate-400" disabled={r.isBilled} onClick={() => open("record", r)}>Sửa</button></td></tr>)}</tbody></table>
         {!visible.length && <p className="p-6 text-center text-slate-500">Chưa có chỉ số điện theo bộ lọc này.</p>}<Pagination state={page} unit="chỉ số" />
       </section>
-      <section className="rounded-2xl border bg-white p-4"><h2 className="font-bold">Tiền điện nước kỳ {period}</h2><p className="mb-3 text-sm text-slate-500">Tạm tính theo chỉ số tiêu thụ và đơn giá áp dụng trong kỳ.</p>
-        {charges.filter(c => (!house || c.miniHouseId === house) && (!roomFilter || c.roomId === roomFilter)).map(c => <div key={c.roomId} className="border-t py-2 text-sm">{roomName(c.roomId)} · {CHARGE_STATUS_LABELS[c.status]} · {c.totalAmount.toLocaleString("vi-VN")} đ{c.reason && <p className="text-slate-500">{c.reason}</p>}</div>)}
+      <section className="rounded-2xl border bg-white p-4"><h2 className="font-bold">Tiền điện nước kỳ {period}</h2><p className="mb-3 text-sm text-slate-500">Theo chỉ số tiêu thụ và đơn giá áp dụng trong kỳ.</p>
+        {charges.filter(c => (!house || c.miniHouseId === house) && (!roomFilter || c.roomId === roomFilter)).map(c => <div key={c.roomId} className="border-t py-2 text-sm">
+          <span>{roomName(c.roomId)} · {CHARGE_STATUS_LABELS[c.status]}</span>
+          {c.status === "Ready" && <span> · {c.totalAmount.toLocaleString("vi-VN")} đ</span>}
+          {c.status === "Billed" && <Link className="ml-2 text-emerald-700 underline" to="/billing">Xem hóa đơn</Link>}
+          {c.reason && <p className="text-slate-500">{c.reason}</p>}
+        </div>)}
         <Link className="text-emerald-700 underline" to="/billing">Quản lý hóa đơn →</Link>
       </section>
     </>}

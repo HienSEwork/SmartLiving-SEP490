@@ -32,7 +32,9 @@ test("records real readings through Gateway and passes server values including z
 test("empty history stays empty and server failures do not become demo readings", async () => {
   assert.deepEqual(await createUtilityApi(async () => new Response(JSON.stringify({ data: [] }))).readings(), []);
   await assert.rejects(createUtilityApi(async () => new Response(JSON.stringify({ message: "Chỉ số đã khóa" }), { status: 409 })).record({}), /Chỉ số đã khóa/);
-  await assert.rejects(createUtilityApi(async () => { throw new Error("offline"); }).readings(), /offline/);
+  await assert.rejects(createUtilityApi(async () => { throw new Error("offline"); }).readings(), /Không kết nối được/);
+  await assert.rejects(createUtilityApi(async () => new Response("", { status: 503 })).readings(), /Vui lòng thử lại sau/);
+  await assert.rejects(createUtilityApi(async () => new Response("invalid")).readings(), /Không tải được dữ liệu/);
 });
 
 test("transfer sends independent source and destination indices in a single request", async () => {

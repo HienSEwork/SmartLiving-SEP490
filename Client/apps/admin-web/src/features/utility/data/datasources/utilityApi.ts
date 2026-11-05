@@ -3,11 +3,19 @@ import type { ElectricityInput, MeterReadingItem, ReadingHouse, ReadingRoom, Tra
 type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 export function createUtilityApi(authFetch: AuthFetch) {
   async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-    const response = await authFetch(`${GATEWAY_API_URL}/${path}`, { method,
-      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body) });
+    let response: Response;
+    try {
+      response = await authFetch(`${GATEWAY_API_URL}/${path}`, {
+        method,
+        headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new Error("Không kết nối được. Vui lòng kiểm tra mạng và thử lại.");
+    }
     const payload = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(payload?.message ?? `Không thể xử lý yêu cầu (HTTP ${response.status}).`);
+    if (!response.ok) throw new Error(payload?.message ?? "Chưa thể xử lý yêu cầu. Vui lòng thử lại sau.");
+    if (!payload || !("data" in payload)) throw new Error("Không tải được dữ liệu. Vui lòng thử lại.");
     return payload.data;
   }
   return {
