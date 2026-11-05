@@ -15,6 +15,6 @@ public sealed class ListMeterReadingsEndpoint(ListMeterReadingsHandler handler) 
 {
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<MeterReadingResponse>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Handle(CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(cancellationToken)));
+    public async Task<IActionResult> Handle([FromQuery] Guid? roomId, [FromQuery] string? periodMonth, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetUserId(), roomId, periodMonth, cancellationToken)));
 }

@@ -1,27 +1,26 @@
-export type UtilityType = "ELECTRICITY" | "WATER";
-
+export type ReadingKind = "Periodic" | "Starting" | "Closing";
 export interface MeterReadingItem {
-  id: string;
-  roomId: string;
-  roomCode: string;
-  residentName: string;
-  periodMonth: string; // e.g. "2026-10"
-  previousElectricity: number;
-  currentElectricity: number;
-  consumptionElectricity: number;
-  electricityCost: number; // calculated at 3,500 VND/kWh
-  previousWater: number;
-  currentWater: number;
-  consumptionWater: number;
-  waterCost: number; // calculated at 15,000 VND/m³
-  isBilled: boolean;
-  anomalyDetected: boolean;
-  anomalyReason?: string;
-  recordedAt: string;
+  id: string; roomId: string; utilityType: "Electricity" | "Water"; periodMonth: string;
+  readingKind: ReadingKind; previousIndex: number; currentIndex: number; consumption: number;
+  isBilled: boolean; recordedAt: string; photoUrl?: string | null; note?: string | null;
 }
-
-export interface BatchReadingPayload {
-  roomId: string;
-  currentElectricity: number;
-  currentWater: number;
+export interface ElectricityInput {
+  roomId: string; periodMonth: string; previousIndex: number; currentIndex: number;
+  note?: string; photoUrl?: string;
+}
+export interface TransferInput {
+  destinationOccupancyId: string; sourcePreviousIndex: number; sourceClosingIndex: number;
+  destinationStartingIndex: number; note?: string;
+}
+export interface ReadingRoom { id: string; miniHouseId: string; roomCode: string; status: string }
+export interface ReadingHouse { id: string; name: string }
+export interface TransferStay {
+  id: string; roomId: string; roomCode: string; residentName: string;
+  transferredFromId: string | null; checkInDate: string; status: string;
+}
+export function validateElectricity(input: ElectricityInput): string | null {
+  if (!input.roomId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.periodMonth)) return "Chọn phòng và kỳ hợp lệ.";
+  if (![input.previousIndex, input.currentIndex].every(v => Number.isFinite(v) && v >= 0 && v <= 9999999999.99 && Math.abs(v * 100 - Math.round(v * 100)) < 0.001)
+    || input.currentIndex < input.previousIndex) return "Chỉ số không âm, tối đa 2 chữ số thập phân; số mới không nhỏ hơn số cũ.";
+  return null;
 }

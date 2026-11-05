@@ -19,8 +19,9 @@ public sealed class MeterReadingConfiguration : IEntityTypeConfiguration<MeterRe
         builder.Property(x => x.UtilityType).HasMaxLength(20).IsRequired();
         builder.Property(x => x.PeriodMonth).HasMaxLength(7).IsFixedLength().IsRequired();
         builder.Property(x => x.ReadingKind).HasMaxLength(20).IsRequired();
-        builder.Property(x => x.PreviousIndex).HasPrecision(12, 2);
-        builder.Property(x => x.CurrentIndex).HasPrecision(12, 2);
+        builder.Property(x => x.PreviousIndex).HasPrecision(12, 2).IsConcurrencyToken();
+        builder.Property(x => x.CurrentIndex).HasPrecision(12, 2).IsConcurrencyToken();
+        builder.Property(x => x.IsBilled).IsConcurrencyToken();
         builder.Property(x => x.PhotoUrl).HasMaxLength(500);
         builder.Property(x => x.Note).HasMaxLength(300);
         builder.Ignore(x => x.Consumption);

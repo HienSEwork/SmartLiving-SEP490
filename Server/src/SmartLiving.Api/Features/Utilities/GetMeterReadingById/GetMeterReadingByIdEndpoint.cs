@@ -17,5 +17,5 @@ public sealed class GetMeterReadingByIdEndpoint(GetMeterReadingByIdHandler handl
     [ProducesResponseType(typeof(ApiResponse<MeterReadingResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Handle(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(id, cancellationToken)));
+        Ok(ApiResponse.Ok(await handler.HandleAsync(id, User.GetUserId(), cancellationToken)));
 }

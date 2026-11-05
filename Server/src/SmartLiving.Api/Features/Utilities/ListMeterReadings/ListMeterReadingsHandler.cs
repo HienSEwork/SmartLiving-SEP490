@@ -1,13 +1,7 @@
-using AutoMapper;
-using SmartLiving.Infrastructure.Repositories;
-
 namespace SmartLiving.Api.Features.Utilities;
 
-public sealed class ListMeterReadingsHandler(IMeterReadingRepository meterReadingRepository, IMapper mapper)
+public sealed class ListMeterReadingsHandler(ElectricityReadingService service)
 {
-    public async Task<IReadOnlyList<MeterReadingResponse>> HandleAsync(CancellationToken cancellationToken)
-    {
-        var entities = await meterReadingRepository.GetAllAsync(cancellationToken);
-        return mapper.Map<List<MeterReadingResponse>>(entities);
-    }
+    public Task<IReadOnlyList<MeterReadingResponse>> HandleAsync(Guid owner, Guid? roomId, string? periodMonth, CancellationToken cancellationToken) =>
+        service.ListAsync(owner, roomId, periodMonth, cancellationToken);
 }
