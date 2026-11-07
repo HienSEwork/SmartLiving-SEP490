@@ -16,6 +16,8 @@ public static class PaymentAuditAction
     public const string ConfirmPayment = "ConfirmPayment";
     public const string RejectPayment = "RejectPayment";
     public const string GenerateDues = "GenerateDues";
+    public const string AddDueUtilities = "AddDueUtilities";
+    public const string DeleteDue = "DeleteDue";
     public const string RemindDue = "RemindDue";
     public const string UpdatePaymentAccount = "UpdatePaymentAccount";
 }
@@ -100,7 +102,7 @@ public sealed partial class PaymentAccessService(
             var owed = PaymentRules.Money(row.TotalAmount - row.PaidAmount);
             await NotifyResidentAsync(row, "Khoản thanh toán quá hạn",
                 $"Kỳ {row.PeriodMonth}, phòng {row.RoomCode} ({row.MiniHouseName}) đã quá hạn {row.DueDate:dd/MM/yyyy}. Số tiền còn nợ: {owed}. "
-                + "Vui lòng thanh toán hoặc liên hệ chủ nhà.",
+                + "Vui lòng thanh toán hoặc liên hệ chủ nhà. " + await PaymentInstructionAsync(row, cancellationToken),
                 cancellationToken);
             await NotifyOwnerAsync(row, "Có khoản thanh toán quá hạn",
                 $"Phòng {row.RoomCode} ({row.MiniHouseName}) – {row.ResidentName}: kỳ {row.PeriodMonth} quá hạn {row.DueDate:dd/MM/yyyy}, còn nợ {owed}.",
@@ -123,9 +125,17 @@ public sealed partial class PaymentAccessService(
     public async Task<string> PaymentInstructionAsync(MonthlyDueRow row, CancellationToken cancellationToken)
     {
         var account = await accountRepository.FindForMiniHouseAsync(row.MiniHouseId, cancellationToken);
-        var to = account is null ? string.Empty : $"Chuyển khoản tới {PaymentMapping.AccountText(account)}. ";
-        return $"{to}Nội dung chuyển khoản: {PaymentMapping.TransferNote(row)}.";
+        if (account is null)
+        {
+            return "Chủ nhà chưa cài tài khoản nhận tiền, vui lòng hỏi chủ nhà trước khi chuyển khoản.";
+        }
+        return $"Chuyển khoản tới {PaymentMapping.AccountText(account)}. Nội dung chuyển khoản: {PaymentMapping.TransferNote(row)}. "
+            + "Chỉ chuyển vào đúng tài khoản này và kiểm tra tên chủ tài khoản trước khi chuyển. "
+            + "Sau khi chuyển, gửi ảnh biên lai hoặc mã giao dịch để chủ nhà xác nhận.";
     }
+
+    public async Task<bool> HasAccountAsync(Guid miniHouseId, CancellationToken cancellationToken) =>
+        await accountRepository.FindForMiniHouseAsync(miniHouseId, cancellationToken) is not null;
 
     public async Task<MonthlyDueRow> GetDueRowAsync(PaymentScope scope, Guid id, CancellationToken cancellationToken) =>
         await dueRepository.GetRowAsync(scope, id, cancellationToken) ?? throw BusinessException.NotFound("monthly due");
@@ -139,8 +149,21 @@ public sealed partial class PaymentAccessService(
         var row = await GetDueRowAsync(scope, dueId, cancellationToken);
         var payments = await paymentRepository.ListRowsAsync(scope, new PaymentFilter(dueId, null, null, null), cancellationToken);
         var account = await accountRepository.FindForMiniHouseAsync(row.MiniHouseId, cancellationToken);
+        var lines = await dueRepository.ListUtilityLinesAsync(dueId, cancellationToken);
         return new DueDetailResponse(PaymentMapping.ToResponse(row, Today), payments.Select(PaymentMapping.ToResponse).ToList(),
-            account is null ? null : PaymentMapping.ToResponse(row.MiniHouseId, row.MiniHouseName, account));
+            account is null ? null : PaymentMapping.ToResponse(row.MiniHouseId, row.MiniHouseName, account),
+            lines.Select(l => new UtilityLineResponse(l.ItemType, l.Description, l.PeriodMonth, l.PreviousIndex, l.CurrentIndex,
+                l.Quantity, l.UnitPrice, l.Amount)).ToList());
+    }
+
+    /// <summary>A due paid in full also settles the utility bill it charges (the resident's bill shows it as paid).</summary>
+    public async Task SettleInvoiceAsync(MonthlyDue due, CancellationToken cancellationToken)
+    {
+        if (due.Status == MonthlyDueStatus.Paid && due.InvoiceId is { } invoiceId
+            && await dueRepository.FindInvoiceAsync(invoiceId, cancellationToken) is { } invoice)
+        {
+            invoice.MarkPaid(Now);
+        }
     }
 
     /// <summary>Adds an audit entry (BR-44) saved with the use case's own unit of work, so it commits with the change.</summary>

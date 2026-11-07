@@ -16,6 +16,9 @@ public sealed class NotificationRepository(SmartLivingDbContext context)
     public async Task<IReadOnlyList<AppNotification>> ListUnreadTrackedAsync(Guid userId, CancellationToken cancellationToken) =>
         await Set.Where(n => n.UserId == userId && !n.IsRead).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<AppNotification>> ListReadTrackedAsync(Guid userId, DateTime? before, CancellationToken cancellationToken) =>
+        await Set.Where(n => n.UserId == userId && n.IsRead && (before == null || n.CreatedAt < before)).ToListAsync(cancellationToken);
+
     public Task<bool> AnnouncementSentSinceAsync(Guid miniHouseId, string title, string content, DateTime since, CancellationToken cancellationToken) =>
         Set.AnyAsync(n => n.Type == NotificationType.Announcement && n.ReferenceType == "MiniHouse" && n.ReferenceId == miniHouseId
                           && n.Title == title && n.Content == content && n.CreatedAt >= since, cancellationToken);

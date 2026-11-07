@@ -69,6 +69,13 @@ export const notificationApi = {
   markRead: (authFetch: AuthFetch, id: string) => call<NotificationItem>(authFetch, `notifications/${id}/read`, "PUT"),
   markAllRead: (authFetch: AuthFetch) => call<{ markedCount: number }>(authFetch, "notifications/read-all", "PUT"),
 
+  /** Deletes one of the user's notifications (the record it points to is not touched). */
+  remove: (authFetch: AuthFetch, id: string) => call<null>(authFetch, `notifications/${id}`, "DELETE"),
+
+  /** Deletes read notifications older than `olderThanDays` days (0 = every read one); unread ones are kept. */
+  clearRead: (authFetch: AuthFetch, olderThanDays: number) =>
+    call<{ deletedCount: number }>(authFetch, `notifications/read?olderThanDays=${olderThanDays}`, "DELETE"),
+
   /** UC-90 */
   getPreferences: (authFetch: AuthFetch) => call<NotificationPreference[]>(authFetch, "notifications/preferences"),
   savePreferences: (authFetch: AuthFetch, preferences: NotificationPreference[]) =>

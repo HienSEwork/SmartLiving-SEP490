@@ -119,6 +119,23 @@ public static partial class PaymentRules
 
     public static string Money(decimal amount) => $"{amount.ToString("N0", Vietnamese)} đ";
 
+    public static string? ReportReference(string? value, string method, bool hasReceipt)
+    {
+        if (method == PaymentMethod.BankTransfer && hasReceipt && string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        if (method == PaymentMethod.BankTransfer && string.IsNullOrWhiteSpace(value))
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02",
+                "Gửi ảnh biên lai hoặc nhập mã giao dịch để chủ nhà xác nhận.", "referenceCode");
+        }
+        return Reference(value, method);
+    }
+
+    public static BusinessException NoAccount() =>
+        new(ErrorKind.Validation, "MSG03", "Chủ nhà chưa cài tài khoản nhận tiền. Hãy trả tiền mặt hoặc hỏi chủ nhà trước khi chuyển khoản.", "method");
+
     public static BusinessException Required(string field, string label) =>
         new(ErrorKind.Validation, "MSG02", $"The {label} field is required.", field);
 

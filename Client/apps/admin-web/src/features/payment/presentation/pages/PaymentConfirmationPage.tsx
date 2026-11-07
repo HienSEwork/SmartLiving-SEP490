@@ -11,6 +11,8 @@ import {
   PAYMENT_RULES,
   PAYMENT_STATUS_LABELS,
   amountInWords,
+  billingPeriod,
+  shiftPeriod,
   currentPeriod,
   remindedRecently,
   toAccountHolder,
@@ -18,12 +20,15 @@ import {
   formatDate,
   formatDateTime,
   formatMoney,
+  formatNumber,
   formatPeriod,
   validateRecordPayment,
   validateRejectReason,
   validateReportPayment,
   type Due,
   type DueDetail,
+  type DuePreview,
+  DELETE_REASON,
   type DueFilter,
   type DueStatus,
   type GenerateDuesResult,
@@ -41,6 +46,7 @@ import {
 } from "../../domain/entities/payment";
 import { paymentApi, PaymentApiError, type AuthFetch } from "../../data/datasources/paymentApi";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 export type Tab = "dues" | "history" | "accounts";
 type Toast = { kind: "success" | "error"; text: string };
@@ -182,7 +188,7 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
           onClose={() => setGenerating(false)}
           onDone={(result) => {
             setReloadKey((k) => k + 1);
-            showToast({ kind: "success", text: `Đã tạo ${result.createdCount} khoản thu cho kỳ ${formatPeriod(result.periodMonth)}.` });
+            showToast({ kind: "success", text: generatedText(result) });
           }}
         />
       )}
@@ -518,6 +524,7 @@ function DueDrawer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState<PaymentRecord | null>(null);
+  const [cancelling, setCancelling] = useState<PaymentRecord | null>(null);
   const [receipt, setReceipt] = useState<PaymentRecord | null>(null);
 
   useEffect(() => {
@@ -621,8 +628,30 @@ function DueDrawer({
             )}
 
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
-              <Line label="Tiền thuê" value={formatMoney(due.rentAmount)} />
+              <Line label={due.rentDays > 0 && due.rentDays < due.daysInPeriod ? `Tiền thuê (${due.rentDays}/${due.daysInPeriod} ngày)` : "Tiền thuê"}
+                value={formatMoney(due.rentAmount)} />
               <Line label="Điện nước" value={formatMoney(due.utilityAmount)} />
+              {detail!.utilityLines.length > 0 ? (
+                <ul className="mb-1 ml-3 space-y-1 border-l-2 border-slate-200 pl-3 text-xs text-slate-500">
+                  {detail!.utilityLines.map((l, i) => (
+                    <li key={i} className="flex justify-between gap-3">
+                      <span>
+                        {l.description}
+                        <span className="block text-[11px] text-slate-400">
+                          {formatNumber(l.quantity)} × {formatMoney(l.unitPrice)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">{formatMoney(l.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                due.utilityAmount === 0 && (
+                  <p className="mb-1 ml-3 text-[11px] italic text-slate-400">
+                    Chưa có hóa đơn điện nước cho kỳ này.{isOwner ? " Tạo hóa đơn ở trang Hóa đơn điện nước rồi bấm Tạo khoản thu lại để cộng vào." : ""}
+                  </p>
+                )
+              )}
               {due.otherAmount > 0 && <Line label="Khác" value={formatMoney(due.otherAmount)} />}
               <div className="my-2 border-t border-slate-200" />
               <Line label="Tổng" value={formatMoney(due.totalAmount)} bold />
@@ -685,11 +714,7 @@ function DueDrawer({
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => {
-                              if (window.confirm(`Hủy báo thanh toán ${formatMoney(p.amount)}?`)) {
-                                void act(() => paymentApi.cancelReport(authFetch, p.id), "Đã hủy báo thanh toán.");
-                              }
-                            }}
+                            onClick={() => setCancelling(p)}
                             className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-60"
                           >
                             Hủy báo thanh toán
@@ -701,6 +726,25 @@ function DueDrawer({
                 </ul>
               )}
             </div>
+
+            {isOwner && detail!.payments.length === 0 && due.status !== "Cancelled" && (
+              <DeleteDueBox
+                due={due}
+                busy={busy}
+                onDelete={async (reason) => {
+                  setBusy(true);
+                  try {
+                    await paymentApi.deleteDue(authFetch, due.id, reason);
+                    onChanged(`Đã xóa khoản thu kỳ ${formatPeriod(due.periodMonth)} của phòng ${due.roomCode}.`);
+                    onClose();
+                  } catch (e) {
+                    onError(errorText(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+            )}
 
             {open && isOwner && (
               <RecordPaymentForm
@@ -737,6 +781,21 @@ function DueDrawer({
             if (await act(() => paymentApi.rejectPayment(authFetch, rejecting.id, reason), "Đã từ chối thanh toán.")) setRejecting(null);
           }}
         />
+      )}
+
+      {cancelling && (
+        <ConfirmDialog
+          title={`Hủy báo thanh toán ${formatMoney(cancelling.amount)}?`}
+          confirmLabel="Hủy báo thanh toán"
+          tone="danger"
+          busy={busy}
+          onClose={() => setCancelling(null)}
+          onConfirm={async () => {
+            if (await act(() => paymentApi.cancelReport(authFetch, cancelling.id), "Đã hủy báo thanh toán.")) setCancelling(null);
+          }}
+        >
+          <p>Chủ nhà sẽ không xác nhận khoản này nữa. Bạn có thể gửi báo thanh toán lại sau.</p>
+        </ConfirmDialog>
       )}
 
       {receipt && due && <ReceiptDialog payment={receipt} due={due} onClose={() => setReceipt(null)} />}
@@ -869,7 +928,8 @@ function ReportPaymentForm({
   busy: boolean;
   onSubmit: (input: ReportPaymentInput) => Promise<boolean>;
 }) {
-  const empty: ReportPaymentInput = { option: "full", amount: "", method: "BankTransfer", referenceCode: "", paidAt: "", evidence: null };
+  const canTransfer = !!account?.configured;
+  const empty: ReportPaymentInput = { option: "full", amount: "", method: canTransfer ? "BankTransfer" : "Cash", referenceCode: "", paidAt: "", evidence: null };
   const [form, setForm] = useState<ReportPaymentInput>(empty);
   const [errors, setErrors] = useState<ReportPaymentErrors>({});
   const [copied, setCopied] = useState<string | null>(null);
@@ -919,9 +979,15 @@ function ReportPaymentForm({
         <div className="grid grid-cols-2 gap-2">
           {(["BankTransfer", "Cash"] as const).map((m) => (
             <Choice key={m} checked={form.method === m} onSelect={() => edit("method", m)} title={METHOD_LABELS[m]}
-              hint={m === "BankTransfer" ? "Chuyển vào tài khoản của chủ nhà" : "Đưa tiền mặt trực tiếp cho chủ nhà"} />
+              disabled={m === "BankTransfer" && !canTransfer}
+              hint={m === "BankTransfer" ? (canTransfer ? "Chuyển vào tài khoản của chủ nhà" : "Chủ nhà chưa cài tài khoản nhận tiền") : "Đưa tiền mặt trực tiếp cho chủ nhà"} />
           ))}
         </div>
+        {!canTransfer && (
+          <p className="mt-2 rounded-lg bg-amber-50 p-3 text-[11px] text-amber-800">
+            Chủ nhà chưa cập nhật tài khoản nhận tiền nên chưa thể chuyển khoản. Hãy trả tiền mặt hoặc nhắn chủ nhà cập nhật tài khoản.
+          </p>
+        )}
       </div>
 
       <div>
@@ -940,10 +1006,13 @@ function ReportPaymentForm({
         {form.option === "full" && errors.amount && <p className="mt-1 text-[11px] font-semibold text-red-600">{errors.amount}</p>}
       </div>
 
-      {transfer ? (
+      {transfer && account?.configured ? (
         <div className="space-y-3 rounded-lg bg-slate-50 p-3">
-          {account?.configured ? (
-            <div className="space-y-1.5 rounded-lg bg-white p-3 text-xs">
+          <div role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-[11px] text-amber-900">
+            <b>Chỉ chuyển vào đúng tài khoản bên dưới.</b> Kiểm tra số tài khoản và tên chủ tài khoản trước khi chuyển.
+            Chuyển nhầm sang tài khoản khác sẽ không được chủ nhà xác nhận.
+          </div>
+          <div className="space-y-1.5 rounded-lg bg-white p-3 text-xs">
               <div className="text-[11px] font-bold uppercase text-slate-500">Tài khoản nhận tiền</div>
               <div className="flex justify-between gap-2"><span className="text-slate-500">Ngân hàng</span><b className="text-slate-900">{account.bankName}</b></div>
               <div className="flex items-center justify-between gap-2">
@@ -952,12 +1021,7 @@ function ReportPaymentForm({
               </div>
               <div className="flex justify-between gap-2"><span className="text-slate-500">Chủ tài khoản</span><b className="text-slate-900">{account.accountHolder}</b></div>
               {account.note && <p className="pt-1 text-[11px] text-slate-500">{account.note}</p>}
-            </div>
-          ) : (
-            <p className="rounded-lg bg-white p-3 text-[11px] text-amber-800">
-              Chủ nhà chưa cập nhật tài khoản nhận tiền. Vui lòng hỏi chủ nhà số tài khoản trước khi chuyển khoản.
-            </p>
-          )}
+          </div>
           <div>
             <div className="text-[11px] font-bold uppercase text-slate-500">Nội dung chuyển khoản</div>
             <div className="mt-1 flex items-center gap-2">
@@ -966,7 +1030,8 @@ function ReportPaymentForm({
             </div>
             <p className="mt-1 text-[11px] text-slate-400">Ghi đúng nội dung này khi chuyển khoản để chủ nhà đối chiếu nhanh.</p>
           </div>
-          <Field label="Mã giao dịch ngân hàng *" error={errors.referenceCode}>
+          <p className="text-[11px] font-semibold text-slate-700">Bắt buộc gửi ảnh biên lai hoặc nhập mã giao dịch (có thể gửi cả hai).</p>
+          <Field label="Mã giao dịch ngân hàng" error={errors.referenceCode}>
             <input value={form.referenceCode} maxLength={100} placeholder="Mã trên biên lai, ví dụ FT26293ABC12" onChange={(e) => edit("referenceCode", e.target.value)} className={inputClass} />
           </Field>
         </div>
@@ -980,12 +1045,15 @@ function ReportPaymentForm({
         <Field label="Thời điểm thanh toán" error={errors.paidAt}>
           <input type="datetime-local" value={form.paidAt} onChange={(e) => edit("paidAt", e.target.value)} className={inputClass} />
         </Field>
-        <Field label={`Ảnh biên lai${transfer ? " (khuyến khích)" : ""}`} error={errors.evidence}>
+        <Field label={transfer ? "Ảnh biên lai (hoặc nhập mã giao dịch)" : "Ảnh biên lai"} error={errors.evidence}>
           <input
             key={fileKey}
             type="file"
             accept="image/jpeg,image/png,application/pdf"
-            onChange={(e) => edit("evidence", e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              edit("evidence", e.target.files?.[0] ?? null);
+              setErrors((x) => ({ ...x, referenceCode: undefined }));
+            }}
             className="w-full text-[11px] text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-[11px] file:font-bold file:text-blue-700"
           />
         </Field>
@@ -1186,13 +1254,6 @@ function AccountCard({
 
 // ------------------------------------------------------------------ owner: dues of a new period
 
-/** "2026-10" moved by `months` (e.g. -12 … +1). */
-function shiftPeriod(period: string, months: number): string {
-  const [year, month] = period.split("-").map(Number);
-  const date = new Date(year, month - 1 + months, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
-
 /**
  * Vietnamese month picker ("Tháng 01 … Tháng 12" + year) instead of the browser's month input, whose labels follow the
  * browser language. `allowEmpty` adds "Tất cả các kỳ" (value ""); `min` / `max` (yyyy-MM) limit the choice.
@@ -1237,16 +1298,82 @@ function MonthPicker({ value, onChange, allowEmpty = false, min, max }: {
   );
 }
 
+/** Removes a wrong due nobody has paid or reported yet, with the reason the resident is told. */
+function DeleteDueBox({ due, busy, onDelete }: { due: Due; busy: boolean; onDelete: (reason: string) => Promise<void> }) {
+  const [opened, setOpened] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = () => {
+    const text = reason.trim();
+    if (text.length < DELETE_REASON.min || text.length > DELETE_REASON.max) {
+      setError(`Lý do phải từ ${DELETE_REASON.min} đến ${DELETE_REASON.max} ký tự.`);
+      return;
+    }
+    void onDelete(text);
+  };
+
+  if (!opened) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3 text-xs text-slate-500">
+        <span>Lập sai (nhầm kỳ, sai tiền phòng, thiếu hóa đơn)? Khoản chưa có thanh toán có thể xóa để tạo lại.</span>
+        <button type="button" onClick={() => setOpened(true)} className="shrink-0 rounded-lg border border-red-200 px-3 py-1.5 font-bold text-red-700 hover:bg-red-50">
+          Xóa khoản thu
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-2xl border border-red-200 bg-red-50/50 p-4 text-xs">
+      <p className="font-bold text-red-800">Xóa khoản thu kỳ {formatPeriod(due.periodMonth)} · {formatMoney(due.totalAmount)}</p>
+      <p className="text-slate-600">Cư dân sẽ nhận thông báo kèm lý do. Hóa đơn điện nước (nếu có) được giữ lại và sẽ cộng vào khi bạn tạo khoản thu lại.</p>
+      <textarea value={reason} onChange={(e) => { setReason(e.target.value); setError(null); }} rows={2} maxLength={DELETE_REASON.max}
+        placeholder="Lý do, ví dụ: tạo nhầm kỳ" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none" />
+      {error && <p className="font-semibold text-red-600">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={() => { setOpened(false); setReason(""); setError(null); }} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-white">Không xóa</button>
+        <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+          {busy ? "Đang xóa..." : "Xác nhận xóa"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** "Đã tạo 2 khoản thu, cộng tiền điện nước vào 1 khoản thu kỳ 10/2026." */
+function generatedText(result: GenerateDuesResult): string {
+  const parts = [
+    result.createdCount > 0 ? `tạo ${result.createdCount} khoản thu` : null,
+    result.updated.length > 0 ? `cộng tiền điện nước vào ${result.updated.length} khoản thu` : null,
+  ].filter(Boolean);
+  return `Đã ${parts.join(", ")} kỳ ${formatPeriod(result.periodMonth)}.`;
+}
+
 function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFetch; onClose: () => void; onDone: (result: GenerateDuesResult) => void }) {
   const thisMonth = currentPeriod();
-  const nextMonth = shiftPeriod(thisMonth, 1);
+  const lastMonth = shiftPeriod(thisMonth, -1);
   const minPeriod = shiftPeriod(thisMonth, -12);
-  const [period, setPeriodState] = useState(thisMonth);
+  // Usual practice: the month just ended is billed at the start of the next month (e.g. 10/2026 on 01/11, due 05/11).
+  const [period, setPeriodState] = useState(billingPeriod());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenerateDuesResult | null>(null);
   const [pastConfirmed, setPastConfirmed] = useState(false);
-  const isPast = period < thisMonth;
+  // Older than last month: its collection month has passed, so the dues are created already overdue.
+  const isPast = period < lastMonth;
+  const [preview, setPreview] = useState<DuePreview[] | null>(null);
+  const toApply = (preview ?? []).filter((p) => p.action !== "Skip");
+
+  // What each contract will get, before anything is saved (rent of the days lived, issued utility bill, due date).
+  useEffect(() => {
+    if (result || period > thisMonth || period < minPeriod) return;
+    let alive = true;
+    setPreview(null);
+    paymentApi.previewDues(authFetch, period)
+      .then(({ data }) => alive && setPreview(data))
+      .catch((e) => alive && (setPreview([]), setError(errorText(e))));
+    return () => { alive = false; };
+  }, [authFetch, period, result, thisMonth, minPeriod]);
 
   const setPeriod = (value: string) => {
     setPeriodState(value);
@@ -1257,10 +1384,9 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
   /** Same rules as GenerateDuesHandler, so most mistakes are caught before calling the API. */
   const validate = (): string | null => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return "Vui lòng chọn kỳ thu.";
-    if (period < minPeriod || period > nextMonth) {
-      return `Chỉ tạo được khoản thu từ kỳ ${formatPeriod(minPeriod)} đến kỳ ${formatPeriod(nextMonth)}.`;
-    }
-    if (isPast && !pastConfirmed) return "Kỳ này đã qua. Vui lòng tích xác nhận bên dưới nếu vẫn muốn tạo khoản thu.";
+    if (period > thisMonth) return `Chưa thể tạo khoản thu kỳ ${formatPeriod(period)}: tháng này chưa đến nên chưa có hóa đơn điện nước.`;
+    if (period < minPeriod) return `Chỉ tạo được khoản thu từ kỳ ${formatPeriod(minPeriod)} đến kỳ ${formatPeriod(thisMonth)}.`;
+    if (isPast && !pastConfirmed) return "Hạn thu của kỳ này đã qua. Vui lòng tích xác nhận bên dưới nếu vẫn muốn tạo khoản thu.";
     return null;
   };
 
@@ -1285,11 +1411,12 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-bold text-slate-900">Tạo khoản thu kỳ mới</h3>
         <p className="mt-1 text-xs text-slate-500">
-          Mỗi hợp đồng đang hiệu lực sẽ có một khoản thu gồm tiền thuê và hóa đơn điện nước đã phát hành của kỳ. Hạn thanh toán là ngày
-          thanh toán trong hợp đồng của tháng kế tiếp. Hợp đồng đã có khoản thu của kỳ sẽ được bỏ qua. Cư dân sẽ nhận thông báo.
+          Mỗi hợp đồng đang hiệu lực sẽ có một khoản thu gồm <b>tiền thuê + hóa đơn điện nước đã phát hành</b> của kỳ (tạo ở trang Hóa đơn
+          điện nước). Hạn thanh toán là ngày thanh toán trong hợp đồng của tháng kế tiếp. Nếu hóa đơn được tạo sau khoản thu, bấm tạo lại
+          để cộng hóa đơn vào khoản đó. Cư dân sẽ nhận thông báo.
         </p>
 
         {!result ? (
@@ -1297,8 +1424,8 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
             <div className="mt-4 text-xs font-bold text-slate-900">Kỳ thu *</div>
             <div className="mt-1 grid grid-cols-2 gap-2">
               {[
+                { value: lastMonth, title: "Tháng trước" },
                 { value: thisMonth, title: "Tháng này" },
-                { value: nextMonth, title: "Tháng sau" },
               ].map((o) => (
                 <button
                   key={o.value}
@@ -1312,22 +1439,57 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
               ))}
             </div>
             <div className="mt-3 text-[11px] font-semibold text-slate-500">Hoặc chọn kỳ khác</div>
-            <MonthPicker value={period} onChange={setPeriod} min={minPeriod} max={nextMonth} />
+            <MonthPicker value={period} onChange={setPeriod} min={minPeriod} max={thisMonth} />
             <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-              Sẽ tạo khoản thu <b className="text-slate-900">tháng {formatPeriod(period)}</b>, hạn thanh toán trong tháng{" "}
-              <b className="text-slate-900">{formatPeriod(shiftPeriod(period, 1))}</b> (theo ngày thanh toán của từng hợp đồng).
+              Kỳ <b className="text-slate-900">{formatPeriod(period)}</b>: tiền phòng và điện nước tháng {formatPeriod(period)}, thu trong tháng{" "}
+              <b className="text-slate-900">{formatPeriod(shiftPeriod(period, 1))}</b> (hạn theo ngày thanh toán của từng hợp đồng, ví dụ ngày 5).
             </p>
+            {period === thisMonth && (
+              <p className="mt-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-[11px] text-blue-800">
+                Tháng {formatPeriod(period)} chưa kết thúc. Nên tạo khoản thu sau khi đã chốt số và tạo hóa đơn điện nước của tháng; nếu tạo
+                trước, khoản thu chỉ gồm tiền phòng và được cộng điện nước khi bấm tạo lại.
+              </p>
+            )}
             {isPast && (
               <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
                 <p>
-                  <b>Kỳ {formatPeriod(period)} đã qua.</b> Nếu hạn thanh toán đã qua, khoản thu sẽ được ghi nhận <b>quá hạn ngay</b> và cư dân
-                  nhận thông báo quá hạn. Chỉ nên tạo để bổ sung khoản thu còn thiếu.
+                  <b>Hạn thu kỳ {formatPeriod(period)} đã qua.</b> Khoản thu sẽ được ghi nhận <b>quá hạn ngay</b> và cư dân nhận thông báo
+                  quá hạn. Chỉ nên tạo để bổ sung khoản thu còn thiếu.
                 </p>
                 <label className="mt-2 flex items-center gap-2 font-semibold">
                   <input type="checkbox" checked={pastConfirmed} onChange={(e) => { setPastConfirmed(e.target.checked); setError(null); }} />
                   Tôi hiểu, vẫn tạo khoản thu kỳ này
                 </label>
               </div>
+            )}
+            <div className="mt-4 text-xs font-bold text-slate-900">Xem trước ({toApply.length} khoản sẽ tạo / cập nhật)</div>
+            {preview === null ? (
+              <p className="mt-1 text-[11px] text-slate-500">Đang tính...</p>
+            ) : preview.length === 0 ? (
+              <p className="mt-1 text-[11px] text-slate-500">Không có hợp đồng nào đang hiệu lực trong kỳ này.</p>
+            ) : (
+              <ul className="mt-1 max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+                {preview.map((p) => (
+                  <li key={p.contractNo} className={`px-3 py-2 text-[11px] ${p.action === "Skip" ? "bg-slate-50 text-slate-400" : "text-slate-600"}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <span>
+                        <b className={p.action === "Skip" ? "" : "text-slate-900"}>{p.roomCode}</b> · {p.miniHouseName} · {p.residentName}
+                        {p.action !== "Skip" && (
+                          <span className="block">
+                            {p.rentAmount !== null && <>Tiền phòng {formatMoney(p.rentAmount)}{p.rentDays < p.daysInPeriod ? ` (${p.rentDays}/${p.daysInPeriod} ngày)` : ""} + </>}
+                            điện nước {p.invoiceNo ? `${formatMoney(p.utilityAmount)} (${p.invoiceNo})` : <span className="font-semibold text-amber-700">chưa có hóa đơn</span>}
+                            {" "}· hạn {formatDate(p.dueDate)}
+                          </span>
+                        )}
+                        {p.note && <span className="block italic">{p.note}</span>}
+                      </span>
+                      <span className="shrink-0 text-right">
+                        {p.action === "Skip" ? "Bỏ qua" : <b className="text-slate-900">{p.action === "AddUtilities" ? "+" : ""}{formatMoney(p.action === "AddUtilities" ? p.utilityAmount : p.totalAmount)}</b>}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
             {error && (
               <div role="alert" className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -1337,8 +1499,8 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
             )}
             <div className="mt-5 flex justify-end gap-3">
               <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">Hủy</button>
-              <button type="button" disabled={busy || (isPast && !pastConfirmed)} onClick={() => void run()} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
-                {busy ? "Đang tạo..." : "Tạo khoản thu"}
+              <button type="button" disabled={busy || (isPast && !pastConfirmed) || toApply.length === 0} onClick={() => void run()} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
+                {busy ? "Đang tạo..." : toApply.length ? `Tạo ${toApply.length} khoản thu` : "Không có gì để tạo"}
               </button>
             </div>
           </>
@@ -1346,7 +1508,7 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
           <div className="mt-4 space-y-3 text-xs">
             <p className="flex items-center gap-2 font-bold text-slate-900">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-              Đã tạo {result.createdCount} khoản thu cho kỳ {formatPeriod(result.periodMonth)}.
+              {generatedText(result)}
             </p>
             {result.warnings.length > 0 && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
@@ -1356,12 +1518,18 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
                 </ul>
               </div>
             )}
-            {result.created.length > 0 && (
+            {[...result.created, ...result.updated].length > 0 && (
               <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                {result.created.map((d) => (
-                  <li key={d.id} className="flex justify-between px-3 py-2">
-                    <span>{d.roomCode} · {d.miniHouseName} · {d.residentName}</span>
-                    <span className="font-bold">{formatMoney(d.totalAmount)}</span>
+                {[...result.created, ...result.updated].map((d) => (
+                  <li key={d.id} className="flex justify-between gap-3 px-3 py-2">
+                    <span>
+                      {d.roomCode} · {d.miniHouseName} · {d.residentName}
+                      <span className="block text-[11px] text-slate-500">
+                        Thuê {formatMoney(d.rentAmount)} + điện nước {formatMoney(d.utilityAmount)}
+                        {result.updated.some((u) => u.id === d.id) && <b className="ml-1 text-blue-700">(vừa cộng điện nước)</b>}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-bold">{formatMoney(d.totalAmount)}</span>
                   </li>
                 ))}
               </ul>
@@ -1398,14 +1566,15 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: "gre
   );
 }
 
-function Choice({ checked, onSelect, title, hint }: { checked: boolean; onSelect: () => void; title: string; hint: string }) {
+function Choice({ checked, onSelect, title, hint, disabled = false }: { checked: boolean; onSelect: () => void; title: string; hint: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="radio"
       aria-checked={checked}
+      disabled={disabled}
       onClick={onSelect}
-      className={`rounded-lg border p-3 text-left transition-all ${checked ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-slate-300 hover:bg-slate-50"}`}
+      className={`rounded-lg border p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600" : "border-slate-300 hover:bg-slate-50"}`}
     >
       <div className="text-xs font-bold text-slate-900">{title}</div>
       <div className="mt-0.5 text-[11px] text-slate-500">{hint}</div>

@@ -44,6 +44,29 @@ public sealed class MonthlyDue
         DueDate = dueDate; CreatedAt = now; UpdatedAt = now;
     }
 
+    /// <summary>
+    /// True while the utility bill can still be added: no bill attached yet and the due is unpaid or partly paid
+    /// (not overdue, paid or cancelled: the resident was already told that amount).
+    /// </summary>
+    public bool CanAddUtilities => InvoiceId is null && Status is MonthlyDueStatus.Unpaid or MonthlyDueStatus.PartiallyPaid;
+
+    /// <summary>
+    /// Adds the utility bill of the period to a due created before the meters were read, so the resident pays rent
+    /// and utilities together.
+    /// </summary>
+    public void AddUtilities(Guid invoiceId, decimal amount, DateOnly today, DateTime now)
+    {
+        if (!CanAddUtilities)
+        {
+            throw new InvalidOperationException("Utilities can only be added once, to an unpaid or partly paid due.");
+        }
+        InvoiceId = invoiceId;
+        UtilityAmount += amount;
+        TotalAmount = RentAmount + UtilityAmount + OtherAmount;
+        UpdatedAt = now;
+        RefreshStatus(today, now);
+    }
+
     /// <summary>Amount still to be paid (never negative).</summary>
     public decimal Outstanding() => Math.Max(0, TotalAmount - PaidAmount);
 

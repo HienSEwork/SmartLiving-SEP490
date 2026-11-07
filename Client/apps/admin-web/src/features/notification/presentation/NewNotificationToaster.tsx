@@ -5,12 +5,9 @@ import { TYPE_LABELS, type NotificationItem, type NotificationType } from "../do
 import { notificationApi } from "../data/datasources/notificationApi";
 import { notifyNotificationsChanged } from "./useUnreadNotificationCount";
 
-/** How often new notifications are looked for while the tab is visible. */
 const POLL_MS = 15_000;
-/** A pop-up closes by itself after this long (paused while the pointer is over it). */
 const SHOW_MS = 8_000;
 const MAX_VISIBLE = 3;
-/** Query parameter the notification centre reads to open one notification's detail. */
 export const OPEN_NOTIFICATION_PARAM = "open";
 
 const TYPE_DOT: Record<NotificationType, string> = {
@@ -24,27 +21,20 @@ const TYPE_DOT: Record<NotificationType, string> = {
 
 type Popup = { item: NotificationItem; summary?: number };
 
-/**
- * FE-19 UC-88: pops up a small card in the bottom-right corner when a new notification arrives, so the user notices it
- * without opening the bell. Notifications already unread when the portal opens are summed up in one card per session.
- */
 export function NewNotificationToaster() {
   const { authFetch, user } = useAuth();
   const navigate = useNavigate();
   const [popups, setPopups] = useState<Popup[]>([]);
   const seen = useRef<Set<string> | null>(null);
-
   const dismiss = useCallback((id: string) => setPopups((list) => list.filter((p) => p.item.id !== id)), []);
-
   const check = useCallback(async () => {
     let unread: NotificationItem[];
     try {
       unread = (await notificationApi.list(authFetch, true)).data;
     } catch {
-      return;     // the pop-ups are a convenience; the bell and the notification centre still work
+      return;
     }
     if (seen.current === null) {
-      // First look after sign-in or reload: remember what is already there, mention it once per session.
       seen.current = new Set(unread.map((n) => n.id));
       const key = `smartliving:unread-summary:${user?.id ?? ""}`;
       try {
@@ -53,7 +43,6 @@ export function NewNotificationToaster() {
           setPopups([{ item: unread[0], summary: unread.length }]);
         }
       } catch {
-        /* storage blocked: skip the summary */
       }
       return;
     }
@@ -61,9 +50,8 @@ export function NewNotificationToaster() {
     if (fresh.length === 0) return;
     fresh.forEach((n) => seen.current!.add(n.id));
     setPopups((list) => [...fresh.map((item) => ({ item })), ...list].slice(0, MAX_VISIBLE));
-    notifyNotificationsChanged();     // bell badge and an open notification centre refresh right away
+    notifyNotificationsChanged();
   }, [authFetch, user?.id]);
-
   useEffect(() => {
     if (!user) {
       seen.current = null;
@@ -79,7 +67,6 @@ export function NewNotificationToaster() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [user, check]);
-
   if (popups.length === 0) return null;
   return (
     <div className="pointer-events-none fixed right-4 top-20 z-[80] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
@@ -97,17 +84,14 @@ export function NewNotificationToaster() {
     </div>
   );
 }
-
 function PopupCard({ popup, onClose, onOpen }: { popup: Popup; onClose: () => void; onOpen: () => void }) {
   const { item, summary } = popup;
   const [hover, setHover] = useState(false);
-
   useEffect(() => {
     if (hover) return;
     const timer = window.setTimeout(onClose, SHOW_MS);
     return () => window.clearTimeout(timer);
   }, [hover, onClose]);
-
   return (
     <div
       role="status"

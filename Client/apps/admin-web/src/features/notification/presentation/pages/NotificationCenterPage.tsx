@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, Inbox as InboxIcon, Megaphone, Settings2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Inbox as InboxIcon, Megaphone, Settings2, Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   actionUrl,
   ANNOUNCEMENT_RULES,
+  CLEAN_UP_OPTIONS,
+  cleanUpTargets,
   LOCKED_IN_APP_TYPE,
   NOTIFICATION_TYPES,
   TYPE_LABELS,
@@ -19,6 +21,7 @@ import { notificationApi, NotificationApiError, type MiniHouseOption } from "../
 import { NOTIFICATIONS_CHANGED_EVENT, notifyNotificationsChanged } from "../useUnreadNotificationCount";
 import { OPEN_NOTIFICATION_PARAM } from "../NewNotificationToaster";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 type Tab = "inbox" | "preferences" | "announce";
 type Toast = { kind: "success" | "error"; text: string };
@@ -161,6 +164,43 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
     }
   };
 
+  const [asking, setAsking] = useState<NotificationItem | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  const remove = async (item: NotificationItem) => {
+    setRemoving(true);
+    try {
+      await notificationApi.remove(authFetch, item.id);
+      setItems((current) => current?.filter((n) => n.id !== item.id) ?? null);
+      if (selectedId === item.id) setSelectedId(null);
+      setAsking(null);
+      notifyNotificationsChanged();
+      showToast({ kind: "success", text: "Đã xóa thông báo." });
+    } catch (error) {
+      setAsking(null);
+      if (error instanceof NotificationApiError && error.status === 404) void load();
+      showToast({ kind: "error", text: errorText(error) });
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanDays, setCleanDays] = useState(CLEAN_UP_OPTIONS[3].days);
+  const cleanCount = cleanUpTargets(items ?? [], cleanDays).length;
+
+  const cleanUp = async () => {
+    try {
+      const { data } = await notificationApi.clearRead(authFetch, cleanDays);
+      setCleaning(false);
+      await load();
+      notifyNotificationsChanged();
+      showToast({ kind: "success", text: data.deletedCount ? `Đã xóa ${data.deletedCount} thông báo cũ.` : "Không có thông báo nào cần xóa." });
+    } catch (error) {
+      showToast({ kind: "error", text: errorText(error) });
+    }
+  };
+
   /** UC-89 AC-01: opening a notification marks it read. */
   const openDetail = (item: NotificationItem) => {
     setSelectedId(item.id);
@@ -208,16 +248,50 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
             Chỉ chưa đọc ({unreadCount})
           </label>
         </div>
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={markAllRead}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
-          >
-            ✓ Đánh dấu tất cả đã đọc
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllRead}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
+            >
+              ✓ Đánh dấu tất cả đã đọc
+            </button>
+          )}
+          {(items?.some((n) => n.isRead) ?? false) && (
+            <button
+              type="button"
+              onClick={() => setCleaning((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Dọn thông báo cũ
+            </button>
+          )}
+        </div>
       </div>
+
+      {cleaning && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <label className="flex flex-wrap items-center gap-2 font-semibold text-slate-700">
+              Xóa
+              <select value={cleanDays} onChange={(e) => setCleanDays(Number(e.target.value))}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900">
+                {CLEAN_UP_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
+              </select>
+              <span className="text-slate-500">({cleanCount} thông báo)</span>
+            </label>
+            <p className="text-slate-500">Thông báo chưa đọc không bị xóa. Chỉ xóa thông báo, không ảnh hưởng hóa đơn, khoản thu hay yêu cầu liên quan.</p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button type="button" onClick={() => setCleaning(false)} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50">Hủy</button>
+            <button type="button" disabled={cleanCount === 0} onClick={() => void cleanUp()}
+              className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50">
+              Xóa {cleanCount} thông báo
+            </button>
+          </div>
+        </div>
+      )}
 
       {items === null ? (
         <div className="p-8 text-center text-sm text-slate-500">Đang tải thông báo...</div>
@@ -253,18 +327,32 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
                   <span className="mt-2 inline-block text-[11px] text-slate-400">{formatTime(item.createdAt)}</span>
                 </div>
               </div>
-              {!item.isRead && (
+              <div className="ml-4 flex shrink-0 items-center gap-3">
+                {!item.isRead && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void markRead(item);
+                    }}
+                    className="text-[11px] font-bold text-blue-700 hover:underline"
+                  >
+                    Đánh dấu đã đọc
+                  </button>
+                )}
                 <button
                   type="button"
+                  aria-label="Xóa thông báo"
+                  title="Xóa thông báo"
                   onClick={(e) => {
                     e.stopPropagation();
-                    void markRead(item);
+                    setAsking(item);
                   }}
-                  className="ml-4 shrink-0 text-[11px] font-bold text-blue-700 hover:underline"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                 >
-                  Đánh dấu đã đọc
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
-              )}
+              </div>
             </li>
           ))}
         </ul>
@@ -272,13 +360,27 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
         </>
       )}
 
-      {selected && <NotificationDetail item={selected} onClose={() => setSelectedId(null)} />}
+      {selected && <NotificationDetail item={selected} onClose={() => setSelectedId(null)} onDelete={() => setAsking(selected)} />}
+
+      {asking && (
+        <ConfirmDialog
+          title="Xóa thông báo này?"
+          confirmLabel="Xóa"
+          tone="danger"
+          busy={removing}
+          onClose={() => setAsking(null)}
+          onConfirm={() => void remove(asking)}
+        >
+          <p className="font-semibold text-slate-900">{asking.title}</p>
+          <p>Thông báo đã xóa không khôi phục được. Hóa đơn, khoản thu hay yêu cầu liên quan không bị ảnh hưởng.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
 
 /** Full content of one notification (the caller marks it read when it is opened). */
-function NotificationDetail({ item, onClose }: { item: NotificationItem; onClose: () => void }) {
+function NotificationDetail({ item, onClose, onDelete }: { item: NotificationItem; onClose: () => void; onDelete: () => void }) {
   const { user } = useAuth();
   const link = actionUrl(item, user?.role);
 
@@ -319,6 +421,10 @@ function NotificationDetail({ item, onClose }: { item: NotificationItem; onClose
         </p>
 
         <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
+          <button type="button" onClick={onDelete}
+            className="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-50">
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Xóa
+          </button>
           {link && (
             <Link to={link} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">
               Mở trang liên quan →

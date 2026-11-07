@@ -25,13 +25,34 @@ public sealed record DueResponse(
     int DaysOverdue,
     string Status,
     string TransferNote,
-    DateTime? LastRemindedAt);
+    DateTime? LastRemindedAt,
+    int RentDays,          // days of the period the contract covers: rent of a partial month is charged for those days only
+    int DaysInPeriod);
 
 /// <summary>
-/// A due with every payment recorded against it (UC-107 detail, result of the payment use cases) and the bank
-/// account of its Mini-House the resident transfers to (null while the owner has not set one).
+/// A due with every payment recorded against it (UC-107 detail, result of the payment use cases), the bank
+/// account of its Mini-House the resident transfers to (null while the owner has not set one) and the lines of the
+/// electricity and water bill it charges (empty when the due has no utilities).
 /// </summary>
-public sealed record DueDetailResponse(DueResponse Due, IReadOnlyList<PaymentResponse> Payments, PaymentAccountResponse? ReceivingAccount);
+public sealed record DueDetailResponse(
+    DueResponse Due,
+    IReadOnlyList<PaymentResponse> Payments,
+    PaymentAccountResponse? ReceivingAccount,
+    IReadOnlyList<UtilityLineResponse> UtilityLines);
+
+/// <summary>
+/// One electricity or water line of a due: old and new meter index of the period, consumption (kWh / m³), unit price
+/// and amount. Index fields are null for a line that is not a meter reading.
+/// </summary>
+public sealed record UtilityLineResponse(
+    string UtilityType,
+    string Description,
+    string? PeriodMonth,
+    decimal? PreviousIndex,
+    decimal? CurrentIndex,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal Amount);
 
 /// <summary>Bank account of a Mini-House shown to its residents; <see cref="Configured"/> is false until the owner sets it.</summary>
 public sealed record PaymentAccountResponse(
@@ -73,8 +94,29 @@ public sealed record GenerateDuesResponse(
     string PeriodMonth,
     int CreatedCount,
     IReadOnlyList<DueResponse> Created,
+    IReadOnlyList<DueResponse> Updated,  // existing dues that got the electricity and water added
     IReadOnlyList<SkippedDueResponse> Skipped,
-    IReadOnlyList<string> Warnings);     // created but worth checking: no utility invoice yet, due date already passed
+    IReadOnlyList<string> Warnings);     // created but worth checking: meters not read yet, due date already passed
+
+/// <summary>
+/// What generating the dues of a period will do for one contract (<see cref="Action"/>: Create, AddUtilities or Skip):
+/// rent of <see cref="RentDays"/> / <see cref="DaysInPeriod"/> days (null when the due already exists), the utility bill
+/// it charges, the total and the due date, with a note when something is worth checking.
+/// </summary>
+public sealed record DuePreviewResponse(
+    string ContractNo,
+    string RoomCode,
+    string MiniHouseName,
+    string ResidentName,
+    string Action,
+    decimal? RentAmount,
+    int RentDays,
+    int DaysInPeriod,
+    decimal UtilityAmount,
+    string? InvoiceNo,
+    decimal TotalAmount,
+    DateOnly DueDate,
+    string? Note);
 
 /// <summary>A contract that did not get a due, and why.</summary>
 public sealed record SkippedDueResponse(string ContractNo, string RoomCode, string MiniHouseName, string Reason);

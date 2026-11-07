@@ -8,6 +8,7 @@ import {
   toAccountHolder,
   type Due,
   type DueDetail,
+  type DuePreview,
   type DueFilter,
   type GenerateDuesResult,
   type PaymentAccount,
@@ -127,6 +128,13 @@ export const paymentApi = {
       accountHolder: toAccountHolder(input.accountHolder),
       note: input.note.trim() || null,
     }),
+
+  /** Owner: what generating the dues of a period would do for each contract (nothing is saved). */
+  previewDues: (authFetch: AuthFetch, period: string) => call<DuePreview[]>(authFetch, `dues/preview${query({ period })}`),
+
+  /** Owner: removes a wrong due nobody has paid or reported yet. */
+  deleteDue: (authFetch: AuthFetch, dueId: string, reason: string) =>
+    call<null>(authFetch, `dues/${dueId}`, "DELETE", { reason: reason.trim() }),
 
   /** Owner: reminds the resident of one due (once per 24 hours) or every overdue resident at once. */
   remindDue: (authFetch: AuthFetch, dueId: string) => call<DueDetail>(authFetch, `dues/${dueId}/remind`, "POST", {}),

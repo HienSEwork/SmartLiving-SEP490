@@ -56,7 +56,15 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
 
     private static IEnumerable<Guid> Ids(JsonElement array) => array.EnumerateArray().Select(e => e.GetProperty("id").GetGuid());
 
-    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52];
+    private async Task SetAccountAsync()
+    {
+        var house = await factory.HouseIdAsync("Riverside");
+        var saved = await Send(HttpMethod.Put, $"/api/v1/payments/accounts/{house}", PaymentApiFactory.OwnerEmail,
+            new { bankName = "Vietcombank", accountNumber = "0123456789", accountHolder = "NGUYEN VAN DONG" });
+        saved.EnsureSuccessStatusCode();
+    }
+
+    private static readonly byte[] Png =[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52];
 
     /// <summary>The resident's payment report as a multipart form, with an optional receipt file.</summary>
     private async Task<HttpResponseMessage> Report(Guid dueId, string email, decimal? amount, string? method, string? reference = null,
@@ -407,6 +415,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     public async Task ResidentReportsAPartialBankTransferWithReceiptForTheOwnerToConfirm()
     {
         var due = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10);
+        await SetAccountAsync();
 
         var response = await Report(due, PaymentApiFactory.ResidentEmail, 1_000_000m, "BankTransfer", "VCB-20261020-7788", Png);
 
@@ -436,6 +445,34 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         var confirmed = await Post($"/api/v1/payments/{id}/confirm", PaymentApiFactory.OwnerEmail, new { });
         Assert.Equal(MonthlyDueStatus.PartiallyPaid, (await Data(confirmed)).GetProperty("due").GetProperty("status").GetString());
         Assert.Equal(1_000_000m, await factory.PaidAmountOfAsync(due));
+    }
+
+    [Fact]
+    public async Task ResidentCanReportATransferWithOnlyAReceipt()
+    {
+        var due = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10);
+        await SetAccountAsync();
+
+        var response = await Report(due, PaymentApiFactory.ResidentEmail, 500_000m, "BankTransfer", evidence: Png);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var payment = Assert.Single((await Data(response)).GetProperty("payments").EnumerateArray());
+        Assert.True(payment.GetProperty("hasEvidence").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, payment.GetProperty("referenceCode").ValueKind);
+    }
+
+    [Fact]
+    public async Task ResidentCannotReportATransferBeforeTheOwnerSetsAnAccount()
+    {
+        var due = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10);
+        await factory.RemoveAccountAsync(await factory.HouseIdAsync("Riverside"));
+
+        var transfer = await Report(due, PaymentApiFactory.ResidentEmail, 500_000m, "BankTransfer", "VCB-20261020-1234");
+        var cash = await Report(due, PaymentApiFactory.ResidentEmail, 500_000m, "Cash");
+
+        Assert.Equal(HttpStatusCode.BadRequest, transfer.StatusCode);
+        Assert.Equal("method", (await Body(transfer)).GetProperty("field").GetString());
+        Assert.Equal(HttpStatusCode.Created, cash.StatusCode);
     }
 
     [Fact]
@@ -531,9 +568,9 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         var next = DateTime.UtcNow.AddMonths(1);
         Assert.Equal(new DateOnly(next.Year, next.Month, 5), DateOnly.Parse(a101.GetProperty("dueDate").GetString()!, CultureInfo.InvariantCulture));
         Assert.Equal(1, await factory.NotificationCountAsync(DatabaseInitializer.DemoIds.Resident, a101.GetProperty("id").GetGuid()));
-        // No utility invoice is issued in the test data: each room is billed rent only, with a warning.
+        // No utility bill is issued in the test data: each room is billed rent only, with a warning.
         Assert.Equal(2, firstData.GetProperty("warnings").EnumerateArray()
-            .Count(w => w.GetString()!.Contains("chưa có hóa đơn điện nước", StringComparison.Ordinal)));
+            .Count(w => w.GetString()!.Contains("chưa phát hành hóa đơn điện nước", StringComparison.Ordinal)));
 
         // Running it again would bill twice: refused with the reason.
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
@@ -583,6 +620,20 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     }
 
     [Fact]
+    public async Task AFutureMonthCannotBeBilledYet()
+    {
+        var next = DateTime.UtcNow.AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+        var response = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period = next });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await Body(response);
+        Assert.Equal("MSG03", error.GetProperty("code").GetString());
+        Assert.Equal("period", error.GetProperty("field").GetString());
+        Assert.Contains("chưa có hóa đơn điện nước", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task OnlyOwnersGenerateDuesAndOnlyForTheirOwnMiniHouses()
     {
         var period = DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -597,8 +648,9 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     [Fact]
     public async Task OwnerSetsTheReceivingAccountAndTheResidentSeesItOnTheirDue()
     {
-        var house = await factory.HouseIdAsync("Riverside");
         var due = await factory.AddDueAsync(PaymentApiFactory.ContractA101, dueInDays: 10);
+        var house = await factory.HouseIdAsync("Riverside");
+        var audits = await factory.AuditCountAsync("UpdatePaymentAccount", house);
 
         var saved = await Send(HttpMethod.Put, $"/api/v1/payments/accounts/{house}", PaymentApiFactory.OwnerEmail,
             new { bankName = " Vietcombank ", accountNumber = "0123 456 789", accountHolder = "Nguyễn Văn Đông", note = "Chi nhánh Cần Thơ" });
@@ -614,7 +666,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         Assert.DoesNotContain(list.EnumerateArray(), a => a.GetProperty("miniHouseName").GetString() == "Other House");
         var receiving = detail.GetProperty("receivingAccount");
         Assert.Equal("0123456789", receiving.GetProperty("accountNumber").GetString());
-        Assert.Equal(1, await factory.AuditCountAsync("UpdatePaymentAccount", house));
+        Assert.Equal(audits + 1, await factory.AuditCountAsync("UpdatePaymentAccount", house));
     }
 
     [Theory]
@@ -879,6 +931,9 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 
     public Task<int> AuditCountAsync(string action, Guid entityId) =>
         QueryAsync(db => db.AuditLogs.AsNoTracking().CountAsync(a => a.Action == action && a.EntityId == entityId.ToString()));
+
+    public Task RemoveAccountAsync(Guid houseId) =>
+        WithDbAsync(db => db.Set<PaymentAccount>().Where(a => a.MiniHouseId == houseId).ExecuteDeleteAsync());
 
     public Task<int> PaymentCountAsync(Guid dueId) =>
         QueryAsync(db => db.Payments.AsNoTracking().CountAsync(p => p.MonthlyDueId == dueId));

@@ -182,6 +182,66 @@ public sealed class NotificationApiTests : IClassFixture<AuthApiFactory>, IDispo
         Assert.False(theirs.GetProperty("isRead").GetBoolean());
     }
 
+    // ------------------------------------------------------------------ Delete notifications
+
+    private async Task<HttpResponseMessage> Delete(string path, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, path);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return await _client.SendAsync(request);
+    }
+
+    private async Task<List<string>> Titles(string token) =>
+        (await Data(await _client.Get("/api/v1/notifications", token))).EnumerateArray().Select(n => n.GetProperty("title").GetString()!).ToList();
+
+    [Fact]
+    public async Task AUserDeletesOneOfTheirNotificationsButNotSomeoneElses()
+    {
+        var (me, token) = await NewUser(UserRoles.Resident);
+        var (other, otherToken) = await NewUser(UserRoles.Resident);
+        var mine = await AddNotification(me, "mine", DateTime.UtcNow);
+        var foreign = await AddNotification(other, "theirs", DateTime.UtcNow);
+
+        var deleted = await Delete($"/api/v1/notifications/{mine}", token);
+        var notMine = await Delete($"/api/v1/notifications/{foreign}", token);
+        var again = await Delete($"/api/v1/notifications/{mine}", token);
+
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, notMine.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        Assert.Empty(await Titles(token));
+        Assert.Equal(["theirs"], await Titles(otherToken));
+    }
+
+    [Fact]
+    public async Task OldReadNotificationsAreClearedButUnreadOnesAreKept()
+    {
+        var (me, token) = await NewUser(UserRoles.Owner);
+        var (other, otherToken) = await NewUser(UserRoles.Owner);
+        var twoYears = await AddNotification(me, "2 years, read", DateTime.UtcNow.AddYears(-2));
+        await AddNotification(me, "2 years, unread", DateTime.UtcNow.AddYears(-2));
+        var lastWeek = await AddNotification(me, "last week, read", DateTime.UtcNow.AddDays(-7));
+        var theirs = await AddNotification(other, "theirs, read", DateTime.UtcNow.AddYears(-2));
+        foreach (var (id, bearer) in new[] { (twoYears, token), (lastWeek, token), (theirs, otherToken) })
+        {
+            await _client.Put($"/api/v1/notifications/{id}/read", new { }, bearer);
+        }
+
+        var olderThanAYear = await Delete("/api/v1/notifications/read?olderThanDays=365", token);
+        Assert.Equal(1, (await Data(olderThanAYear)).GetProperty("deletedCount").GetInt32());
+        Assert.Equal(["last week, read", "2 years, unread"], await Titles(token));
+
+        var everyRead = await Delete("/api/v1/notifications/read", token);
+        Assert.Equal(1, (await Data(everyRead)).GetProperty("deletedCount").GetInt32());
+        Assert.Equal(["2 years, unread"], await Titles(token));      // never removed in bulk while unread
+        Assert.Equal(["theirs, read"], await Titles(otherToken));     // other users are not touched
+
+        var invalid = await Delete("/api/v1/notifications/read?olderThanDays=-1", token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("olderThanDays", (await Body(invalid)).GetProperty("field").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/v1/notifications/read"))).StatusCode);
+    }
+
     // ------------------------------------------------------------------ UC-90 Configure Notification Preferences
 
     [Fact]
