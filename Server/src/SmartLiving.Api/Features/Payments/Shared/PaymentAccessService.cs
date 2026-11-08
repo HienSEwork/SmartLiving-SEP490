@@ -102,7 +102,7 @@ public sealed partial class PaymentAccessService(
             var owed = PaymentRules.Money(row.TotalAmount - row.PaidAmount);
             await NotifyResidentAsync(row, "Khoản thanh toán quá hạn",
                 $"Kỳ {row.PeriodMonth}, phòng {row.RoomCode} ({row.MiniHouseName}) đã quá hạn {row.DueDate:dd/MM/yyyy}. Số tiền còn nợ: {owed}. "
-                + "Vui lòng thanh toán hoặc liên hệ chủ nhà.",
+                + "Vui lòng thanh toán hoặc liên hệ chủ nhà. " + await PaymentInstructionAsync(row, cancellationToken),
                 cancellationToken);
             await NotifyOwnerAsync(row, "Có khoản thanh toán quá hạn",
                 $"Phòng {row.RoomCode} ({row.MiniHouseName}) – {row.ResidentName}: kỳ {row.PeriodMonth} quá hạn {row.DueDate:dd/MM/yyyy}, còn nợ {owed}.",
@@ -125,9 +125,17 @@ public sealed partial class PaymentAccessService(
     public async Task<string> PaymentInstructionAsync(MonthlyDueRow row, CancellationToken cancellationToken)
     {
         var account = await accountRepository.FindForMiniHouseAsync(row.MiniHouseId, cancellationToken);
-        var to = account is null ? string.Empty : $"Chuyển khoản tới {PaymentMapping.AccountText(account)}. ";
-        return $"{to}Nội dung chuyển khoản: {PaymentMapping.TransferNote(row)}.";
+        if (account is null)
+        {
+            return "Chủ nhà chưa cài tài khoản nhận tiền, vui lòng hỏi chủ nhà trước khi chuyển khoản.";
+        }
+        return $"Chuyển khoản tới {PaymentMapping.AccountText(account)}. Nội dung chuyển khoản: {PaymentMapping.TransferNote(row)}. "
+            + "Chỉ chuyển vào đúng tài khoản này và kiểm tra tên chủ tài khoản trước khi chuyển. "
+            + "Sau khi chuyển, gửi ảnh biên lai hoặc mã giao dịch để chủ nhà xác nhận.";
     }
+
+    public async Task<bool> HasAccountAsync(Guid miniHouseId, CancellationToken cancellationToken) =>
+        await accountRepository.FindForMiniHouseAsync(miniHouseId, cancellationToken) is not null;
 
     public async Task<MonthlyDueRow> GetDueRowAsync(PaymentScope scope, Guid id, CancellationToken cancellationToken) =>
         await dueRepository.GetRowAsync(scope, id, cancellationToken) ?? throw BusinessException.NotFound("monthly due");

@@ -25,7 +25,7 @@ public sealed class SubmitPaymentReportHandler(
     {
         var amount = PaymentRules.Amount(request.Amount);
         var method = PaymentRules.Method(request.Method);
-        var reference = PaymentRules.Reference(request.ReferenceCode, method);
+        var reference = PaymentRules.ReportReference(request.ReferenceCode, method, evidence is { Length: > 0 });
         var paidAt = PaymentRules.PaidAt(request.PaidAt, access.Now);
         var receipt = await PaymentEvidence.ReadAsync(evidence, cancellationToken);
 
@@ -34,7 +34,11 @@ public sealed class SubmitPaymentReportHandler(
             var scope = PaymentAccessService.ScopeOf(actor);
             await access.RefreshAsync(scope, cancellationToken);
             var row = await access.GetDueRowAsync(scope, dueId, cancellationToken);
-            var due = await dueRepository.GetByIdAsync(dueId, cancellationToken)
+            if (method == PaymentMethod.BankTransfer && !await access.HasAccountAsync(row.MiniHouseId, cancellationToken))
+            {
+                throw PaymentRules.NoAccount();
+            }
+            var due =await dueRepository.GetByIdAsync(dueId, cancellationToken)
                 ?? throw Domain.Exceptions.BusinessException.NotFound("monthly due");
             if (due.Status == MonthlyDueStatus.Cancelled || due.Outstanding() == 0)
             {
@@ -59,7 +63,13 @@ public sealed class SubmitPaymentReportHandler(
             await paymentRepository.AddAsync(payment, cancellationToken);
             await access.SaveAsync(cancellationToken);
 
-            var how = method == PaymentMethod.BankTransfer ? $"chuyển khoản (mã {reference})" : "tiền mặt";
+            var proof = (reference, receipt) switch
+            {
+                ({ } code, not null) => $"mã {code}, có ảnh biên lai",
+                ({ } code, null) => $"mã {code}",
+                _ => "có ảnh biên lai",
+            };
+            var how = method == PaymentMethod.BankTransfer ? $"chuyển khoản ({proof})" : "tiền mặt";
             await access.NotifyOwnerAsync(row, "Cư dân báo đã thanh toán",
                 $"{row.ResidentName} (phòng {row.RoomCode}, {row.MiniHouseName}) báo đã thanh toán {PaymentRules.Money(amount)} "
                 + $"bằng {how} cho kỳ {row.PeriodMonth}. Vui lòng kiểm tra và xác nhận.",

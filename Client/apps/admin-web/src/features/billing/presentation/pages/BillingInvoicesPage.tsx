@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, CheckCircle2, FilePlus2, Info, ReceiptText, Search, Tag } from "lucide-react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../../../auth";
 import {
   BILL_STATUS_LABELS,
@@ -114,6 +115,7 @@ function GenerateTab({ authFetch, reloadKey, onOpen, onCreated, onError }: {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<{ roomCode: string; reason: string }[]>([]);
+  const [asking, setAsking] = useState<RoomCharge | "all" | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -151,11 +153,11 @@ function GenerateTab({ authFetch, reloadKey, onOpen, onCreated, onError }: {
       void load();
     } finally {
       setBusy(null);
+      setAsking(null);
     }
   };
 
   const generateAll = async () => {
-    if (!window.confirm(`Tạo ${ready.length} hóa đơn điện nước kỳ ${formatPeriod(period)}, tổng ${formatMoney(stats.total)}? Chỉ số đã tính tiền sẽ bị khóa.`)) return;
     setBusy("all");
     try {
       const result = await utilityBillApi.generateAll(authFetch, period, house || undefined);
@@ -165,6 +167,7 @@ function GenerateTab({ authFetch, reloadKey, onOpen, onCreated, onError }: {
       onError(errorText(e));
     } finally {
       setBusy(null);
+      setAsking(null);
     }
   };
 
@@ -204,7 +207,7 @@ function GenerateTab({ authFetch, reloadKey, onOpen, onCreated, onError }: {
             </label>
           )}
         </div>
-        <button type="button" disabled={busy !== null || ready.length === 0} onClick={() => void generateAll()}
+        <button type="button" disabled={busy !== null || ready.length === 0} onClick={() => setAsking("all")}
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
           <FilePlus2 className="h-4 w-4" aria-hidden="true" /> {busy === "all" ? "Đang tạo…" : `Tạo ${ready.length || ""} hóa đơn sẵn sàng`}
         </button>
@@ -257,7 +260,7 @@ function GenerateTab({ authFetch, reloadKey, onOpen, onCreated, onError }: {
                     </td>
                     <td className="px-4 py-3 text-right">
                       {r.status === "Ready" && (
-                        <button type="button" disabled={busy !== null} onClick={() => void generateOne(r)}
+                        <button type="button" disabled={busy !== null} onClick={() => setAsking(r)}
                           className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
                           {busy === r.roomId ? "Đang tạo…" : "Tạo hóa đơn"}
                         </button>
@@ -277,6 +280,22 @@ function GenerateTab({ authFetch, reloadKey, onOpen, onCreated, onError }: {
             </table>
           </div>
         </div>
+      )}
+
+      {asking && (
+        <ConfirmDialog
+          title={asking === "all" ? `Tạo ${ready.length} hóa đơn điện nước kỳ ${formatPeriod(period)}?` : `Tạo hóa đơn cho phòng ${asking.roomCode}?`}
+          confirmLabel="Tạo hóa đơn"
+          busy={busy !== null}
+          onClose={() => setAsking(null)}
+          onConfirm={() => void (asking === "all" ? generateAll() : generateOne(asking))}
+        >
+          <p>
+            Tổng tiền: <b className="text-slate-900">{formatMoney(asking === "all" ? stats.total : asking.totalAmount)}</b>
+            {asking !== "all" && <> · kỳ {formatPeriod(period)}</>}
+          </p>
+          <p>Chỉ số đã tính tiền sẽ bị khóa. Cư dân nhận thông báo hóa đơn ngay sau khi tạo.</p>
+        </ConfirmDialog>
       )}
     </div>
   );
