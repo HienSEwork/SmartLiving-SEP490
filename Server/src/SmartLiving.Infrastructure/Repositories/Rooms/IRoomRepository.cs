@@ -11,6 +11,7 @@ public interface IRoomRepository : IGenericRepository<Room>
     Task<bool> CanManageHouseAsync(Guid miniHouseId, Guid actorId, bool isAdmin, CancellationToken cancellationToken);
     Task<bool> CodeExistsAsync(Guid miniHouseId, string roomCode, Guid? excludingId, CancellationToken cancellationToken);
     Task<RoomUsage> GetUsageAsync(Guid roomId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RoomOccupant>> ListCurrentOccupantsAsync(Guid roomId, CancellationToken cancellationToken);
 
     /// <summary>Room totals (excluding inactive rooms) and occupied rooms per Mini-House.</summary>
     Task<IReadOnlyDictionary<Guid, RoomCount>> CountByMiniHouseAsync(IReadOnlyCollection<Guid> miniHouseIds, CancellationToken cancellationToken);
@@ -21,3 +22,4 @@ public sealed record RoomCount(Guid MiniHouseId, int Total, int Occupied);
 
 public sealed record RoomHouse(Guid Id, string Name);
 public sealed record RoomUsage(int CurrentResidents, bool HasActiveContract);
+public sealed record RoomOccupant(Guid Id, string FullName, DateOnly CheckInDate, bool IsRepresentative);

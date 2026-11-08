@@ -1,5 +1,12 @@
 export type RoomStatus = "Vacant" | "Occupied" | "Maintenance" | "Inactive";
 
+export interface RoomOccupant {
+  id: string;
+  fullName: string;
+  checkInDate: string;
+  isRepresentative: boolean;
+}
+
 export interface Room {
   id: string;
   miniHouseId: string;
@@ -14,6 +21,7 @@ export interface Room {
   description: string | null;
   createdAt: string;
   updatedAt: string;
+  occupants?: RoomOccupant[];
 }
 
 export interface RoomHouse { id: string; name: string }
