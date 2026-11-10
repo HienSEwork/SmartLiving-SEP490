@@ -13,6 +13,7 @@ public sealed class AiDiagnosis
     public decimal? Confidence { get; private set; }
     public string? Guidance { get; private set; }
     public string ModelVersion { get; private set; } = string.Empty;
+    public bool RequiresTechnician { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
     private AiDiagnosis() { }
@@ -22,9 +23,10 @@ public sealed class AiDiagnosis
         Id = id; ResidentId = residentId; RoomId = roomId; ImageUrl = imageUrl; EquipmentType = equipmentType; CreatedAt = now;
     }
 
-    public void RecordResult(string? faultLabel, decimal? confidence, string? guidance, string modelVersion)
+    public void RecordResult(string? faultLabel, decimal? confidence, string? guidance, string modelVersion, bool requiresTechnician)
     {
         FaultLabel = faultLabel; Confidence = confidence; Guidance = guidance; ModelVersion = modelVersion;
+        RequiresTechnician = requiresTechnician;
     }
 
     /// <summary>The resident turned the diagnosis into a maintenance request.</summary>
