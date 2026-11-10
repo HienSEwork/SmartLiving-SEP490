@@ -41,4 +41,14 @@ public sealed class MeterReading
 
     /// <summary>BR-27: a billed reading is locked.</summary>
     public void MarkBilled() => IsBilled = true;
+
+    public void Correct(decimal previousIndex, decimal currentIndex, string? photoUrl, string? note)
+    {
+        if (IsBilled) throw new InvalidOperationException("Billed readings cannot be corrected.");
+        if (previousIndex < 0 || currentIndex < previousIndex) throw new ArgumentException("Invalid meter indices.");
+        PreviousIndex = previousIndex;
+        CurrentIndex = currentIndex;
+        PhotoUrl = photoUrl;
+        Note = note;
+    }
 }
