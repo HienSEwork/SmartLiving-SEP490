@@ -40,6 +40,14 @@ public sealed class RoomRepository(SmartLivingDbContext context)
         return new RoomUsage(residents, contract);
     }
 
+    public async Task<IReadOnlyList<RoomOccupant>> ListCurrentOccupantsAsync(Guid roomId, CancellationToken cancellationToken) =>
+        await (from occupancy in Context.Occupancies.AsNoTracking()
+               join resident in Context.Residents on occupancy.ResidentId equals resident.Id
+               where occupancy.RoomId == roomId && occupancy.Status == OccupancyStatus.Active
+               orderby occupancy.IsRepresentative descending, resident.FullName, occupancy.Id
+               select new RoomOccupant(occupancy.Id, resident.FullName, occupancy.CheckInDate, occupancy.IsRepresentative))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyDictionary<Guid, RoomCount>> CountByMiniHouseAsync(
         IReadOnlyCollection<Guid> miniHouseIds, CancellationToken cancellationToken) =>
         await Set.AsNoTracking()
