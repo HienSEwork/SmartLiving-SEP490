@@ -1,117 +1,76 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { AiDiagnosisItem, AiTriageScenario } from "../../domain/entities/ai";
+import type { Diagnosis, DiagnoseInput, EscalateInput } from "../../domain/entities/ai";
+import { categoryOf } from "../../domain/entities/ai";
 
-export const SAMPLE_SCENARIOS: AiTriageScenario[] = [
-  {
-    id: "sc-01",
-    name: "Điều hòa Daikin nháy đèn Timer sau 5 phút bật",
-    equipment: "Điều hòa Daikin Inverter FTKC25",
-    symptom: "Bật máy quạt dàn lạnh chạy nhưng không ra gió lạnh, sau 5 phút đèn Timer màu cam chớp liên tục.",
-    faultLabel: "Mã lỗi U4 / Lỗi giao tiếp bo mạch dàn lạnh và dàn nóng",
-    confidence: 0.94,
-    rootCause: "Dây tín hiệu truyền thông 1-2-3 bị đứt ngầm hoặc chạm mass; hoặc tụ kích khởi động block bị phồng.",
-    guidance: "1. Tắt CB nguồn 5 phút rồi bật lại để reset vi xử lý.\n2. Dùng đồng hồ đo điện áp DC giữa chân 2 và 3 xem có dao động 0-30V không.\n3. Nếu không dao động, thay thế cặp dây tín hiệu hoặc bo dàn nóng.",
-    spareParts: ["Dây điện Cadivi 3x1.5mm", "Tụ đề 35uF 450V", "Cầu chì nhiệt 3.15A"],
-    severity: "WARNING",
-  },
-  {
-    id: "sc-02",
-    name: "Bình nóng lạnh rỉ nước & nhảy chống giật ELCB",
-    equipment: "Bình nước nóng Ariston 20L",
-    symptom: "Nhấn nút test ELCB nhảy ngay lập tức; có giọt nước rỉ ra từ vị trí lắp thanh đốt magie dưới đáy bình.",
-    faultLabel: "Rò điện thanh đốt (Heating Element Breakdown) & Hỏng gioăng bích",
-    confidence: 0.98,
-    rootCause: "Thanh đốt mayso bị thủng lớp vỏ đồng do nước cứng ăn mòn, gây rò dòng điện ra vỏ bình khiến rơ-le ELCB bảo vệ ngắt.",
-    guidance: "1. NGẮT NGAY aptomat cấp nguồn cho bình nóng lạnh.\n2. Tháo nắp đáy, xả hết nước trong bình.\n3. Tháo cọc đốt cũ, thay thanh gia nhiệt tráng men mới kèm thanh magie khử cặn và gioăng silicon 10 lỗ.",
-    spareParts: ["Thanh đốt Ariston 2.5kW nguyên bản", "Thanh Magie anode chống ăn mòn", "Gioăng đệm chịu nhiệt"],
-    severity: "CRITICAL",
-  },
-  {
-    id: "sc-03",
-    name: "Khóa thông minh Smart Lock chớp đỏ & phát tiếng kêu",
-    equipment: "Smart Lock vân tay Kaadas K9",
-    symptom: "Chạm ngón tay vào cảm biến màn hình chớp đỏ 3 lần, phát tiếng tít cảnh báo liên tục, chốt cơ không thụt vào.",
-    faultLabel: "Khóa bảo vệ chống dò mã hoặc Pin sụt áp nghiêm trọng (< 4.2V)",
-    confidence: 0.99,
-    rootCause: "Khối 4 viên pin tiểu AA đã cạn năng lượng không đủ ampe để cấp cho motor cuốn lẫy chốt cơ.",
-    guidance: "1. Dùng pin vuông 9V hoặc sạc dự phòng cắm vào cổng micro-USB khẩn cấp dưới đáy tay nắm ngoài để cấp điện tạm.\n2. Mở cửa bằng chìa cơ dự phòng hoặc mở từ bên trong.\n3. Thay thế toàn bộ 4 pin kiềm AA Panasonic Eneloop / Alkaline (không dùng pin con thỏ).",
-    spareParts: ["4x Pin kiềm AA Alkaline Panasonic", "Thẻ từ RFID 13.56MHz sao lưu"],
-    severity: "WARNING",
-  },
-  {
-    id: "sc-04",
-    name: "Điện tiêu thụ tăng đột biến +85% kỳ này (Phòng 201)",
-    equipment: "Đồng hồ điện tử thông minh EM-2024",
-    symptom: "Chỉ số tiêu thụ nhảy vọt từ 175 kWh (tháng 9) lên 330 kWh (tháng 10), trong khi số người ở không đổi.",
-    faultLabel: "Bất thường phụ tải cao liên tục / Thiết bị thất thoát năng lượng",
-    confidence: 0.91,
-    rootCause: "Điều hòa để chế độ làm mát 16°C liên tục 24/7 với dàn nóng bám bụi dày không giải nhiệt được, hoặc tủ lạnh bị hở gioăng cao su cánh cửa.",
-    guidance: "1. Kiểm tra nhiệt độ cài đặt điều hòa và độ kín của cửa phòng.\n2. Kiểm tra dòng ampe thực tế tại CB nhánh bằng ampe kìm.\n3. Vệ sinh xịt rửa lưới lọc và dàn nóng.",
-    spareParts: ["Túi bọc vệ sinh điều hòa", "Bình xịt khử khuẩn dàn lạnh"],
-    severity: "WARNING",
-  },
-];
+export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-const FALLBACK_LOGS: AiDiagnosisItem[] = [
-  {
-    id: "ai-log-1",
-    roomCode: "104",
-    residentName: "Nguyễn Văn An",
-    equipmentType: "Điều hòa Daikin",
-    faultLabel: "Mã lỗi U4 / Lỗi bo mạch dàn nóng",
-    confidence: 0.94,
-    guidance: "Kiểm tra tín hiệu dây nối hoặc tụ khởi động.",
-    spareParts: ["Dây điện Cadivi", "Tụ đề 35uF"],
-    severity: "WARNING",
-    createdAt: "2026-10-01 10:16",
-  },
-  {
-    id: "ai-log-2",
-    roomCode: "201",
-    residentName: "Lê Hoàng Cường",
-    equipmentType: "Vòi sen tắm đứng",
-    faultLabel: "Hỏng gioăng cao su van lõi chia nước",
-    confidence: 0.98,
-    guidance: "Thay thế lõi ceramic hoặc gioăng chịu nhiệt 21mm.",
-    spareParts: ["Lõi van sen tắm", "Gioăng cao su 21mm"],
-    severity: "NORMAL",
-    createdAt: "2026-09-30 16:32",
-  },
-  {
-    id: "ai-log-3",
-    roomCode: "301",
-    residentName: "Bùi Minh Phúc",
-    equipmentType: "Smart Lock Kaadas",
-    faultLabel: "Điện áp pin kiềm Alkaline < 4.2V",
-    confidence: 0.99,
-    guidance: "Thay thế 4 viên pin AA Panasonic mới.",
-    spareParts: ["4x Pin AA Alkaline"],
-    severity: "NORMAL",
-    createdAt: "2026-10-02 07:05",
-  },
-];
-
-export async function fetchAiDiagnoses(): Promise<AiDiagnosisItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_API_URL}/ai/diagnoses`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((a: any) => ({
-        id: a.id,
-        roomCode: "Phòng " + (a.roomId ? a.roomId.slice(-3) : "101"),
-        residentName: "Cư dân SmartLiving",
-        equipmentType: a.equipmentType || "Thiết bị sinh hoạt",
-        faultLabel: a.faultLabel || "Chẩn đoán phân tích AI",
-        confidence: Number(a.confidence) || 0.9,
-        guidance: a.guidance || "Kiểm tra hiện trường theo quy trình.",
-        spareParts: ["Linh kiện tiêu chuẩn"],
-        severity: "WARNING",
-        createdAt: a.createdAt || new Date().toISOString(),
-      }));
-    }
-    return FALLBACK_LOGS;
-  } catch {
-    return FALLBACK_LOGS;
+export class AiApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly field: string | null = null,
+  ) {
+    super(message);
+    this.name = "AiApiError";
   }
 }
+
+const OPEN = ["Pending", "Assigned", "Accepted", "InProgress"];
+const MSG15 ="Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
+const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+
+async function call<T>(authFetch: AuthFetch, path: string, init?: RequestInit): Promise<{ data: T; message: string | null }> {
+  let response: Response;
+  try {
+    response = await authFetch(`${GATEWAY_API_URL}/${path}`, { ...init, headers: { Accept: "application/json", ...init?.headers } });
+  } catch {
+    throw new AiApiError(0, "NETWORK", OFFLINE);
+  }
+  const payload = (await response.json().catch(() => null)) as
+    | { data: T; message: string | null; code?: string; field?: string | null; errors?: unknown }
+    | null;
+  if (!response.ok) {
+    if (payload?.errors) throw new AiApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
+    const message = response.status === 403 && !payload?.message ? "Bạn không có quyền thực hiện thao tác này." : payload?.message ?? MSG15;
+    throw new AiApiError(response.status, payload?.code ?? `HTTP_${response.status}`, message, payload?.field ?? null);
+  }
+  return { data: payload?.data as T, message: payload?.message ?? null };
+}
+
+export const aiApi = {
+  list: async (authFetch: AuthFetch) => (await call<Diagnosis[]>(authFetch, "ai/diagnoses")).data,
+
+  get: async (authFetch: AuthFetch, id: string) => (await call<Diagnosis>(authFetch, `ai/diagnoses/${id}`)).data,
+
+  diagnose: (authFetch: AuthFetch, input: DiagnoseInput) => {
+    const form = new FormData();
+    if (input.image) form.append("image", input.image);
+    if (input.equipment) form.append("equipmentType", input.equipment);
+    if (input.description.trim()) form.append("description", input.description.trim());
+    return call<Diagnosis>(authFetch, "ai/diagnoses", { method: "POST", body: form });
+  },
+
+  escalate: async (authFetch: AuthFetch, d: Diagnosis, input: EscalateInput) => {
+    const form = new FormData();
+    form.append("roomId", d.roomId);
+    form.append("category", categoryOf(d.equipmentType));
+    form.append("title", input.title.trim());
+    form.append("description", input.description.trim());
+    form.append("priority", d.needsTechnician ? "High" : "Medium");
+    form.append("aiDiagnosisId", d.id);
+    return (await call<{ id: string; requestNo: string }>(authFetch, "maintenance/requests", { method: "POST", body: form })).data;
+  },
+
+  openRequests: async (authFetch: AuthFetch, d: Diagnosis) => {
+    const category = categoryOf(d.equipmentType);
+    const list = (await call<{ id: string; requestNo: string; roomId: string; category: string; title: string; status: string }[]>(
+      authFetch, "maintenance/requests")).data;
+    return list.filter((r) => r.roomId === d.roomId && r.category === category && OPEN.includes(r.status));
+  },
+
+  roomCodes: async (authFetch: AuthFetch) => {
+    const rooms = (await call<{ id: string; roomCode: string }[]>(authFetch, "rooms")).data;
+    return Object.fromEntries(rooms.map((r) => [r.id, r.roomCode])) as Record<string, string>;
+  },
+};
