@@ -1,9 +1,14 @@
-from fastapi import APIRouter, File, UploadFile
+import logging
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
+from app.infrastructure import vision
 from app.ml.yolo_diagnoser import diagnose
 
 router = APIRouter(tags=["AI"])
+log = logging.getLogger(__name__)
 
 
 class DiagnosisResponse(BaseModel):
@@ -12,7 +17,7 @@ class DiagnosisResponse(BaseModel):
     severity: str
     guidance: list[str]
     requires_technician: bool
-    engine: str = "fallback"
+    engine: str = "rules"
 
 
 class AnomalyRequest(BaseModel):
@@ -21,8 +26,19 @@ class AnomalyRequest(BaseModel):
 
 
 @router.post("/diagnosis", response_model=DiagnosisResponse)
-async def diagnose_image(image: UploadFile | None = File(default=None)) -> DiagnosisResponse:
-    payload = diagnose(image.filename if image else None, image is not None)
+async def diagnose_image(
+    image: UploadFile | None = File(default=None),
+    description: str | None = Form(default=None, max_length=1000),
+) -> DiagnosisResponse:
+    data = await image.read() if image else None
+    try:
+        seen = await run_in_threadpool(vision.analyze, data)
+    except vision.UnreadableImage as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception:
+        log.exception("Vision analysis failed; the diagnosis uses the description only")
+        seen = None
+    payload = diagnose(image.filename if image else None, bool(data), description, seen)
     return DiagnosisResponse(**payload)
 
 
