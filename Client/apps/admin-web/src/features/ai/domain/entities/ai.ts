@@ -52,6 +52,7 @@ const FAULT_LABELS: Record<string, string> = {
   FRIDGE_NOT_COOLING: "Tủ lạnh không lạnh",
   WASHER_FAULT: "Máy giặt hoạt động không bình thường",
   LIGHT_FAULT: "Đèn không sáng hoặc chập chờn",
+  FIBER_SIGNAL_LOSS: "Mất tín hiệu cáp quang (đèn LOS đỏ)",
   NETWORK_DOWN: "Mất kết nối mạng",
   CLOGGED_DRAIN: "Tắc nghẽn đường thoát nước",
   LOW_WATER_PRESSURE: "Nước yếu hoặc mất nước",
@@ -67,7 +68,17 @@ export function isKnown(d: Diagnosis): boolean {
 
 export function faultText(d: Diagnosis): string {
   if (d.fallback || !d.faultLabel) return "Chưa chẩn đoán được tự động";
-  return FAULT_LABELS[d.faultLabel] ?? d.faultLabel.split("_").join(" ").toLowerCase();
+  return FAULT_LABELS[d.faultLabel] ?? (/^[A-Z0-9_]+$/.test(d.faultLabel) ? d.faultLabel.split("_").join(" ").toLowerCase() : d.faultLabel);
+}
+
+const OBSERVED = "Quan sát: ";
+
+export function observationOf(d: Diagnosis): string | null {
+  return d.steps[0]?.startsWith(OBSERVED) ? d.steps[0].slice(OBSERVED.length) : null;
+}
+
+export function stepsOf(d: Diagnosis): string[] {
+  return observationOf(d) ? d.steps.slice(1) : d.steps;
 }
 
 export function confidenceText(d: Diagnosis): string {
@@ -101,7 +112,8 @@ export function escalateDraft(d: Diagnosis, note: string): EscalateInput {
   const lines = [
     note.trim() && `Mô tả của cư dân: ${note.trim()}`,
     `Kết quả AI: ${faultText(d)}${isKnown(d) ? ` (độ tin cậy ${confidenceText(d)})` : ""}.`,
-    d.steps.length > 0 && `Hướng dẫn đã gợi ý:\n${d.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
+    observationOf(d) && `AI quan sát được: ${observationOf(d)}`,
+    stepsOf(d).length > 0 && `Hướng dẫn đã gợi ý:\n${stepsOf(d).map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
   ].filter(Boolean);
   return { title: `Sự cố ${equipment.toLowerCase()}: ${faultText(d).toLowerCase()}`.slice(0, AI_RULES.maxTitle), description: lines.join("\n\n") };
 }

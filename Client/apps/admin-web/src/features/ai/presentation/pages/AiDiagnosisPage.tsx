@@ -8,6 +8,8 @@ import {
   AI_RULES,
   confidenceText,
   isKnown,
+  observationOf,
+  stepsOf,
   EQUIPMENT,
   escalateDraft,
   faultText,
@@ -87,6 +89,7 @@ export function AiDiagnosisPage() {
       <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         Kết quả AI chỉ để tham khảo, không thay thế việc kiểm tra của kỹ thuật viên. Không tự tháo thiết bị hoặc chạm vào dây điện khi chưa ngắt nguồn.
+        Ảnh được gửi tới dịch vụ AI Gemini của Google để phân tích; không chụp người hoặc giấy tờ cá nhân.
       </p>
 
       {notice && (
@@ -228,15 +231,22 @@ function Result({ d, room, onEscalate, onClose }: { d: Diagnosis; room?: string;
         {onClose && <button type="button" onClick={onClose} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>}
       </div>
 
+      {observationOf(d) && (
+        <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+          <p className="text-xs font-semibold uppercase text-blue-700">AI quan sát được trong ảnh</p>
+          <p className="mt-1">{observationOf(d)}</p>
+        </div>
+      )}
+
       {adviceText(d) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{adviceText(d)}</p>}
 
       <div>
         <h3 className="mb-2 text-sm font-semibold text-slate-900">Hướng dẫn xử lý</h3>
-        {d.steps.length === 0 ? (
+        {stepsOf(d).length === 0 ? (
           <p className="text-sm text-slate-500">{MSG01}</p>
         ) : (
           <ol className="space-y-2">
-            {d.steps.map((s, i) => (
+            {stepsOf(d).map((s, i) => (
               <li key={i} className="flex gap-3 text-sm text-slate-700">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">{i + 1}</span>
                 <span className="pt-0.5">{s}</span>
