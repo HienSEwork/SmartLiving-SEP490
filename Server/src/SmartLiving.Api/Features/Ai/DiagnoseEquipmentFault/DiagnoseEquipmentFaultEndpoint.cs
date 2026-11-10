@@ -24,7 +24,7 @@ public sealed class DiagnoseEquipmentFaultEndpoint(DiagnoseEquipmentFaultHandler
 {
     [HttpPost]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(6 * 1024 * 1024)]
+    [RequestSizeLimit(30 * 1024 * 1024)]
     [ProducesResponseType(typeof(ApiResponse<AiDiagnosisResponse>), StatusCodes.Status201Created)]
     public async Task<IActionResult> Handle([FromForm] DiagnoseEquipmentFaultForm form, CancellationToken cancellationToken)
     {
