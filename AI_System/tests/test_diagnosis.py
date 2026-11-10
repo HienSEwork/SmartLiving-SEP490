@@ -1,178 +1,193 @@
+import base64
+import io
+import json
+import urllib.error
+
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
-from app.infrastructure import vision
+from app.infrastructure import gemini
 from app.main import app
-from app.ml.yolo_diagnoser import CALL_STEP, SAFETY_STEP, classify, diagnose
+from app.ml.diagnosis import CALL_STEP, OBSERVED, SAFETY_STEP, from_model
 
 client = TestClient(app)
 
 
-class FakeVision:
-    def __init__(self, equipment: dict[str, float], faults: dict[str, float]) -> None:
-        self.answers = [equipment, faults]
-
-    def rank(self, image, groups):
-        return self.answers[0] if groups is vision.EQUIPMENT_PROMPTS else self.answers[1]
+def photo(size: tuple[int, int] = (800, 600)) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, (200, 200, 200)).save(out, "JPEG")
+    return out.getvalue()
 
 
-@pytest.fixture(autouse=True)
-def no_real_model(monkeypatch):
-    monkeypatch.setattr(vision, "model", lambda: None)
+class FakeGemini:
+    def __init__(self, answer=None, error: Exception | None = None) -> None:
+        self.answer, self.error, self.calls = answer, error, []
+
+    def __call__(self, url, key, body, timeout):
+        self.calls.append({"url": url, "key": key, "body": body})
+        if self.error:
+            raise self.error
+        text = self.answer if isinstance(self.answer, str) else json.dumps(self.answer, ensure_ascii=False)
+        return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
 
 
-def seen(equipment: str, equipment_score: float, fault: str | None, fault_score: float) -> dict:
-    return {"equipment": equipment, "equipment_score": equipment_score, "fault": fault, "fault_score": fault_score}
-JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF"
-PLUMBING = "Vòi nước / bồn / ống nước"
-POWER = "Điện & chiếu sáng"
-APPLIANCE = "Tủ lạnh / máy giặt"
-AC = "Máy lạnh / điều hoà"
+@pytest.fixture
+def fake(monkeypatch):
+    def use(answer=None, error=None, key="test-key"):
+        g = FakeGemini(answer, error)
+        monkeypatch.setattr(gemini, "post", g)
+        if key:
+            monkeypatch.setenv("GEMINI_API_KEY", key)
+        else:
+            monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        return g
+    return use
 
 
-def post(description: str | None = None, with_image: bool = True):
-    files = {"image": ("upload.jpg", JPEG, "image/jpeg")} if with_image else None
-    data = {"description": description} if description is not None else None
-    return client.post("/api/v1/diagnosis", files=files, data=data)
+def post(data: bytes | None = None, description: str | None = None):
+    files = {"image": ("a.jpg", data if data is not None else photo(), "image/jpeg")}
+    return client.post("/api/v1/diagnosis", files=files, data={"description": description} if description else None)
+
+
+LOS = {
+    "issue_type": "FIBER_SIGNAL_LOSS", "confidence": 0.93, "severity": "MEDIUM", "requires_technician": True,
+    "observation": "Modem cáp quang, đèn LOS sáng đỏ, đèn Power và WLAN xanh.",
+    "guidance": ["Kiểm tra dây cáp quang ở cổng PON.", "Khởi động lại modem.", "Báo nhà mạng nếu đèn LOS vẫn đỏ."],
+}
+
+
+def test_gemini_result_is_returned_with_what_it_observed(fake) -> None:
+    g = fake(LOS)
+
+    body = post(description="Internet & thiết bị mạng. mất mạng").json()
+
+    assert body["issue_type"] == "FIBER_SIGNAL_LOSS"
+    assert body["confidence"] == 0.93
+    assert body["engine"] == "gemini"
+    assert body["guidance"][0] == OBSERVED + LOS["observation"]
+    assert body["guidance"][-1] == CALL_STEP
+    sent = g.calls[0]
+    assert sent["key"] == "test-key" and "key=" not in sent["url"]
+    parts = sent["body"]["contents"][0]["parts"]
+    assert parts[0]["inlineData"]["mimeType"] == "image/jpeg"
+    assert "mất mạng" in parts[1]["text"]
+    assert sent["body"]["generationConfig"]["responseMimeType"] == "application/json"
+
+
+def test_the_photo_is_shrunk_and_re_encoded_before_it_leaves_the_server(fake) -> None:
+    g = fake(LOS)
+
+    post(photo((4000, 3000)))
+
+    sent = base64.b64decode(g.calls[0]["body"]["contents"][0]["parts"][0]["inlineData"]["data"])
+    image = Image.open(io.BytesIO(sent))
+    assert max(image.size) <= gemini.MAX_SIDE
+    assert "exif" not in image.info
+
+
+def test_a_dangerous_fault_always_starts_with_the_safety_step(fake) -> None:
+    fake({"issue_type": "POSSIBLE_OVERHEATING", "confidence": 0.9, "severity": "HIGH", "requires_technician": False,
+          "guidance": ["Ngắt cầu dao ổ cắm."]})
+
+    body = post().json()
+
+    assert body["guidance"][0] == SAFETY_STEP
+    assert body["requires_technician"] is True
+
+
+def test_a_fault_outside_the_list_keeps_gemini_vietnamese_name(fake) -> None:
+    fake({"issue_type": "Điều hoà báo lỗi E1 (cảm biến nhiệt độ)", "confidence": 0.81, "severity": "MEDIUM",
+          "requires_technician": True, "guidance": ["Tắt máy lạnh 5 phút rồi bật lại."]})
+
+    assert post().json()["issue_type"] == "Điều hoà báo lỗi E1 (cảm biến nhiệt độ)"
+
+
+def test_unknown_or_unsure_results_ask_for_a_technician(fake) -> None:
+    fake({"issue_type": "unknown", "confidence": 0.95, "severity": "LOW", "requires_technician": False, "guidance": ["Chụp lại gần hơn."]})
+
+    body = post().json()
+
+    assert body["issue_type"] == "UNKNOWN"
+    assert body["confidence"] <= 0.5
+    assert body["requires_technician"] is True
 
 
 @pytest.mark.parametrize(
-    ("equipment", "text", "label"),
+    "answer, error, key",
     [
-        (PLUMBING, "vòi nước bị rỉ", "POSSIBLE_WATER_LEAK"),
-        (PLUMBING, "ống nước bị bể", "POSSIBLE_WATER_LEAK"),
-        (PLUMBING, "vòi chảy liên tục không khoá được", "POSSIBLE_WATER_LEAK"),
-        (PLUMBING, "bồn cầu bị tắc", "CLOGGED_DRAIN"),
-        (PLUMBING, "lavabo thoát nước chậm", "CLOGGED_DRAIN"),
-        (PLUMBING, "nước chảy yếu", "LOW_WATER_PRESSURE"),
-        (PLUMBING, "không có nước", "LOW_WATER_PRESSURE"),
-        ("Bình nóng lạnh", "nước không nóng", "WATER_HEATER_NOT_HEATING"),
-        ("Bình nóng lạnh", "bình bị rò điện", "ELECTRICAL_FAULT"),
-        (APPLIANCE, "tủ lạnh không lạnh", "FRIDGE_NOT_COOLING"),
-        (APPLIANCE, "máy giặt không vắt", "WASHER_FAULT"),
-        (POWER, "đèn không sáng", "LIGHT_FAULT"),
-        (POWER, "bóng đèn bị cháy", "LIGHT_FAULT"),
-        (POWER, "đèn chập chờn", "LIGHT_FAULT"),
-        (POWER, "ổ cắm có mùi khét", "POSSIBLE_OVERHEATING"),
-        (POWER, "cắm máy là nhảy CB", "ELECTRICAL_FAULT"),
-        ("Internet & thiết bị mạng", "mất wifi", "NETWORK_DOWN"),
-        (AC, "bật 10 phút vẫn không mát", "AC_NOT_COOLING"),
-        (AC, "dieu hoa khong ra hoi lanh", "AC_NOT_COOLING"),
-        (AC, "máy lạnh chảy nước", "AC_WATER_DRIP"),
-        (AC, "máy lạnh kêu to", "UNUSUAL_NOISE"),
-        (AC, "dàn lạnh bốc khói", "POSSIBLE_OVERHEATING"),
-        ("Khác", "cửa bị kẹt", "DOOR_LOCK_FAULT"),
-        ("Khác", "thiết bị bị hỏng", None),
-        (AC, "", None),
+        (LOS, None, None),
+        (None, urllib.error.HTTPError("u", 429, "quota", None, None), "k"),
+        (None, urllib.error.URLError("offline"), "k"),
+        (None, TimeoutError(), "k"),
+        ("not json", None, "k"),
+        ({"issue_type": "X", "confidence": 0.9, "severity": "LOW", "requires_technician": False, "guidance": []}, None, "k"),
+        ({"issue_type": "X", "confidence": "cao", "severity": "LOW", "requires_technician": False, "guidance": ["a"]}, None, "k"),
     ],
 )
-def test_classify_common_resident_descriptions(equipment: str, text: str, label: str | None) -> None:
-    assert classify(f"{equipment}. {text}") == label
+def test_without_a_valid_gemini_answer_the_service_reports_unavailable(fake, answer, error, key) -> None:
+    fake(answer, error, key)
+
+    response = post()
+
+    assert response.status_code == 503
 
 
-def test_accents_do_not_matter() -> None:
-    assert classify("binh nong lanh. nuoc khong nong") == classify("Bình nóng lạnh. Nước không nóng") == "WATER_HEATER_NOT_HEATING"
+def test_a_busy_model_falls_back_to_the_next_one(monkeypatch) -> None:
+    calls = []
+
+    def busy_then_ok(url, key, body, timeout):
+        calls.append(url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(url, 503, "high demand", None, None)
+        return {"candidates": [{"content": {"parts": [{"text": json.dumps(LOS)}]}}]}
+
+    monkeypatch.setattr(gemini, "post", busy_then_ok)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("GEMINI_MODELS", "model-a, model-b")
+
+    body = post().json()
+
+    assert body["issue_type"] == "FIBER_SIGNAL_LOSS"
+    assert "model-a" in calls[0] and "model-b" in calls[1]
 
 
-def test_known_fault_returns_vietnamese_guidance() -> None:
-    response = post(f"{AC}. Máy lạnh không mát")
+def test_a_rejected_request_is_not_retried_on_other_models(monkeypatch) -> None:
+    g = FakeGemini(error=urllib.error.HTTPError("u", 400, "bad request", None, None))
+    monkeypatch.setattr(gemini, "post", g)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("GEMINI_MODELS", "model-a,model-b")
 
-    assert response.status_code == 200
-    body = response.json()
-    assert body["issue_type"] == "AC_NOT_COOLING"
-    assert body["confidence"] >= 0.6
-    assert body["requires_technician"] is False
-    assert any("lưới lọc" in step for step in body["guidance"])
-    assert body["guidance"][-1] == CALL_STEP
+    assert post().status_code == 503
+    assert len(g.calls) == 1
 
 
-def test_dangerous_fault_puts_safety_first_and_asks_for_a_technician() -> None:
-    body = post(f"{POWER}. Ổ cắm bốc khói, có mùi khét").json()
+@pytest.mark.parametrize("data", [b"not an image", b"\xff\xd8\xff\xe0broken"])
+def test_an_unreadable_image_is_rejected_before_calling_gemini(fake, data) -> None:
+    g = fake(LOS)
 
-    assert body["issue_type"] == "POSSIBLE_OVERHEATING"
-    assert body["severity"] == "HIGH"
-    assert body["requires_technician"] is True
-    assert body["guidance"][0] == SAFETY_STEP
-
-
-def test_unclear_description_gets_tips_for_the_chosen_equipment() -> None:
-    body = post(f"{PLUMBING}. Thiết bị bị hỏng").json()
-
-    assert body["issue_type"] == "UNKNOWN"
-    assert body["confidence"] < 0.6
-    assert body["requires_technician"] is True
-    assert any("van nước" in step for step in body["guidance"])
-    assert body["guidance"][-1] == CALL_STEP
-
-
-def test_no_image_is_never_a_confident_diagnosis() -> None:
-    body = post(f"{AC}. Máy lạnh không mát", with_image=False).json()
-
-    assert body["issue_type"] == "UNKNOWN"
-    assert body["confidence"] < 0.6
-
-
-def test_the_photo_tells_the_equipment_when_the_description_does_not() -> None:
-    result = diagnose("a.jpg", True, "không mát", seen("AC", 0.81, None, 0.7))
-
-    assert result["issue_type"] == "AC_NOT_COOLING"
-    assert result["engine"] == "clip"
-
-
-def test_a_photo_that_agrees_raises_the_confidence() -> None:
-    text_only = diagnose("a.jpg", True, f"{PLUMBING}. vòi nước bị rỉ")
-    with_photo = diagnose("a.jpg", True, f"{PLUMBING}. vòi nước bị rỉ", seen("PLUMBING", 0.9, "POSSIBLE_WATER_LEAK", 0.7))
-
-    assert with_photo["issue_type"] == text_only["issue_type"] == "POSSIBLE_WATER_LEAK"
-    assert with_photo["confidence"] > text_only["confidence"]
-
-
-def test_the_photo_finds_the_fault_when_there_is_no_description() -> None:
-    result = diagnose("a.jpg", True, None, seen("TOILET", 0.88, "CLOGGED_DRAIN", 0.62))
-
-    assert result["issue_type"] == "CLOGGED_DRAIN"
-    assert result["confidence"] == 0.62
-
-
-def test_visible_burn_marks_override_a_harmless_description() -> None:
-    result = diagnose("a.jpg", True, f"{POWER}. đèn chập chờn", seen("OUTLET", 0.9, "POSSIBLE_OVERHEATING", 0.74))
-
-    assert result["issue_type"] == "POSSIBLE_OVERHEATING"
-    assert result["guidance"][0] == SAFETY_STEP
-    assert result["requires_technician"] is True
-
-
-def test_a_weak_image_signal_is_ignored() -> None:
-    result = diagnose("a.jpg", True, None, seen("DOOR", 0.3, "DOOR_LOCK_FAULT", 0.3))
-
-    assert result["issue_type"] == "UNKNOWN"
-    assert result["confidence"] < 0.6
-
-
-def test_the_route_uses_the_vision_model_when_it_is_installed(monkeypatch) -> None:
-    fake = FakeVision({"HEATER": 0.92, "AC": 0.08}, {"POSSIBLE_WATER_LEAK": 0.66, "NORMAL": 0.34})
-    monkeypatch.setattr(vision, "model", lambda: fake)
-    monkeypatch.setattr(vision, "open_image", lambda data: object())
-
-    body = post(None).json()
-
-    assert body["issue_type"] == "POSSIBLE_WATER_LEAK"
-    assert body["engine"] == "clip"
-
-
-def test_an_unreadable_image_gets_a_clear_message(monkeypatch) -> None:
-    monkeypatch.setattr(vision, "model", lambda: FakeVision({}, {}))
-
-    response = client.post("/api/v1/diagnosis", files={"image": ("a.jpg", b"not an image", "image/jpeg")})
+    response = post(data)
 
     assert response.status_code == 422
     assert "Ảnh" in response.json()["detail"]
+    assert g.calls == []
 
 
-def test_every_output_keeps_confidence_severity_and_guidance() -> None:
-    for text in ["Máy lạnh không mát", "rò nước", "mùi khét", "nhảy aptomat", "bồn cầu tắc", "abc", ""]:
-        result = diagnose("upload.jpg", True, text)
-        assert 0 <= result["confidence"] <= 1
-        assert result["severity"] in {"LOW", "MEDIUM", "HIGH"}
-        assert result["guidance"][-1] == CALL_STEP
-        assert len(result["guidance"]) == len(set(result["guidance"]))
+def test_a_tiny_image_is_rejected(fake) -> None:
+    fake(LOS)
+
+    assert post(photo((12, 12))).status_code == 422
+
+
+def test_output_is_bounded_and_sanitised() -> None:
+    result = from_model({
+        "issue_type": "LIGHT_FAULT", "confidence": 7, "severity": "weird", "requires_technician": False,
+        "guidance": ["  a  ", "a", "x" * 500, "b", "c", "d", "e", "f", ""],
+    })
+
+    assert result["confidence"] == 1.0
+    assert result["severity"] == "MEDIUM"
+    assert result["guidance"][-1] == CALL_STEP
+    assert len(result["guidance"]) <= 6
+    assert all(len(s) <= 200 for s in result["guidance"])
+    assert len(result["guidance"]) == len(set(result["guidance"]))

@@ -14,23 +14,32 @@ AI responses are advisory and should include confidence and safety guidance.
 ## Equipment fault diagnosis (FE-21 UC-97)
 
 `POST /api/v1/diagnosis` (multipart: `image`, optional `description`) returns `issue_type`, `confidence`, `severity`,
-Vietnamese `guidance` steps and `requires_technician`.
+Vietnamese `guidance` steps and `requires_technician`; `engine` = `gemini`.
 
-- With the vision model installed, the image is analysed by CLIP (`openai/clip-vit-base-patch32`, zero-shot): it
-  recognises the equipment and visible faults (leak, burn marks, clogged drain, broken bulb, damaged lock...). The
-  result is combined with the resident's description; visible danger signs always come first. `engine` = `clip`.
-- Without the model (default Docker image), the diagnosis uses the description rules only. `engine` = `rules`.
-- An unreadable image returns `422` with a message.
+- The photo is analysed by Google Gemini (multimodal): it looks at the equipment, visible damage, indicator lights and
+  error codes, and combines them with the resident's description. `issue_type` is one of the known codes or a short
+  Vietnamese fault name; the first guidance line (`Quan sát: ...`) says what the model saw.
+- Every answer is validated: known severity, confidence 0–1, 1–4 steps of at most 200 characters, the safety step
+  first for a dangerous fault and the "create a maintenance request" step last. Unknown or unsure results always ask
+  for a technician.
+- The photo is re-encoded and shrunk to 1024 px before it is sent (EXIF metadata such as GPS location is removed).
+- An unreadable image returns `422`. Without an API key, or when Gemini fails or answers badly, the service returns
+  `503` and the Core API shows its safe fallback (LI-04): the resident can still create a maintenance request.
+- Photos are sent to Google for analysis; on the free tier Google may use them to improve its products.
 
-Install the optional vision model (about 600 MB, saved to `models/`, never committed):
+Configuration (environment variables, never committed):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | — | API key from https://aistudio.google.com |
+| `GEMINI_MODELS` | `gemini-3.1-flash-lite,gemini-3.5-flash` | Models tried in order; the next one is used when a model is busy (429/503), retired (404) or times out |
+| `GEMINI_TIMEOUT` | `8` | Seconds per model before trying the next one |
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-.\.venv\Scripts\python -m pip install -r requirements-ml.txt
-.\.venv\Scripts\python -m app.infrastructure.vision
+$env:GEMINI_API_KEY = "<your key>"
 .\.venv\Scripts\python -m uvicorn app.main:app --port 8000
 ```
 
-Tests never need the model: `.\.venv\Scripts\python -m pytest`.
+`GET /health` shows the configured model. Tests use a fake Gemini and never need a key: `.\.venv\Scripts\python -m pytest`.
