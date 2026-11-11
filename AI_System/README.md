@@ -39,7 +39,8 @@ Vietnamese `guidance` steps and `requires_technician`; `engine` = `gemini`.
    notepad .env.local          # GEMINI_API_KEY=AIza...
    ```
 
-3. Install and start (run `pip install` again after every pull that changes `requirements.txt`):
+3. Start it: double-click `AI_System\run.cmd` (or run `.\AI_System\run.ps1`). The first run creates `.venv` and
+   installs `requirements.txt`; later runs reinstall only when that file changes. By hand:
 
    ```powershell
    python -m venv .venv
