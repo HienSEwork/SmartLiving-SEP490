@@ -11,7 +11,7 @@ if (-not (Test-Path $python)) {
     if (Get-Command py -ErrorAction SilentlyContinue) { & py -3 -m venv .venv }
     elseif (Get-Command python -ErrorAction SilentlyContinue) { & python -m venv .venv }
     else {
-        Write-Host "Python 3.12+ is not installed. Get it from https://www.python.org/downloads/ (tick 'Add python.exe to PATH')." -ForegroundColor Red
+        Write-Host "Python 3.11+ is not installed. Get it from https://www.python.org/downloads/ (tick 'Add python.exe to PATH')." -ForegroundColor Red
         exit 1
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

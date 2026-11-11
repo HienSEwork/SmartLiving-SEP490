@@ -175,6 +175,42 @@ def test_a_busy_model_falls_back_to_the_next_one(monkeypatch) -> None:
     assert "model-a" in calls[0] and "model-b" in calls[1]
 
 
+def test_all_models_share_one_time_budget(monkeypatch) -> None:
+    clock = [100.0]
+    timeouts = []
+
+    def slow(url, key, body, timeout):
+        timeouts.append(timeout)
+        clock[0] += timeout
+        raise TimeoutError()
+
+    monkeypatch.setattr(gemini.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(gemini, "post", slow)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("GEMINI_MODELS", "model-a,model-b")
+
+    assert post().status_code == 503
+    assert timeouts == [7.0]
+
+
+def test_a_quick_failure_leaves_the_rest_of_the_budget_to_the_next_model(monkeypatch) -> None:
+    clock = [100.0]
+    timeouts = []
+
+    def busy_after_two_seconds(url, key, body, timeout):
+        timeouts.append(timeout)
+        clock[0] += 2
+        raise urllib.error.HTTPError(url, 503, "high demand", None, None)
+
+    monkeypatch.setattr(gemini.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(gemini, "post", busy_after_two_seconds)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("GEMINI_MODELS", "model-a,model-b")
+
+    assert post().status_code == 503
+    assert timeouts == [7.0, 5.0]
+
+
 def test_a_rejected_request_is_not_retried_on_other_models(monkeypatch) -> None:
     g = FakeGemini(error=urllib.error.HTTPError("u", 400, "bad request", None, None))
     monkeypatch.setattr(gemini, "post", g)

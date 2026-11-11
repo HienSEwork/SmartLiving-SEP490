@@ -23,7 +23,7 @@ public sealed partial class DiagnoseEquipmentFaultHandler(
     public const long MaxImageBytes = 5 * 1024 * 1024;
     public const int MaxDescription = 500;
     public const int MaxEquipment = 80;
-    private static readonly TimeSpan AiTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan AiTimeout = TimeSpan.FromSeconds(8);
 
     private static readonly string[] FallbackSteps =
     [

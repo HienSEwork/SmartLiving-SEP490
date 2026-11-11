@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import os
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -59,6 +60,7 @@ def api_key() -> str | None:
 
 
 RETRY_CODES = {404, 429, 500, 503}
+MIN_CALL_SECONDS = 1.0
 
 
 def models() -> list[str]:
@@ -114,10 +116,14 @@ def ask(data: bytes, description: str | None, labels: list[str]) -> dict | None:
         "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(image).decode()}}, {"text": text}]}],
         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
-    timeout = float(os.getenv("GEMINI_TIMEOUT", "8"))
+    deadline = time.monotonic() + float(os.getenv("GEMINI_TIMEOUT", "7"))
     for name in models():
+        left = deadline - time.monotonic()
+        if left < MIN_CALL_SECONDS:
+            log.warning("Gemini time budget used up before trying %s", name)
+            return None
         try:
-            reply = post(API_URL.format(model=name), key, body, timeout)
+            reply = post(API_URL.format(model=name), key, body, left)
             return json.loads(reply["candidates"][0]["content"]["parts"][0]["text"])
         except urllib.error.HTTPError as error:
             log.warning("Gemini %s returned HTTP %s", name, error.code)
