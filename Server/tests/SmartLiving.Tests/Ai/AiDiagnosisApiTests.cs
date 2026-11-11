@@ -30,6 +30,23 @@ public sealed class FakeAiClient : IAiDiagnosisClient
         }
         return Next is { } result ? Task.FromResult(result) : throw new HttpRequestException("AI service is down");
     }
+
+    public bool AnomalyDown { get; set; }
+    public List<IReadOnlyList<decimal>> AnomalyCalls { get; } = [];
+
+    public Task<AiAnomalyResult> DetectAnomalyAsync(string utilityType, IReadOnlyList<decimal> readings, CancellationToken cancellationToken)
+    {
+        if (AnomalyDown)
+        {
+            throw new HttpRequestException("AI service is down");
+        }
+        AnomalyCalls.Add(readings);
+        var history = readings.Take(readings.Count - 1).Order().ToList();
+        var baseline = history[history.Count / 2];
+        var deviation = baseline == 0 ? 0 : Math.Round((readings[^1] - baseline) / baseline * 100, 2);
+        var severity = deviation >= 100 ? "HIGH" : deviation >= 70 ? "MEDIUM" : deviation >= 40 ? "LOW" : null;
+        return Task.FromResult(new AiAnomalyResult(severity is not null, severity, baseline, deviation, "fake"));
+    }
 }
 
 public sealed class AiApiFixture : IDisposable
