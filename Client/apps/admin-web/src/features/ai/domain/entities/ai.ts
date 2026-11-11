@@ -128,3 +128,53 @@ export function validateEscalate(input: EscalateInput): Partial<Record<keyof Esc
 }
 
 export const MSG01 = "Không tìm thấy dữ liệu phù hợp.";
+
+export const CLEAN_UP_OPTIONS = [
+  { days: 30, label: "cũ hơn 30 ngày" },
+  { days: 90, label: "cũ hơn 90 ngày" },
+  { days: 0, label: "tất cả" },
+] as const;
+
+export function cleanUpTargets(items: Diagnosis[], days: number, now = Date.now()): Diagnosis[] {
+  const limit = now - days * 24 * 60 * 60 * 1000;
+  return items.filter((d) => !d.requestId && (days === 0 || new Date(d.createdAt.endsWith("Z") ? d.createdAt : `${d.createdAt}Z`).getTime() < limit));
+}
+
+export type AlertSeverity = "Low" | "Medium" | "High";
+
+export interface AnomalyAlert {
+  id: string;
+  roomId: string;
+  roomCode: string;
+  miniHouseName: string;
+  utilityType: "Electricity" | "Water";
+  periodMonth: string;
+  baselineValue: number;
+  currentValue: number;
+  deviationPercent: number;
+  severity: AlertSeverity;
+  status: string;
+  createdAt: string;
+}
+
+export interface AnomalyFilter {
+  utilityType: "" | "Electricity" | "Water";
+  severity: "" | AlertSeverity;
+}
+
+export const SEVERITY_LABELS: Record<AlertSeverity, string> = { High: "Cao", Medium: "Trung bình", Low: "Thấp" };
+
+export const UTILITY_LABELS = { Electricity: "Điện", Water: "Nước" } as const;
+
+export const UTILITY_UNITS = { Electricity: "kWh", Water: "m³" } as const;
+
+export function periodText(period: string): string {
+  const [year, month] = period.split("-");
+  return month ? `${month}/${year}` : period;
+}
+
+export function anomalyAdvice(a: AnomalyAlert): string {
+  return a.utilityType === "Electricity"
+    ? "Kiểm tra thiết bị điện để quên bật, bình nóng lạnh hoặc máy lạnh chạy liên tục và dấu hiệu rò điện."
+    : "Kiểm tra vòi nước, bồn cầu và đường ống xem có rò rỉ không; khoá van nếu thấy nước chảy liên tục.";
+}

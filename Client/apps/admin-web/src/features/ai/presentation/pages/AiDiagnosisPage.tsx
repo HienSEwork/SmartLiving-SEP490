@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { AlertTriangle, Camera, CheckCircle2, ClipboardList, Sparkles, Wrench, X } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AlertTriangle, Camera, CheckCircle2, ClipboardList, Sparkles, Trash2, TrendingUp, Wrench, X } from "lucide-react";
+import { AnomalyAlertsPanel } from "../components/AnomalyAlertsPanel";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../../../auth";
 import { aiApi, AiApiError } from "../../data/datasources/aiApi";
 import {
   adviceText,
   AI_RULES,
+  CLEAN_UP_OPTIONS,
+  cleanUpTargets,
   confidenceText,
   isKnown,
   observationOf,
@@ -25,7 +29,14 @@ import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 const STATUS: Record<string, string> = { Pending: "Chờ xử lý", Assigned: "Đã phân công", Accepted: "Thợ đã nhận", InProgress: "Đang sửa" };
 
-type Notice ={ kind: "success" | "error"; text: string; link?: { to: string; label: string } };
+type Notice = { kind: "success" | "error"; text: string; link?: { to: string; label: string } };
+
+type Tab = "diagnosis" | "anomalies";
+
+const TABS: { id: Tab; label: string; icon: typeof Sparkles }[] = [
+  { id: "diagnosis", label: "Chẩn đoán sự cố", icon: Sparkles },
+  { id: "anomalies", label: "Cảnh báo tiêu thụ", icon: TrendingUp },
+];
 
 const card = "rounded-2xl border border-slate-200 bg-white p-5";
 const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600";
@@ -42,6 +53,12 @@ export function AiDiagnosisPage() {
   const [note, setNote] = useState("");
   const [escalating, setEscalating] = useState<Diagnosis | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [removing, setRemoving] = useState<Diagnosis | "old" | null>(null);
+  const [days, setDays] = useState<number>(CLEAN_UP_OPTIONS[0].days);
+  const [busy, setBusy] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("tab") === "anomalies" ? "anomalies" : "diagnosis";
+  const setTab = (next: Tab) => setParams(next === "anomalies" ? { tab: next } : {}, { replace: true });
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -75,17 +92,53 @@ export function AiDiagnosisPage() {
     setItems((list) => [d, ...(list ?? []).filter((x) => x.id !== d.id)]);
   };
 
+  const remove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    try {
+      if (removing === "old") {
+        const targets = cleanUpTargets(items ?? [], days);
+        const { deletedCount } = await aiApi.cleanUp(authFetch, days);
+        setNotice({ kind: "success", text: deletedCount > 0 ? `Đã xoá ${deletedCount} chẩn đoán cũ.` : "Không có chẩn đoán nào cần dọn." });
+        if (current && targets.some((d) => d.id === current.id)) setCurrent(null);
+        void load();
+      } else {
+        const { message } = await aiApi.remove(authFetch, removing.id);
+        setNotice({ kind: "success", text: message ?? "Đã xoá chẩn đoán." });
+        setItems((list) => (list ?? []).filter((x) => x.id !== removing.id));
+        if (current?.id === removing.id) setCurrent(null);
+      }
+    } catch (e) {
+      setNotice({ kind: "error", text: errorText(e) });
+      if (e instanceof AiApiError && (e.status === 404 || e.status === 409)) void load();
+    } finally {
+      setBusy(false);
+      setRemoving(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{isOwner ? "Chẩn đoán AI của cư dân" : "Chẩn đoán sự cố bằng AI"}</h1>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Trợ lý AI</h1>
         <p className="mt-1 text-sm text-slate-500">
           {isOwner
-            ? "Các lần cư dân dùng AI để chẩn đoán thiết bị trong phòng thuộc nhà trọ của bạn."
-            : "Chụp ảnh thiết bị đang gặp sự cố, AI gợi ý nguyên nhân và các bước xử lý an toàn. Cần thì tạo yêu cầu sửa chữa ngay."}
+            ? "Chẩn đoán thiết bị của cư dân và cảnh báo tiêu thụ điện, nước bất thường trong nhà trọ của bạn."
+            : "Chụp ảnh thiết bị đang gặp sự cố để AI gợi ý cách xử lý, và theo dõi cảnh báo điện, nước bất thường của phòng."}
         </p>
       </header>
 
+      <div role="tablist" aria-label="Trợ lý AI" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+            <Icon className="h-4 w-4" aria-hidden="true" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "anomalies" ? <AnomalyAlertsPanel isOwner={isOwner} /> : (
+      <>
       <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         Kết quả AI chỉ để tham khảo, không thay thế việc kiểm tra của kỹ thuật viên. Không tự tháo thiết bị hoặc chạm vào dây điện khi chưa ngắt nguồn.
@@ -128,7 +181,26 @@ export function AiDiagnosisPage() {
 
       {isOwner && current && <Result d={current} room={rooms[current.roomId]} onClose={() => setCurrent(null)} />}
 
-      <History items={items} rooms={rooms} showRoom={isOwner} error={loadError} onRetry={() => void load()} onOpen={(d) => void open(d)} selectedId={current?.id} />
+      <History items={items} rooms={rooms} showRoom={isOwner} error={loadError} onRetry={() => void load()} onOpen={(d) => void open(d)} selectedId={current?.id}
+        onDelete={isOwner ? undefined : setRemoving} onCleanUp={isOwner ? undefined : () => setRemoving("old")} />
+
+      {removing === "old" && (
+        <ConfirmDialog title="Dọn chẩn đoán cũ" confirmLabel="Xoá" tone="danger" busy={busy} onConfirm={() => void remove()} onClose={() => setRemoving(null)}>
+          <label className="block">
+            <span className="mb-1 block font-medium text-slate-700">Xoá các chẩn đoán</span>
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={busy} className={field}>
+              {CLEAN_UP_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
+            </select>
+          </label>
+          <p>Sẽ xoá <b>{cleanUpTargets(items ?? [], days).length}</b> chẩn đoán. Chẩn đoán đã gửi kèm yêu cầu sửa chữa được giữ lại. Thao tác này không thể hoàn tác.</p>
+        </ConfirmDialog>
+      )}
+
+      {removing && removing !== "old" && (
+        <ConfirmDialog title="Xoá chẩn đoán?" confirmLabel="Xoá" tone="danger" busy={busy} onConfirm={() => void remove()} onClose={() => setRemoving(null)}>
+          <p>Chẩn đoán <b>{faultText(removing)}</b> lúc {when(removing.createdAt)} sẽ bị xoá khỏi lịch sử. Thao tác này không thể hoàn tác.</p>
+        </ConfirmDialog>
+      )}
 
       {escalating && (
         <EscalateDialog
@@ -141,6 +213,8 @@ export function AiDiagnosisPage() {
             setNotice({ kind: "success", text: `Đã tạo yêu cầu sửa chữa ${requestNo}, kèm kết quả chẩn đoán.`, link: { to: "/my-maintenance", label: "Xem yêu cầu" } });
           }}
         />
+      )}
+      </>
       )}
     </div>
   );
@@ -270,7 +344,7 @@ function Result({ d, room, onEscalate, onClose }: { d: Diagnosis; room?: string;
   );
 }
 
-function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId }: {
+function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId, onDelete, onCleanUp }: {
   items: Diagnosis[] | null;
   rooms: Record<string, string>;
   showRoom: boolean;
@@ -278,11 +352,22 @@ function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId }:
   onRetry: () => void;
   onOpen: (d: Diagnosis) => void;
   selectedId?: string;
+  onDelete?: (d: Diagnosis) => void;
+  onCleanUp?: () => void;
 }) {
   const page = usePagination(items ?? [], 10);
+  const canClean = !!onCleanUp && (items ?? []).some((d) => !d.requestId);
   return (
     <section className={card}>
-      <h2 className="flex items-center gap-2 font-semibold text-slate-900"><ClipboardList className="h-4 w-4 text-blue-600" aria-hidden="true" /> {showRoom ? "Lịch sử chẩn đoán" : "Các lần chẩn đoán của tôi"}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold text-slate-900"><ClipboardList className="h-4 w-4 text-blue-600" aria-hidden="true" /> {showRoom ? "Lịch sử chẩn đoán" : "Các lần chẩn đoán của tôi"}</h2>
+        {canClean && (
+          <button type="button" onClick={onCleanUp}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700">
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Dọn chẩn đoán cũ
+          </button>
+        )}
+      </div>
       {error ? (
         <div role="alert" className="mt-3 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
@@ -296,9 +381,9 @@ function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId }:
         <>
           <ul className="mt-3 divide-y divide-slate-100">
             {page.items.map((d) => (
-              <li key={d.id}>
+              <li key={d.id} className={`flex items-center gap-1 hover:bg-slate-50 ${d.id === selectedId ? "bg-blue-50/60" : ""}`}>
                 <button type="button" onClick={() => onOpen(d)}
-                  className={`flex w-full items-center justify-between gap-3 px-2 py-3 text-left text-sm hover:bg-slate-50 ${d.id === selectedId ? "bg-blue-50/60" : ""}`}>
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 px-2 py-3 text-left text-sm">
                   <span className="min-w-0">
                     <span className="block font-semibold text-slate-900">{faultText(d)}</span>
                     <span className="block text-xs text-slate-500">
@@ -309,6 +394,14 @@ function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId }:
                     {d.requestId ? "Đã tạo yêu cầu" : d.needsTechnician ? "Nên gọi thợ" : "Tự xử lý được"}
                   </span>
                 </button>
+                {onDelete && (
+                  d.requestId ? <span className="w-9 shrink-0" aria-hidden="true" /> : (
+                    <button type="button" onClick={() => onDelete(d)} aria-label="Xoá chẩn đoán" title="Xoá chẩn đoán"
+                      className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )
+                )}
               </li>
             ))}
           </ul>
@@ -327,9 +420,17 @@ function EscalateDialog({ d, note, onClose, onDone }: { d: Diagnosis; note: stri
   const [failure, setFailure] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; requestNo: string; title: string; status: string }[]>([]);
 
+  const [image, setImage] = useState<File | null>(null);
+  const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
+
   useEffect(() => {
     aiApi.openRequests(authFetch, d).then(setOpen).catch(() => setOpen([]));
+    void aiApi.image(authFetch, d.id).then(setImage);
   }, [authFetch, d]);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
@@ -344,7 +445,7 @@ function EscalateDialog({ d, note, onClose, onDone }: { d: Diagnosis; note: stri
     setBusy(true);
     setFailure(null);
     try {
-      onDone((await aiApi.escalate(authFetch, d, form)).requestNo);
+      onDone((await aiApi.escalate(authFetch, d, form, image)).requestNo);
     } catch (e) {
       setFailure(errorText(e));
     } finally {
@@ -382,6 +483,12 @@ function EscalateDialog({ d, note, onClose, onDone }: { d: Diagnosis; note: stri
             <textarea rows={7} maxLength={AI_RULES.maxRequestDescription} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} className={field} />
             {errors.description && <p className="mt-1 text-xs font-semibold text-rose-600">{errors.description}</p>}
           </label>
+          {preview && (
+            <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm text-slate-600">
+              <img src={preview} alt="Ảnh thiết bị đã chẩn đoán" className="h-16 w-16 shrink-0 rounded-md object-cover" />
+              Ảnh thiết bị đã chẩn đoán sẽ được đính kèm vào yêu cầu.
+            </div>
+          )}
           {failure && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{failure}</p>}
         </div>
         <div className="mt-6 flex justify-end gap-2">
