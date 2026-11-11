@@ -252,4 +252,28 @@ public sealed class AiDiagnosisApiTests(AiApiFixture fx) : IClassFixture<AiApiFi
         Assert.Equal(HttpStatusCode.Forbidden, noRoom.StatusCode);
         Assert.Equal("ROOM_NOT_OCCUPIED", (await Body(noRoom)).GetProperty("code").GetString());
     }
+
+    [Fact]
+    public async Task TheDiagnosisImageIsOnlyShownToTheResidentAndTheOwner()
+    {
+        fx.Ai.Next = new AiDiagnosisResult("AC_NOT_COOLING", 0.9, ["Vệ sinh lưới lọc"], false);
+        var id = (await Data(await Diagnose(MaintenanceApiFactory.ResidentEmail, Jpeg))).GetProperty("id").GetGuid();
+
+        async Task<HttpResponseMessage> Image(string email)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/ai/diagnoses/{id}/image");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await Token(email));
+            return await _client.SendAsync(request);
+        }
+
+        var mine = await Image(MaintenanceApiFactory.ResidentEmail);
+        var owner = await Image(MaintenanceApiFactory.OwnerEmail);
+        var other = await Image(MaintenanceApiFactory.Resident2Email);
+
+        Assert.Equal(HttpStatusCode.OK, mine.StatusCode);
+        Assert.Equal("image/jpeg", mine.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(Jpeg, await mine.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.OK, owner.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+    }
 }
