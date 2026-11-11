@@ -3,7 +3,11 @@ using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Infrastructure.Repositories;
 
-/// <summary>FE-21 data access for <see cref="AiDiagnosis"/>.</summary>
 public interface IAiDiagnosisRepository : IGenericRepository<AiDiagnosis>
 {
+    Task<IReadOnlyList<Guid>> ListResidentIdsAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AiDiagnosis>> ListDeletableAsync(IReadOnlyCollection<Guid> residentIds, DateTime? before, CancellationToken cancellationToken);
+
+    Task<string?> FindRequestNoAsync(Guid requestId, CancellationToken cancellationToken);
 }
