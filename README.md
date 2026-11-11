@@ -76,13 +76,15 @@ Demo login (every role, password `Demo@123`): `admin@`, `demo@` (owner),
 
 ```bash
 cd AI_System
+copy .env.example .env.local   # then put your Gemini key in .env.local (ignored by Git)
 python -m venv .venv
 .venv\\Scripts\\activate       # Windows
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-The AI demo exposes `/health`, `/api/v1/diagnosis`, and `/api/v1/anomaly`.
+The AI service exposes `/health`, `/api/v1/diagnosis` (Google Gemini, FE-21) and `/api/v1/anomaly`. Without a key the
+diagnosis falls back safely; see [AI_System/README.md](AI_System/README.md) to get a free key.
 
 ### Admin web demo
 

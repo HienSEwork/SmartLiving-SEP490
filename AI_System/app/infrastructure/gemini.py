@@ -7,9 +7,11 @@ import logging
 import os
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+LOCAL_ENV = Path(__file__).resolve().parents[2] / ".env.local"
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_SIDE = 1024
 
@@ -41,15 +43,26 @@ SCHEMA = {
 }
 
 
+def local_setting(name: str, file: Path | None = None) -> str | None:
+    path = file or LOCAL_ENV
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == name:
+            return value.strip().strip('"').strip("'") or None
+    return None
+
+
 def api_key() -> str | None:
-    return os.getenv("GEMINI_API_KEY") or None
+    return os.getenv("GEMINI_API_KEY") or local_setting("GEMINI_API_KEY")
 
 
 RETRY_CODES = {404, 429, 500, 503}
 
 
 def models() -> list[str]:
-    names = os.getenv("GEMINI_MODELS", "gemini-3.1-flash-lite,gemini-3.5-flash")
+    names = os.getenv("GEMINI_MODELS") or local_setting("GEMINI_MODELS") or "gemini-3.1-flash-lite,gemini-3.5-flash"
     return [n.strip() for n in names.split(",") if n.strip()]
 
 

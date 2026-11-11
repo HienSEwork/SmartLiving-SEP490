@@ -32,6 +32,29 @@ class FakeGemini:
         return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
 
 
+@pytest.fixture(autouse=True)
+def isolated_settings(monkeypatch, tmp_path):
+    monkeypatch.setattr(gemini, "LOCAL_ENV", tmp_path / ".env.local")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODELS", raising=False)
+
+
+def test_the_key_and_models_can_come_from_the_local_env_file(monkeypatch, tmp_path) -> None:
+    (tmp_path / ".env.local").write_text('GEMINI_API_KEY="from-file"\nGEMINI_MODELS=model-x, model-y\n', encoding="utf-8")
+
+    assert gemini.api_key() == "from-file"
+    assert gemini.models() == ["model-x", "model-y"]
+    monkeypatch.setenv("GEMINI_API_KEY", "from-env")
+    assert gemini.api_key() == "from-env"
+
+
+def test_an_empty_key_in_the_local_env_file_means_not_configured(tmp_path) -> None:
+    (tmp_path / ".env.local").write_text("GEMINI_API_KEY=\n", encoding="utf-8")
+
+    assert gemini.api_key() is None
+    assert client.get("/health").json()["diagnosis"] == "not configured"
+
+
 @pytest.fixture
 def fake(monkeypatch):
     def use(answer=None, error=None, key="test-key"):
