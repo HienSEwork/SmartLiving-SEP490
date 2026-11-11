@@ -7,6 +7,7 @@ public sealed class RoomProfile : Profile
 {
     public RoomProfile()
     {
-        CreateMap<Room, RoomResponse>();
+        CreateMap<Room, RoomResponse>()
+            .ForMember(response => response.Occupants, options => options.Ignore());
     }
 }

@@ -6,6 +6,7 @@ import { RoomApiError, roomStatusLabels, type Room, type RoomHouse, type RoomInp
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
 const date = (value: string) => new Date(value.endsWith("Z") ? value : `${value}Z`).toLocaleString("vi-VN");
+const checkInDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeZone: "UTC" });
 const message = (error: unknown) => error instanceof Error ? error.message : "Không thể kết nối máy chủ. Vui lòng thử lại.";
 const inputClass = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none";
 const buttonClass = "rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
@@ -234,7 +235,8 @@ export function RoomManagementPage() {
               </select><span className="mt-1 block text-xs text-slate-500">Trạng thái đang ở được cập nhật khi nhận/trả phòng.</span></label> :
               <p className="self-center text-sm text-slate-500">Phòng mới có trạng thái Trống.</p>}
             {field("electricMeterCode", "Mã công tơ điện", "text", { maxLength: 50 })}{field("waterMeterCode", "Mã công tơ nước", "text", { maxLength: 50 })}
-            <label className="text-sm font-medium text-slate-700 sm:col-span-2">Mô tả<textarea className={inputClass} rows={3} maxLength={1000} disabled={busy} value={fields.description}
+            <label className="text-sm font-medium text-slate-700 sm:col-span-2">Tiện nghi và ghi chú<textarea className={inputClass} rows={3} maxLength={1000} disabled={busy} value={fields.description}
+              placeholder="Ví dụ: 1 giường, 1 tủ quần áo, 1 máy lạnh"
               onChange={(e) => setFields((previous) => ({ ...previous, description: e.target.value }))} /></label>
           </div><div className="mt-6 flex justify-end gap-3"><button type="button" className={buttonClass} disabled={busy} onClick={() => setModal(null)}>Hủy</button>
             <button type="submit" className={primaryClass} disabled={busy}>{busy ? "Đang lưu…" : "Lưu phòng"}</button></div>
@@ -246,7 +248,27 @@ export function RoomManagementPage() {
             ["Mã công tơ điện", modal.room.electricMeterCode ?? "—"], ["Mã công tơ nước", modal.room.waterMeterCode ?? "—"],
             ["Ngày tạo", date(modal.room.createdAt)], ["Cập nhật", date(modal.room.updatedAt)],
           ].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold">{value}</dd></div>)}</dl>
-          <p className="mt-5 whitespace-pre-wrap break-words text-sm text-slate-600">{modal.room.description || "Chưa có mô tả."}</p>
+          <section className="mt-5 rounded-xl bg-slate-50 p-4" aria-labelledby="room-amenities-title">
+            <h3 id="room-amenities-title" className="font-semibold">Tiện nghi và ghi chú</h3>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{modal.room.description || "Chưa ghi thông tin tiện nghi của phòng."}</p>
+          </section>
+          <section className="mt-5 rounded-xl border border-slate-200 p-4" aria-labelledby="room-occupants-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="room-occupants-title" className="font-semibold">Cư dân đang ở</h3>
+              {modal.room.occupants && <span className="text-sm text-slate-600">{modal.room.occupants.length} / {modal.room.capacity} người</span>}
+            </div>
+            {!modal.room.occupants ? <p className="mt-2 text-sm text-slate-600">Chưa tải được danh sách cư dân.</p>
+              : modal.room.occupants.length === 0 ? <p className="mt-2 text-sm text-slate-600">Chưa có cư dân nhận phòng.</p>
+              : <ul className="mt-2 divide-y divide-slate-100">
+                {modal.room.occupants.map((occupant) => <li key={occupant.id} className="py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="break-words font-medium">{occupant.fullName}</span>
+                    {occupant.isRepresentative && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Đại diện phòng</span>}
+                  </div>
+                  <p className="mt-1 text-sm text-slate-600">Nhận phòng ngày {checkInDate.format(new Date(occupant.checkInDate))}</p>
+                </li>)}
+              </ul>}
+          </section>
           <div className="mt-6 flex justify-end gap-3"><button className={`${buttonClass} text-red-700`} onClick={() => { setFormError(""); setModal({ kind: "delete", room: modal.room }); }}>Xóa phòng</button>
             <button className={primaryClass} onClick={() => openForm("edit", modal.room)}>Sửa phòng</button></div>
         </>}

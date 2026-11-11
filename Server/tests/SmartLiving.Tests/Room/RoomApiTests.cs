@@ -82,6 +82,7 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal("A101", detail.GetProperty("data").GetProperty("roomCode").GetString());
         Assert.Equal("Vacant", detail.GetProperty("data").GetProperty("status").GetString());
         Assert.Equal("E-101", detail.GetProperty("data").GetProperty("electricMeterCode").GetString());
+        Assert.Empty(detail.GetProperty("data").GetProperty("occupants").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await Update(id, token)).StatusCode);
         var updated = (await Body(await _client.Get($"/api/v1/rooms/{id}", token))).GetProperty("data");
         Assert.Equal("A102", updated.GetProperty("roomCode").GetString());
@@ -94,6 +95,49 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
         Assert.Equal(RoomStatus.Inactive, (await db.Rooms.FindAsync(id))!.Status);
+    }
+
+    [Fact]
+    public async Task RoomDetailsShowOnlyResidentsWhoHaveCheckedInAndStillLiveThere()
+    {
+        var token = await Login();
+        var houseId = await House();
+        var roomId = await NewRoom(houseId, token);
+        var otherRoomId = await NewRoom(houseId, token, "A102");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var occupants = new[]
+            {
+                (roomId, "Representative", OccupancyStatus.Active, true),
+                (roomId, "Another resident", OccupancyStatus.Active, false),
+                (roomId, "Awaiting check-in", OccupancyStatus.Assigned, false),
+                (roomId, "Former resident", OccupancyStatus.CheckedOut, false),
+                (roomId, "Transferred resident", OccupancyStatus.Transferred, false),
+                (otherRoomId, "Other room resident", OccupancyStatus.Active, false),
+            };
+            foreach (var (targetRoom, name, status, representative) in occupants)
+            {
+                var id = Guid.NewGuid();
+                var now = DateTime.UtcNow;
+                db.Residents.Add(new Resident(id, DatabaseInitializer.DemoIds.Owner, null, name, id.ToString("N"), null, null, null, now));
+                await db.SaveChangesAsync();
+                await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO Occupancies (Id, RoomId, ResidentId, CheckInDate, IsRepresentative, Status, CreatedAt, UpdatedAt, RowVersion) VALUES ({Guid.NewGuid()}, {targetRoom}, {id}, {"2026-01-01"}, {representative}, {status}, {now}, {now}, {new byte[] { 1 }})");
+            }
+        }
+
+        using var response = await _client.Get($"/api/v1/rooms/{roomId}", token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var detail = (await Body(response)).GetProperty("data");
+        Assert.Equal("Test room", detail.GetProperty("description").GetString());
+        var current = detail.GetProperty("occupants").EnumerateArray().ToArray();
+        Assert.Equal(["Representative", "Another resident"], current.Select(row => row.GetProperty("fullName").GetString()));
+        Assert.True(current[0].GetProperty("isRepresentative").GetBoolean());
+        Assert.Equal("2026-01-01", current[0].GetProperty("checkInDate").GetString());
+
+        using var listResponse = await _client.Get($"/api/v1/rooms?miniHouseId={houseId}", token);
+        var list = (await Body(listResponse)).GetProperty("data");
+        Assert.All(list.EnumerateArray(), row => Assert.False(row.TryGetProperty("occupants", out _)));
     }
 
     [Fact]
