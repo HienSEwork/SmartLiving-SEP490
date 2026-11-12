@@ -159,10 +159,12 @@ export function AiDiagnosisPage() {
         <div className="grid gap-6 lg:grid-cols-5">
           <DiagnoseForm
             className="lg:col-span-2"
-            onDone={(d, text, message) => {
+            onDone={(d, text, message, chosen) => {
               update(d);
               setNote(text);
-              setNotice({ kind: d.fallback ? "error" : "success", text: message ?? "Đã chẩn đoán xong." });
+              const other = chosen && d.equipmentType && chosen !== d.equipmentType
+                ? ` Bạn chọn "${chosen}" nhưng ảnh là "${d.equipmentType}", kết quả theo thiết bị trong ảnh.` : "";
+              setNotice({ kind: d.fallback ? "error" : "success", text: (message ?? "Đã chẩn đoán xong.") + other });
             }}
             onError={(text) => setNotice({ kind: "error", text })}
           />
@@ -222,11 +224,11 @@ export function AiDiagnosisPage() {
 
 function DiagnoseForm({ className, onDone, onError }: {
   className: string;
-  onDone: (d: Diagnosis, note: string, message: string | null) => void;
+  onDone: (d: Diagnosis, note: string, message: string | null, chosen: string) => void;
   onError: (text: string) => void;
 }) {
   const { authFetch } = useAuth();
-  const empty: DiagnoseInput = { equipment: EQUIPMENT[0].value, description: "", image: null };
+  const empty: DiagnoseInput = { equipment: "", description: "", image: null };
   const [form, setForm] = useState<DiagnoseInput>(empty);
   const [errors, setErrors] = useState<DiagnoseErrors>({});
   const [busy, setBusy] = useState(false);
@@ -250,7 +252,7 @@ function DiagnoseForm({ className, onDone, onError }: {
     setBusy(true);
     try {
       const { data, message } = await aiApi.diagnose(authFetch, form);
-      onDone(data, form.description, message);
+      onDone(data, form.description, message, form.equipment);
       setForm(empty);
       setFileKey((k) => k + 1);
     } catch (e) {
@@ -266,10 +268,12 @@ function DiagnoseForm({ className, onDone, onError }: {
     <form onSubmit={submit} noValidate className={`${card} space-y-4 ${className}`}>
       <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Camera className="h-4 w-4 text-blue-600" aria-hidden="true" /> Gửi ảnh thiết bị</h2>
       <label className="block text-sm">
-        <span className="mb-1 block font-semibold text-slate-700">Thiết bị</span>
+        <span className="mb-1 block font-semibold text-slate-700">Thiết bị (không bắt buộc)</span>
         <select value={form.equipment} onChange={(e) => edit("equipment", e.target.value)} className={field}>
+          <option value="">Tự nhận diện từ ảnh</option>
           {EQUIPMENT.map((x) => <option key={x.value} value={x.value}>{x.value}</option>)}
         </select>
+        <span className="mt-1 block text-xs text-slate-400">AI nhận diện thiết bị từ ảnh; nếu khác với loại bạn chọn, kết quả theo ảnh.</span>
       </label>
       <div className="text-sm">
         <span className="mb-1 block font-semibold text-slate-700">Ảnh thiết bị *</span>

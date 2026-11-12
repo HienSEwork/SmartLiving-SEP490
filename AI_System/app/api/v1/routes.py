@@ -6,13 +6,14 @@ from pydantic import BaseModel, Field
 
 from app.infrastructure import gemini
 from app.ml.anomaly import detect
-from app.ml.diagnosis import LABELS, from_model
+from app.ml.diagnosis import EQUIPMENT, LABELS, from_model
 
 router = APIRouter(tags=["AI"])
 
 
 class DiagnosisResponse(BaseModel):
     issue_type: str
+    equipment: str | None = None
     confidence: float = Field(ge=0, le=1)
     severity: str
     guidance: list[str]
@@ -34,7 +35,7 @@ async def diagnose_image(
     if not data:
         raise HTTPException(status_code=422, detail="Vui lòng gửi ảnh thiết bị.")
     try:
-        raw = await run_in_threadpool(gemini.ask, data, description, LABELS)
+        raw = await run_in_threadpool(gemini.ask, data, description, LABELS, EQUIPMENT)
     except gemini.UnreadableImage as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     result = from_model(raw)

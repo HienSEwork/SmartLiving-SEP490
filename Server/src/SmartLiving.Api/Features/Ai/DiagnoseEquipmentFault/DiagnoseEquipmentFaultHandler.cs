@@ -25,6 +25,22 @@ public sealed partial class DiagnoseEquipmentFaultHandler(
     public const int MaxEquipment = 80;
     private static readonly TimeSpan AiTimeout = TimeSpan.FromSeconds(8);
 
+    public const string OtherEquipment = "Khác";
+
+    private static readonly Dictionary<string, string> EquipmentNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["AIR_CONDITIONER"] = "Máy lạnh / điều hoà",
+        ["WATER_HEATER"] = "Bình nóng lạnh",
+        ["FRIDGE_WASHER"] = "Tủ lạnh / máy giặt",
+        ["ELECTRICAL"] = "Điện & chiếu sáng",
+        ["PLUMBING"] = "Vòi nước / bồn / ống nước",
+        ["NETWORK"] = "Internet & thiết bị mạng",
+    };
+
+    public static string? Seen(string? detected, string? chosen) =>
+        detected is not null && EquipmentNames.TryGetValue(detected, out var name) ? name
+        : chosen ?? (string.Equals(detected, "OTHER", StringComparison.OrdinalIgnoreCase) ? OtherEquipment : null);
+
     private static readonly string[] FallbackSteps =
     [
         "Tắt thiết bị và ngắt nguồn điện nếu làm được một cách an toàn.",
@@ -44,7 +60,8 @@ public sealed partial class DiagnoseEquipmentFaultHandler(
 
         using var content = new MemoryStream(bytes, writable: false);
         var path = await storage.StorePrivateAsync(content, $"diagnosis{kind.Extension}", kind.ContentType, cancellationToken);
-        var diagnosis = new AiDiagnosis(Guid.NewGuid(), occupancy.ResidentId, occupancy.RoomId, path, equipment, clock.GetUtcNow().UtcDateTime);
+        var seen = Seen(result?.Equipment, equipment);
+        var diagnosis = new AiDiagnosis(Guid.NewGuid(), occupancy.ResidentId, occupancy.RoomId, path, seen, clock.GetUtcNow().UtcDateTime);
         if (result is null)
         {
             diagnosis.RecordResult(null, null, string.Join('\n', FallbackSteps), AiDiagnosisResponse.FallbackModel, true);

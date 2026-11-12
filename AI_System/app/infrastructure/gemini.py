@@ -18,8 +18,10 @@ MAX_SIDE = 1024
 
 INSTRUCTION = """Bạn là kỹ thuật viên bảo trì phòng trọ ở Việt Nam. Cư dân gửi ảnh một thiết bị trong phòng và có thể kèm loại thiết bị, mô tả.
 Hãy tự quan sát ảnh: nhận ra thiết bị, tình trạng nhìn thấy được (rò nước, vết cháy, nứt vỡ, đèn báo, mã lỗi hay chữ hiển thị trên thiết bị) và kết hợp với mô tả để chẩn đoán lỗi có khả năng nhất.
+Loại thiết bị cư dân chọn có thể sai: luôn nhận diện và chẩn đoán theo thiết bị thật sự thấy trong ảnh.
 
 Trả về JSON:
+- equipment: thiết bị thấy trong ảnh, chọn đúng một mã: {kinds}. AIR_CONDITIONER máy lạnh, WATER_HEATER bình nóng lạnh, FRIDGE_WASHER tủ lạnh hoặc máy giặt, ELECTRICAL ổ cắm, công tắc, cầu dao, đèn, quạt, dây điện, PLUMBING vòi, van, ống nước, bồn rửa, bồn cầu, vòi sen, NETWORK modem, router, cáp mạng, OTHER thiết bị khác hoặc không rõ.
 - issue_type: chọn đúng một mã trong danh sách nếu phù hợp: {labels}. Nếu không mã nào phù hợp, ghi tên lỗi tiếng Việt ngắn gọn (tối đa 60 ký tự). Nếu ảnh không phải thiết bị trong phòng hoặc không đủ thông tin, ghi UNKNOWN.
 - confidence: độ chắc chắn từ 0 đến 1, trung thực; ảnh mờ hoặc không thấy lỗi thì dưới 0.6.
   Chỉ kết luận lỗi khi thấy dấu hiệu rõ ràng trong ảnh hoặc cư dân mô tả triệu chứng. Thiết bị trông bình thường và cư dân không mô tả thì ghi UNKNOWN, confidence dưới 0.5, không suy đoán.
@@ -104,17 +106,20 @@ def post(url: str, key: str, body: dict, timeout: float) -> dict:
         return json.loads(response.read())
 
 
-def ask(data: bytes, description: str | None, labels: list[str]) -> dict | None:
+def ask(data: bytes, description: str | None, labels: list[str], kinds: list[str]) -> dict | None:
     image = shrink(data)
     key = api_key()
     if not key:
         log.warning("GEMINI_API_KEY is not set; the diagnosis is unavailable")
         return None
-    text = f"Loại thiết bị và mô tả của cư dân: {description.strip()}" if description and description.strip() else "Cư dân không mô tả thêm."
+    text = (f"Thông tin cư dân nhập (loại thiết bị có thể chọn sai): {description.strip()}"
+            if description and description.strip() else "Cư dân không mô tả thêm.")
+    schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "equipment": {"type": "STRING", "enum": kinds}},
+              "required": [*SCHEMA["required"], "equipment"]}
     body = {
-        "systemInstruction": {"parts": [{"text": INSTRUCTION.format(labels=", ".join(labels))}]},
+        "systemInstruction": {"parts": [{"text": INSTRUCTION.format(labels=", ".join(labels), kinds=", ".join(kinds))}]},
         "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(image).decode()}}, {"text": text}]}],
-        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json", "responseSchema": SCHEMA},
+        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json", "responseSchema": schema},
     }
     deadline = time.monotonic() + float(os.getenv("GEMINI_TIMEOUT", "7"))
     for name in models():

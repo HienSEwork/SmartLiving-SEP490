@@ -118,6 +118,21 @@ public sealed class AiDiagnosisApiTests(AiApiFixture fx) : IClassFixture<AiApiFi
         return await query(scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>());
     }
 
+    [Theory]
+    [InlineData("PLUMBING", "Máy lạnh / điều hoà", "Vòi nước / bồn / ống nước")]
+    [InlineData("PLUMBING", null, "Vòi nước / bồn / ống nước")]
+    [InlineData("OTHER", "Bình nóng lạnh", "Bình nóng lạnh")]
+    [InlineData("OTHER", null, "Khác")]
+    [InlineData(null, "Bình nóng lạnh", "Bình nóng lạnh")]
+    public async Task TheEquipmentSeenInThePhotoWinsOverTheResidentChoice(string? seen, string? chosen, string expected)
+    {
+        fx.Ai.Next = new AiDiagnosisResult("POSSIBLE_WATER_LEAK", 0.95, ["Khoá van nước tổng"], true, seen);
+
+        var data = await Data(await Diagnose(MaintenanceApiFactory.ResidentEmail, Jpeg, equipment: chosen));
+
+        Assert.Equal(expected, data.GetProperty("equipmentType").GetString());
+    }
+
     [Fact]
     public async Task ResidentGetsADiagnosisWithGuidanceForTheirRoom()
     {
