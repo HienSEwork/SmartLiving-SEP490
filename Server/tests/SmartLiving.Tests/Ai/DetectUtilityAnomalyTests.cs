@@ -115,6 +115,26 @@ public sealed class DetectUtilityAnomalyTests(AiApiFixture fx) : IClassFixture<A
     }
 
     [Fact]
+    public async Task ElectricityAndWaterAlertsOfTheSameMonthAreSentAsOneNotification()
+    {
+        var room = await NewRoom("AN-BOTH");
+        var tenant = await Tenant(room, new DateOnly(2026, 1, 10));
+        await Readings(room, UtilityType.Electricity, ("2026-06", 110), ("2026-07", 105), ("2026-08", 110), ("2026-09", 875));
+        await Readings(room, UtilityType.Water, ("2026-06", 6), ("2026-07", 5), ("2026-08", 6), ("2026-09", 18));
+
+        await Run();
+
+        Assert.Equal(2, (await AlertsOf(room)).Count);
+        var ids = (await AlertsOf(room)).Select(a => a.Id).ToList();
+        var sent = await Db(db => db.Notifications.AsNoTracking().Where(n => n.ReferenceId != null && ids.Contains(n.ReferenceId.Value)).ToListAsync());
+        var mine = Assert.Single(sent, n => n.UserId == tenant);
+        Assert.Single(sent, n => n.UserId == DatabaseInitializer.DemoIds.Owner);
+        Assert.Contains("điện, nước", mine.Title, StringComparison.Ordinal);
+        Assert.Contains("875 kWh", mine.Content, StringComparison.Ordinal);
+        Assert.Contains("18 m³", mine.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task NormalUsageAndReadingsWithoutEnoughHistoryRaiseNothing()
     {
         var steady = await NewRoom("N201");

@@ -18,6 +18,9 @@ import {
   escalateDraft,
   faultText,
   MSG01,
+  monthOf,
+  monthsOf,
+  periodText,
   validateDiagnose,
   validateEscalate,
   type Diagnosis,
@@ -359,18 +362,33 @@ function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId, o
   onDelete?: (d: Diagnosis) => void;
   onCleanUp?: () => void;
 }) {
-  const page = usePagination(items ?? [], 10);
+  const [month, setMonth] = useState("");
+  const months = useMemo(() => monthsOf(items ?? []), [items]);
+  useEffect(() => {
+    if (month && !months.includes(month)) setMonth("");
+  }, [month, months]);
+  const shown = useMemo(() => (items ?? []).filter((d) => !month || monthOf(d.createdAt) === month), [items, month]);
+  const page = usePagination(shown, 10);
   const canClean = !!onCleanUp && (items ?? []).some((d) => !d.requestId);
   return (
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold text-slate-900"><ClipboardList className="h-4 w-4 text-blue-600" aria-hidden="true" /> {showRoom ? "Lịch sử chẩn đoán" : "Các lần chẩn đoán của tôi"}</h2>
-        {canClean && (
-          <button type="button" onClick={onCleanUp}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700">
-            <Trash2 className="h-4 w-4" aria-hidden="true" /> Dọn chẩn đoán cũ
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {months.length > 0 && (
+            <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Lọc theo tháng"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600">
+              <option value="">Tất cả tháng</option>
+              {months.map((m) => <option key={m} value={m}>Tháng {periodText(m)}</option>)}
+            </select>
+          )}
+          {canClean && (
+            <button type="button" onClick={onCleanUp}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700">
+              <Trash2 className="h-4 w-4" aria-hidden="true" /> Dọn chẩn đoán cũ
+            </button>
+          )}
+        </div>
       </div>
       {error ? (
         <div role="alert" className="mt-3 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -379,7 +397,7 @@ function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId, o
         </div>
       ) : items === null ? (
         <div className="mt-3 space-y-2">{[1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
-      ) : items.length === 0 ? (
+      ) : shown.length === 0 ? (
         <p className="mt-3 text-sm text-slate-500">{MSG01}</p>
       ) : (
         <>

@@ -23,7 +23,7 @@ public sealed partial class DetectUtilityAnomalyHandler(
     public async Task<AnomalyRun> HandleAsync(DateTime since, CancellationToken cancellationToken)
     {
         var candidates = await alerts.ListCandidatesAsync(since, cancellationToken);
-        var created = 0;
+        var found = new List<(AnomalyCandidate Reading, AiAnomalyAlert Alert)>();
         foreach (var reading in candidates)
         {
             var history = await alerts.ListHistoryAsync(reading.RoomId, reading.UtilityType, reading.PeriodMonth, HistoryPeriods, cancellationToken);
@@ -40,7 +40,8 @@ public sealed partial class DetectUtilityAnomalyHandler(
                                            or InvalidOperationException or System.Text.Json.JsonException)
             {
                 LogAiUnavailable(logger, ex);
-                return new AnomalyRun(candidates.Count, created, true);
+                await NotifyAsync(found, cancellationToken);
+                return new AnomalyRun(candidates.Count, found.Count, true);
             }
             if (!result.IsAnomaly || SeverityOf(result.Severity) is not { } severity)
             {
@@ -50,37 +51,50 @@ public sealed partial class DetectUtilityAnomalyHandler(
                 reading.Consumption, Math.Min(result.DeviationPercent, 99999m), severity, clock.GetUtcNow().UtcDateTime);
             await alerts.AddAsync(alert, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
-            created++;
-            await NotifyAsync(reading, alert, cancellationToken);
+            found.Add((reading, alert));
         }
-        return new AnomalyRun(candidates.Count, created, false);
+        await NotifyAsync(found, cancellationToken);
+        return new AnomalyRun(candidates.Count, found.Count, false);
     }
 
-    private async Task NotifyAsync(AnomalyCandidate reading, AiAnomalyAlert alert, CancellationToken cancellationToken)
+    private async Task NotifyAsync(List<(AnomalyCandidate Reading, AiAnomalyAlert Alert)> found, CancellationToken cancellationToken)
     {
-        var electricity = reading.UtilityType == UtilityType.Electricity;
-        var unit = electricity ? "kWh" : "m³";
-        var what = electricity ? "Điện" : "Nước";
-        var period = PeriodText(reading.PeriodMonth);
-        var facts = $"{what} kỳ {period} là {alert.CurrentValue:0.##} {unit}, cao hơn mức thường ngày {alert.BaselineValue:0.##} {unit} khoảng {alert.DeviationPercent:0}%.";
-        var advice = electricity
-            ? "Kiểm tra thiết bị điện để quên bật, bình nóng lạnh hoặc máy lạnh chạy liên tục, và dấu hiệu rò điện."
-            : "Kiểm tra vòi nước, bồn cầu và đường ống xem có rò rỉ không.";
-        var title = $"Cảnh báo {what.ToLowerInvariant()} tăng bất thường – phòng {reading.RoomCode}";
-        try
+        foreach (var group in found.GroupBy(f => (f.Reading.RoomId, f.Reading.PeriodMonth)))
         {
-            await notifications.NotifyAsync(reading.OwnerId, NotificationType.System, title, $"Phòng {reading.RoomCode} ({reading.MiniHouseName}): {facts}",
-                nameof(AiAnomalyAlert), alert.Id, cancellationToken);
-            foreach (var userId in await alerts.ListResidentUserIdsAsync(reading.RoomId, NextMonth(reading.PeriodMonth), cancellationToken))
+            var items = group.OrderBy(f => f.Reading.UtilityType == UtilityType.Electricity ? 0 : 1).ToList();
+            var room = items[0].Reading;
+            var alertId = items[0].Alert.Id;
+            var names = string.Join(", ", items.Select(f => Name(f.Reading.UtilityType)));
+            var title = $"Cảnh báo {names} tăng bất thường – phòng {room.RoomCode}";
+            var facts = $"Kỳ {PeriodText(room.PeriodMonth)}: {string.Join("; ", items.Select(f => Fact(f.Reading.UtilityType, f.Alert)))}.";
+            var advice = string.Join(" ", items.Select(f => Advice(f.Reading.UtilityType)));
+            try
             {
-                await notifications.NotifyAsync(userId, NotificationType.System, title, $"{facts} {advice}", nameof(AiAnomalyAlert), alert.Id, cancellationToken);
+                await notifications.NotifyAsync(room.OwnerId, NotificationType.System, title, $"Phòng {room.RoomCode} ({room.MiniHouseName}). {facts}",
+                    nameof(AiAnomalyAlert), alertId, cancellationToken);
+                foreach (var userId in await alerts.ListResidentUserIdsAsync(room.RoomId, NextMonth(room.PeriodMonth), cancellationToken))
+                {
+                    await notifications.NotifyAsync(userId, NotificationType.System, title, $"{facts} {advice}", nameof(AiAnomalyAlert), alertId, cancellationToken);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogNotifyFailed(logger, ex, alertId);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            LogNotifyFailed(logger, ex, alert.Id);
-        }
     }
+
+    private static string Name(string type) => type == UtilityType.Electricity ? "điện" : "nước";
+
+    private static string Fact(string type, AiAnomalyAlert alert)
+    {
+        var unit = type == UtilityType.Electricity ? "kWh" : "m³";
+        return $"{Name(type)} {alert.CurrentValue:0.##} {unit}, cao hơn mức thường ngày {alert.BaselineValue:0.##} {unit} khoảng {alert.DeviationPercent:0}%";
+    }
+
+    private static string Advice(string type) => type == UtilityType.Electricity
+        ? "Kiểm tra thiết bị điện để quên bật, bình nóng lạnh hoặc máy lạnh chạy liên tục, và dấu hiệu rò điện."
+        : "Kiểm tra vòi nước, bồn cầu và đường ống xem có rò rỉ không.";
 
     private static string? SeverityOf(string? value) => value?.ToUpperInvariant() switch
     {
