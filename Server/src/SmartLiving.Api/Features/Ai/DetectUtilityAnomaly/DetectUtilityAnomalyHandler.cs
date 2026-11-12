@@ -71,7 +71,7 @@ public sealed partial class DetectUtilityAnomalyHandler(
         {
             await notifications.NotifyAsync(reading.OwnerId, NotificationType.System, title, $"Phòng {reading.RoomCode} ({reading.MiniHouseName}): {facts}",
                 nameof(AiAnomalyAlert), alert.Id, cancellationToken);
-            foreach (var userId in await alerts.ListResidentUserIdsAsync(reading.RoomId, cancellationToken))
+            foreach (var userId in await alerts.ListResidentUserIdsAsync(reading.RoomId, NextMonth(reading.PeriodMonth), cancellationToken))
             {
                 await notifications.NotifyAsync(userId, NotificationType.System, title, $"{facts} {advice}", nameof(AiAnomalyAlert), alert.Id, cancellationToken);
             }
@@ -89,6 +89,11 @@ public sealed partial class DetectUtilityAnomalyHandler(
         "LOW" => AlertSeverity.Low,
         _ => null,
     };
+
+    private static DateOnly NextMonth(string period) =>
+        DateOnly.TryParseExact(period + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first)
+            ? first.AddMonths(1)
+            : DateOnly.MaxValue;
 
     private static string PeriodText(string period) =>
         DateTime.TryParseExact(period, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)

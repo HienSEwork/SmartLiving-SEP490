@@ -18,7 +18,7 @@ public interface IAiAnomalyAlertRepository : IGenericRepository<AiAnomalyAlert>
 
     Task<IReadOnlyList<decimal>> ListHistoryAsync(Guid roomId, string utilityType, string beforePeriod, int take, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Guid>> ListResidentUserIdsAsync(Guid roomId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Guid>> ListResidentUserIdsAsync(Guid roomId, DateOnly movedInBefore, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<OccupiedRoom>> ListOccupiedRoomsAsync(Guid userId, CancellationToken cancellationToken);
 

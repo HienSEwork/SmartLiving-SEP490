@@ -29,10 +29,10 @@ public sealed class AiAnomalyAlertRepository(SmartLivingDbContext context)
             .Take(take)
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Guid>> ListResidentUserIdsAsync(Guid roomId, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<Guid>> ListResidentUserIdsAsync(Guid roomId, DateOnly movedInBefore, CancellationToken cancellationToken) =>
         await (from o in Context.Set<Occupancy>().AsNoTracking()
                join r in Context.Set<Resident>().AsNoTracking() on o.ResidentId equals r.Id
-               where o.RoomId == roomId && o.Status == OccupancyStatus.Active && r.UserId != null
+               where o.RoomId == roomId && o.Status == OccupancyStatus.Active && r.UserId != null && o.CheckInDate < movedInBefore
                select r.UserId!.Value)
             .Distinct()
             .ToListAsync(cancellationToken);
