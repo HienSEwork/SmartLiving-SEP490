@@ -107,6 +107,7 @@ function SelfServiceRoutes({ role }: { role: Role | undefined }) {
       {role === "RESIDENT" && <Route path="/my-utilities" element={<ResidentHomePage initialTab="utilities" />} />}
       {role === "RESIDENT" && <Route path="/my-maintenance" element={<ResidentMaintenancePage />} />}
       {role === "RESIDENT" && <Route path="/discovery" element={<NearbyDiscoveryPage />} />}
+      {role === "RESIDENT" && <Route path="/ai" element={<AiDiagnosisPage />} />}
       {role === "TECHNICIAN" && <Route path="/my-tasks" element={<TechnicianTasksPage />} />}
       {role === "PROVIDER" && <Route path="/provider-profile" element={<BusinessProfilePage />} />}
       {role === "PROVIDER" && <Route path="/providers" element={<Navigate to="/provider-profile" replace />} />}

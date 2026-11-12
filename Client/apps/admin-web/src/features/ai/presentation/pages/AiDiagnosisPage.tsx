@@ -1,327 +1,502 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import type { AiDiagnosisItem, AiTriageScenario } from "../../domain/entities/ai";
-import { fetchAiDiagnoses, SAMPLE_SCENARIOS } from "../../data/datasources/aiApi";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AlertTriangle, Camera, CheckCircle2, ClipboardList, Sparkles, Trash2, TrendingUp, Wrench, X } from "lucide-react";
+import { AnomalyAlertsPanel } from "../components/AnomalyAlertsPanel";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useAuth } from "../../../auth";
+import { aiApi, AiApiError } from "../../data/datasources/aiApi";
+import {
+  adviceText,
+  AI_RULES,
+  CLEAN_UP_OPTIONS,
+  cleanUpTargets,
+  confidenceText,
+  isKnown,
+  observationOf,
+  stepsOf,
+  EQUIPMENT,
+  escalateDraft,
+  faultText,
+  MSG01,
+  validateDiagnose,
+  validateEscalate,
+  type Diagnosis,
+  type DiagnoseErrors,
+  type DiagnoseInput,
+  type EscalateInput,
+} from "../../domain/entities/ai";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
+const STATUS: Record<string, string> = { Pending: "Chờ xử lý", Assigned: "Đã phân công", Accepted: "Thợ đã nhận", InProgress: "Đang sửa" };
+
+type Notice = { kind: "success" | "error"; text: string; link?: { to: string; label: string } };
+
+type Tab = "diagnosis" | "anomalies";
+
+const TABS: { id: Tab; label: string; icon: typeof Sparkles }[] = [
+  { id: "diagnosis", label: "Chẩn đoán sự cố", icon: Sparkles },
+  { id: "anomalies", label: "Cảnh báo tiêu thụ", icon: TrendingUp },
+];
+
+const card = "rounded-2xl border border-slate-200 bg-white p-5";
+const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600";
+const errorText = (e: unknown) => (e instanceof Error ? e.message : "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.");
+const when = (value: string) => new Date(value.endsWith("Z") ? value : `${value}Z`).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+
 export function AiDiagnosisPage() {
-  const [logs, setLogs] = useState<AiDiagnosisItem[]>([]);
-  const logPage = usePagination(logs, 10);
-  const [loading, setLoading] = useState(true);
-  const [selectedScenario, setSelectedScenario] = useState<AiTriageScenario>(SAMPLE_SCENARIOS[0]);
-  const [customSymptom, setCustomSymptom] = useState("");
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [currentResult, setCurrentResult] = useState<AiTriageScenario | null>(SAMPLE_SCENARIOS[0]);
+  const { authFetch, user } = useAuth();
+  const isOwner = user?.role === "OWNER";
+  const [items, setItems] = useState<Diagnosis[] | null>(null);
+  const [rooms, setRooms] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [current, setCurrent] = useState<Diagnosis | null>(null);
+  const [note, setNote] = useState("");
+  const [escalating, setEscalating] = useState<Diagnosis | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [removing, setRemoving] = useState<Diagnosis | "old" | null>(null);
+  const [days, setDays] = useState<number>(CLEAN_UP_OPTIONS[0].days);
+  const [busy, setBusy] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("tab") === "anomalies" ? "anomalies" : "diagnosis";
+  const setTab = (next: Tab) => setParams(next === "anomalies" ? { tab: next } : {}, { replace: true });
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setItems(await aiApi.list(authFetch));
+      if (isOwner) setRooms(await aiApi.roomCodes(authFetch).catch(() => ({})));
+    } catch (e) {
+      setLoadError(errorText(e));
+    }
+  }, [authFetch, isOwner]);
 
   useEffect(() => {
-    fetchAiDiagnoses().then((data) => {
-      setLogs(data);
-      setLoading(false);
-    });
-  }, []);
+    void load();
+  }, [load]);
 
-  const handleRunAnalysis = () => {
-    setIsAnalyzing(true);
-    setTimeout(() => {
-      setIsAnalyzing(false);
-      setCurrentResult(selectedScenario);
-    }, 600);
+  const open = async (d: Diagnosis) => {
+    try {
+      setCurrent(await aiApi.get(authFetch, d.id));
+      setNote("");
+    } catch (e) {
+      setNotice({ kind: "error", text: errorText(e) });
+      if (e instanceof AiApiError && e.status === 404) {
+        setCurrent(null);
+        void load();
+      }
+    }
+  };
+
+  const update = (d: Diagnosis) => {
+    setCurrent(d);
+    setItems((list) => [d, ...(list ?? []).filter((x) => x.id !== d.id)]);
+  };
+
+  const remove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    try {
+      if (removing === "old") {
+        const targets = cleanUpTargets(items ?? [], days);
+        const { deletedCount } = await aiApi.cleanUp(authFetch, days);
+        setNotice({ kind: "success", text: deletedCount > 0 ? `Đã xoá ${deletedCount} chẩn đoán cũ.` : "Không có chẩn đoán nào cần dọn." });
+        if (current && targets.some((d) => d.id === current.id)) setCurrent(null);
+        void load();
+      } else {
+        const { message } = await aiApi.remove(authFetch, removing.id);
+        setNotice({ kind: "success", text: message ?? "Đã xoá chẩn đoán." });
+        setItems((list) => (list ?? []).filter((x) => x.id !== removing.id));
+        if (current?.id === removing.id) setCurrent(null);
+      }
+    } catch (e) {
+      setNotice({ kind: "error", text: errorText(e) });
+      if (e instanceof AiApiError && (e.status === 404 || e.status === 409)) void load();
+    } finally {
+      setBusy(false);
+      setRemoving(null);
+    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#18B878]">
-            <span>Trí tuệ nhân tạo & IoT</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43] sm:text-3xl">
-            Trung tâm AI Chẩn đoán Sự cố & Tiết kiệm Năng lượng
-          </h1>
-          <p className="mt-1 text-sm text-[#60758A]">
-            Hệ thống thị giác máy tính và mô hình LLM phân tích mã lỗi thiết bị, phát hiện rò rỉ điện nước và tự động gợi ý linh kiện thay thế.
-          </p>
-        </div>
+      <header>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Trợ lý AI</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {isOwner
+            ? "Chẩn đoán thiết bị của cư dân và cảnh báo tiêu thụ điện, nước bất thường trong nhà trọ của bạn."
+            : "Chụp ảnh thiết bị đang gặp sự cố để AI gợi ý cách xử lý, và theo dõi cảnh báo điện, nước bất thường của phòng."}
+        </p>
+      </header>
 
-        <div className="flex items-center gap-3">
-          <Link
-            to="/maintenance"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#18B878] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#15a26a]"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            </svg>
-            Xem Phiếu Bảo trì
-          </Link>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Tổng ca AI phân tích</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#DDF5EA] text-[#126B57]">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-[#102A43]">48 ca</div>
-          <div className="mt-1 text-xs text-[#60758A]">Hỗ trợ kỹ thuật viên 24/7</div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Độ chính xác chẩn đoán</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-blue-700">96.4%</div>
-          <div className="mt-1 text-xs text-[#60758A]">Được kiểm chứng bởi kỹ sư trưởng</div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Giảm thời gian xử lý (MTTR)</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-purple-700">- 45%</div>
-          <div className="mt-1 text-xs text-[#60758A]">Mang đúng linh kiện ngay lần đầu</div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Cảnh báo bất thường</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-amber-700">1 phòng</div>
-          <div className="mt-1 text-xs text-[#60758A]">Phòng 201: Điện tăng vọt +85%</div>
-        </div>
-      </div>
-
-      {/* Interactive AI Diagnostic Sandbox */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Input Panel */}
-        <div className="lg:col-span-5 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm space-y-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#18B878] text-xs font-bold text-white">
-                1
-              </span>
-              <h2 className="text-base font-bold text-[#102A43]">Chọn Tình huống Sự cố hoặc Nhập mô tả</h2>
-            </div>
-            <p className="mt-1 text-xs text-[#60758A]">
-              Mô phỏng chẩn đoán thực tế trên các thiết bị trong nhà trọ
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-[#102A43]">Kịch bản kiểm thử mẫu</label>
-            <div className="space-y-2">
-              {SAMPLE_SCENARIOS.map((sc) => (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedScenario(sc);
-                    setCurrentResult(sc);
-                  }}
-                  className={`w-full rounded-2xl border p-3 text-left transition-all ${
-                    selectedScenario.id === sc.id
-                      ? "border-[#18B878] bg-[#EEF7F2]"
-                      : "border-[#E1E9E6] bg-white hover:bg-[#F8FAF9]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-[#102A43]">{sc.name}</span>
-                    {sc.severity === "CRITICAL" ? (
-                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
-                        Nguy hiểm
-                      </span>
-                    ) : (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                        Cảnh báo
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-[#60758A] mt-1 line-clamp-1">{sc.equipment}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-[#102A43]">Triệu chứng ghi nhận</label>
-            <p className="mt-1 rounded-xl bg-[#F8FAF9] p-3 text-xs text-[#102A43] border border-[#E1E9E6]">
-              {selectedScenario.symptom}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={isAnalyzing}
-            onClick={handleRunAnalysis}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#18B878] py-3 text-xs font-bold text-white shadow-sm hover:bg-[#15a26a] disabled:opacity-50"
-          >
-            {isAnalyzing ? (
-              <>
-                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                </svg>
-                <span>AI đang phân tích sơ đồ & mã lỗi...</span>
-              </>
-            ) : (
-              <>
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                <span>Chạy Phân Tích AI Vision & Sơ đồ Vi Mạch</span>
-              </>
-            )}
+      <div role="tablist" aria-label="Trợ lý AI" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+            <Icon className="h-4 w-4" aria-hidden="true" /> {label}
           </button>
+        ))}
+      </div>
+
+      {tab === "anomalies" ? <AnomalyAlertsPanel isOwner={isOwner} /> : (
+      <>
+      <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        Kết quả AI chỉ để tham khảo, không thay thế việc kiểm tra của kỹ thuật viên. Không tự tháo thiết bị hoặc chạm vào dây điện khi chưa ngắt nguồn.
+        Ảnh được gửi tới dịch vụ AI Gemini của Google để phân tích; không chụp người hoặc giấy tờ cá nhân.
+      </p>
+
+      {notice && (
+        <div role="status" className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${notice.kind === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>
+          <span>
+            {notice.text}
+            {notice.link && <> <Link to={notice.link.to} className="font-semibold underline">{notice.link.label}</Link></>}
+          </span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Đóng" className="shrink-0"><X className="h-4 w-4" /></button>
         </div>
+      )}
 
-        {/* AI Output Result Panel */}
-        <div className="lg:col-span-7 rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm space-y-5">
-          <div className="flex items-center justify-between border-b border-[#E1E9E6] pb-4">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#126B57] text-xs font-bold text-white">
-                2
-              </span>
-              <h2 className="text-base font-bold text-[#102A43]">Kết quả Chẩn đoán & Hướng dẫn Kỹ thuật</h2>
-            </div>
-
-            {currentResult && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-[#60758A]">Độ tin cậy:</span>
-                <span className="rounded-full bg-[#DDF5EA] px-2.5 py-1 text-xs font-extrabold text-[#126B57]">
-                  {Math.round(currentResult.confidence * 100)}%
-                </span>
+      {!isOwner && (
+        <div className="grid gap-6 lg:grid-cols-5">
+          <DiagnoseForm
+            className="lg:col-span-2"
+            onDone={(d, text, message) => {
+              update(d);
+              setNote(text);
+              setNotice({ kind: d.fallback ? "error" : "success", text: message ?? "Đã chẩn đoán xong." });
+            }}
+            onError={(text) => setNotice({ kind: "error", text })}
+          />
+          <div className="lg:col-span-3">
+            {current ? (
+              <Result d={current} onEscalate={() => setEscalating(current)} />
+            ) : (
+              <div className={`${card} flex h-full min-h-48 flex-col items-center justify-center text-center text-sm text-slate-500`}>
+                <Sparkles className="mb-2 h-6 w-6 text-blue-600" aria-hidden="true" />
+                Kết quả chẩn đoán và hướng dẫn xử lý sẽ hiện ở đây.
               </div>
             )}
           </div>
+        </div>
+      )}
 
-          {currentResult ? (
-            <div className="space-y-4">
-              {/* Fault label banner */}
-              <div className="rounded-2xl border border-emerald-200 bg-[#EEF7F2] p-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#126B57]">
-                  KẾT LUẬN SỰ CỐ TỪ MÔ HÌNH AI
-                </span>
-                <h3 className="mt-1 text-base font-bold text-[#102A43]">{currentResult.faultLabel}</h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#60758A]">
-                  <b>Nguyên nhân gốc rễ: </b>
-                  {currentResult.rootCause}
-                </p>
-              </div>
+      {isOwner && current && <Result d={current} room={rooms[current.roomId]} onClose={() => setCurrent(null)} />}
 
-              {/* Step-by-step guidance */}
-              <div className="rounded-2xl border border-[#E1E9E6] bg-white p-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#102A43]">
-                  Quy trình xử lý từng bước cho Kỹ thuật viên
-                </h4>
-                <div className="mt-2 space-y-1.5 text-xs text-[#102A43]">
-                  {currentResult.guidance.split("\n").map((step, idx) => (
-                    <div key={idx} className="flex items-start gap-2">
-                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#DDF5EA] text-[10px] font-bold text-[#126B57]">
-                        ✓
-                      </span>
-                      <span>{step}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+      <History items={items} rooms={rooms} showRoom={isOwner} error={loadError} onRetry={() => void load()} onOpen={(d) => void open(d)} selectedId={current?.id}
+        onDelete={isOwner ? undefined : setRemoving} onCleanUp={isOwner ? undefined : () => setRemoving("old")} />
 
-              {/* Spare parts */}
-              <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#60758A]">
-                  Linh kiện & Vật tư đề xuất cần chuẩn bị
-                </h4>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {currentResult.spareParts.map((part, idx) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D5E5DD] bg-white px-3 py-1.5 text-xs font-semibold text-[#102A43] shadow-sm"
-                    >
-                      <svg className="h-3.5 w-3.5 text-[#18B878]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                      {part}
+      {removing === "old" && (
+        <ConfirmDialog title="Dọn chẩn đoán cũ" confirmLabel="Xoá" tone="danger" busy={busy} onConfirm={() => void remove()} onClose={() => setRemoving(null)}>
+          <label className="block">
+            <span className="mb-1 block font-medium text-slate-700">Xoá các chẩn đoán</span>
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={busy} className={field}>
+              {CLEAN_UP_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
+            </select>
+          </label>
+          <p>Sẽ xoá <b>{cleanUpTargets(items ?? [], days).length}</b> chẩn đoán. Chẩn đoán đã gửi kèm yêu cầu sửa chữa được giữ lại. Thao tác này không thể hoàn tác.</p>
+        </ConfirmDialog>
+      )}
+
+      {removing && removing !== "old" && (
+        <ConfirmDialog title="Xoá chẩn đoán?" confirmLabel="Xoá" tone="danger" busy={busy} onConfirm={() => void remove()} onClose={() => setRemoving(null)}>
+          <p>Chẩn đoán <b>{faultText(removing)}</b> lúc {when(removing.createdAt)} sẽ bị xoá khỏi lịch sử. Thao tác này không thể hoàn tác.</p>
+        </ConfirmDialog>
+      )}
+
+      {escalating && (
+        <EscalateDialog
+          d={escalating}
+          note={note}
+          onClose={() => setEscalating(null)}
+          onDone={(requestNo) => {
+            setEscalating(null);
+            void open(escalating);
+            setNotice({ kind: "success", text: `Đã tạo yêu cầu sửa chữa ${requestNo}, kèm kết quả chẩn đoán.`, link: { to: "/my-maintenance", label: "Xem yêu cầu" } });
+          }}
+        />
+      )}
+      </>
+      )}
+    </div>
+  );
+}
+
+function DiagnoseForm({ className, onDone, onError }: {
+  className: string;
+  onDone: (d: Diagnosis, note: string, message: string | null) => void;
+  onError: (text: string) => void;
+}) {
+  const { authFetch } = useAuth();
+  const empty: DiagnoseInput = { equipment: EQUIPMENT[0].value, description: "", image: null };
+  const [form, setForm] = useState<DiagnoseInput>(empty);
+  const [errors, setErrors] = useState<DiagnoseErrors>({});
+  const [busy, setBusy] = useState(false);
+  const [fileKey, setFileKey] = useState(0);
+  const preview = useMemo(() => (form.image ? URL.createObjectURL(form.image) : null), [form.image]);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  const edit = <K extends keyof DiagnoseInput>(key: K, value: DiagnoseInput[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const found = validateDiagnose(form);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    setBusy(true);
+    try {
+      const { data, message } = await aiApi.diagnose(authFetch, form);
+      onDone(data, form.description, message);
+      setForm(empty);
+      setFileKey((k) => k + 1);
+    } catch (e) {
+      if (e instanceof AiApiError && (e.field === "image" || e.field === "description" || e.field === "equipmentType")) {
+        setErrors({ [e.field === "equipmentType" ? "equipment" : e.field]: e.message });
+      } else onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className={`${card} space-y-4 ${className}`}>
+      <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Camera className="h-4 w-4 text-blue-600" aria-hidden="true" /> Gửi ảnh thiết bị</h2>
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold text-slate-700">Thiết bị</span>
+        <select value={form.equipment} onChange={(e) => edit("equipment", e.target.value)} className={field}>
+          {EQUIPMENT.map((x) => <option key={x.value} value={x.value}>{x.value}</option>)}
+        </select>
+      </label>
+      <div className="text-sm">
+        <span className="mb-1 block font-semibold text-slate-700">Ảnh thiết bị *</span>
+        <input key={fileKey} type="file" accept={AI_RULES.imageTypes.join(",")} onChange={(e) => edit("image", e.target.files?.[0] ?? null)}
+          className="w-full text-xs text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-blue-700" />
+        {preview && <img src={preview} alt="Ảnh thiết bị đã chọn" className="mt-2 max-h-48 w-full rounded-lg border border-slate-200 object-contain" />}
+        <p className="mt-1 text-xs text-slate-400">JPG, PNG hoặc WebP, tối đa 5 MB. Chụp rõ chỗ hỏng, đèn báo hoặc mã lỗi.</p>
+        {errors.image && <p className="mt-1 text-xs font-semibold text-rose-600">{errors.image}</p>}
+      </div>
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold text-slate-700">Mô tả (không bắt buộc)</span>
+        <textarea rows={3} maxLength={AI_RULES.maxDescription} value={form.description} onChange={(e) => edit("description", e.target.value)}
+          placeholder="Ví dụ: Bật máy lạnh 10 phút vẫn không ra hơi lạnh, đèn Timer nhấp nháy." className={field} />
+        <span className="mt-1 block text-right text-xs text-slate-400">{form.description.length}/{AI_RULES.maxDescription}</span>
+        {errors.description && <p className="text-xs font-semibold text-rose-600">{errors.description}</p>}
+      </label>
+      <button type="submit" disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
+        <Sparkles className="h-4 w-4" aria-hidden="true" /> {busy ? "AI đang phân tích…" : "Chẩn đoán"}
+      </button>
+    </form>
+  );
+}
+
+function Result({ d, room, onEscalate, onClose }: { d: Diagnosis; room?: string; onEscalate?: () => void; onClose?: () => void }) {
+  return (
+    <section className={`${card} space-y-4`} aria-label="Kết quả chẩn đoán">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase text-slate-500">{d.equipmentType ?? "Thiết bị"}{room ? ` · Phòng ${room}` : ""} · {when(d.createdAt)}</p>
+          <h2 className="mt-1 text-lg font-bold text-slate-900">{faultText(d)}</h2>
+          {isKnown(d) && <p className="text-sm text-slate-500">Độ tin cậy {confidenceText(d)}</p>}
+        </div>
+        {onClose && <button type="button" onClick={onClose} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>}
+      </div>
+
+      {observationOf(d) && (
+        <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+          <p className="text-xs font-semibold uppercase text-blue-700">AI quan sát được trong ảnh</p>
+          <p className="mt-1">{observationOf(d)}</p>
+        </div>
+      )}
+
+      {adviceText(d) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{adviceText(d)}</p>}
+
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">Hướng dẫn xử lý</h3>
+        {stepsOf(d).length === 0 ? (
+          <p className="text-sm text-slate-500">{MSG01}</p>
+        ) : (
+          <ol className="space-y-2">
+            {stepsOf(d).map((s, i) => (
+              <li key={i} className="flex gap-3 text-sm text-slate-700">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">{i + 1}</span>
+                <span className="pt-0.5">{s}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+
+      {d.requestId ? (
+        <p className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> Đã tạo yêu cầu sửa chữa từ chẩn đoán này.
+          {onEscalate && <Link to="/my-maintenance" className="font-semibold underline">Xem yêu cầu</Link>}
+        </p>
+      ) : onEscalate && (
+        <button type="button" onClick={onEscalate} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold ${d.needsTechnician ? "bg-blue-600 text-white hover:bg-blue-700" : "border border-slate-300 text-slate-700 hover:bg-slate-50"}`}>
+          <Wrench className="h-4 w-4" aria-hidden="true" /> Tạo yêu cầu sửa chữa
+        </button>
+      )}
+    </section>
+  );
+}
+
+function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId, onDelete, onCleanUp }: {
+  items: Diagnosis[] | null;
+  rooms: Record<string, string>;
+  showRoom: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onOpen: (d: Diagnosis) => void;
+  selectedId?: string;
+  onDelete?: (d: Diagnosis) => void;
+  onCleanUp?: () => void;
+}) {
+  const page = usePagination(items ?? [], 10);
+  const canClean = !!onCleanUp && (items ?? []).some((d) => !d.requestId);
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold text-slate-900"><ClipboardList className="h-4 w-4 text-blue-600" aria-hidden="true" /> {showRoom ? "Lịch sử chẩn đoán" : "Các lần chẩn đoán của tôi"}</h2>
+        {canClean && (
+          <button type="button" onClick={onCleanUp}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700">
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Dọn chẩn đoán cũ
+          </button>
+        )}
+      </div>
+      {error ? (
+        <div role="alert" className="mt-3 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+          <button type="button" onClick={onRetry} className="font-semibold hover:underline">Thử lại</button>
+        </div>
+      ) : items === null ? (
+        <div className="mt-3 space-y-2">{[1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
+      ) : items.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">{MSG01}</p>
+      ) : (
+        <>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {page.items.map((d) => (
+              <li key={d.id} className={`flex items-center gap-1 hover:bg-slate-50 ${d.id === selectedId ? "bg-blue-50/60" : ""}`}>
+                <button type="button" onClick={() => onOpen(d)}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 px-2 py-3 text-left text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-slate-900">{faultText(d)}</span>
+                    <span className="block text-xs text-slate-500">
+                      {d.equipmentType ?? "Thiết bị"}{showRoom ? ` · Phòng ${rooms[d.roomId] ?? "—"}` : ""} · {when(d.createdAt)}
                     </span>
-                  ))}
-                </div>
-              </div>
+                  </span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${d.requestId ? "bg-emerald-50 text-emerald-700" : d.needsTechnician ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"}`}>
+                    {d.requestId ? "Đã tạo yêu cầu" : d.needsTechnician ? "Nên gọi thợ" : "Tự xử lý được"}
+                  </span>
+                </button>
+                {onDelete && (
+                  d.requestId ? <span className="w-9 shrink-0" aria-hidden="true" /> : (
+                    <button type="button" onClick={() => onDelete(d)} aria-label="Xoá chẩn đoán" title="Xoá chẩn đoán"
+                      className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )
+                )}
+              </li>
+            ))}
+          </ul>
+          <Pagination state={page} unit="lần chẩn đoán" className="mt-3" />
+        </>
+      )}
+    </section>
+  );
+}
 
-              <div className="flex justify-end pt-2">
-                <Link
-                  to="/maintenance"
-                  className="rounded-xl bg-[#18B878] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#15a26a]"
-                >
-                  Tạo Phiếu Điều Phối Kỹ Thuật Viên với Kết quả này →
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="p-8 text-center text-sm text-[#60758A]">
-              Vui lòng chọn kịch bản và nhấn nút phân tích.
+function EscalateDialog({ d, note, onClose, onDone }: { d: Diagnosis; note: string; onClose: () => void; onDone: (requestNo: string) => void }) {
+  const { authFetch } = useAuth();
+  const [form, setForm] = useState<EscalateInput>(() => escalateDraft(d, note));
+  const [errors, setErrors] = useState<Partial<Record<keyof EscalateInput, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ id: string; requestNo: string; title: string; status: string }[]>([]);
+
+  const [image, setImage] = useState<File | null>(null);
+  const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
+
+  useEffect(() => {
+    aiApi.openRequests(authFetch, d).then(setOpen).catch(() => setOpen([]));
+    void aiApi.image(authFetch, d.id).then(setImage);
+  }, [authFetch, d]);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+
+  const submit = async () => {
+    const found = validateEscalate(form);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      onDone((await aiApi.escalate(authFetch, d, form, image)).requestNo);
+    } catch (e) {
+      setFailure(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onMouseDown={() => !busy && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Tạo yêu cầu sửa chữa" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Tạo yêu cầu sửa chữa</h2>
+            <p className="mt-1 text-sm text-slate-500">Kết quả chẩn đoán được gửi kèm để kỹ thuật viên nắm trước tình trạng.</p>
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="mt-4 space-y-3">
+          {open.length > 0 && (
+            <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-semibold">Phòng đã có yêu cầu đang xử lý cho loại thiết bị này:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {open.map((r) => <li key={r.id}>{r.requestNo} – {r.title} ({STATUS[r.status] ?? r.status})</li>)}
+              </ul>
+              <p className="mt-1">Kiểm tra lại để tránh báo trùng. <Link to="/my-maintenance" className="font-semibold underline">Xem yêu cầu</Link></p>
             </div>
           )}
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold text-slate-700">Tiêu đề *</span>
+            <input value={form.title} maxLength={AI_RULES.maxTitle} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className={field} />
+            {errors.title && <p className="mt-1 text-xs font-semibold text-rose-600">{errors.title}</p>}
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold text-slate-700">Mô tả *</span>
+            <textarea rows={7} maxLength={AI_RULES.maxRequestDescription} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} className={field} />
+            {errors.description && <p className="mt-1 text-xs font-semibold text-rose-600">{errors.description}</p>}
+          </label>
+          {preview && (
+            <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm text-slate-600">
+              <img src={preview} alt="Ảnh thiết bị đã chẩn đoán" className="h-16 w-16 shrink-0 rounded-md object-cover" />
+              Ảnh thiết bị đã chẩn đoán sẽ được đính kèm vào yêu cầu.
+            </div>
+          )}
+          {failure && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{failure}</p>}
         </div>
-      </div>
-
-      {/* Historical AI Logs */}
-      <div className="rounded-3xl border border-[#E1E9E6] bg-white p-6 shadow-sm">
-        <h3 className="text-base font-bold text-[#102A43]">Nhật ký Phân tích AI gần đây</h3>
-        <p className="text-xs text-[#60758A] mt-0.5">Lịch sử các lần chẩn đoán và tự động đề xuất phương án sửa chữa</p>
-
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase text-[#60758A]">
-                <th className="py-3 px-4">Thời gian</th>
-                <th className="py-3 px-4">Phòng & Cư dân</th>
-                <th className="py-3 px-4">Thiết bị</th>
-                <th className="py-3 px-4">Kết luận chẩn đoán</th>
-                <th className="py-3 px-4">Độ tin cậy</th>
-                <th className="py-3 px-4">Vật tư gợi ý</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E1E9E6]">
-              {logPage.items.map((log) => (
-                <tr key={log.id} className="transition-colors hover:bg-[#F4F8F6]/60">
-                  <td className="py-3 px-4 text-[#60758A] font-mono">{log.createdAt}</td>
-                  <td className="py-3 px-4">
-                    <span className="font-bold text-[#102A43]">Phòng {log.roomCode}</span>
-                    <div className="text-[10px] text-[#60758A]">{log.residentName}</div>
-                  </td>
-                  <td className="py-3 px-4 font-semibold text-[#102A43]">{log.equipmentType}</td>
-                  <td className="py-3 px-4 text-[#102A43] font-medium">{log.faultLabel}</td>
-                  <td className="py-3 px-4">
-                    <span className="rounded bg-[#DDF5EA] px-2 py-0.5 font-bold text-[#126B57]">
-                      {Math.round(log.confidence * 100)}%
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-[#60758A]">{log.spareParts.join(", ")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Huỷ</button>
+          <button type="button" onClick={() => void submit()} disabled={busy} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+            {busy ? "Đang gửi…" : open.length > 0 ? "Vẫn gửi yêu cầu mới" : "Gửi yêu cầu"}
+          </button>
         </div>
-        <Pagination state={logPage} unit="lượt chẩn đoán" />
       </div>
     </div>
   );

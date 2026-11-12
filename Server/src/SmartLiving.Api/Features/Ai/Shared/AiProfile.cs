@@ -7,6 +7,6 @@ public sealed class AiProfile : Profile
 {
     public AiProfile()
     {
-        CreateMap<AiDiagnosis, AiDiagnosisResponse>();
+        CreateMap<AiDiagnosis, AiDiagnosisResponse>().ConvertUsing(d => AiDiagnosisResponse.From(d));
     }
 }
