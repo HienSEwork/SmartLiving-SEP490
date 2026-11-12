@@ -260,37 +260,33 @@ function Utilities({ data }: { data: MyUtilities }) {
     <div className="space-y-6">
       <section className={card}>
         <h2 className="font-semibold text-slate-900">Chỉ số điện nước theo kỳ</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="py-2 pr-4">Kỳ</th>
-                <th className="py-2 pr-4">Loại</th>
-                <th className="py-2 pr-4 text-right">Số cũ</th>
-                <th className="py-2 pr-4 text-right">Số mới</th>
-                <th className="py-2 text-right">Tiêu thụ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 tabular-nums">
-              {readingPage.items.flatMap((period) =>
-                data.readings.filter((r) => r.periodMonth === period).map((r) => (
-                  <tr key={r.id}>
-                    <td className="py-2.5 pr-4 text-slate-700">{periodText(r.periodMonth)}</td>
-                    <td className="py-2.5 pr-4">
-                      <span className="inline-flex items-center gap-1.5 text-slate-900">
-                        {r.utilityType === "Water" ? <Droplets className="h-4 w-4 text-sky-600" aria-hidden="true" /> : <Zap className="h-4 w-4 text-amber-600" aria-hidden="true" />}
-                        {UTILITY_LABEL[r.utilityType] ?? r.utilityType}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-4 text-right text-slate-500">{r.previousIndex.toLocaleString("vi-VN")}</td>
-                    <td className="py-2.5 pr-4 text-right text-slate-900">{r.currentIndex.toLocaleString("vi-VN")}</td>
-                    <td className="py-2.5 text-right font-semibold text-slate-900">{r.consumption.toLocaleString("vi-VN")} {UTILITY_UNIT[r.utilityType] ?? ""}</td>
-                  </tr>
-                )),
-              )}
-            </tbody>
-          </table>
-        </div>
+        <ul className="mt-4 space-y-3">
+          {readingPage.items.map((period) => (
+            <li key={period} className="rounded-xl border border-slate-200 p-3">
+              <p className="font-semibold text-slate-900">{periodText(period)}</p>
+              <div className="mt-2 space-y-2">
+                {data.readings
+                  .filter((r) => r.periodMonth === period)
+                  .sort((a, b) => Number(a.utilityType === "Water") - Number(b.utilityType === "Water"))
+                  .map((r) => {
+                    const water = r.utilityType === "Water";
+                    return (
+                      <div key={r.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border-l-4 bg-slate-50/70 px-3 py-2 text-sm tabular-nums ${water ? "border-sky-400" : "border-amber-400"}`}>
+                        <span className="inline-flex w-24 items-center gap-1.5 font-medium text-slate-900">
+                          {water ? <Droplets className="h-4 w-4 text-sky-600" aria-hidden="true" /> : <Zap className="h-4 w-4 text-amber-600" aria-hidden="true" />}
+                          {UTILITY_LABEL[r.utilityType] ?? r.utilityType}
+                        </span>
+                        <span className="flex-1 text-slate-500">
+                          Số cũ {r.previousIndex.toLocaleString("vi-VN")} → số mới <span className="text-slate-900">{r.currentIndex.toLocaleString("vi-VN")}</span>
+                        </span>
+                        <span className="font-semibold text-slate-900">{r.consumption.toLocaleString("vi-VN")} {UTILITY_UNIT[r.utilityType] ?? ""}</span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </li>
+          ))}
+        </ul>
         <Pagination state={readingPage} unit="kỳ" className="mt-3" />
       </section>
 
