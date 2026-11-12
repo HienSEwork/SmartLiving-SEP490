@@ -5,16 +5,15 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Ai;
 
-/// <summary>FE-21 List diagnoses (owner: AnNCH).</summary>
 [ApiController]
 [Tags("Ai")]
 [Route("api/v1/ai/diagnoses")]
-[Authorize(Roles = AppRoles.Owner)]
+[Authorize(Roles = AppRoles.Owner + "," + AppRoles.Resident)]
 [Produces("application/json")]
 public sealed class ListDiagnosesEndpoint(ListDiagnosesHandler handler) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<AiDiagnosisResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(cancellationToken)));
+        Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), cancellationToken)));
 }

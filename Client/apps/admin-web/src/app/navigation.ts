@@ -93,7 +93,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/technicians", label: "Kỹ thuật viên", code: "FE-14", summary: "Danh sách, chuyên môn và lịch trống.", roles: OWNER, customPage: true },
       { to: "/my-maintenance", label: "Yêu cầu sửa chữa", code: "FE-10 / FE-13", summary: "Báo sự cố trong phòng và theo dõi tiến độ.", roles: RESIDENT, customPage: true },
       { to: "/my-tasks", label: "Công việc của tôi", code: "FE-12 / FE-14", summary: "Nhận, cập nhật và hoàn thành việc được giao.", roles: ["TECHNICIAN"], customPage: true },
-      { to: "/ai", label: "Trợ lý AI", code: "FE-21", summary: "Chẩn đoán sự cố và cảnh báo tiêu thụ bất thường.", roles: OWNER, customPage: true },
+      { to: "/ai", label: "Trợ lý AI", code: "FE-21", summary: "Chẩn đoán sự cố và cảnh báo tiêu thụ bất thường.", roles: ["OWNER", "RESIDENT"], customPage: true },
     ],
   },
   {

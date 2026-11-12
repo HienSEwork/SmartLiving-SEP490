@@ -24,6 +24,9 @@ services:
   ai-system:
     build:
       context: ../../AI_System
+    env_file:
+      - path: ../../AI_System/.env.local
+        required: false
     expose:
       - "8000"
 

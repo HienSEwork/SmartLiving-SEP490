@@ -68,6 +68,7 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
     if (item.referenceType === "MaintenanceRequest") return `/my-maintenance${request}`;
     if (item.referenceType === "Invoice") return "/my-utilities";          // FE-09: the resident's utility bills
     if (item.referenceType === "IdentityDocument") return "/profile";
+    if (item.referenceType === "AiAnomalyAlert") return "/ai?tab=anomalies";
     return item.referenceType === "MonthlyDue" ? `/payments${due}` : null;
   }
   if (role === "TECHNICIAN") return item.referenceType === "MaintenanceRequest" ? `/my-tasks${request}` : null;
@@ -81,6 +82,8 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
       return `/payments${due}`;
     case "Payment":
       return "/payments";
+    case "AiAnomalyAlert":
+      return "/ai?tab=anomalies";
     case "Invoice":
       return "/billing";
     case "Contract":
