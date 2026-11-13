@@ -29,5 +29,6 @@ public sealed class MaintenanceAssessmentConfiguration : IEntityTypeConfiguratio
         builder.HasOne<MaintenanceRequest>().WithMany().HasForeignKey(x => x.RequestId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.AssessedBy).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.SettledBy).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<MonthlyDue>().WithMany().HasForeignKey(x => x.MonthlyDueId).OnDelete(DeleteBehavior.Restrict);
     }
 }

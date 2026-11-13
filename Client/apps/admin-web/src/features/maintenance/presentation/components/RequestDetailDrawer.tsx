@@ -165,7 +165,7 @@ function DetailBody({ detail, quoteActions }: { detail: RequestDetail; quoteActi
               ...(detail.assessment.shareStatus !== "None"
                 ? [{
                     label: "Thu phần cư dân chịu",
-                    value: `${SHARE_STATUS_LABEL[detail.assessment.shareStatus]}${detail.assessment.settledAt ? ` lúc ${formatDateTime(detail.assessment.settledAt)}` : ""}${detail.assessment.settlementNote ? ` • ${detail.assessment.settlementNote}` : ""}`,
+                    value: `${SHARE_STATUS_LABEL[detail.assessment.shareStatus]}${detail.assessment.billedAt ? ` (cộng vào khoản thu lúc ${formatDateTime(detail.assessment.billedAt)})` : ""}${detail.assessment.settledAt ? ` • thu lúc ${formatDateTime(detail.assessment.settledAt)}` : ""}${detail.assessment.settlementNote ? ` • ${detail.assessment.settlementNote}` : ""}`,
                   }]
                 : []),
               { label: "Đánh giá lúc", value: formatDateTime(detail.assessment.assessedAt) },

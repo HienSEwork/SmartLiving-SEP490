@@ -128,13 +128,17 @@ export interface Assessment {
   shareStatus: ShareStatus;
   settledAt: string | null;
   settlementNote: string | null;
+  /** The monthly due (FE-23) the share was added to, and when. */
+  monthlyDueId: string | null;
+  billedAt: string | null;
 }
 
-export type ShareStatus = "None" | "Pending" | "Collected" | "Waived";
+export type ShareStatus = "None" | "Pending" | "Billed" | "Collected" | "Waived";
 
 export const SHARE_STATUS_LABEL: Record<ShareStatus, string> = {
   None: "Không có",
   Pending: "Chờ thu",
+  Billed: "Đã cộng vào khoản thu tháng",
   Collected: "Đã thu",
   Waived: "Đã miễn",
 };

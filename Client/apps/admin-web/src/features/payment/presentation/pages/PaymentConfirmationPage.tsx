@@ -652,7 +652,7 @@ function DueDrawer({
                   </p>
                 )
               )}
-              {due.otherAmount > 0 && <Line label="Khác" value={formatMoney(due.otherAmount)} />}
+              {due.otherAmount > 0 && <Line label="Phí sửa chữa (cư dân chịu)" value={formatMoney(due.otherAmount)} />}
               <div className="my-2 border-t border-slate-200" />
               <Line label="Tổng" value={formatMoney(due.totalAmount)} bold />
               <Line label="Đã thanh toán (đã xác nhận)" value={formatMoney(due.paidAmount)} />
@@ -1478,6 +1478,7 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
                           <span className="block">
                             {p.rentAmount !== null && <>Tiền phòng {formatMoney(p.rentAmount)}{p.rentDays < p.daysInPeriod ? ` (${p.rentDays}/${p.daysInPeriod} ngày)` : ""} + </>}
                             điện nước {p.invoiceNo ? `${formatMoney(p.utilityAmount)} (${p.invoiceNo})` : <span className="font-semibold text-amber-700">chưa có hóa đơn</span>}
+                            {p.otherAmount > 0 && <> + sửa chữa {formatMoney(p.otherAmount)}</>}
                             {" "}· hạn {formatDate(p.dueDate)}
                           </span>
                         )}

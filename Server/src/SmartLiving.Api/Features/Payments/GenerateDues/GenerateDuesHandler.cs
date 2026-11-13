@@ -6,7 +6,8 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Payments;
 
-public sealed class GenerateDuesHandler(IMonthlyDueRepository dueRepository, PaymentAccessService access)
+public sealed class GenerateDuesHandler(
+    IMonthlyDueRepository dueRepository, IMaintenanceChargeRepository charges, PaymentAccessService access)
 {
     /// <summary>
     /// How far back a period can be billed. A period is billed once it has started (usually the month just ended, at
@@ -20,6 +21,8 @@ public sealed class GenerateDuesHandler(IMonthlyDueRepository dueRepository, Pay
     /// is the contract's payment day of the following month, clamped to the month's last day.
     /// Running it again never bills twice: a contract with a due is skipped, except that a due created before its
     /// utility bill was issued, still unpaid or partly paid, gets the bill added so rent and utilities are paid together.
+    /// A new due also carries, as other charges, the repair costs the resident bears that are not billed yet (FE-13);
+    /// a due that already exists never gets them added, so the resident is never charged after being told the amount.
     /// </summary>
     /// <exception cref="BusinessException">
     /// MSG02 / MSG03 for a missing, malformed or out-of-range period; NOT_FOUND for another owner's Mini-House;
@@ -87,7 +90,9 @@ public sealed class GenerateDuesHandler(IMonthlyDueRepository dueRepository, Pay
             {
                 warnings.Add($"Phòng {c.RoomCode} ({c.MiniHouseName}): hạn thanh toán {plan.DueDate:dd/MM/yyyy} đã qua, khoản thu được ghi nhận là quá hạn.");
             }
-            var newDue = new MonthlyDue(Guid.NewGuid(), c.ContractId, plan.BillId, period, plan.Rent ?? 0, plan.Utility, 0, plan.DueDate, access.Now);
+            var dueId = Guid.NewGuid();
+            var repairs = await charges.BillPendingAsync(c.ContractId, dueId, access.Now, cancellationToken);
+            var newDue = new MonthlyDue(dueId, c.ContractId, plan.BillId, period, plan.Rent ?? 0, plan.Utility, repairs, plan.DueDate, access.Now);
             await dueRepository.AddAsync(newDue, cancellationToken);
             created.Add(newDue.Id);
         }
@@ -133,11 +138,24 @@ public sealed class GenerateDuesHandler(IMonthlyDueRepository dueRepository, Pay
             skipped, warnings);
     }
 
-    /// <summary>"tổng 4.095.000 đ (tiền thuê 3.500.000 đ + điện nước 595.000 đ)".</summary>
-    private static string Breakdown(MonthlyDueRow row) =>
-        row.UtilityAmount > 0
-            ? $"tổng {PaymentRules.Money(row.TotalAmount)} (tiền thuê {PaymentRules.Money(row.RentAmount)} + điện nước {PaymentRules.Money(row.UtilityAmount)})"
-            : PaymentRules.Money(row.TotalAmount);
+    /// <summary>"tổng 4.195.000 đ (tiền thuê 3.500.000 đ + điện nước 595.000 đ + sửa chữa 100.000 đ)".</summary>
+    private static string Breakdown(MonthlyDueRow row)
+    {
+        if (row.UtilityAmount <= 0 && row.OtherAmount <= 0)
+        {
+            return PaymentRules.Money(row.TotalAmount);
+        }
+        var parts = $"tiền thuê {PaymentRules.Money(row.RentAmount)}";
+        if (row.UtilityAmount > 0)
+        {
+            parts += $" + điện nước {PaymentRules.Money(row.UtilityAmount)}";
+        }
+        if (row.OtherAmount > 0)
+        {
+            parts += $" + sửa chữa {PaymentRules.Money(row.OtherAmount)}";
+        }
+        return $"tổng {PaymentRules.Money(row.TotalAmount)} ({parts})";
+    }
 
     private static SkippedDueResponse Skip(DueCandidateRow c, string reason) => new(c.ContractNo, c.RoomCode, c.MiniHouseName, reason);
 

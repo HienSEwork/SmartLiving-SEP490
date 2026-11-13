@@ -41,7 +41,7 @@ const FINISHED: RequestStatus[] = ["Completed", "Closed", "Cancelled"];
 const EMPTY_TAB: Record<CardTab, { title: string; hint: string }> = {
   pending: { title: "Không có yêu cầu nào chờ phân công", hint: "Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." },
   progress: { title: "Không có yêu cầu nào đang xử lý", hint: "Yêu cầu đã có kỹ thuật viên phụ trách sẽ ở đây." },
-  charges: { title: "Bạn không có khoản chi phí nào cần trả", hint: "Khi chủ nhà đánh giá bạn chịu một phần chi phí sửa chữa, khoản đó sẽ ở đây đến khi chủ nhà xác nhận đã thu." },
+  charges: { title: "Bạn không có khoản chi phí nào cần trả", hint: "Khi chủ nhà đánh giá bạn chịu một phần chi phí sửa chữa, khoản đó sẽ ở đây đến khi được cộng vào khoản thu tháng của bạn hoặc chủ nhà xác nhận đã thu." },
 };
 
 /** Resident screens of FE-10 (UC-45 … UC-49), "My Maintenance History" (UC-63) and the history of the occupied room (UC-62). */

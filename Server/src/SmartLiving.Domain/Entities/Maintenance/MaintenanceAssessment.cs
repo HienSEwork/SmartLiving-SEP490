@@ -8,17 +8,19 @@ public static class CostParty
 }
 
 /// <summary>
-/// Collection of the resident's part of the cost: None when the resident pays nothing, otherwise Pending until the owner
-/// records that it was collected or waives it. The owner collects it directly; it is not posted to the monthly dues (FE-23).
+/// Collection of the resident's part of the cost: None when the resident pays nothing, otherwise Pending until it is
+/// added to the resident's next monthly due (Billed, FE-23) or the owner records that it was collected or waives it.
+/// A billed share becomes Collected when that due is paid in full, and Pending again when the due is deleted.
 /// </summary>
 public static class ResidentShareStatus
 {
     public const string None = "None";
     public const string Pending = "Pending";
+    public const string Billed = "Billed";
     public const string Collected = "Collected";
     public const string Waived = "Waived";
 
-    public static readonly IReadOnlyList<string> All = [None, Pending, Collected, Waived];
+    public static readonly IReadOnlyList<string> All = [None, Pending, Billed, Collected, Waived];
 }
 
 /// <summary>
@@ -42,6 +44,9 @@ public sealed class MaintenanceAssessment
     public Guid? SettledBy { get; private set; }
     public DateTime? SettledAt { get; private set; }
     public string? SettlementNote { get; private set; }
+    /// <summary>The monthly due the share was added to (FE-23), while it is Billed or after that due was paid.</summary>
+    public Guid? MonthlyDueId { get; private set; }
+    public DateTime? BilledAt { get; private set; }
 
     private MaintenanceAssessment() { }
 
@@ -65,5 +70,38 @@ public sealed class MaintenanceAssessment
         }
         ShareStatus = collected ? ResidentShareStatus.Collected : ResidentShareStatus.Waived;
         SettlementNote = note; SettledBy = settledBy; SettledAt = now;
+    }
+
+    /// <summary>Adds the pending share to a new monthly due of the resident (FE-23).</summary>
+    public void Bill(Guid monthlyDueId, DateTime now)
+    {
+        if (!IsSharePending)
+        {
+            throw new InvalidOperationException($"The resident share cannot be billed while it is {ShareStatus}.");
+        }
+        ShareStatus = ResidentShareStatus.Billed;
+        MonthlyDueId = monthlyDueId; BilledAt = now;
+    }
+
+    /// <summary>The due it was billed on was deleted: the share is pending again and goes on the next due.</summary>
+    public void ReleaseBill()
+    {
+        if (ShareStatus != ResidentShareStatus.Billed)
+        {
+            throw new InvalidOperationException($"The resident share is not billed (it is {ShareStatus}).");
+        }
+        ShareStatus = ResidentShareStatus.Pending;
+        MonthlyDueId = null; BilledAt = null;
+    }
+
+    /// <summary>The due it was billed on is paid in full: the share is collected with it.</summary>
+    public void CollectWithDue(DateTime now)
+    {
+        if (ShareStatus != ResidentShareStatus.Billed)
+        {
+            throw new InvalidOperationException($"The resident share is not billed (it is {ShareStatus}).");
+        }
+        ShareStatus = ResidentShareStatus.Collected;
+        SettledAt = now;
     }
 }

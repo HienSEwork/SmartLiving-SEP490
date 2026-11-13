@@ -101,7 +101,8 @@ public sealed record GenerateDuesResponse(
 /// <summary>
 /// What generating the dues of a period will do for one contract (<see cref="Action"/>: Create, AddUtilities or Skip):
 /// rent of <see cref="RentDays"/> / <see cref="DaysInPeriod"/> days (null when the due already exists), the utility bill
-/// it charges, the total and the due date, with a note when something is worth checking.
+/// it charges, the total and the due date, with a note when something is worth checking. <see cref="OtherAmount"/> =
+/// repair costs the resident bears that the new due will carry (FE-13), included in <see cref="TotalAmount"/>.
 /// </summary>
 public sealed record DuePreviewResponse(
     string ContractNo,
@@ -116,7 +117,8 @@ public sealed record DuePreviewResponse(
     string? InvoiceNo,
     decimal TotalAmount,
     DateOnly DueDate,
-    string? Note);
+    string? Note,
+    decimal OtherAmount = 0);
 
 /// <summary>A contract that did not get a due, and why.</summary>
 public sealed record SkippedDueResponse(string ContractNo, string RoomCode, string MiniHouseName, string Reason);

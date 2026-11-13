@@ -202,7 +202,7 @@ function Bills({ dues }: { dues: MyDue[] }) {
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-4">
             <Info label="Tiền phòng" value={formatVnd(d.rentAmount)} />
             <Info label="Điện nước" value={formatVnd(d.utilityAmount)} />
-            <Info label="Khác" value={formatVnd(d.otherAmount)} />
+            <Info label="Phí sửa chữa" value={formatVnd(d.otherAmount)} />
             <Info label="Đã trả" value={formatVnd(d.paidAmount)} />
           </dl>
           <p className="mt-4 flex items-baseline justify-between border-t border-slate-100 pt-3 text-sm">

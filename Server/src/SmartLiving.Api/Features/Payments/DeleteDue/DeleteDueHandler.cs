@@ -5,7 +5,9 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Payments;
 
-public sealed class DeleteDueHandler(IMonthlyDueRepository dueRepository, IPaymentRepository paymentRepository, PaymentAccessService access)
+public sealed class DeleteDueHandler(
+    IMonthlyDueRepository dueRepository, IPaymentRepository paymentRepository, IMaintenanceChargeRepository charges,
+    PaymentAccessService access)
 {
     /// <summary>
     /// Removes a due created by mistake (wrong period, rent or bill) while no money is involved yet: no payment recorded,
@@ -37,6 +39,7 @@ public sealed class DeleteDueHandler(IMonthlyDueRepository dueRepository, IPayme
                 "Khoản thu đã có thanh toán hoặc báo thanh toán nên không xóa được. Hãy ghi nhận phần chênh lệch hoặc liên hệ cư dân.");
         }
         var due = await dueRepository.GetByIdAsync(id, cancellationToken) ?? throw BusinessException.NotFound("monthly due");
+        await charges.ReleaseAsync(id, cancellationToken);
         dueRepository.Remove(due);
         await access.AuditAsync(actor, PaymentAuditAction.DeleteDue, nameof(Domain.Entities.MonthlyDue), id,
             string.Create(CultureInfo.InvariantCulture, $"{row.RoomCode} {row.PeriodMonth}: {row.TotalAmount:0} VND removed. Reason: {reason}"),

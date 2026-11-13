@@ -52,6 +52,8 @@ export interface DuePreview {
   totalAmount: number;
   dueDate: string;
   note: string | null;
+  /** Repair costs the resident bears that the new due will carry (FE-13), included in totalAmount. */
+  otherAmount: number;
 }
 
 /** Same limits as DeleteDueHandler (and the reject reason). */
