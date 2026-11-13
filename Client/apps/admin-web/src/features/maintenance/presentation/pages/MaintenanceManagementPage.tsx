@@ -229,7 +229,7 @@ export function MaintenanceManagementPage() {
         ) : tab === "assess" ? (
           <p className="text-[11px] text-[#60758A]">Kỹ thuật viên đã báo hoàn thành. Bấm vào yêu cầu để đánh giá chi phí và đóng hồ sơ; việc xong sớm nhất ở trên cùng.</p>
         ) : tab === "charges" ? (
-          <p className="text-[11px] text-[#60758A]">Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Thu trực tiếp (tiền mặt hoặc chuyển khoản) rồi bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.</p>
+          <p className="text-[11px] text-[#60758A]">Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Khoản này tự cộng vào khoản thu tháng mới tiếp theo của cư dân. Nếu đã thu trực tiếp, bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.</p>
         ) : (
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs<RequestStatus | "ALL">

@@ -31,6 +31,7 @@ public sealed partial class PaymentAccessService(
     IMonthlyDueRepository dueRepository,
     IPaymentRepository paymentRepository,
     IPaymentAccountRepository accountRepository,
+    IMaintenanceChargeRepository charges,
     IAuditLogRepository auditLogRepository,
     IHttpContextAccessor httpContextAccessor,
     INotificationService notifications,
@@ -156,14 +157,22 @@ public sealed partial class PaymentAccessService(
                 l.Quantity, l.UnitPrice, l.Amount)).ToList());
     }
 
-    /// <summary>A due paid in full also settles the utility bill it charges (the resident's bill shows it as paid).</summary>
+    /// <summary>
+    /// A due paid in full also settles the utility bill it charges (the resident's bill shows it as paid) and the repair
+    /// costs billed on it (FE-13).
+    /// </summary>
     public async Task SettleInvoiceAsync(MonthlyDue due, CancellationToken cancellationToken)
     {
-        if (due.Status == MonthlyDueStatus.Paid && due.InvoiceId is { } invoiceId
-            && await dueRepository.FindInvoiceAsync(invoiceId, cancellationToken) is { } invoice)
+        if (due.Status != MonthlyDueStatus.Paid)
+        {
+            return;
+        }
+        if (due.InvoiceId is { } invoiceId && await dueRepository.FindInvoiceAsync(invoiceId, cancellationToken) is { } invoice)
         {
             invoice.MarkPaid(Now);
         }
+        // Repair costs billed on this due (FE-13) are collected with it.
+        await charges.CollectAsync(due.Id, Now, cancellationToken);
     }
 
     /// <summary>Adds an audit entry (BR-44) saved with the use case's own unit of work, so it commits with the change.</summary>

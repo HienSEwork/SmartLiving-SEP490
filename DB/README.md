@@ -63,6 +63,7 @@ Settings: `Database:ApplyMigrationsOnStartup` (default `true`), `Database:SeedDe
 | V22_Technician_Invitations | FE-14 (PhucNV) | `TechnicianInvitations`: one-time link (hash only, 7 days) an owner sends so a technician of their roster sets their own password; at most one pending invitation per technician |
 | V23_Maintenance_Resident_Share_Collection | FE-13 (PhucNV) | `MaintenanceAssessments.ShareStatus` (None / Pending / Collected / Waived), `SettledBy`, `SettledAt`, `SettlementNote`; timeline actions `ShareCollected` / `ShareWaived` |
 | V24_Ai_Diagnosis_Technician | FE-21 (AnNCH) | `AiDiagnoses.RequiresTechnician`: the AI marks a fault that needs a technician (fire, electrical, leak); FALSE on older diagnoses |
+| V25_Maintenance_Resident_Share_Billing | FE-13 × FE-23 (PhucNV) | `MaintenanceAssessments.MonthlyDueId` / `BilledAt`, share status `Billed`: the resident share goes on the next new monthly due and is collected with it |
 | V13_Login_Lockout | FE-01 (HienNN) | `Users.FailedLoginAttempts`, `Users.LockoutEndsAt`: temporary lockout after 5 wrong passwords (15 min) |
 | V14_Provider_Operating_Hours | FE-17 (VinhLT) | `ServiceProviders.OperatingHours` |
 | V15_Local_Service_Review | FE-18 (VinhLT) | `LocalServices.RejectReason` and listing-specific location for the review flow |

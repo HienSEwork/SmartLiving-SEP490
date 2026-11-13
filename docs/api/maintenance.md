@@ -86,7 +86,12 @@ Progress and completion photos are attached to their timeline entry.
   (`TECHNICIAN_DEACTIVATED`, `TECHNICIAN_REACTIVATED`, UC-69).
 - The resident cost share (BR-37) is collected by the owner directly: the assessment starts it as `Pending` (`shareStatus`), and
   the owner records `Collected` or `Waived` (with a reason). Both are on the timeline and in the audit log
-  (`MAINTENANCE_RESIDENT_SHARE_COLLECTED`, `MAINTENANCE_RESIDENT_SHARE_WAIVED`). It is not posted to the monthly dues (FE-23) yet.
+  (`MAINTENANCE_RESIDENT_SHARE_COLLECTED`, `MAINTENANCE_RESIDENT_SHARE_WAIVED`).
+- FE-23 link: a `Pending` share is added to the resident's next **new** monthly due of the contract for the same room as
+  `otherAmount` (shown in the due preview) and becomes `Billed` (`monthlyDueId`, `billedAt`); a due that already
+  exists never gets it. It becomes `Collected` when that due is paid in full and `Pending` again when the due is deleted.
+  A billed share cannot be settled by hand (`INVALID_STATUS`). Payments reaches it only through
+  `IMaintenanceChargeRepository` (Infrastructure), never the Maintenance feature.
 
 ## Errors
 

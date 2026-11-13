@@ -56,11 +56,13 @@ public sealed record MaintenanceEventResponse(
 
 /// <summary>
 /// UC-64 assessment; <see cref="MaterialCost"/> and <see cref="LaborCost"/> are null on records assessed before the breakdown existed.
-/// <see cref="ShareStatus"/>: None, Pending, Collected or Waived (collection of <see cref="ResidentShare"/>).
+/// <see cref="ShareStatus"/>: None, Pending, Billed, Collected or Waived (collection of <see cref="ResidentShare"/>);
+/// <see cref="MonthlyDueId"/> / <see cref="BilledAt"/> = the monthly due (FE-23) it was added to.
 /// </summary>
 public sealed record MaintenanceAssessmentResponse(
     Guid Id, string CostParty, decimal? MaterialCost, decimal? LaborCost, decimal TotalCost, decimal ResidentShare, string? Note,
-    Guid AssessedBy, DateTime AssessedAt, string ShareStatus, DateTime? SettledAt, string? SettlementNote);
+    Guid AssessedBy, DateTime AssessedAt, string ShareStatus, DateTime? SettledAt, string? SettlementNote,
+    Guid? MonthlyDueId, DateTime? BilledAt);
 
 /// <summary>Row of a technician's task list (UC-55) and of a technician's open assignments (UC-66).</summary>
 public sealed record MaintenanceTaskSummaryResponse(

@@ -89,14 +89,14 @@ public sealed class RecordAssessmentHandler(
             actor.UserId, cancellationToken);
         await workflow.SaveAsync(cancellationToken);
 
-        // CR12: notify only once the assessment is committed; a failure is only logged. The amount is not posted to
-        // the monthly dues (FE-23) automatically, so the message asks the resident to settle it with the owner.
+        // CR12: notify only once the assessment is committed; a failure is only logged. The share is added to the
+        // resident's next monthly due (FE-23) unless the owner collects or waives it first.
         if (residentShare > 0)
         {
             await workflow.DeliverAsync(entity.Id,
             [
                 new(scope.ResidentUserId, "Chi phí sửa chữa bạn chịu", string.Create(CultureInfo.InvariantCulture,
-                    $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Vui lòng thanh toán với chủ nhà.")),
+                    $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.")),
             ], cancellationToken);
         }
 
