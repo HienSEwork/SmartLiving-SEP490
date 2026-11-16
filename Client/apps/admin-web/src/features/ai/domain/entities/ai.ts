@@ -135,6 +135,15 @@ export const CLEAN_UP_OPTIONS = [
   { days: 0, label: "tất cả" },
 ] as const;
 
+export function monthOf(value: string): string {
+  const date = new Date(value.endsWith("Z") ? value : `${value}Z`);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function monthsOf(items: Diagnosis[]): string[] {
+  return [...new Set(items.map((d) => monthOf(d.createdAt)))].sort().reverse();
+}
+
 export function cleanUpTargets(items: Diagnosis[], days: number, now = Date.now()): Diagnosis[] {
   const limit = now - days * 24 * 60 * 60 * 1000;
   return items.filter((d) => !d.requestId && (days === 0 || new Date(d.createdAt.endsWith("Z") ? d.createdAt : `${d.createdAt}Z`).getTime() < limit));
@@ -160,6 +169,7 @@ export interface AnomalyAlert {
 export interface AnomalyFilter {
   utilityType: "" | "Electricity" | "Water";
   severity: "" | AlertSeverity;
+  status: "" | "Dismissed";
 }
 
 export const SEVERITY_LABELS: Record<AlertSeverity, string> = { High: "Cao", Medium: "Trung bình", Low: "Thấp" };

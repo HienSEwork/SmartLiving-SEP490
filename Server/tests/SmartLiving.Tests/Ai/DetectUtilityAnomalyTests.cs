@@ -13,6 +13,9 @@ public sealed class DetectUtilityAnomalyTests(AiApiFixture fx) : IClassFixture<A
 {
     private static readonly DateTime Since = DateTime.UtcNow.AddDays(-1);
 
+    private static string MonthsAgo(int months) =>
+        DateTime.UtcNow.AddMonths(-months).ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+
     private async Task<T> Db<T>(Func<SmartLivingDbContext, Task<T>> work)
     {
         await fx.Base.SeedAsync();
@@ -58,7 +61,7 @@ public sealed class DetectUtilityAnomalyTests(AiApiFixture fx) : IClassFixture<A
     public async Task AnUnusuallyHighReadingRaisesOneAlertAndNotifiesOwnerAndResident()
     {
         var ids = await Readings(MaintenanceApiFactory.RoomA101, UtilityType.Electricity,
-            ("2026-06", 150), ("2026-07", 140), ("2026-08", 150), ("2026-09", 330));
+            (MonthsAgo(3), 150), (MonthsAgo(2), 140), (MonthsAgo(1), 150), (MonthsAgo(0), 330));
 
         await Run();
         await Run();
@@ -73,6 +76,62 @@ public sealed class DetectUtilityAnomalyTests(AiApiFixture fx) : IClassFixture<A
         var notified = await Db(db => db.Notifications.AsNoTracking().Where(n => n.ReferenceId == alert.Id).Select(n => n.UserId).ToListAsync());
         Assert.Contains(DatabaseInitializer.DemoIds.Owner, notified);
         Assert.Contains(DatabaseInitializer.DemoIds.Resident, notified);
+    }
+
+    private async Task<Guid> Tenant(Guid roomId, DateOnly movedIn)
+    {
+        var email = await fx.Base.CreateUserAsync(UserRoles.Resident);
+        return await Db(async db =>
+        {
+            var user = await db.Users.AsNoTracking().SingleAsync(u => u.Email == email);
+            var resident = new Resident(Guid.NewGuid(), DatabaseInitializer.DemoIds.Owner, user.Id, "Tenant", Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                null, email, null, DateTime.UtcNow);
+            var stay = new Occupancy(Guid.NewGuid(), roomId, resident.Id, movedIn, false, DateTime.UtcNow);
+            stay.CheckIn(movedIn, DateTime.UtcNow);
+            db.Residents.Add(resident);
+            db.Occupancies.Add(stay);
+            await db.SaveChangesAsync();
+            return user.Id;
+        });
+    }
+
+    [Fact]
+    public async Task OnlyResidentsWhoLivedThereThatMonthAreNotified()
+    {
+        var room = await NewRoom("AN-NOTIFY");
+        var before = await Tenant(room, new DateOnly(2026, 1, 10));
+        var during = await Tenant(room, new DateOnly(2026, 9, 20));
+        var after = await Tenant(room, new DateOnly(2026, 10, 1));
+        await Readings(room, UtilityType.Water, ("2026-06", 10), ("2026-07", 11), ("2026-08", 10), ("2026-09", 30));
+
+        await Run();
+
+        var alert = Assert.Single(await AlertsOf(room));
+        var notified = await Db(db => db.Notifications.AsNoTracking().Where(n => n.ReferenceId == alert.Id).Select(n => n.UserId).ToListAsync());
+        Assert.Contains(DatabaseInitializer.DemoIds.Owner, notified);
+        Assert.Contains(before, notified);
+        Assert.Contains(during, notified);
+        Assert.DoesNotContain(after, notified);
+    }
+
+    [Fact]
+    public async Task ElectricityAndWaterAlertsOfTheSameMonthAreSentAsOneNotification()
+    {
+        var room = await NewRoom("AN-BOTH");
+        var tenant = await Tenant(room, new DateOnly(2026, 1, 10));
+        await Readings(room, UtilityType.Electricity, ("2026-06", 110), ("2026-07", 105), ("2026-08", 110), ("2026-09", 875));
+        await Readings(room, UtilityType.Water, ("2026-06", 6), ("2026-07", 5), ("2026-08", 6), ("2026-09", 18));
+
+        await Run();
+
+        Assert.Equal(2, (await AlertsOf(room)).Count);
+        var ids = (await AlertsOf(room)).Select(a => a.Id).ToList();
+        var sent = await Db(db => db.Notifications.AsNoTracking().Where(n => n.ReferenceId != null && ids.Contains(n.ReferenceId.Value)).ToListAsync());
+        var mine = Assert.Single(sent, n => n.UserId == tenant);
+        Assert.Single(sent, n => n.UserId == DatabaseInitializer.DemoIds.Owner);
+        Assert.Contains("điện, nước", mine.Title, StringComparison.Ordinal);
+        Assert.Contains("875 kWh", mine.Content, StringComparison.Ordinal);
+        Assert.Contains("18 m³", mine.Content, StringComparison.Ordinal);
     }
 
     [Fact]

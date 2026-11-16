@@ -87,10 +87,13 @@ export const aiApi = {
   cleanUp: async (authFetch: AuthFetch, olderThanDays: number) =>
     (await call<{ deletedCount: number }>(authFetch, `ai/diagnoses?olderThanDays=${olderThanDays}`, { method: "DELETE" })).data,
 
+  dismiss: (authFetch: AuthFetch, id: string) => call<null>(authFetch, `ai/anomalies/${id}`, { method: "DELETE" }),
+
   anomalies: async (authFetch: AuthFetch, filter: AnomalyFilter) => {
     const query = new URLSearchParams();
     if (filter.utilityType) query.set("utilityType", filter.utilityType);
     if (filter.severity) query.set("severity", filter.severity);
+    if (filter.status) query.set("status", filter.status);
     const suffix = query.toString() ? `?${query}` : "";
     return (await call<AnomalyAlert[]>(authFetch, `ai/anomalies${suffix}`)).data;
   },

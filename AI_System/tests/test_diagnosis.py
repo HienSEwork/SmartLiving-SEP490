@@ -9,7 +9,7 @@ from PIL import Image
 
 from app.infrastructure import gemini
 from app.main import app
-from app.ml.diagnosis import CALL_STEP, OBSERVED, SAFETY_STEP, from_model
+from app.ml.diagnosis import CALL_STEP, EQUIPMENT, OBSERVED, SAFETY_STEP, from_model
 
 client = TestClient(app)
 
@@ -96,6 +96,25 @@ def test_gemini_result_is_returned_with_what_it_observed(fake) -> None:
     assert parts[0]["inlineData"]["mimeType"] == "image/jpeg"
     assert "mất mạng" in parts[1]["text"]
     assert sent["body"]["generationConfig"]["responseMimeType"] == "application/json"
+
+
+def test_the_equipment_is_recognised_from_the_photo_not_from_the_resident_choice(fake) -> None:
+    g = fake({**LOS, "issue_type": "POSSIBLE_WATER_LEAK", "equipment": "plumbing"})
+
+    body = post(description="Máy lạnh / điều hoà").json()
+
+    assert body["equipment"] == "PLUMBING"
+    sent = g.calls[0]["body"]
+    assert sent["generationConfig"]["responseSchema"]["properties"]["equipment"]["enum"] == EQUIPMENT
+    assert "equipment" in sent["generationConfig"]["responseSchema"]["required"]
+    assert "có thể chọn sai" in sent["contents"][0]["parts"][1]["text"]
+
+
+@pytest.mark.parametrize("equipment", [None, "", "SPACESHIP"])
+def test_an_unknown_equipment_is_left_empty(fake, equipment) -> None:
+    fake({**LOS, "equipment": equipment})
+
+    assert post().json()["equipment"] is None
 
 
 def test_the_photo_is_shrunk_and_re_encoded_before_it_leaves_the_server(fake) -> None:

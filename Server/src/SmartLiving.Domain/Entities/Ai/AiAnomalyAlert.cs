@@ -38,4 +38,11 @@ public sealed class AiAnomalyAlert
         Id = id; RoomId = roomId; MeterReadingId = meterReadingId; UtilityType = utilityType; BaselineValue = baselineValue;
         CurrentValue = currentValue; DeviationPercent = deviationPercent; Severity = severity; CreatedAt = now;
     }
+
+    public void Dismiss(Guid by, DateTime now)
+    {
+        Status = AlertStatus.Dismissed;
+        AcknowledgedBy = by;
+        AcknowledgedAt = now;
+    }
 }

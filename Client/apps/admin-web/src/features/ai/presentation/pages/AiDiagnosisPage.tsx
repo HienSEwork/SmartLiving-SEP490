@@ -18,6 +18,9 @@ import {
   escalateDraft,
   faultText,
   MSG01,
+  monthOf,
+  monthsOf,
+  periodText,
   validateDiagnose,
   validateEscalate,
   type Diagnosis,
@@ -159,10 +162,12 @@ export function AiDiagnosisPage() {
         <div className="grid gap-6 lg:grid-cols-5">
           <DiagnoseForm
             className="lg:col-span-2"
-            onDone={(d, text, message) => {
+            onDone={(d, text, message, chosen) => {
               update(d);
               setNote(text);
-              setNotice({ kind: d.fallback ? "error" : "success", text: message ?? "Đã chẩn đoán xong." });
+              const other = chosen && d.equipmentType && chosen !== d.equipmentType
+                ? ` Bạn chọn "${chosen}" nhưng ảnh là "${d.equipmentType}", kết quả theo thiết bị trong ảnh.` : "";
+              setNotice({ kind: d.fallback ? "error" : "success", text: (message ?? "Đã chẩn đoán xong.") + other });
             }}
             onError={(text) => setNotice({ kind: "error", text })}
           />
@@ -222,11 +227,11 @@ export function AiDiagnosisPage() {
 
 function DiagnoseForm({ className, onDone, onError }: {
   className: string;
-  onDone: (d: Diagnosis, note: string, message: string | null) => void;
+  onDone: (d: Diagnosis, note: string, message: string | null, chosen: string) => void;
   onError: (text: string) => void;
 }) {
   const { authFetch } = useAuth();
-  const empty: DiagnoseInput = { equipment: EQUIPMENT[0].value, description: "", image: null };
+  const empty: DiagnoseInput = { equipment: "", description: "", image: null };
   const [form, setForm] = useState<DiagnoseInput>(empty);
   const [errors, setErrors] = useState<DiagnoseErrors>({});
   const [busy, setBusy] = useState(false);
@@ -250,7 +255,7 @@ function DiagnoseForm({ className, onDone, onError }: {
     setBusy(true);
     try {
       const { data, message } = await aiApi.diagnose(authFetch, form);
-      onDone(data, form.description, message);
+      onDone(data, form.description, message, form.equipment);
       setForm(empty);
       setFileKey((k) => k + 1);
     } catch (e) {
@@ -266,10 +271,12 @@ function DiagnoseForm({ className, onDone, onError }: {
     <form onSubmit={submit} noValidate className={`${card} space-y-4 ${className}`}>
       <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Camera className="h-4 w-4 text-blue-600" aria-hidden="true" /> Gửi ảnh thiết bị</h2>
       <label className="block text-sm">
-        <span className="mb-1 block font-semibold text-slate-700">Thiết bị</span>
+        <span className="mb-1 block font-semibold text-slate-700">Thiết bị (không bắt buộc)</span>
         <select value={form.equipment} onChange={(e) => edit("equipment", e.target.value)} className={field}>
+          <option value="">Tự nhận diện từ ảnh</option>
           {EQUIPMENT.map((x) => <option key={x.value} value={x.value}>{x.value}</option>)}
         </select>
+        <span className="mt-1 block text-xs text-slate-400">AI nhận diện thiết bị từ ảnh; nếu khác với loại bạn chọn, kết quả theo ảnh.</span>
       </label>
       <div className="text-sm">
         <span className="mb-1 block font-semibold text-slate-700">Ảnh thiết bị *</span>
@@ -355,18 +362,33 @@ function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId, o
   onDelete?: (d: Diagnosis) => void;
   onCleanUp?: () => void;
 }) {
-  const page = usePagination(items ?? [], 10);
+  const [month, setMonth] = useState("");
+  const months = useMemo(() => monthsOf(items ?? []), [items]);
+  useEffect(() => {
+    if (month && !months.includes(month)) setMonth("");
+  }, [month, months]);
+  const shown = useMemo(() => (items ?? []).filter((d) => !month || monthOf(d.createdAt) === month), [items, month]);
+  const page = usePagination(shown, 10);
   const canClean = !!onCleanUp && (items ?? []).some((d) => !d.requestId);
   return (
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold text-slate-900"><ClipboardList className="h-4 w-4 text-blue-600" aria-hidden="true" /> {showRoom ? "Lịch sử chẩn đoán" : "Các lần chẩn đoán của tôi"}</h2>
-        {canClean && (
-          <button type="button" onClick={onCleanUp}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700">
-            <Trash2 className="h-4 w-4" aria-hidden="true" /> Dọn chẩn đoán cũ
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {months.length > 0 && (
+            <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Lọc theo tháng"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600">
+              <option value="">Tất cả tháng</option>
+              {months.map((m) => <option key={m} value={m}>Tháng {periodText(m)}</option>)}
+            </select>
+          )}
+          {canClean && (
+            <button type="button" onClick={onCleanUp}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700">
+              <Trash2 className="h-4 w-4" aria-hidden="true" /> Dọn chẩn đoán cũ
+            </button>
+          )}
+        </div>
       </div>
       {error ? (
         <div role="alert" className="mt-3 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -375,7 +397,7 @@ function History({ items, rooms, showRoom, error, onRetry, onOpen, selectedId, o
         </div>
       ) : items === null ? (
         <div className="mt-3 space-y-2">{[1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
-      ) : items.length === 0 ? (
+      ) : shown.length === 0 ? (
         <p className="mt-3 text-sm text-slate-500">{MSG01}</p>
       ) : (
         <>

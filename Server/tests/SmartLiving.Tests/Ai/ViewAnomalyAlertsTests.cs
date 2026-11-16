@@ -105,6 +105,32 @@ public sealed class ViewAnomalyAlertsTests(AiApiFixture fx) : IClassFixture<AiAp
         Assert.Equal("severity", error.GetProperty("field").GetString());
     }
 
+    private async Task<HttpResponseMessage> Dismiss(string email, Guid id)
+    {
+        await fx.Base.SeedAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/ai/anomalies/{id}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await fx.Base.TokenAsync(_client, email));
+        return await _client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task OnlyTheOwnerHidesAnAlertAndItStaysInTheHistory()
+    {
+        var id = await Alert(MaintenanceApiFactory.RoomA101, UtilityType.Water, ThisMonth, AlertSeverity.High);
+
+        var resident = await Dismiss(MaintenanceApiFactory.ResidentEmail, id);
+        var otherOwner = await Dismiss(MaintenanceApiFactory.OtherOwnerEmail, id);
+        var owner = await Dismiss(MaintenanceApiFactory.OwnerEmail, id);
+
+        Assert.Equal(HttpStatusCode.Forbidden, resident.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, otherOwner.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, owner.StatusCode);
+        Assert.DoesNotContain(id, Ids(await List(MaintenanceApiFactory.OwnerEmail)));
+        Assert.DoesNotContain(id, Ids(await List(MaintenanceApiFactory.ResidentEmail)));
+        Assert.Contains(id, Ids(await List(MaintenanceApiFactory.OwnerEmail, "?status=Dismissed")));
+        Assert.Equal(HttpStatusCode.NotFound, (await Dismiss(MaintenanceApiFactory.OwnerEmail, Guid.NewGuid())).StatusCode);
+    }
+
     [Fact]
     public async Task OnlyOwnersAndResidentsCanViewAlerts()
     {

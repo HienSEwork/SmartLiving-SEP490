@@ -2,7 +2,8 @@ using System.Net.Http.Json;
 
 namespace SmartLiving.Infrastructure.Ai;
 
-public sealed record AiDiagnosisResult(string FaultLabel, double Confidence, IReadOnlyList<string> Guidance, bool RequiresTechnician);
+public sealed record AiDiagnosisResult(string FaultLabel, double Confidence, IReadOnlyList<string> Guidance, bool RequiresTechnician,
+    string? Equipment = null);
 
 public sealed record AiAnomalyResult(bool IsAnomaly, string? Severity, decimal Baseline, decimal DeviationPercent, string Message);
 
@@ -28,8 +29,8 @@ public sealed class AiDiagnosisHttpClient(HttpClient http) : IAiDiagnosisClient
         using var response = await http.PostAsync(new Uri("/api/v1/diagnosis", UriKind.Relative), content, cancellationToken);
         response.EnsureSuccessStatusCode();
         var payload = await response.Content.ReadFromJsonAsync<DiagnosisPayload>(cancellationToken)
-                      ?? new DiagnosisPayload("UNKNOWN", 0, Array.Empty<string>(), false);
-        return new AiDiagnosisResult(payload.issue_type, payload.confidence, payload.guidance, payload.requires_technician);
+                      ?? new DiagnosisPayload("UNKNOWN", 0, Array.Empty<string>(), false, null);
+        return new AiDiagnosisResult(payload.issue_type, payload.confidence, payload.guidance, payload.requires_technician, payload.equipment);
     }
 
     public async Task<AiAnomalyResult> DetectAnomalyAsync(string utilityType, IReadOnlyList<decimal> readings, CancellationToken cancellationToken)
@@ -43,7 +44,8 @@ public sealed class AiDiagnosisHttpClient(HttpClient http) : IAiDiagnosisClient
     }
 
 #pragma warning disable IDE1006, CA1707 // property names mirror the AI System's snake_case JSON
-    private sealed record DiagnosisPayload(string issue_type, double confidence, IReadOnlyList<string> guidance, bool requires_technician);
+    private sealed record DiagnosisPayload(string issue_type, double confidence, IReadOnlyList<string> guidance, bool requires_technician,
+        string? equipment);
     private sealed record AnomalyPayload(bool is_anomaly, string? severity, decimal baseline_median, decimal deviation_percent, string message);
 #pragma warning restore IDE1006, CA1707
 }

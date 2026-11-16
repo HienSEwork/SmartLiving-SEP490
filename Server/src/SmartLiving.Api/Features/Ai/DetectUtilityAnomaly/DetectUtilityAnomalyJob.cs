@@ -3,9 +3,9 @@ namespace SmartLiving.Api.Features.Ai;
 public sealed partial class DetectUtilityAnomalyJob(IServiceScopeFactory scopes, IHostEnvironment environment, TimeProvider clock,
     ILogger<DetectUtilityAnomalyJob> logger) : BackgroundService
 {
-    public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan FirstLookBack = TimeSpan.FromDays(45);
-    private static readonly TimeSpan FirstRun = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan FirstRun = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan Overlap = TimeSpan.FromMinutes(10);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

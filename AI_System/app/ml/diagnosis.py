@@ -5,6 +5,7 @@ LABELS = [
     "FRIDGE_NOT_COOLING", "WASHER_FAULT", "LIGHT_FAULT", "FIBER_SIGNAL_LOSS", "NETWORK_DOWN", "CLOGGED_DRAIN",
     "LOW_WATER_PRESSURE", "POSSIBLE_WATER_LEAK", "DOOR_LOCK_FAULT", "UNUSUAL_NOISE",
 ]
+EQUIPMENT = ["AIR_CONDITIONER", "WATER_HEATER", "FRIDGE_WASHER", "ELECTRICAL", "PLUMBING", "NETWORK", "OTHER"]
 SEVERITIES = {"LOW", "MEDIUM", "HIGH"}
 SAFETY_STEP = "Nếu thấy khói, mùi khét hoặc tia lửa: ngắt cầu dao tổng, tránh xa thiết bị và báo ngay cho chủ nhà."
 CALL_STEP = "Tạo yêu cầu sửa chữa để kỹ thuật viên kiểm tra nếu sự cố vẫn còn."
@@ -43,8 +44,10 @@ def from_model(raw: dict | None) -> dict | None:
     if observation:
         steps.insert(0, OBSERVED + observation)
     unknown = label == "UNKNOWN"
+    equipment = str(raw.get("equipment") or "").upper()
     return {
         "issue_type": label,
+        "equipment": equipment if equipment in EQUIPMENT else None,
         "confidence": round(min(confidence, 0.5) if unknown else confidence, 2),
         "severity": severity,
         "guidance": steps,

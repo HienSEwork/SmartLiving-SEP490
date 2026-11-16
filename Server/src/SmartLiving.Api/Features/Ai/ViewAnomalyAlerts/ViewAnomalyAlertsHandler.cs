@@ -37,7 +37,7 @@ public sealed class ViewAnomalyAlertsHandler(IAiAnomalyAlertRepository alerts)
                 .Where(r => string.CompareOrdinal(r.PeriodMonth, since[r.RoomId]) >= 0);
         }
         return rows
-            .Where(r => (type is null || r.UtilityType == type) && (severity is null || r.Severity == severity) && (status is null || r.Status == status))
+            .Where(r => (type is null || r.UtilityType == type) && (severity is null || r.Severity == severity) && (status is null ? r.Status != AlertStatus.Dismissed : r.Status == status))
             .Select(AiAnomalyAlertResponse.From)
             .ToList();
     }
