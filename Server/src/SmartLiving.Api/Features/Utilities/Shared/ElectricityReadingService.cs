@@ -60,21 +60,24 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
     }
 
     public Task<MeterReadingResponse> SaveAsync(ElectricityReadingRequest request, Guid owner, Guid? id, CancellationToken ct) =>
-        WriteAsync(() => SaveCoreAsync(request, owner, id, ct), ct);
+        SaveAsync(UtilityType.Electricity, request, owner, id, ct);
 
-    private async Task<MeterReadingResponse> SaveCoreAsync(ElectricityReadingRequest request, Guid owner, Guid? id, CancellationToken ct)
+    public Task<MeterReadingResponse> SaveAsync(string type, ElectricityReadingRequest request, Guid owner, Guid? id, CancellationToken ct) =>
+        WriteAsync(() => SaveCoreAsync(type, request, owner, id, ct), ct);
+
+    private async Task<MeterReadingResponse> SaveCoreAsync(string type, ElectricityReadingRequest request, Guid owner, Guid? id, CancellationToken ct)
     {
         Period(request.PeriodMonth);
         Validate(request);
         var room = await RoomAsync(request.RoomId, owner, ct);
         if (room.Status == RoomStatus.Inactive) throw Conflict("Phòng đã ngừng hoạt động.");
         var existing = id.HasValue ? await GetAsync(id.Value, owner, ct) : null;
-        if (existing is not null && (existing.UtilityType != UtilityType.Electricity || existing.RoomId != request.RoomId
+        if (existing is not null && (existing.UtilityType != type || existing.RoomId != request.RoomId
             || existing.PeriodMonth != request.PeriodMonth)) throw Invalid("Không thể đổi phòng, kỳ hoặc loại tiện ích của bản ghi.");
         if (existing?.IsBilled == true) throw Conflict("Không thể sửa chỉ số đã lập hóa đơn. Vui lòng kiểm tra hóa đơn trước khi điều chỉnh.");
         var kind = existing?.ReadingKind ?? ReadingKind.Periodic;
-        await CheckChainAsync(request, kind, id, ct);
-        var entity = existing ?? new MeterReading(Guid.NewGuid(), request.RoomId, UtilityType.Electricity, request.PeriodMonth,
+        await CheckChainAsync(type, request, kind, id, ct);
+        var entity = existing ?? new MeterReading(Guid.NewGuid(), request.RoomId, type, request.PeriodMonth,
             kind, request.PreviousIndex, request.CurrentIndex, owner, clock.GetUtcNow().UtcDateTime);
         entity.Correct(request.PreviousIndex, request.CurrentIndex, request.PhotoUrl, request.Note?.Trim());
         if (existing is null) await readings.AddAsync(entity, ct);
@@ -82,9 +85,9 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
         return Response(entity);
     }
 
-    private async Task CheckChainAsync(ElectricityReadingRequest request, string kind, Guid? id, CancellationToken ct)
+    private async Task CheckChainAsync(string type, ElectricityReadingRequest request, string kind, Guid? id, CancellationToken ct)
     {
-        var history = await readings.FindAsync(r => r.RoomId == request.RoomId && r.UtilityType == UtilityType.Electricity && r.Id != id, ct);
+        var history = await readings.FindAsync(r => r.RoomId == request.RoomId && r.UtilityType == type && r.Id != id, ct);
         if (history.Any(r => r.PeriodMonth == request.PeriodMonth && r.ReadingKind == kind)) throw Conflict("Phòng đã có chỉ số loại này trong kỳ.");
         if (kind == ReadingKind.Starting && request.PreviousIndex != request.CurrentIndex) throw Invalid("Chỉ số bắt đầu phải có số cũ bằng số mới.");
         // A starting index is a handover baseline, not consumption charged to the new occupant.
@@ -112,9 +115,12 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
     }
 
     public Task<IReadOnlyList<MeterReadingResponse>> TransferAsync(TransferElectricityRequest request, Guid owner, CancellationToken ct) =>
-        WriteAsync(() => TransferCoreAsync(request, owner, ct), ct);
+        TransferAsync(UtilityType.Electricity, request, owner, ct);
 
-    private async Task<IReadOnlyList<MeterReadingResponse>> TransferCoreAsync(TransferElectricityRequest request, Guid owner, CancellationToken ct)
+    public Task<IReadOnlyList<MeterReadingResponse>> TransferAsync(string type, TransferElectricityRequest request, Guid owner, CancellationToken ct) =>
+        WriteAsync(() => TransferCoreAsync(type, request, owner, ct), ct);
+
+    private async Task<IReadOnlyList<MeterReadingResponse>> TransferCoreAsync(string type, TransferElectricityRequest request, Guid owner, CancellationToken ct)
     {
         var destination = await occupancies.GetByIdAsync(request.DestinationOccupancyId, ct) ?? throw BusinessException.NotFound("occupancy");
         await RoomAsync(destination.RoomId, owner, ct);
@@ -128,12 +134,12 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
         var closing = new ElectricityReadingRequest(source.RoomId, period, request.SourcePreviousIndex, request.SourceClosingIndex, Note: request.Note);
         var starting = new ElectricityReadingRequest(destination.RoomId, period, request.DestinationStartingIndex, request.DestinationStartingIndex, Note: request.Note);
         Validate(closing); Validate(starting);
-        await CheckChainAsync(closing, ReadingKind.Closing, null, ct);
-        await CheckChainAsync(starting, ReadingKind.Starting, null, ct);
+        await CheckChainAsync(type, closing, ReadingKind.Closing, null, ct);
+        await CheckChainAsync(type, starting, ReadingKind.Starting, null, ct);
         var result = new List<MeterReading>();
         foreach (var (input, kind) in new[] { (closing, ReadingKind.Closing), (starting, ReadingKind.Starting) })
         {
-            var entity = new MeterReading(Guid.NewGuid(), input.RoomId, UtilityType.Electricity, period, kind,
+            var entity = new MeterReading(Guid.NewGuid(), input.RoomId, type, period, kind,
                 input.PreviousIndex, input.CurrentIndex, owner, clock.GetUtcNow().UtcDateTime);
             entity.Correct(input.PreviousIndex, input.CurrentIndex, null, input.Note?.Trim());
             await readings.AddAsync(entity, ct);

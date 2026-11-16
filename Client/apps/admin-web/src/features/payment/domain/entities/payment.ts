@@ -285,15 +285,19 @@ export function formatPeriod(period: string): string {
   return month && year ? `${month}/${year}` : period;
 }
 
+function utc(value: string): Date {
+  return new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(value) ? value : `${value}Z`);
+}
+
 export function formatDate(value: string | null): string {
   if (!value) return "—";
-  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  const date = value.length === 10 ? new Date(`${value}T00:00:00`) : utc(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("vi-VN");
 }
 
 export function formatDateTime(value: string | null): string {
   if (!value) return "—";
-  const date = new Date(value);
+  const date = utc(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 }
 

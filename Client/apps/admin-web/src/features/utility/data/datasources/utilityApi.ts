@@ -1,6 +1,7 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { ElectricityInput, MeterReadingItem, ReadingHouse, ReadingRoom, TransferInput, TransferStay } from "../../domain/entities/utility";
+import type { ElectricityInput, MeterReadingItem, ReadingHouse, ReadingRoom, TransferInput, TransferStay, UtilityKind } from "../../domain/entities/utility";
 type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
+const segment = (type: UtilityKind) => (type === "Water" ? "water" : "electricity");
 export function createUtilityApi(authFetch: AuthFetch) {
   async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
     let response: Response;
@@ -28,8 +29,9 @@ export function createUtilityApi(authFetch: AuthFetch) {
     houses: () => call<ReadingHouse[]>("rooms/houses"),
     rooms: () => call<ReadingRoom[]>("rooms"),
     transfers: () => call<TransferStay[]>("occupancies"),
-    record: (body: ElectricityInput) => call<MeterReadingItem>("utility/readings/electricity", "POST", body),
-    update: (id: string, body: ElectricityInput) => call<MeterReadingItem>(`utility/readings/electricity/${encodeURIComponent(id)}`, "PUT", body),
-    transfer: (body: TransferInput) => call<MeterReadingItem[]>("utility/readings/electricity/transfers", "POST", body),
+    record: (body: ElectricityInput, type: UtilityKind = "Electricity") => call<MeterReadingItem>(`utility/readings/${segment(type)}`, "POST", body),
+    update: (id: string, body: ElectricityInput, type: UtilityKind = "Electricity") =>
+      call<MeterReadingItem>(`utility/readings/${segment(type)}/${encodeURIComponent(id)}`, "PUT", body),
+    transfer: (body: TransferInput, type: UtilityKind = "Electricity") => call<MeterReadingItem[]>(`utility/readings/${segment(type)}/transfers`, "POST", body),
   };
 }

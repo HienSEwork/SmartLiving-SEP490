@@ -1,6 +1,11 @@
 export type ReadingKind = "Periodic" | "Starting" | "Closing";
+export type UtilityKind = "Electricity" | "Water";
+export const UTILITY_TEXT: Record<UtilityKind, { name: string; unit: string; meter: string }> = {
+  Electricity: { name: "điện", unit: "kWh", meter: "công tơ điện" },
+  Water: { name: "nước", unit: "m³", meter: "đồng hồ nước" },
+};
 export interface MeterReadingItem {
-  id: string; roomId: string; utilityType: "Electricity" | "Water"; periodMonth: string;
+  id: string; roomId: string; utilityType: UtilityKind; periodMonth: string;
   readingKind: ReadingKind; previousIndex: number; currentIndex: number; consumption: number;
   isBilled: boolean; recordedAt: string; photoUrl?: string | null; note?: string | null;
 }
