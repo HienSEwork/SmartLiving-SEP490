@@ -26,6 +26,8 @@ public sealed class ReviewLocalServiceHandler(
         var provider = await providerRepository.GetByIdAsync(entity.ProviderId, cancellationToken)
             ?? throw BusinessException.NotFound("service provider");
         if (provider.Status == ProviderStatus.Suspended) throw LocalServiceRules.Conflict("Hồ sơ nhà cung cấp đã ngừng hoạt động.");
+        if (request.Approved && provider.Status != ProviderStatus.Approved)
+            throw LocalServiceRules.Conflict("Hồ sơ doanh nghiệp phải được duyệt trước khi duyệt dịch vụ.");
         // The decision goes to the provider's account, which must still hold the Provider role.
         var owner = await users.GetByIdAsync(provider.UserId, cancellationToken);
         if (owner is null || owner.Role != UserRoles.Provider) throw BusinessException.NotFound("provider account");

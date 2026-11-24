@@ -92,7 +92,7 @@ export function LocalServiceManagementPage() {
     const numbers = { priceFrom: number(form.priceFrom), priceTo: number(form.priceTo) };
     if (Object.values(numbers).some(value => value !== null && !Number.isFinite(value))) { setError("Giá phải là số hợp lệ."); return; }
     let location;
-    try { location = serviceLocationPayload({ address: locationLabel, latitude: form.latitude, longitude: form.longitude }, useStation); }
+    try { location = serviceLocationPayload({ address: locationLabel, latitude: form.latitude, longitude: form.longitude }, useStation, stationPoint); }
     catch (e) { if (e instanceof LocalServiceError) { setError(e.message); setField(e.field); } return; }
     const data = { ...form, ...numbers, ...location, description: form.description.trim() || null, priceNote: form.priceNote.trim() || null,
       openingHours: form.openingHours.trim() || null, imageUrl: form.imageUrl.trim() || null };
@@ -133,7 +133,7 @@ export function LocalServiceManagementPage() {
         <p className="mt-2 text-sm text-slate-500">Chỉ dịch vụ đã duyệt, thuộc trạm đã duyệt và danh mục đang hoạt động mới hiển thị với cư dân. Sửa nội dung dịch vụ đã duyệt sẽ ẩn dịch vụ để xét duyệt lại.</p>
         {!profile ? <p className="mt-2 text-sm">Bạn cần <Link to="/provider-profile" className="font-semibold text-blue-700 hover:underline">tạo hồ sơ trạm dịch vụ</Link> trước.</p>
           : suspended ? <p className="mt-2 text-sm text-rose-700">Trạm đã ngừng hoạt động. Bạn có thể xem lịch sử và ẩn dịch vụ đang công khai.</p>
-          : profile.status !== "Approved" && <p className="mt-2 text-sm text-amber-700">Hồ sơ trạm chưa được duyệt; bạn có thể chuẩn bị dịch vụ nhưng chưa thể công khai.</p>}
+          : profile.status !== "Approved" && <p className="mt-2 text-sm text-amber-700">Hồ sơ trạm chưa được duyệt; bạn có thể soạn bản nháp nhưng chưa thể gửi duyệt hay công khai dịch vụ.</p>}
       </section>}
       <section className="grid grid-cols-3 gap-3" aria-label="Thống kê dịch vụ">{[["Tổng dịch vụ", list.length], ["Chờ duyệt", list.filter(s => s.publishStatus === "Pending").length], ["Đang công khai", list.filter(s => s.publishStatus === "Published").length]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1.5 text-xl font-bold text-slate-900">{count} dịch vụ</p></div>)}</section>
       <section className={card}>
@@ -153,11 +153,11 @@ export function LocalServiceManagementPage() {
             <div className="mt-3 flex flex-wrap gap-2">
               {!admin && <>
                 <button className={button} disabled={busy || !canEdit || editing || service.publishStatus === "Pending"} onClick={() => startEdit(service)}>Chỉnh sửa</button>
-                {(service.publishStatus === "Draft" || service.publishStatus === "Rejected") && <button className={primary} disabled={busy || !canEdit || editing} onClick={() => setConfirmation({ text: `Gửi duyệt dịch vụ ${service.name}?`, run: () => { void execute(() => api.submit(service.id), "Đã gửi dịch vụ để xét duyệt."); } })}>Gửi duyệt</button>}
+                {(service.publishStatus === "Draft" || service.publishStatus === "Rejected") && <button className={primary} disabled={busy || !canEdit || editing || profile?.status !== "Approved"} onClick={() => setConfirmation({ text: `Gửi duyệt dịch vụ ${service.name}?`, run: () => { void execute(() => api.submit(service.id), "Đã gửi dịch vụ để xét duyệt."); } })}>Gửi duyệt</button>}
                 {service.publishStatus === "Unpublished" && <button className={primary} disabled={busy || profile?.status !== "Approved" || editing} onClick={() => setConfirmation({ text: `Công khai dịch vụ ${service.name}?`, run: () => { void execute(() => api.publish(service.id, true), "Dịch vụ đã được công khai."); } })}>Công khai</button>}
                 {service.publishStatus === "Published" && <button className={button} disabled={busy || editing} onClick={() => setConfirmation({ text: `Ẩn dịch vụ ${service.name} khỏi danh sách công khai?`, run: () => { void execute(() => api.publish(service.id, false), "Đã ẩn dịch vụ."); } })}>Ẩn dịch vụ</button>}
               </>}
-              {admin && service.publishStatus === "Pending" && <><button className={primary} disabled={busy} onClick={() => setConfirmation({ text: `Duyệt dịch vụ ${service.name}? Trạm dịch vụ sẽ tự công khai sau duyệt.`, run: () => { void execute(() => api.review(service.id, true, null), "Đã duyệt dịch vụ; trạm có thể công khai."); } })}>Duyệt dịch vụ</button>
+              {admin && service.publishStatus === "Pending" && <><button className={primary} disabled={busy} onClick={() => setConfirmation({ text: `Duyệt dịch vụ ${service.name}? Sau khi duyệt, dịch vụ ở trạng thái "Đã duyệt · Đang ẩn" cho đến khi trạm tự bấm Công khai.`, run: () => { void execute(() => api.review(service.id, true, null), "Đã duyệt dịch vụ; trạm có thể công khai."); } })}>Duyệt dịch vụ</button>
                 <button className={button} disabled={busy} onClick={() => { setRejectId(service.id); setReason(""); }}>Từ chối</button></>}
             </div>
             {rejectId === service.id && <form className="mt-3" onSubmit={e => { e.preventDefault(); void execute(() => api.review(service.id, false, reason.trim()), "Đã từ chối và thông báo cho trạm dịch vụ."); }}><label className="text-sm">Lý do từ chối<textarea required maxLength={300} className={inputClass} value={reason} onChange={e => setReason(e.target.value)} /></label><div className="mt-2 flex gap-2"><button className={primary} disabled={busy || !reason.trim()}>Xác nhận từ chối</button><button type="button" className={button} disabled={busy} onClick={() => setRejectId(null)}>Hủy</button></div></form>}

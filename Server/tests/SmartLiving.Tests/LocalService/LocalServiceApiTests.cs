@@ -171,10 +171,12 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
     public async Task ProviderApprovalAndSuspensionGatePublishingWithoutRemovingHistory()
     {
         var admin = await Login("admin@smartliving.local"); var provider = await Provider(false); var category = await Category(admin);
-        var id = await Create(provider.Token, category); await Approve(provider.Token, admin, id);
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        var id = await Create(provider.Token, category);
+        // A provider whose business profile is not approved can draft listings but cannot send them to review.
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token)).StatusCode);
         await Send(HttpMethod.Post, "providers/me/submit", provider.Token);
         await Send(HttpMethod.Post, $"providers/{provider.ProfileId}/review", admin, new { approved = true });
+        await Approve(provider.Token, admin, id);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
         await Send(HttpMethod.Post, "providers/me/deactivate", provider.Token);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}", admin)).StatusCode);
@@ -188,6 +190,40 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
         await Create(provider.Token, category);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, " SAME-DAY LAUNDRY "))).StatusCode);
+    }
+    [Fact]
+    public async Task ListingPinMustStayNearTheProvidersApprovedAddress()
+    {
+        // The provider is registered at (10, 105). 0.001° of latitude is about 111 m, 0.01° about 1.1 km.
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
+        var far = await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Far pin", latitude: 10.01m, longitude: 105m));
+        Assert.Equal(HttpStatusCode.BadRequest, far.StatusCode);
+        var near = await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Near pin", latitude: 10.001m, longitude: 105m));
+        Assert.Equal(HttpStatusCode.Created, near.StatusCode);
+        var id = (await Data(near)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category, "Near pin", latitude: 10m, longitude: 105.02m))).StatusCode);
+        Assert.Single((await Data(await Send(HttpMethod.Get, "local-services/me", provider.Token))).EnumerateArray());
+    }
+    [Fact]
+    public async Task ProviderCannotExceedTheActiveListingLimit()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
+        for (var i = 0; i < 20; i++)
+            Assert.Equal(HttpStatusCode.Created, (await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, $"Service {i}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Service 21"))).StatusCode);
+    }
+    [Fact]
+    public async Task AdministratorCannotApproveListingWhileProviderIsNotApproved()
+    {
+        var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
+        var id = await Create(provider.Token, category);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token)).StatusCode);
+        // The provider edits a material field of the approved profile, which sends it back to review.
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", provider.Token,
+            new { businessName = "FE18 shop renamed", phone = "0901234567", address = "Can Tho", latitude = 10m, longitude = 105m })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = false, reason = "Chờ duyệt hồ sơ" })).StatusCode);
     }
 }
 
