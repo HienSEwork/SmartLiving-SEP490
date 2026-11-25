@@ -1,45 +1,82 @@
-// FE-01 Authentication — persisted session shared by every tab of the portal.
+// FE-01 Authentication — session of this tab, and the sign-in state shared by every tab of the portal.
 //
-// The refresh token rotates on every use and the server treats reuse of an old token as theft, so
-// refreshing is serialised across tabs with the Web Locks API and the newest session is always re-read
-// from storage before a refresh is attempted.
+// Where secrets live:
+//   - refresh token: an HttpOnly cookie set by the API, unreadable from JavaScript (an XSS cannot steal the session);
+//   - access token: memory of this tab only (30 minutes, never written to storage);
+//   - localStorage: only a non-secret marker (expiry of the sign-in) so other tabs follow sign-in and sign-out.
+//
+// The refresh token rotates on every use and the server treats reuse of an old one as theft, so refreshing is
+// serialised across tabs with the Web Locks API: the next tab's request then carries the newest cookie.
 
 import { authApi } from "./authApi";
-import { AuthError, isAccessTokenFresh, isSessionUsable, type Session } from "../domain/auth";
+import { AuthError, isAccessTokenFresh, type Session } from "../domain/auth";
 
-const KEY = "smartliving.session";
+const KEY = "smartliving.auth";
 const LOCK = "smartliving.session.refresh";
+/** Earlier versions stored the whole session, refresh token included, here. */
+const LEGACY_KEY = "smartliving.session";
 
-export function loadSession(): Session | null {
+interface Marker {
+  refreshTokenExpiresAt: string;
+}
+
+let current: Session | null = null;
+
+function storage(): Storage | null {
   try {
-    const raw = window.localStorage.getItem(KEY);
-    const session = raw ? (JSON.parse(raw) as Session) : null;
-    return isSessionUsable(session) ? session : null;
+    return window.localStorage;
+  } catch {
+    return null; // storage unavailable (private mode): this tab still works on its own
+  }
+}
+
+storage()?.removeItem(LEGACY_KEY);
+
+function readMarker(): Marker | null {
+  try {
+    const raw = storage()?.getItem(KEY);
+    const marker = raw ? (JSON.parse(raw) as Marker) : null;
+    return marker && Date.parse(marker.refreshTokenExpiresAt) > Date.now() ? marker : null;
   } catch {
     return null;
   }
 }
 
-export function saveSession(session: Session): void {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(session));
-  } catch {
-    /* storage unavailable (private mode): the session lives in memory only */
-  }
+/** The session of this tab (access token included), or null. */
+export function loadSession(): Session | null {
+  return current;
 }
 
-export function clearSession(): void {
+/** True when some tab signed in and the refresh cookie should still be valid: worth trying a refresh. */
+export function hasStoredSession(): boolean {
+  return readMarker() !== null;
+}
+
+export function saveSession(session: Session): void {
+  current = session;
   try {
-    window.localStorage.removeItem(KEY);
+    storage()?.setItem(KEY, JSON.stringify({ refreshTokenExpiresAt: session.refreshTokenExpiresAt } satisfies Marker));
   } catch {
     /* ignore */
   }
 }
 
-/** Calls `listener` when another tab signs in, refreshes or signs out. */
-export function onSessionChangedElsewhere(listener: (session: Session | null) => void): () => void {
+export function clearSession(): void {
+  current = null;
+  try {
+    storage()?.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Calls `listener(true)` when another tab signs in or refreshes, `listener(false)` when it signs out. */
+export function onSessionChangedElsewhere(listener: (signedIn: boolean) => void): () => void {
   const handler = (event: StorageEvent) => {
-    if (event.key === KEY) listener(loadSession());
+    if (event.key !== KEY) return;
+    const signedIn = readMarker() !== null;
+    if (!signedIn) current = null;
+    listener(signedIn);
   };
   window.addEventListener("storage", handler);
   return () => window.removeEventListener("storage", handler);
@@ -48,16 +85,18 @@ export function onSessionChangedElsewhere(listener: (session: Session | null) =>
 let inFlight: Promise<Session | null> | null = null;
 
 /**
- * Returns a session with a fresh access token, refreshing it if needed.
- * Resolves to null when the session is gone or the server rejected the refresh token.
+ * Returns a session with a fresh access token, asking the API for one (with the refresh cookie) if needed.
+ * Resolves to null when the user is signed out or the server rejected the refresh cookie.
  */
 export function refreshSession(): Promise<Session | null> {
   inFlight ??= withLock(async () => {
-    const current = loadSession();
-    if (!current) return null;
-    if (isAccessTokenFresh(current)) return current; // another tab already refreshed
+    if (current && isAccessTokenFresh(current)) return current; // refreshed while waiting for the lock
+    if (!hasStoredSession()) {
+      current = null;
+      return null;
+    }
     try {
-      const { data } = await authApi.refresh(current.refreshToken);
+      const { data } = await authApi.refresh();
       saveSession(data);
       return data;
     } catch (error) {
@@ -65,7 +104,7 @@ export function refreshSession(): Promise<Session | null> {
         clearSession();
         return null;
       }
-      throw error; // network problem: keep the stored session and let the caller retry later
+      throw error; // network problem: keep the sign-in and let the caller retry later
     }
   }).finally(() => {
     inFlight = null;

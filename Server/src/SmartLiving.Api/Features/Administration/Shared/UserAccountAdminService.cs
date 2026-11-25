@@ -3,6 +3,7 @@ using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Repositories;
+using SmartLiving.Infrastructure.Security;
 
 namespace SmartLiving.Api.Features.Administration;
 
@@ -22,6 +23,7 @@ public sealed class UserAccountAdminService(
     SmartLivingDbContext context,
     IUserRepository users,
     IRefreshTokenRepository refreshTokens,
+    ITokenRevocationStore revokedAccessTokens,
     IAuditLogRepository auditLogs,
     IUnitOfWork unitOfWork,
     IHttpContextAccessor httpContextAccessor,
@@ -49,13 +51,15 @@ public sealed class UserAccountAdminService(
         }
     }
 
-    /// <summary>Revokes (not yet saved) every refresh token of the user, so no new access token can be issued.</summary>
+    /// <summary>
+    /// Signs the account out everywhere at once: refresh tokens are revoked in the database and the access tokens already
+    /// issued are denied, so a locked account or a former role stops working on the next request (UC-93, UC-94, BR-04).
+    /// </summary>
     public async Task SignOutEverywhereAsync(Guid userId, CancellationToken cancellationToken)
     {
-        foreach (var token in await refreshTokens.ListActiveAsync(userId, Now, cancellationToken))
-        {
-            token.Revoke(Now);
-        }
+        _ = cancellationToken;      // a security revocation is not abandoned half-way because the caller went away
+        await refreshTokens.RevokeAllActiveAsync(userId, Now, CancellationToken.None);
+        await revokedAccessTokens.RevokeAllForUserAsync(userId, CancellationToken.None);
     }
 
     /// <summary>Adds the audit entry and saves it together with the change it describes.</summary>

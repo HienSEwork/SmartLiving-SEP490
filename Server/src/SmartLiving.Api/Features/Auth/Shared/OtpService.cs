@@ -8,12 +8,13 @@ using SmartLiving.Infrastructure.Repositories;
 namespace SmartLiving.Api.Features.Auth;
 
 /// <summary>Email OTPs for verification and password reset (BR-02): 6 digits, hashed, single use, 5 attempts.</summary>
-public sealed class OtpService(
+public sealed partial class OtpService(
     IAuthOtpRepository otpRepository,
     IEmailSender emailSender,
     IUnitOfWork unitOfWork,
     AuthOptions options,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<OtpService> logger)
 {
     /// <summary>True while the latest code of <paramref name="purpose"/> is younger than the resend cooldown.</summary>
     public async Task<bool> IsCoolingDownAsync(Guid userId, string purpose, DateTime now, CancellationToken cancellationToken)
@@ -22,7 +23,11 @@ public sealed class OtpService(
         return latest is not null && now - latest.CreatedAt < options.OtpResendCooldown;
     }
 
-    /// <summary>Issues, saves and emails a new code unless one was sent within the cooldown.</summary>
+    /// <summary>
+    /// Issues and saves a new code unless one was sent within the cooldown, then emails it in the background.
+    /// BR-06: the request answers as fast as for an unknown email; waiting for the mail server here would let the
+    /// response time reveal whether an account exists.
+    /// </summary>
     public async Task IssueAndSendIfCooledDownAsync(User user, string purpose, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().UtcDateTime;
@@ -32,8 +37,24 @@ public sealed class OtpService(
         }
         var code = await IssueAsync(user, purpose, now, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        await TrySendAsync(user.Email, code, purpose, cancellationToken);
+        SendInBackground(user.Email, code, purpose);
     }
+
+    private void SendInBackground(string email, string code, string purpose) =>
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await emailSender.SendOtpAsync(email, code, purpose, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                LogSendFailure(logger, exception, purpose);
+            }
+        });
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Sending the {Purpose} OTP email failed.")]
+    private static partial void LogSendFailure(ILogger logger, Exception exception, string purpose);
 
     /// <summary>Adds a new code (not saved yet); it supersedes every open code of the same purpose.</summary>
     public async Task<string> IssueAsync(User user, string purpose, DateTime now, CancellationToken cancellationToken)

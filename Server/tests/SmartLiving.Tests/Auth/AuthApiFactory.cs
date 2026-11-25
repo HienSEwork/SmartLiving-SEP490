@@ -42,6 +42,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>
         _connection.Open();
         builder.UseEnvironment("Testing");
         builder.UseSetting("Auth:RequestsPerMinutePerIp", RequestsPerMinutePerIp.ToString(CultureInfo.InvariantCulture));
+        builder.UseSetting("Auth:SessionRequestsPerMinutePerIp", RequestsPerMinutePerIp.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Gateway:RequireGateway", "true");
         builder.UseSetting("Gateway:SharedSecret", GatewaySecret);
         builder.ConfigureTestServices(services =>
@@ -109,12 +110,31 @@ public sealed class CapturingEmailSender : IEmailSender
 
     public int Count(string email) => _sent.TryGetValue(email, out var list) ? list.Count : 0;
 
+    /// <summary>
+    /// The latest code of <paramref name="purpose"/> sent to <paramref name="email"/>. Password-reset and resent codes are
+    /// emailed in the background (BR-06), so this waits a moment for the first one to arrive.
+    /// </summary>
     public string LastCode(string email, string purpose)
     {
-        var list = _sent[email];
-        lock (list)
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (true)
         {
-            return list.Last(m => m.Purpose == purpose).Code;
+            if (_sent.TryGetValue(email, out var list))
+            {
+                lock (list)
+                {
+                    var code = list.LastOrDefault(m => m.Purpose == purpose).Code;
+                    if (code is not null)
+                    {
+                        return code;
+                    }
+                }
+            }
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new InvalidOperationException($"No {purpose} code was sent to {email}.");
+            }
+            Thread.Sleep(20);
         }
     }
 }

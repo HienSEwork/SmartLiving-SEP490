@@ -13,10 +13,13 @@ export interface AuthUser {
   status: AccountStatus;
 }
 
+/**
+ * A signed-in session as the web portal sees it. The refresh token is deliberately absent: the gateway keeps it in an
+ * HttpOnly cookie that scripts (and therefore XSS) cannot read. The access token lives in memory only.
+ */
 export interface Session {
   accessToken: string;
   accessTokenExpiresAt: string;
-  refreshToken: string;
   refreshTokenExpiresAt: string;
   user: AuthUser;
 }

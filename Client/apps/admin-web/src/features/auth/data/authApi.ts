@@ -27,8 +27,20 @@ export interface ApiResult<T> {
   message: string | null;
 }
 
+/** Session as returned by the API; `refreshToken` is always null in cookie mode. */
+interface SessionPayload extends Session {
+  refreshToken?: string | null;
+}
+
+/** Keeps only what the portal may hold in memory: never a refresh token. */
+function toSession({ accessToken, accessTokenExpiresAt, refreshTokenExpiresAt, user }: SessionPayload): Session {
+  return { accessToken, accessTokenExpiresAt, refreshTokenExpiresAt, user };
+}
+
 async function call<T>(path: string, method: string, body?: unknown, accessToken?: string): Promise<ApiResult<T>> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+  // Cookie mode: the API keeps the refresh token in an HttpOnly cookie scoped to /auth instead of the JSON body.
+  // The custom header also makes every auth call a CORS-preflighted request, which protects the cookie from CSRF.
+  const headers: Record<string, string> = { Accept: "application/json", "X-Auth-Mode": "cookie" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
@@ -37,6 +49,8 @@ async function call<T>(path: string, method: string, body?: unknown, accessToken
     response = await fetch(`${API_URL}/auth${path}`, {
       method,
       headers,
+      credentials: "include", // send / receive the refresh-token cookie through the gateway
+      cache: "no-store",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -70,13 +84,19 @@ export const authApi = {
   verifyEmail: (email: string, code: string) => call<null>("/email/verify", "POST", { email, code }),
 
   /** UC-02 */
-  login: (email: string, password: string) => call<Session>("/login", "POST", { email, password }),
+  login: async (email: string, password: string): Promise<ApiResult<Session>> => {
+    const result = await call<SessionPayload>("/login", "POST", { email, password });
+    return { ...result, data: toSession(result.data) };
+  },
 
-  refresh: (refreshToken: string) => call<Session>("/refresh", "POST", { refreshToken }),
+  /** Rotates the refresh-token cookie and returns a new access token. */
+  refresh: async (): Promise<ApiResult<Session>> => {
+    const result = await call<SessionPayload>("/refresh", "POST", {});
+    return { ...result, data: toSession(result.data) };
+  },
 
-  /** UC-03 */
-  logout: (accessToken: string, refreshToken: string) =>
-    call<null>("/logout", "POST", { refreshToken }, accessToken),
+  /** UC-03. Works without a valid access token: the server revokes the cookie's refresh token and deletes the cookie. */
+  logout: (accessToken?: string) => call<null>("/logout", "POST", {}, accessToken),
 
   /** UC-04 */
   forgotPassword: (email: string) => call<null>("/password/forgot", "POST", { email }),
@@ -85,8 +105,10 @@ export const authApi = {
     call<null>("/password/reset", "POST", { email, code, newPassword, confirmPassword }),
 
   /** UC-05 */
-  changePassword: (accessToken: string, currentPassword: string, newPassword: string, confirmPassword: string) =>
-    call<Session>("/password/change", "PUT", { currentPassword, newPassword, confirmPassword }, accessToken),
+  changePassword: async (accessToken: string, currentPassword: string, newPassword: string, confirmPassword: string) => {
+    const result = await call<SessionPayload>("/password/change", "PUT", { currentPassword, newPassword, confirmPassword }, accessToken);
+    return { ...result, data: toSession(result.data) };
+  },
 
   me: (accessToken: string) => call<AuthUser>("/me", "GET", undefined, accessToken),
 };

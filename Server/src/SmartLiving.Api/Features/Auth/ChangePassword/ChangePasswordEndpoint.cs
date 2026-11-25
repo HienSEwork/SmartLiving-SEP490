@@ -13,12 +13,13 @@ namespace SmartLiving.Api.Features.Auth;
 [EnableRateLimiting(RateLimitPolicies.Auth)]
 [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
 [Produces("application/json")]
-public sealed class ChangePasswordEndpoint(ChangePasswordHandler handler) : ControllerBase
+public sealed class ChangePasswordEndpoint(ChangePasswordHandler handler, RefreshTokenCookieService cookies) : ControllerBase
 {
     [HttpPut("password/change")]
     [Authorize]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(ChangePasswordRequest request, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetCurrentSession(), request, cancellationToken),
+        Ok(ApiResponse.Ok(cookies.Deliver(HttpContext, await handler.HandleAsync(User.GetCurrentSession(), request, cancellationToken)),
             "Đổi mật khẩu thành công."));
 }
