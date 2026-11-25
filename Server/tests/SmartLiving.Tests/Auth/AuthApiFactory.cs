@@ -110,6 +110,44 @@ public sealed class CapturingEmailSender : IEmailSender
 
     public int Count(string email) => _sent.TryGetValue(email, out var list) ? list.Count : 0;
 
+    private readonly ConcurrentDictionary<string, List<string>> _passwordNotices = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task SendPasswordChangedAsync(string email, string fullName, string how, DateTime changedAtUtc, CancellationToken cancellationToken)
+    {
+        var list = _passwordNotices.GetOrAdd(email, _ => []);
+        lock (list)
+        {
+            list.Add(how);
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The password notices (CHANGED / RESET) sent to <paramref name="email"/>, waiting up to <paramref name="wait"/> for
+    /// <paramref name="expected"/> of them: they are emailed in the background after the change is saved.
+    /// </summary>
+    public IReadOnlyList<string> PasswordNotices(string email, int expected, TimeSpan wait)
+    {
+        var deadline = DateTime.UtcNow + wait;
+        while (true)
+        {
+            var notices = _passwordNotices.TryGetValue(email, out var list) ? Snapshot(list) : [];
+            if (notices.Count >= expected || DateTime.UtcNow > deadline)
+            {
+                return notices;
+            }
+            Thread.Sleep(20);
+        }
+
+        static List<string> Snapshot(List<string> list)
+        {
+            lock (list)
+            {
+                return [.. list];
+            }
+        }
+    }
+
     /// <summary>
     /// The latest code of <paramref name="purpose"/> sent to <paramref name="email"/>. Password-reset and resent codes are
     /// emailed in the background (BR-06), so this waits a moment for the first one to arrive.

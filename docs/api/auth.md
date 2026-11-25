@@ -12,8 +12,8 @@ Owner: HienNN · Use cases UC-01 … UC-06 · Base path `/api/v1/auth`
 | POST | `/logout` | Bearer and/or refresh token | UC-03 revoke refresh token and current access token; works after the access token expired |
 | POST | `/password/forgot` | – | UC-04 email a reset OTP (same answer whether or not the email exists) |
 | POST | `/password/verify-otp` | – | UC-04 check the reset OTP before showing the new-password form |
-| POST | `/password/reset` | – | UC-04 set new password; ends every session |
-| PUT | `/password/change` | Bearer | UC-05 change password; returns a new token pair |
+| POST | `/password/reset` | – | UC-04 set new password; ends every session; emails a confirmation notice |
+| PUT | `/password/change` | Bearer | UC-05 change password; returns a new token pair; emails a confirmation notice |
 | GET | `/me` | Bearer | current user |
 
 Success body: `{ "success": true, "data": …, "message": … }`.
@@ -69,12 +69,30 @@ Passwords, OTPs and tokens are never written to the log.
 - Access tokens: HS256 only (`alg` pinned, `none` refused), issuer/audience/expiry required, 30 s clock skew.
 - Every endpoint requires a signed-in user unless it says `[AllowAnonymous]` (authorization fallback policy).
 - Reset/resend OTP emails are sent in the background so the response time does not reveal whether an email exists (BR-06).
+- After a password reset or change the account's email receives a confirmation notice (UC-04 / UC-05 postcondition),
+  telling the owner of the mailbox to recover the account if they did not make the change. It is sent in the background
+  after the change is saved: a mail server failure is logged and never fails or delays the change.
 
 - BR-01 unique email (case-insensitive; a sign-up that was never verified can be repeated and replaces the old details) · BR-02 OTP valid 5 minutes, single use, 5 wrong attempts invalidate it
 - BR-03 password ≥ 8 characters with letters and numbers · BR-06 recovery never reveals whether an email exists
 - Passwords: PBKDF2-HMAC-SHA512 (210 000 iterations). OTPs and refresh tokens are stored as SHA-256 hashes only.
 - Web self-registration creates `OWNER`; the API also accepts `RESIDENT` and `PROVIDER`. Technicians are added by
   owners and administrators are provisioned.
+
+## Coverage of Report 3 (FE-01)
+
+| Report 3 item | Status | Where |
+|---|---|---|
+| UC-01 Register (Unverified account, 6-digit OTP 5 min, email failure reported as `otpSent=false`) | Done | `Register/`, admin-web Register screen |
+| UC-02 Login (lockout, unverified → Verify Email, audit, role home) | Done | `Login/`, Login screen redirects on `EMAIL_NOT_VERIFIED` |
+| UC-03 Logout (session and access token invalidated) | Done | `Logout/`, logout confirmation dialog (DLG-03) |
+| UC-04 Recover password (generic answer, OTP verify, new password, confirmation notice) | Done | `ForgotPassword/`, `VerifyResetOtp/`, `ResetPassword/` |
+| UC-05 Change password (current password check, policy, confirmation notice) | Done | `ChangePassword/` |
+| UC-06 Verify email (OTP unused and unexpired, resend) | Done | `VerifyEmail/`, `SendOtp/` |
+| SCR-01 … SCR-08 (welcome, register, verify, login, forgot, reset, change password, role home) | Done | admin-web `/`, `/register`, `/verify-email`, `/login`, `/forgot-password`, `/reset-password`, `/account/password`, `/dashboard` |
+| Non-screen: password hashing, session expiry policy | Done | `Infrastructure/Security` (PBKDF2, JWT 30 min, refresh 7 days, deny-list) |
+
+Tests: `Server/tests/SmartLiving.Tests/Auth` (unit + integration), Report 5 AUTH-001 … AUTH-051.
 
 ## Using other features' endpoints
 
