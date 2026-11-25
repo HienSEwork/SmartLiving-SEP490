@@ -60,6 +60,14 @@ internal static class AuthRules
 
     public static BusinessException OtpFailed() => new(ErrorKind.Validation, "MSG09", Msg09, "code");
 
+    /// <summary>Too many wrong passwords (login or change password): no password is checked until the lockout ends.</summary>
+    public static BusinessException TemporarilyLocked(User user, DateTime now)
+    {
+        var minutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEndsAt!.Value - now).TotalMinutes));
+        return new BusinessException(ErrorKind.Forbidden, "ACCOUNT_TEMPORARILY_LOCKED",
+            $"Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau {minutes} phút hoặc đặt lại mật khẩu.");
+    }
+
     public static BusinessException SessionInvalid() =>
         new(ErrorKind.Unauthorized, "UNAUTHORIZED", "Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.");
 

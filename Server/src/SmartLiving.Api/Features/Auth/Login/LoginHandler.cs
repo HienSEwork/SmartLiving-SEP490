@@ -17,6 +17,9 @@ public sealed class LoginHandler(
     AuthOptions options,
     TimeProvider clock)
 {
+    private const int MaxPasswordLength = 256;
+    private const int MaxEmailLength = 254;
+
     // Verified against when the email is unknown so both login failures take the same time.
     private readonly Lazy<string> _dummyHash = new(() => passwordHasher.Hash("timing-equaliser-0"));
 
@@ -27,6 +30,11 @@ public sealed class LoginHandler(
         if (password.Length == 0)
         {
             throw new BusinessException(ErrorKind.Validation, "MSG02", AuthRules.Msg02("password"), "password");
+        }
+        if (password.Length > MaxPasswordLength || email.Length > MaxEmailLength)
+        {
+            // No account can have such credentials (BR-03 caps passwords at 128): refuse without hashing huge input.
+            throw new BusinessException(ErrorKind.Unauthorized, "MSG07", AuthRules.Msg07);
         }
 
         var normalized = User.NormalizeEmail(email);
@@ -42,7 +50,7 @@ public sealed class LoginHandler(
         {
             // Not even the password is checked, so guessing cannot continue during the lockout.
             await RecordFailureAsync(user.Id, "Đăng nhập trong thời gian tạm khoá", cancellationToken);
-            throw TemporarilyLocked(user, now);
+            throw AuthRules.TemporarilyLocked(user, now);
         }
         if (!passwordHasher.Verify(password, user.PasswordHash))
         {
@@ -86,12 +94,5 @@ public sealed class LoginHandler(
                 throw new BusinessException(ErrorKind.Forbidden, "ACCOUNT_LOCKED",
                     "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên.");
         }
-    }
-
-    private static BusinessException TemporarilyLocked(User user, DateTime now)
-    {
-        var minutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEndsAt!.Value - now).TotalMinutes));
-        return new BusinessException(ErrorKind.Forbidden, "ACCOUNT_TEMPORARILY_LOCKED",
-            $"Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau {minutes} phút hoặc đặt lại mật khẩu.");
     }
 }

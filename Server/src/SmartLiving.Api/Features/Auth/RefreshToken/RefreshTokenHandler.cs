@@ -1,10 +1,12 @@
+using Microsoft.EntityFrameworkCore;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Auth;
 
-public sealed record RefreshTokenRequest(string RefreshToken);
+/// <summary>Body of <c>POST /auth/refresh</c> for non-browser clients; browser clients send the cookie instead.</summary>
+public sealed record RefreshTokenRequest(string? RefreshToken);
 
 /// <summary>Token rotation with reuse detection.</summary>
 public sealed class RefreshTokenHandler(
@@ -15,22 +17,23 @@ public sealed class RefreshTokenHandler(
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
-    public async Task<LoginResponse> HandleAsync(RefreshTokenRequest request, CancellationToken cancellationToken)
+    public async Task<LoginResponse> HandleAsync(string? rawRefreshToken, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+        if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 128)
         {
             throw InvalidRefreshToken();
         }
         var now = clock.GetUtcNow().UtcDateTime;
-        var stored = await sessions.FindRefreshTokenAsync(request.RefreshToken, cancellationToken)
+        var stored = await sessions.FindRefreshTokenAsync(rawRefreshToken, cancellationToken)
                      ?? throw InvalidRefreshToken();
 
         if (!stored.IsActive(now))
         {
             if (stored.ReplacedByTokenId is not null)
             {
-                // A rotated token was presented again: treat as theft and end every session of the user.
-                await sessions.RevokeAllRefreshTokensAsync(stored.UserId, now, cancellationToken);
+                // A rotated token was presented again: one of the two holders is a thief. End every session of the
+                // user, including the access tokens already issued, and make them sign in again.
+                await sessions.EndAllSessionsAsync(stored.UserId, now);
                 await audit.RecordAsync(AuthAuditAction.TokenReuseDetected, stored.UserId, "Đã đăng xuất mọi phiên", cancellationToken);
                 await unitOfWork.SaveChangesAsync(cancellationToken);
             }
@@ -41,7 +44,7 @@ public sealed class RefreshTokenHandler(
         if (user is null || !user.IsActive)
         {
             stored.Revoke(now);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await SaveRotationAsync(cancellationToken);
             throw InvalidRefreshToken();
         }
 
@@ -49,8 +52,24 @@ public sealed class RefreshTokenHandler(
         stored.Revoke(now, next.Id);
         await refreshTokenRepository.AddAsync(next, cancellationToken);
         await audit.RecordAsync(AuthAuditAction.TokenRefresh, user.Id, null, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await SaveRotationAsync(cancellationToken);
         return sessions.ToResponse(user, raw, next);
+    }
+
+    /// <summary>
+    /// The old token is revoked only while it is still unrevoked (concurrency token on RevokedAt): when two requests
+    /// rotate the same token at once, or a sign-out-everywhere revoked it meanwhile, this one is refused.
+    /// </summary>
+    private async Task SaveRotationAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw InvalidRefreshToken();
+        }
     }
 
     private static BusinessException InvalidRefreshToken() =>

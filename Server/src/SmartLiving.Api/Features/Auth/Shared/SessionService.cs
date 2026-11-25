@@ -42,21 +42,23 @@ public sealed class SessionService(
     public Task<RefreshToken?> FindRefreshTokenAsync(string rawToken, CancellationToken cancellationToken) =>
         refreshTokenRepository.GetByTokenHashAsync(AuthRules.Sha256(rawToken), cancellationToken);
 
-    /// <summary>Revokes (not yet saved) every active refresh token of the user: signs them out everywhere.</summary>
-    public async Task RevokeAllRefreshTokensAsync(Guid userId, DateTime now, CancellationToken cancellationToken)
+    /// <summary>
+    /// Signs the user out everywhere, at once: every refresh token is revoked in the database (written immediately, not
+    /// with the unit of work, so a concurrent rotation cannot keep a session alive) and every access token issued so far
+    /// is denied. Not cancellable: a security revocation must not stop half-way because the client went away.
+    /// </summary>
+    public async Task EndAllSessionsAsync(Guid userId, DateTime now)
     {
-        foreach (var token in await refreshTokenRepository.ListActiveAsync(userId, now, cancellationToken))
-        {
-            token.Revoke(now);
-        }
+        await refreshTokenRepository.RevokeAllActiveAsync(userId, now, CancellationToken.None);
+        await revocationStore.RevokeAllForUserAsync(userId, CancellationToken.None);
     }
 
     /// <summary>Denies the access token of this request until it would have expired.</summary>
-    public async Task RevokeAccessTokenAsync(CurrentSession session, CancellationToken cancellationToken)
+    public async Task RevokeAccessTokenAsync(CurrentSession session)
     {
         if (session.TokenId is not null && session.TokenExpiresAt is not null)
         {
-            await revocationStore.RevokeAsync(session.TokenId, session.TokenExpiresAt.Value, cancellationToken);
+            await revocationStore.RevokeAsync(session.TokenId, session.TokenExpiresAt.Value, CancellationToken.None);
         }
     }
 

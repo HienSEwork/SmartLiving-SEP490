@@ -10,7 +10,7 @@ namespace SmartLiving.Api.Features.Auth;
 [ApiController]
 [Tags("Auth")]
 [Route("api/v1/auth")]
-[EnableRateLimiting(RateLimitPolicies.Auth)]
+[EnableRateLimiting(RateLimitPolicies.AuthSession)]
 [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
 [Produces("application/json")]
 public sealed class GetCurrentUserEndpoint(GetCurrentUserHandler handler) : ControllerBase
