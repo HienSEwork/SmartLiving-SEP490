@@ -1,4 +1,5 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { BrandMark, Wordmark } from "../../../shared/ui/PublicChrome";
 import { OTP_LENGTH, OTP_RESEND_SECONDS } from "../domain/auth";
@@ -211,7 +212,9 @@ export function Modal({ title, children, onClose }: { title: string; children: R
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  // Rendered into <body>: a parent with backdrop-filter or transform (the sticky top bar) would otherwise become the
+  // containing block of this fixed overlay and clip the dialog to the bar.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4" onMouseDown={onClose}>
       <div
         role="dialog"
@@ -223,6 +226,7 @@ export function Modal({ title, children, onClose }: { title: string; children: R
         <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
         <div className="mt-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
