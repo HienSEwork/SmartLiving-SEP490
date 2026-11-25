@@ -40,7 +40,9 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
         db.Users.Add(new User(userId, email, "Provider", null, UserRoles.Provider,
             DatabaseInitializer.DemoPasswordHash, UserStatus.Active, DateTime.UtcNow));
-        var profile = new SmartLiving.Domain.Entities.ServiceProvider(profileId, userId, "FE18 shop", "0901234567", "Can Tho", 10m, 105m, DateTime.UtcNow);
+        // A distinct phone per provider: one number may back only one live business profile (FE-17).
+        var phone = "09" + Random.Shared.Next(10_000_000, 99_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var profile = new SmartLiving.Domain.Entities.ServiceProvider(profileId, userId, "FE18 shop", phone, "Can Tho", 10m, 105m, DateTime.UtcNow);
         if (approved) profile.Review(true, null, DatabaseInitializer.DemoIds.Admin, DateTime.UtcNow);
         db.ServiceProviders.Add(profile); await db.SaveChangesAsync();
         return (await Login(email), userId, profileId);
@@ -221,7 +223,7 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token)).StatusCode);
         // The provider edits a material field of the approved profile, which sends it back to review.
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", provider.Token,
-            new { businessName = "FE18 shop renamed", phone = "0901234567", address = "Can Tho", latitude = 10m, longitude = 105m })).StatusCode);
+            new { businessName = "FE18 shop renamed", phone = "09" + Random.Shared.Next(10_000_000, 99_999_999), address = "Can Tho", latitude = 10m, longitude = 105m })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = false, reason = "Chờ duyệt hồ sơ" })).StatusCode);
     }

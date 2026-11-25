@@ -16,7 +16,11 @@ public sealed class UpdateMyProviderHandler(ServiceProviderAccessService access,
             throw ServiceProviderRules.Invalid("latitude", "Hồ sơ đã duyệt phải giữ đầy đủ tọa độ.");
         ServiceProviderRules.Apply(entity, request, clock.GetUtcNow().UtcDateTime);
         if (entity.Status == ProviderStatus.Pending)
+        {
+            // A material edit of an approved profile goes straight back to review, so it gets the same checks as a submission.
+            await access.CheckBeforeReviewAsync(entity, cancellationToken);
             await access.NotifyAdminsAsync(entity, cancellationToken);
+        }
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return mapper.Map<ServiceProviderResponse>(entity);
     }

@@ -13,9 +13,17 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartLiving.Api.Extensions;
 using SmartLiving.Infrastructure;
 using SmartLiving.Infrastructure.Email;
+using SmartLiving.Infrastructure.Maps;
 using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Tests.Auth;
+
+/// <summary>Address lookup that reports the map service as unavailable.</summary>
+public sealed class UnavailableAddressSearch : IAddressSearchClient
+{
+    public Task<MapAddressSearchResult> SearchAsync(string query, CancellationToken cancellationToken) =>
+        Task.FromResult(new MapAddressSearchResult(false, []));
+}
 
 /// <summary>Core API on an in-memory SQLite database, with OTP emails captured and a controllable clock.</summary>
 public sealed class AuthApiFactory : WebApplicationFactory<Program>
@@ -54,6 +62,9 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IEmailSender>(Emails);
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
+            // Tests never call the public geocoder; a test that needs addresses replaces this stub.
+            services.RemoveAll<IAddressSearchClient>();
+            services.AddSingleton<IAddressSearchClient>(new UnavailableAddressSearch());
         });
     }
 

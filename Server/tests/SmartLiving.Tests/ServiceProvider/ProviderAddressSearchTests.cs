@@ -97,6 +97,53 @@ public sealed class ProviderAddressSearchTests
         Assert.Equal("Pending", pending.GetProperty("status").GetString());
     }
 
+    [Fact]
+    public async Task SubmissionRejectsPinFarFromTheTypedAddressOrAnUnknownAddress()
+    {
+        // The stub places every address at Xuân Khánh (10.0305, 105.7679).
+        using var original = new AuthApiFactory(); var source = new StubAddresses();
+        using var factory = original.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => {
+            services.RemoveAll<IAddressSearchClient>(); services.AddSingleton<IAddressSearchClient>(source);
+        }));
+        using var client = factory.CreateClient(); var token = await Login(client, "provider");
+        async Task<HttpStatusCode> Send(HttpMethod method, string path, object? body = null)
+        {
+            using var request = new HttpRequestMessage(method, "/api/v1/" + path) { Content = body is null ? null : JsonContent.Create(body) };
+            request.Headers.Authorization = new("Bearer", token);
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+        object Profile(decimal latitude) => new { businessName = "Pin check", phone = "0912345678", address = "Xuân Khánh, Cần Thơ", latitude, longitude = 105.767912m };
+        // About 19 km north of the address.
+        Assert.Equal(HttpStatusCode.Created, await Send(HttpMethod.Post, "providers/me", Profile(10.2m)));
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(HttpMethod.Post, "providers/me/submit"));
+        // The address cannot be found at all.
+        Assert.Equal(HttpStatusCode.OK, await Send(HttpMethod.Put, "providers/me", Profile(10.030512m)));
+        source.Empty = true;
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(HttpMethod.Post, "providers/me/submit"));
+        // When the map service is down the submission is not blocked.
+        source.Empty = false; source.Available = false;
+        Assert.Equal(HttpStatusCode.OK, await Send(HttpMethod.Post, "providers/me/submit"));
+    }
+
+    [Fact]
+    public async Task SubmissionAcceptsPinAtTheTypedAddress()
+    {
+        using var original = new AuthApiFactory(); var source = new StubAddresses();
+        using var factory = original.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => {
+            services.RemoveAll<IAddressSearchClient>(); services.AddSingleton<IAddressSearchClient>(source);
+        }));
+        using var client = factory.CreateClient(); var token = await Login(client, "provider");
+        using var create = new HttpRequestMessage(HttpMethod.Post, "/api/v1/providers/me") { Content = JsonContent.Create(new {
+            businessName = "Pin check", phone = "0912345679", address = "Xuân Khánh, Cần Thơ", latitude = 10.031m, longitude = 105.768m }) };
+        create.Headers.Authorization = new("Bearer", token);
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(create)).StatusCode);
+        using var submit = new HttpRequestMessage(HttpMethod.Post, "/api/v1/providers/me/submit");
+        submit.Headers.Authorization = new("Bearer", token);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(submit)).StatusCode);
+        Assert.Equal("Xuân Khánh, Cần Thơ", source.Query);
+    }
+
     private static async Task<string> Login(HttpClient client, string actor)
     {
         using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = actor + "@smartliving.local", password = DatabaseInitializer.DemoPassword });
@@ -109,10 +156,11 @@ public sealed class ProviderAddressSearchTests
         public string? Query { get; private set; }
         public CancellationToken Token { get; private set; }
         public bool Available { get; set; } = true;
+        public bool Empty { get; set; }
         public Task<MapAddressSearchResult> SearchAsync(string query, CancellationToken cancellationToken)
         {
             Query = query; Token = cancellationToken;
-            return Task.FromResult(new MapAddressSearchResult(Available, Available ? [new("node:42", "Xuân Khánh, Cần Thơ", 10.030512345, 105.767912345)] : []));
+            return Task.FromResult(new MapAddressSearchResult(Available, Available && !Empty ? [new("node:42", "Xuân Khánh, Cần Thơ", 10.030512345, 105.767912345)] : []));
         }
     }
 }

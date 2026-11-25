@@ -17,8 +17,19 @@ namespace SmartLiving.Tests.ServiceProvider;
 public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
-    private static object Profile(decimal? latitude = 16.05m, decimal? longitude = 108.20m, string name = "Laundry") =>
-        new { businessName = name, phone = "0901234567", address = "48 Tran Hung Dao", latitude, longitude, description = "Test business", operatingHours = "08:00–20:00" };
+    // Every test gets its own phone number: one number may back only one live profile.
+    private readonly string _phone = "09" + Random.Shared.Next(10_000_000, 99_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private object Profile(decimal? latitude = 16.05m, decimal? longitude = 108.20m, string name = "Laundry", string? phone = null) =>
+        new { businessName = name, phone = phone ?? _phone, address = "48 Tran Hung Dao", latitude, longitude, description = "Test business", operatingHours = "08:00–20:00" };
+
+    private async Task BackdateRejection(Guid id)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var entity = (await db.ServiceProviders.FindAsync(id))!;
+        db.Entry(entity).Property(p => p.ReviewedAt).CurrentValue = factory.Clock.GetUtcNow().UtcDateTime.AddHours(-1);
+        await db.SaveChangesAsync();
+    }
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
     {
@@ -77,6 +88,7 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
         var rejected = await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = false, reason = "Bổ sung thông tin" });
         Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
         Assert.Equal("Bổ sung thông tin", (await Data(rejected)).GetProperty("rejectReason").GetString());
+        await BackdateRejection(id);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", token, Profile(name: "Corrected Laundry"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
         var approved = await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true });
@@ -250,6 +262,54 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
             db.Entry(entity!).Property(p => p.RejectReason).CurrentValue = "Missing information";
             await db.SaveChangesAsync();
         }
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", token))).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task PhoneAlreadyUsedByAnotherLiveProfileCannotBeSubmittedOrApproved()
+    {
+        var first = await Provider(); var second = await Provider(); var admin = await Login("admin@smartliving.local");
+        Assert.Equal(HttpStatusCode.Created, (await Send(HttpMethod.Post, "providers/me", first, Profile())).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/submit", first)).StatusCode);
+        // Same number written differently: +84, spaces and dashes are normalised away.
+        var spaced = "+84 " + _phone[1..4] + "-" + _phone[4..7] + "-" + _phone[7..];
+        var secondId = (await Data(await Send(HttpMethod.Post, "providers/me", second, Profile(name: "Copycat", phone: spaced)))).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", second)).StatusCode);
+        Assert.Equal("Draft", (await Data(await Send(HttpMethod.Get, "providers/me", second))).GetProperty("status").GetString());
+        var firstId = (await Data(await Send(HttpMethod.Get, "providers/me", first))).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{firstId}/review", admin, new { approved = true })).StatusCode);
+        // A profile that reached review before the check existed is still not approved once the number is taken.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var entity = (await db.ServiceProviders.FindAsync(secondId))!;
+            db.Entry(entity).Property(p => p.Status).CurrentValue = ProviderStatus.Pending;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"providers/{secondId}/review", admin, new { approved = true })).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(35.68, 139.69)]
+    [InlineData(1.29, 103.85)]
+    public async Task PinOutsideVietnamIsRejected(double latitude, double longitude)
+    {
+        var token = await Provider();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await Send(HttpMethod.Post, "providers/me", token, Profile((decimal)latitude, (decimal)longitude))).StatusCode);
+    }
+
+    [Fact]
+    public async Task RejectedProfileMustBeEditedAndWaitBeforeResubmitting()
+    {
+        var token = await Provider(); var admin = await Login("admin@smartliving.local");
+        var id = (await Data(await Send(HttpMethod.Post, "providers/me", token, Profile()))).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = false, reason = "Sai địa chỉ" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", token, Profile(name: "Corrected"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        await BackdateRejection(id);
         Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", token))).GetProperty("status").GetString());
     }
 }

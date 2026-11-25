@@ -220,6 +220,18 @@ function ProviderAdministration() {
   const visible = profiles.filter(profile => (statusFilter === "all" || profile.status === statusFilter)
     && `${profile.businessName} ${profile.phone} ${profile.address}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const profilePage = usePagination(visible, 10);
+  // Signs of a spam or copied registration, shown to the administrator before a decision.
+  const normalizePhone = (phone: string) => { const digits = phone.replace(/\D/g, ""); return digits.startsWith("84") && digits.length >= 11 ? "0" + digits.slice(2) : digits; };
+  const metersBetween = (a: BusinessProfile, b: BusinessProfile) => {
+    if (a.latitude === null || a.longitude === null || b.latitude === null || b.longitude === null) return Infinity;
+    const rad = Math.PI / 180, dLat = (b.latitude - a.latitude) * rad, dLon = (b.longitude - a.longitude) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
+  };
+  const warnings = (profile: BusinessProfile) => profiles.filter(other => other.id !== profile.id && other.status !== "Suspended").flatMap(other => [
+    ...(normalizePhone(other.phone) === normalizePhone(profile.phone) ? [`Trùng số điện thoại với trạm "${other.businessName}" (${labels[other.status as keyof typeof labels] ?? other.status}).`] : []),
+    ...(metersBetween(profile, other) < 30 ? [`Ghim cách trạm "${other.businessName}" chưa tới 30 m.`] : []),
+  ]);
   return <div className="space-y-6">
     <PageHeader title="Trạm dịch vụ" subtitle="Hồ sơ trạm dịch vụ, xét duyệt đăng ký và ngừng hoạt động." />
     <div className="grid grid-cols-3 gap-3">{([["Tổng số trạm", profiles.length], ["Chờ duyệt", profiles.filter(p => p.status === "Pending").length], ["Đã duyệt", profiles.filter(p => p.status === "Approved").length]] as const).map(([label, count]) =>
@@ -239,10 +251,13 @@ function ProviderAdministration() {
           <div><dt className="text-xs font-medium text-slate-500">Điện thoại</dt><dd className="text-slate-900">{profile.phone}</dd></div>
           <div><dt className="text-xs font-medium text-slate-500">Địa chỉ</dt><dd className="text-slate-900">{profile.address}</dd></div>
           <div><dt className="text-xs font-medium text-slate-500">Giờ hoạt động</dt><dd className="text-slate-900">{profile.operatingHours || "Chưa bổ sung"}</dd></div>
-          <div><dt className="text-xs font-medium text-slate-500">Tọa độ</dt><dd className="text-slate-900">{profile.latitude !== null ? `${profile.latitude}, ${profile.longitude}` : "Chưa bổ sung"}</dd></div>
+          <div><dt className="text-xs font-medium text-slate-500">Tọa độ</dt><dd className="text-slate-900">{profile.latitude !== null ? <a href={`https://www.google.com/maps?q=${profile.latitude},${profile.longitude}`} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 hover:underline">{profile.latitude}, {profile.longitude} · Xem trên bản đồ</a> : "Chưa bổ sung"}</dd></div>
           <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Mô tả</dt><dd className="text-slate-900">{profile.description || "Chưa bổ sung"}</dd></div>
           {profile.rejectReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do từ chối</dt><dd className="text-rose-700">{profile.rejectReason}</dd></div>}
         </dl>
+        {profile.status === "Pending" && warnings(profile).length > 0 && <ul role="alert" className="mt-3 list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-800">
+          {warnings(profile).map(text => <li key={text}>{text}</li>)}</ul>}
+        {profile.status === "Pending" && <p className="mt-3 text-xs text-slate-500">Trước khi duyệt: mở bản đồ để kiểm tra ghim có đúng mặt tiền cửa hàng tại địa chỉ đã khai, và gọi thử số điện thoại.</p>}
         <div className="mt-4 flex flex-wrap gap-3">
           {profile.status === "Pending" && <>
             <button type="button" disabled={!!busy} onClick={() => void review(profile, true)} className={primary}>Duyệt hồ sơ</button>

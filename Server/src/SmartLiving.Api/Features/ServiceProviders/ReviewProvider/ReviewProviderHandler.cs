@@ -9,6 +9,7 @@ namespace SmartLiving.Api.Features.ServiceProviders;
 
 public sealed class ReviewProviderHandler(
     IServiceProviderRepository serviceProviderRepository,
+    ServiceProviderAccessService access,
     INotificationService notifications,
     IUnitOfWork unitOfWork,
     IMapper mapper,
@@ -26,6 +27,8 @@ public sealed class ReviewProviderHandler(
             ServiceProviderRules.Validate(ServiceProviderRules.Current(entity));
             if (!entity.Latitude.HasValue || !entity.Longitude.HasValue)
                 throw ServiceProviderRules.Invalid("latitude", "Không thể duyệt hồ sơ chưa có đầy đủ tọa độ.");
+            // Another profile with the same phone may have been approved while this one waited.
+            await access.EnsurePhoneNotTakenAsync(entity, cancellationToken);
         }
         entity.Review(request.Approved, request.Approved ? null : request.Reason!.Trim(), reviewerId, clock.GetUtcNow().UtcDateTime);
         await notifications.EnqueueSystemAsync(entity.UserId,

@@ -37,5 +37,35 @@ internal static class ServiceProviderRules
             throw Invalid("latitude", "Vĩ độ từ -90 đến 90, tối đa 6 chữ số thập phân.");
         if (request.Longitude is < -180 or > 180 || (request.Longitude.HasValue && decimal.Round(request.Longitude.Value, 6) != request.Longitude))
             throw Invalid("longitude", "Kinh độ từ -180 đến 180, tối đa 6 chữ số thập phân.");
+        // SmartLiving only serves Mini-Houses in Vietnam, so a business pin outside the country is never genuine.
+        if (request.Latitude is { } latitude && request.Longitude is { } longitude
+            && (latitude is < VietnamMinLatitude or > VietnamMaxLatitude || longitude is < VietnamMinLongitude or > VietnamMaxLongitude))
+            throw Invalid("latitude", "Vị trí doanh nghiệp phải nằm trong lãnh thổ Việt Nam.");
+    }
+
+    // Bounding box of Vietnam, islands included.
+    private const decimal VietnamMinLatitude = 7.0m, VietnamMaxLatitude = 23.5m, VietnamMinLongitude = 102.0m, VietnamMaxLongitude = 117.5m;
+
+    /// <summary>A pin may sit at most this far from where the map service places the typed address.</summary>
+    public const double MaxPinDistanceFromAddressMeters = 1000;
+
+    /// <summary>A rejected profile must wait this long before it can be submitted again.</summary>
+    public static readonly TimeSpan ResubmitCooldown = TimeSpan.FromMinutes(30);
+
+    /// <summary>Digits only, with the +84 country code written as a leading 0, so "+84 901-234-567" equals "0901234567".</summary>
+    public static string NormalizePhone(string phone)
+    {
+        var digits = new string(phone.Where(char.IsAsciiDigit).ToArray());
+        return digits.StartsWith("84", StringComparison.Ordinal) && digits.Length >= 11 ? "0" + digits[2..] : digits;
+    }
+
+    /// <summary>Great-circle distance in metres.</summary>
+    public static double DistanceMeters(double latitude, double longitude, double otherLatitude, double otherLongitude)
+    {
+        const double radians = Math.PI / 180;
+        var lat1 = latitude * radians; var lat2 = otherLatitude * radians;
+        var a = Math.Clamp(Math.Pow(Math.Sin((lat2 - lat1) / 2), 2)
+            + Math.Cos(lat1) * Math.Cos(lat2) * Math.Pow(Math.Sin((otherLongitude - longitude) * radians / 2), 2), 0, 1);
+        return 6371000 * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 }
