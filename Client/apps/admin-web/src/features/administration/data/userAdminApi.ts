@@ -1,6 +1,9 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
 import type {
+  AuditActionOption,
+  AuditLogDetail,
   AuditLogFilters,
+  AuditLogItem,
   AuditLogPage,
   PendingReview,
   ReviewDocument,
@@ -9,6 +12,7 @@ import type {
   UserFilters,
   UserRole,
 } from "../domain/user-admin";
+import { REVIEW_ENTITY } from "../domain/user-admin";
 
 // FE-20 calls through the API Gateway. Errors carry the Core API message so the page can show it as is.
 
@@ -40,23 +44,20 @@ const query = (params: Record<string, string | number | undefined>) => {
   return text ? `?${text}` : "";
 };
 
-interface MiniHouseDto {
+interface PendingVerificationDto {
+  type: "MiniHouse" | "ServiceProvider";
   id: string;
   name: string;
   address: string;
-  district: string | null;
-  city: string | null;
-  verificationStatus: string;
-  updatedAt: string;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  submittedAt: string;
+  waitingDays: number;
+  documentCount: number;
 }
 
-interface ProviderDto {
-  id: string;
-  businessName: string;
-  address: string;
-  status: string;
-  updatedAt: string;
-}
+/** A document given as a link is opened as is; an uploaded one is a private file read with the access token. */
+export const isExternalLink = (fileUrl: string) => /^https?:\/\//i.test(fileUrl);
 
 export const userAdminApi = {
   listUsers: (token: string, filters: UserFilters) =>
@@ -73,29 +74,52 @@ export const userAdminApi = {
   listAuditLogs: (token: string, filters: AuditLogFilters) =>
     request<AuditLogPage>(`/admin/audit-logs${query({ ...filters, search: filters.search?.trim() })}`, token),
 
+  /** UC-96 one entry with the actor's role and the correlation id. */
+  getAuditLog: (token: string, id: string) => request<AuditLogDetail>(`/admin/audit-logs/${id}`, token),
+
+  /** UC-96 action codes present in the log (codes of every feature, whatever their spelling). */
+  listAuditActions: (token: string) => request<AuditActionOption[]>("/admin/audit-logs/actions", token),
+
+  /** UC-95 review history of one file: the decisions recorded in the audit log, newest first. */
+  async listReviewHistory(token: string, kind: ReviewKind, id: string): Promise<AuditLogItem[]> {
+    const page = await request<AuditLogPage>(`/admin/audit-logs${query({ entityName: REVIEW_ENTITY[kind], search: id, pageSize: 20 })}`, token);
+    return page.items;
+  },
+
   /** UC-95 queue: Mini-Houses submitted for verification and providers waiting for approval, oldest first. */
   async listPendingReviews(token: string): Promise<PendingReview[]> {
-    const [houses, providers] = await Promise.all([
-      request<MiniHouseDto[]>("/minihouses?status=Pending", token),
-      request<ProviderDto[]>("/providers/management", token),
-    ]);
-    return [
-      ...houses
-        .filter((h) => h.verificationStatus === "Pending")
-        .map((h): PendingReview => ({
-          kind: "minihouse",
-          id: h.id,
-          name: h.name,
-          address: [h.address, h.district, h.city].filter(Boolean).join(", "),
-          submittedAt: h.updatedAt,
-        })),
-      ...providers
-        .filter((p) => p.status === "Pending")
-        .map((p): PendingReview => ({ kind: "provider", id: p.id, name: p.businessName, address: p.address, submittedAt: p.updatedAt })),
-    ].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+    const page = await request<{ items: PendingVerificationDto[] }>("/admin/verifications?pageSize=100", token);
+    return page.items.map((v) => ({
+      kind: v.type === "MiniHouse" ? "minihouse" : "provider",
+      id: v.id,
+      name: v.name,
+      address: v.address,
+      ownerName: v.ownerName,
+      ownerEmail: v.ownerEmail,
+      submittedAt: v.submittedAt,
+      waitingDays: v.waitingDays,
+      documentCount: v.documentCount,
+    }));
   },
 
   listMiniHouseDocuments: (token: string, id: string) => request<ReviewDocument[]>(`/minihouses/${id}/documents`, token),
+
+  /** Downloads an uploaded verification file with the access token and returns a temporary object URL to open it. */
+  async openMiniHouseDocument(token: string, houseId: string, documentId: string): Promise<string> {
+    let res: Response;
+    try {
+      res = await fetch(`${GATEWAY_API_URL}/minihouses/${houseId}/documents/${documentId}/file`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      throw new Error(OFFLINE);
+    }
+    if (!res.ok) {
+      const envelope = await res.json().catch(() => null);
+      throw new Error(envelope?.message ?? "Không mở được tài liệu.");
+    }
+    return URL.createObjectURL(await res.blob());
+  },
 
   review: (token: string, kind: ReviewKind, id: string, approved: boolean, reason?: string) =>
     request<unknown>(`/${kind === "minihouse" ? "minihouses" : "providers"}/${id}/review`, token, {

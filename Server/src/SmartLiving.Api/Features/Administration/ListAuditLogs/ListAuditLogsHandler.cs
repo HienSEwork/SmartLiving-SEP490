@@ -28,8 +28,11 @@ public sealed class ListAuditLogsHandler(SmartLivingDbContext context)
         var logs = context.Set<AuditLog>().AsNoTracking();
         if (!string.IsNullOrWhiteSpace(query.Action))
         {
-            var action = query.Action.Trim().ToUpperInvariant();
-            logs = logs.Where(l => l.Action == action);
+            // Features spell their codes differently (USER_LOCKED, ConfirmPayment), so the exact code matches in any case:
+            // LIKE without wildcards is case-insensitive on SQL Server and SQLite; '_' and '%' are escaped.
+            var action = query.Action.Trim().Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+            logs = logs.Where(l => EF.Functions.Like(l.Action, action, "\\"));
         }
         if (!string.IsNullOrWhiteSpace(query.EntityName))
         {

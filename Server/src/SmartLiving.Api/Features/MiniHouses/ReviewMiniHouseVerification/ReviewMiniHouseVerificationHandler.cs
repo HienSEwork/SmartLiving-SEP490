@@ -50,6 +50,15 @@ public sealed class ReviewMiniHouseVerificationHandler(
             house.RejectVerification(reviewerId, reason!, now);
         }
 
+        // UC-95 / BR-44: the decision is audited in the same unit of work as the status change.
+        await access.AuditAsync(
+            reviewerId,
+            request.Approved ? MiniHouseAuditAction.VerificationApproved : MiniHouseAuditAction.VerificationRejected,
+            house,
+            request.Approved ? house.Name : reason,
+            now,
+            cancellationToken);
+
         await notifications.EnqueueSystemAsync(
             house.OwnerId,
             request.Approved ? "Nhà trọ đã được duyệt" : "Hồ sơ nhà trọ bị từ chối",
