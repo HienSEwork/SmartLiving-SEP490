@@ -75,7 +75,8 @@ export function ForgotPasswordPage() {
 function OtpPopup({ email, onClose, onVerified }: { email: string; onClose: () => void; onVerified: (code: string) => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState(`If ${email} is registered, a code has been sent to it.`);
+  // BR-06: the same wording whether or not the email is registered.
+  const [notice, setNotice] = useState(`Nếu email ${email} đã đăng ký, mã xác thực đã được gửi tới email đó.`);
   const [busy, setBusy] = useState(false);
 
   async function verify(event: FormEvent) {

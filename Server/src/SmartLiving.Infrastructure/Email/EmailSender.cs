@@ -42,10 +42,12 @@ internal static class OtpEmailTemplate
 {
     public static (string Subject, string Body) Build(string code, string purpose) => purpose switch
     {
-        "PASSWORD_RESET" => ("SmartLiving password reset code",
-            $"Your SmartLiving password reset code is {code}. It expires in 5 minutes. If you did not request this, ignore this email."),
+        "PASSWORD_RESET" => ("Mã đặt lại mật khẩu SmartLiving",
+            $"Mã đặt lại mật khẩu SmartLiving của bạn là {code}. Mã có hiệu lực trong 5 phút và chỉ dùng được một lần.\n\n" +
+            "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này; mật khẩu của bạn vẫn giữ nguyên."),
         _ => ("Xác thực email SmartLiving của bạn",
-            $"Your SmartLiving verification code is {code}. It expires in 5 minutes."),
+            $"Mã xác thực email SmartLiving của bạn là {code}. Mã có hiệu lực trong 5 phút và chỉ dùng được một lần.\n\n" +
+            "Nếu bạn không đăng ký tài khoản SmartLiving, hãy bỏ qua email này."),
     };
 }
 
