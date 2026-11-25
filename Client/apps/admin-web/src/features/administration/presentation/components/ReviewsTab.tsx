@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { Building2, Check, ChevronDown, ExternalLink, Store, X } from "lucide-react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { Building2, Check, ChevronDown, Clock, ExternalLink, FileText, History, Store, X } from "lucide-react";
 import { useAuth } from "../../../auth";
-import { userAdminApi } from "../../data/userAdminApi";
-import { DOCUMENT_KIND_LABEL, type PendingReview, type ReviewDocument } from "../../domain/user-admin";
+import { isExternalLink, userAdminApi } from "../../data/userAdminApi";
+import { AUDIT_ACTION_LABEL, DOCUMENT_KIND_LABEL, type AuditLogItem, type PendingReview, type ReviewDocument } from "../../domain/user-admin";
 import { ConfirmDialog, EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
 
 const KIND_LABEL = { minihouse: "Nhà trọ", provider: "Trạm dịch vụ" } as const;
+type Loaded<T> = T | "loading" | { error: string };
 
 /** UC-95 Review Property and Provider Verification: approve or reject what is waiting, oldest first. */
 export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => void; onCount: (count: number) => void }) {
@@ -13,7 +14,9 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
   const [items, setItems] = useState<PendingReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const [openDocs, setOpenDocs] = useState<Record<string, ReviewDocument[] | "loading" | string>>({});
+  const [openDocs, setOpenDocs] = useState<Record<string, Loaded<ReviewDocument[]>>>({});
+  const [openHistory, setOpenHistory] = useState<Record<string, Loaded<AuditLogItem[]>>>({});
+  const [fileError, setFileError] = useState<string>();
 
   const [decision, setDecision] = useState<{ item: PendingReview; approved: boolean } | null>(null);
   const [reason, setReason] = useState("");
@@ -40,19 +43,45 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
     load();
   }, [load]);
 
-  async function toggleDocs(item: PendingReview) {
-    if (openDocs[item.id]) {
-      setOpenDocs(({ [item.id]: _, ...rest }) => rest);
+  async function toggle<T>(
+    item: PendingReview,
+    state: Record<string, Loaded<T>>,
+    setState: Dispatch<SetStateAction<Record<string, Loaded<T>>>>,
+    fetcher: (token: string) => Promise<T>,
+  ) {
+    if (state[item.id]) {
+      setState(({ [item.id]: _, ...rest }) => rest);
       return;
     }
-    setOpenDocs((d) => ({ ...d, [item.id]: "loading" }));
+    setState((s) => ({ ...s, [item.id]: "loading" }));
     try {
       const token = await getAccessToken();
       if (!token) return;
-      const docs = await userAdminApi.listMiniHouseDocuments(token, item.id);
-      setOpenDocs((d) => ({ ...d, [item.id]: docs }));
+      const data = await fetcher(token);
+      setState((s) => ({ ...s, [item.id]: data }));
     } catch (e) {
-      setOpenDocs((d) => ({ ...d, [item.id]: (e as Error).message }));
+      setState((s) => ({ ...s, [item.id]: { error: (e as Error).message } }));
+    }
+  }
+
+  async function openDocument(item: PendingReview, doc: ReviewDocument) {
+    setFileError(undefined);
+    if (isExternalLink(doc.fileUrl)) {
+      window.open(doc.fileUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    // Open the tab first (allowed by the click), then load the private file into it.
+    const tab = window.open("", "_blank");
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const url = await userAdminApi.openMiniHouseDocument(token, item.id, doc.id);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      tab?.close();
+      setFileError((e as Error).message);
     }
   }
 
@@ -71,7 +100,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
       setDecision(null);
       onDone(`${approved ? "Đã duyệt" : "Đã từ chối"} ${KIND_LABEL[item.kind].toLowerCase()} "${item.name}".`);
     } catch (e) {
-      // The record may have been reviewed or removed meanwhile (AC-03): show why and refresh the queue.
+      // Another administrator may have decided meanwhile (409) or the file was removed (AC-03): show why and refresh.
       setDecisionError((e as Error).message);
       load();
     } finally {
@@ -86,6 +115,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
   return (
     <div className="space-y-4">
       {error && <ErrorBanner message={error} onRetry={load} />}
+      {fileError && <ErrorBanner message={fileError} />}
       {items.length === 0 && !error ? (
         <div className="rounded-2xl border border-slate-200 bg-white">
           <EmptyState>Không có hồ sơ nào đang chờ duyệt.</EmptyState>
@@ -94,7 +124,9 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
         <ul className="space-y-3">
           {items.map((item) => {
             const docs = openDocs[item.id];
+            const history = openHistory[item.id];
             const Icon = item.kind === "minihouse" ? Building2 : Store;
+            const late = item.waitingDays >= 3;
             return (
               <li key={`${item.kind}-${item.id}`} className="rounded-2xl border border-slate-200 bg-white p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -106,7 +138,19 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                       <p className="text-xs font-semibold text-blue-600">{KIND_LABEL[item.kind]}</p>
                       <p className="font-semibold text-slate-900">{item.name}</p>
                       <p className="text-sm text-slate-500">{item.address}</p>
-                      <p className="mt-1 text-xs text-slate-400">Gửi duyệt lúc {formatDateTime(item.submittedAt)}</p>
+                      {item.ownerEmail && (
+                        <p className="mt-1 text-sm text-slate-600">
+                          Chủ hồ sơ: <span className="font-medium">{item.ownerName}</span> <span className="text-slate-400">({item.ownerEmail})</span>
+                        </p>
+                      )}
+                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                        <span>Gửi duyệt lúc {formatDateTime(item.submittedAt)}</span>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${late ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500"}`}>
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {item.waitingDays === 0 ? "Gửi hôm nay" : `Đã chờ ${item.waitingDays} ngày`}
+                        </span>
+                        {item.kind === "minihouse" && <span>{item.documentCount} tài liệu</span>}
+                      </p>
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-2">
@@ -119,34 +163,62 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                   </div>
                 </div>
 
-                {item.kind === "minihouse" && (
-                  <div className="mt-4 border-t border-slate-100 pt-3">
-                    <button type="button" onClick={() => toggleDocs(item)} aria-expanded={!!docs} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
+                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-3">
+                  {item.kind === "minihouse" && (
+                    <button type="button" onClick={() => toggle(item, openDocs, setOpenDocs, (t) => userAdminApi.listMiniHouseDocuments(t, item.id))} aria-expanded={!!docs} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
                       <ChevronDown className={`h-4 w-4 transition-transform ${docs ? "rotate-180" : ""}`} aria-hidden="true" />
                       {docs ? "Ẩn tài liệu pháp lý" : "Xem tài liệu pháp lý"}
                     </button>
-                    {docs === "loading" && <p className="mt-2 text-sm text-slate-400">Đang tải tài liệu…</p>}
-                    {typeof docs === "string" && docs !== "loading" && <div className="mt-2"><ErrorBanner message={docs} /></div>}
-                    {Array.isArray(docs) && (
-                      docs.length === 0 ? (
-                        <p className="mt-2 text-sm text-slate-500">Toà nhà chưa có tài liệu nào.</p>
-                      ) : (
-                        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                          {docs.map((d) => (
-                            <li key={d.id}>
-                              <a href={d.fileUrl} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:border-blue-300">
-                                <span>
-                                  <span className="block font-medium text-slate-800">{DOCUMENT_KIND_LABEL[d.kind] ?? d.kind}</span>
-                                  <span className="block text-xs text-slate-400">Tải lên {formatDateTime(d.uploadedAt)}</span>
+                  )}
+                  <button type="button" onClick={() => toggle(item, openHistory, setOpenHistory, (t) => userAdminApi.listReviewHistory(t, item.kind, item.id))} aria-expanded={!!history} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:underline">
+                    <History className="h-4 w-4" aria-hidden="true" />
+                    {history ? "Ẩn lịch sử xét duyệt" : "Lịch sử xét duyệt"}
+                  </button>
+                </div>
+
+                {docs === "loading" && <p className="mt-2 text-sm text-slate-400">Đang tải tài liệu…</p>}
+                {docs && typeof docs === "object" && "error" in docs && <div className="mt-2"><ErrorBanner message={docs.error} /></div>}
+                {Array.isArray(docs) && (
+                  docs.length === 0 ? (
+                    <p className="mt-2 text-sm text-slate-500">Toà nhà chưa có tài liệu nào.</p>
+                  ) : (
+                    <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {docs.map((d) => (
+                        <li key={d.id}>
+                          <button type="button" onClick={() => openDocument(item, d)} className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:border-blue-300">
+                            <span className="flex items-center gap-2">
+                              <FileText className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                              <span>
+                                <span className="block font-medium text-slate-800">{DOCUMENT_KIND_LABEL[d.kind] ?? d.kind}</span>
+                                <span className="block text-xs text-slate-400">
+                                  {isExternalLink(d.fileUrl) ? "Liên kết ngoài" : "Tệp tải lên"} · {formatDateTime(d.uploadedAt)}
                                 </span>
-                                <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      )
-                    )}
-                  </div>
+                              </span>
+                            </span>
+                            <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                )}
+
+                {history === "loading" && <p className="mt-2 text-sm text-slate-400">Đang tải lịch sử…</p>}
+                {history && typeof history === "object" && "error" in history && <div className="mt-2"><ErrorBanner message={history.error} /></div>}
+                {Array.isArray(history) && (
+                  history.length === 0 ? (
+                    <p className="mt-2 text-sm text-slate-500">Hồ sơ chưa được xét duyệt lần nào.</p>
+                  ) : (
+                    <ol className="mt-2 space-y-1.5 text-sm">
+                      {history.map((h) => (
+                        <li key={h.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                          <span className="font-medium text-slate-800">{AUDIT_ACTION_LABEL[h.action] ?? h.action}</span>
+                          <span className="text-slate-500"> · {formatDateTime(h.createdAt)} · {h.actorName ?? "Hệ thống"}</span>
+                          {h.detail && <p className="text-slate-600">{h.detail}</p>}
+                        </li>
+                      ))}
+                    </ol>
+                  )
                 )}
               </li>
             );
@@ -166,11 +238,12 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
           onClose={() => setDecision(null)}
         >
           {decision.approved ? (
-            <p>Hồ sơ sẽ được xác thực và chủ sở hữu nhận được thông báo.</p>
+            <p>Hồ sơ sẽ được xác thực, chủ sở hữu nhận được thông báo và quyết định được ghi vào nhật ký hệ thống.</p>
           ) : (
             <label className="block">
               <span className="font-medium text-slate-700">Lý do từ chối (gửi cho chủ sở hữu)</span>
               <textarea value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} rows={3} autoFocus className={`${fieldClass} mt-1`} />
+              <span className="mt-1 block text-right text-xs text-slate-400">{reason.length}/300</span>
             </label>
           )}
         </ConfirmDialog>

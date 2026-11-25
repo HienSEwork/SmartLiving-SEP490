@@ -24,7 +24,8 @@ public sealed class MiniHouseConfiguration : IEntityTypeConfiguration<MiniHouse>
         builder.Property(x => x.Latitude).HasPrecision(9, 6);
         builder.Property(x => x.Longitude).HasPrecision(9, 6);
         builder.Property(x => x.Description).HasMaxLength(2000);
-        builder.Property(x => x.VerificationStatus).HasMaxLength(20).IsRequired();
+        // UC-95: two administrators deciding on the same file at once - the second save fails instead of overwriting.
+        builder.Property(x => x.VerificationStatus).HasMaxLength(20).IsRequired().IsConcurrencyToken();
         builder.Property(x => x.RejectReason).HasMaxLength(300);
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.HasIndex(x => new { x.OwnerId, x.Name }).IsUnique();

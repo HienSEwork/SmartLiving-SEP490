@@ -7,9 +7,32 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.MiniHouses;
 
-/// <summary>Data scope authorization and concurrency/conflict handling for Mini-Houses (FE-03).</summary>
-public sealed class MiniHouseAccessService(IMiniHouseRepository miniHouseRepository, IUnitOfWork unitOfWork)
+/// <summary>Audit actions written by the Mini-House verification review (UC-95, BR-44).</summary>
+public static class MiniHouseAuditAction
 {
+    public const string VerificationApproved = "MINIHOUSE_VERIFICATION_APPROVED";
+    public const string VerificationRejected = "MINIHOUSE_VERIFICATION_REJECTED";
+}
+
+/// <summary>Data scope authorization and concurrency/conflict handling for Mini-Houses (FE-03).</summary>
+public sealed class MiniHouseAccessService(
+    IMiniHouseRepository miniHouseRepository,
+    IUnitOfWork unitOfWork,
+    IAuditLogRepository auditLogRepository,
+    IHttpContextAccessor httpContextAccessor)
+{
+    private const int MaxCorrelationIdLength = 64;
+
+    /// <summary>Adds an audit entry (BR-44) saved by <see cref="SaveAsync"/>, so it commits with the change.</summary>
+    public Task AuditAsync(Guid actorId, string action, MiniHouse house, string? detail, DateTime now, CancellationToken cancellationToken)
+    {
+        var http = httpContextAccessor.HttpContext;
+        var traceId = http?.TraceIdentifier;
+        return auditLogRepository.AddAsync(new AuditLog(Guid.NewGuid(), actorId, action, nameof(MiniHouse), house.Id.ToString(), detail,
+            http?.Connection.RemoteIpAddress?.ToString(),
+            traceId is { Length: > MaxCorrelationIdLength } ? traceId[..MaxCorrelationIdLength] : traceId, now), cancellationToken);
+    }
+
     public async Task<MiniHouse> GetManagedHouseAsync(Guid id, Guid actorId, bool isAdmin, CancellationToken cancellationToken)
     {
         var house = await miniHouseRepository.GetByIdAsync(id, cancellationToken)
@@ -48,6 +71,14 @@ public sealed class MiniHouseAccessService(IMiniHouseRepository miniHouseReposit
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // VerificationStatus is a concurrency token: someone else changed the verification meanwhile (UC-95).
+            throw new BusinessException(
+                ErrorKind.Conflict,
+                "CONCURRENCY_CONFLICT",
+                "Hồ sơ nhà trọ vừa được người khác xử lý. Vui lòng tải lại và thử lại.");
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
