@@ -7,9 +7,9 @@ import { providerPoint } from "../../domain/providerLocation";
 import { BusinessLocationPicker } from "../widgets/BusinessLocationPicker";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã duyệt", Rejected: "Bị từ chối", Suspended: "Ngừng hoạt động" };
+const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã duyệt", Rejected: "Bị từ chối", Inactive: "Tạm ngưng", Suspended: "Bị đình chỉ" };
 const STATUS_STYLE = { Draft: "bg-slate-100 text-slate-700", Pending: "bg-amber-50 text-amber-700", Approved: "bg-emerald-50 text-emerald-700",
-  Rejected: "bg-rose-50 text-rose-700", Suspended: "bg-slate-200 text-slate-600" };
+  Rejected: "bg-rose-50 text-rose-700", Inactive: "bg-slate-100 text-slate-600", Suspended: "bg-rose-100 text-rose-800" };
 const card = "rounded-2xl border border-slate-200 bg-white p-5 sm:p-6";
 const primary = "rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50";
 const secondary = "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50";
@@ -62,7 +62,7 @@ export function BusinessProfilePage() {
     return () => controller.abort();
   }, [api, status, user?.id, user?.role, reload]);
 
-  const editable = !profile || profile.status === "Draft" || profile.status === "Rejected" || profile.status === "Approved";
+  const editable = !profile || profile.status === "Draft" || profile.status === "Rejected" || profile.status === "Approved" || profile.status === "Inactive";
   const dirty = profile !== null && (form.businessName !== profile.businessName || form.phone !== profile.phone
     || form.address !== profile.address || form.description !== (profile.description ?? "") || form.operatingHours !== (profile.operatingHours ?? "")
     || form.latitude !== (profile.latitude?.toString() ?? "") || form.longitude !== (profile.longitude?.toString() ?? ""));
@@ -114,7 +114,8 @@ export function BusinessProfilePage() {
         </div>
         <p className="mt-2 text-sm text-slate-500">Hồ sơ nháp và chờ duyệt chưa hiển thị với cư dân. Sửa hồ sơ đã duyệt sẽ chuyển lại sang chờ duyệt.</p>
         {profile?.rejectReason && <p className="mt-2 text-sm text-rose-700">Lý do từ chối: {profile.rejectReason}</p>}
-        {profile?.status === "Suspended" && <p className="mt-2 text-sm text-slate-700">Trạm đã ngừng hoạt động. Dữ liệu được giữ lại, không thể sửa hoặc gửi duyệt lại.</p>}
+        {profile?.status === "Suspended" && <p className="mt-2 text-sm text-rose-700">Trạm đã bị quản trị viên đình chỉ{profile.suspendReason ? `: ${profile.suspendReason}` : "."} Hồ sơ và dịch vụ không hiển thị với cư dân. Hãy liên hệ quản trị viên để được xem xét mở lại.</p>}
+        {profile?.status === "Inactive" && <p className="mt-2 text-sm text-slate-700">Trạm đang tạm ngưng: hồ sơ và dịch vụ tạm ẩn với cư dân. Bấm "Mở lại trạm" để hiển thị lại. Nếu sửa hồ sơ trong lúc tạm ngưng, hồ sơ sẽ phải xét duyệt lại.</p>}
         {profile?.status === "Pending" && <p className="mt-2 text-sm text-amber-700">Đang chờ quản trị viên xét duyệt, chưa thể sửa trong thời gian này.</p>}
       </section>
       {profile && !editing && <section className={card}>
@@ -156,10 +157,11 @@ export function BusinessProfilePage() {
             <button type="button" disabled={busy || dirty || !providerPoint(form)} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className={primary}>Gửi duyệt</button>
             {!providerPoint(form) && <p className="w-full text-sm text-amber-700">Chọn vị trí trên bản đồ trong phần chỉnh sửa và lưu hồ sơ trước khi gửi duyệt.</p>}
           </>}
-          {profile.status !== "Suspended" && <button type="button" disabled={busy} onClick={() => {
-            if (window.confirm("Ngừng hoạt động trạm dịch vụ? Trạm sẽ bị ẩn, dữ liệu lịch sử được giữ lại."))
-              void execute(api.deactivate, "Đã ngừng hoạt động trạm dịch vụ.");
-          }} className={danger}>Ngừng hoạt động</button>}
+          {profile.status === "Approved" && <button type="button" disabled={busy} onClick={() => {
+            if (window.confirm("Tạm ngưng trạm dịch vụ? Trạm và dịch vụ sẽ tạm ẩn với cư dân; bạn có thể mở lại bất cứ lúc nào."))
+              void execute(api.deactivate, "Đã tạm ngưng trạm dịch vụ.");
+          }} className={danger}>Tạm ngưng hoạt động</button>}
+          {profile.status === "Inactive" && <button type="button" disabled={busy || dirty} onClick={() => void execute(api.resume, "Trạm đã hoạt động trở lại.")} className={primary}>Mở lại trạm</button>}
           <Link to="/local-services" className={secondary}>Quản lý dịch vụ</Link>
           {dirty && <p className="w-full text-sm text-amber-700">Vui lòng lưu thay đổi trước khi gửi duyệt.</p>}
         </div>}
@@ -195,13 +197,16 @@ function ProviderAdministration() {
     return () => controller.abort();
   }, [api, reload]);
   async function deactivate(profile: BusinessProfile) {
-    if (busy || !window.confirm(`Ngừng hoạt động trạm ${profile.businessName}? Dữ liệu lịch sử được giữ lại.`)) return;
+    if (busy) return;
+    const reason = window.prompt(`Lý do đình chỉ trạm ${profile.businessName} (bắt buộc, tối đa 300 ký tự). Lý do sẽ được gửi cho trạm.`)?.trim();
+    if (reason === undefined) return;
+    if (!reason || reason.length > 300) { setError("Nhập lý do đình chỉ, tối đa 300 ký tự."); return; }
     setBusy(profile.id); setError(""); setMessage("");
     try {
-      const updated = await api.deactivateById(profile.id);
+      const updated = await api.suspend(profile.id, reason);
       setProfiles(value => value.map(item => item.id === updated.id ? updated : item));
-      setMessage(`Đã ngừng hoạt động trạm ${updated.businessName}.`);
-    } catch (e) { setError(e instanceof Error ? e.message : "Không thể ngừng hồ sơ."); }
+      setMessage(`Đã đình chỉ trạm ${updated.businessName}.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "Không thể đình chỉ hồ sơ."); }
     finally { setBusy(undefined); }
   }
   async function review(profile: BusinessProfile, approved: boolean) {
@@ -254,6 +259,7 @@ function ProviderAdministration() {
           <div><dt className="text-xs font-medium text-slate-500">Tọa độ</dt><dd className="text-slate-900">{profile.latitude !== null ? <a href={`https://www.google.com/maps?q=${profile.latitude},${profile.longitude}`} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 hover:underline">{profile.latitude}, {profile.longitude} · Xem trên bản đồ</a> : "Chưa bổ sung"}</dd></div>
           <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Mô tả</dt><dd className="text-slate-900">{profile.description || "Chưa bổ sung"}</dd></div>
           {profile.rejectReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do từ chối</dt><dd className="text-rose-700">{profile.rejectReason}</dd></div>}
+          {profile.status === "Suspended" && profile.suspendReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do đình chỉ</dt><dd className="text-rose-700">{profile.suspendReason}</dd></div>}
         </dl>
         {profile.status === "Pending" && warnings(profile).length > 0 && <ul role="alert" className="mt-3 list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-800">
           {warnings(profile).map(text => <li key={text}>{text}</li>)}</ul>}
@@ -263,7 +269,7 @@ function ProviderAdministration() {
             <button type="button" disabled={!!busy} onClick={() => void review(profile, true)} className={primary}>Duyệt hồ sơ</button>
             <button type="button" disabled={!!busy} onClick={() => { setReviewTarget(profile); setReason(""); setError(""); }} className={secondary}>Từ chối</button>
           </>}
-          {profile.status !== "Suspended" && <button type="button" disabled={!!busy} onClick={() => void deactivate(profile)} className={danger}>{busy === profile.id ? "Đang xử lý…" : "Ngừng hoạt động"}</button>}
+          {profile.status !== "Suspended" && <button type="button" disabled={!!busy} onClick={() => void deactivate(profile)} className={danger}>{busy === profile.id ? "Đang xử lý…" : "Đình chỉ"}</button>}
         </div>
         {reviewTarget?.id === profile.id && <form onSubmit={event => { event.preventDefault(); void review(profile, false); }} className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
           <label className="block text-sm font-medium text-slate-700">Lý do từ chối<textarea required maxLength={300} rows={3} value={reason} onChange={event => setReason(event.target.value)} disabled={!!busy} className={inputClass} /></label>

@@ -20,7 +20,8 @@ public sealed class LocalServiceAccessService(
     {
         var provider = (await providerRepository.FindAsync(p => p.UserId == userId, cancellationToken) is [var mine, ..] ? mine : null)
             ?? throw LocalServiceRules.Conflict("Hãy tạo hồ sơ doanh nghiệp FE-17 trước.");
-        if (!allowSuspended && provider.Status == ProviderStatus.Suspended) throw LocalServiceRules.Conflict("Hồ sơ đã ngừng hoạt động.");
+        if (!allowSuspended && provider.Status is ProviderStatus.Suspended or ProviderStatus.Inactive)
+            throw LocalServiceRules.Conflict("Trạm đang tạm ngưng hoặc bị đình chỉ, không thể thay đổi dịch vụ.");
         return provider;
     }
 

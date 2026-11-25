@@ -113,7 +113,8 @@ export function LocalServiceManagementPage() {
     .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "vi") : b.updatedAt.localeCompare(a.updatedAt));
   const categoryName = (id: string) => categories.find(c => c.id === id)?.name ?? "Danh mục đã ngừng sử dụng";
   const servicePage = usePagination(visible, 10);
-  const suspended = profile?.status === "Suspended";
+  // Paused by the station itself or suspended by an administrator: services cannot be changed until it is active again.
+  const suspended = profile?.status === "Suspended" || profile?.status === "Inactive";
   const canEdit = !admin && !!profile && !suspended;
   const stationPoint = profile?.latitude != null && profile.longitude != null ? { latitude: profile.latitude, longitude: profile.longitude } : null;
 

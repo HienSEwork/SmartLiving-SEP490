@@ -24,8 +24,9 @@ export function createBusinessProfileApi(authFetch: (input: string, init?: Reque
     update: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "PUT", input),
     submit: () => request<BusinessProfile>("/me/submit", "POST"),
     deactivate: () => request<BusinessProfile>("/me/deactivate", "POST"),
+    resume: () => request<BusinessProfile>("/me/resume", "POST"),
     management: (signal?: AbortSignal) => request<BusinessProfile[]>("/management", "GET", undefined, signal),
-    deactivateById: (id: string) => request<BusinessProfile>(`/${encodeURIComponent(id)}/deactivate`, "POST"),
+    suspend: (id: string, reason: string) => request<BusinessProfile>(`/${encodeURIComponent(id)}/deactivate`, "POST", { reason }),
     review: (id: string, approved: boolean, reason: string | null) => request<BusinessProfile>(`/${encodeURIComponent(id)}/review`, "POST", { approved, reason }),
     notices: async (signal?: AbortSignal) => (await request<ProviderNotice[]>("", "GET", undefined, signal, "notifications"))
       .filter(notice => notice.referenceType === "ServiceProvider"),

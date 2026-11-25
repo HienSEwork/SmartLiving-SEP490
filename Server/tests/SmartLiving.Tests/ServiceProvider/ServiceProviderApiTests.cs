@@ -147,10 +147,21 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
         Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", token))).GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, "providers/me", token, Profile())).StatusCode);
-        Assert.Equal("Suspended", (await Data(await Send(HttpMethod.Post, "providers/me/deactivate", token))).GetProperty("status").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, "providers/me", token, Profile())).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        // Only an approved profile can be paused by its provider.
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/deactivate", token)).StatusCode);
+        using (var approve = factory.Services.CreateScope())
+        {
+            var db = approve.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            db.Entry((await db.ServiceProviders.FindAsync(id))!).Property(p => p.Status).CurrentValue = ProviderStatus.Approved;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("Inactive", (await Data(await Send(HttpMethod.Post, "providers/me/deactivate", token))).GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/deactivate", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"providers/{id}", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        // Resuming an unchanged paused profile needs no new review.
+        Assert.Equal("Approved", (await Data(await Send(HttpMethod.Post, "providers/me/resume", token))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/resume", token)).StatusCode);
         using var scope = factory.Services.CreateScope();
         Assert.True(await scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>().ServiceProviders.AnyAsync(p => p.Id == id));
     }
@@ -214,8 +225,37 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
         Assert.Equal(HttpStatusCode.OK, management.StatusCode);
         Assert.Contains((await Data(management)).EnumerateArray(), item => item.GetProperty("id").GetGuid() == id);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "providers/management", second)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/deactivate", admin)).StatusCode);
-        Assert.Equal("Suspended", (await Data(await Send(HttpMethod.Get, "providers/me", first))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"providers/{id}/deactivate", admin, new { reason = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/deactivate", admin, new { reason = "Địa chỉ không có thật" })).StatusCode);
+        var suspended = await Data(await Send(HttpMethod.Get, "providers/me", first));
+        Assert.Equal("Suspended", suspended.GetProperty("status").GetString());
+        Assert.Equal("Địa chỉ không có thật", suspended.GetProperty("suspendReason").GetString());
+        // A suspension can be lifted only by an administrator, never by the provider.
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/resume", first)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/deactivate", first)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, "providers/me", first, Profile(name: "Try again"))).StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var entity = (await db.ServiceProviders.FindAsync(id))!;
+        Assert.Equal(DatabaseInitializer.DemoIds.Admin, entity.SuspendedBy); Assert.NotNull(entity.SuspendedAt);
+        Assert.Contains(await db.Set<AppNotification>().Where(n => n.ReferenceId == id).ToListAsync(),
+            n => n.UserId == entity.UserId && n.Content.Contains("Địa chỉ không có thật", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task EditingAPausedProfileSendsItBackToReview()
+    {
+        var token = await Provider();
+        var id = (await Data(await Send(HttpMethod.Post, "providers/me", token, Profile()))).GetProperty("id").GetGuid();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            db.Entry((await db.ServiceProviders.FindAsync(id))!).Property(p => p.Status).CurrentValue = ProviderStatus.Approved;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("Inactive", (await Data(await Send(HttpMethod.Post, "providers/me/deactivate", token))).GetProperty("status").GetString());
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Put, "providers/me", token, Profile(name: "Renamed while paused")))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/resume", token)).StatusCode);
     }
 
     [Fact]

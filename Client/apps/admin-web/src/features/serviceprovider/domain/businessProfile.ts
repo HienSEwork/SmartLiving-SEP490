@@ -1,4 +1,5 @@
-export type BusinessProfileStatus = "Draft" | "Pending" | "Approved" | "Rejected" | "Suspended";
+/** Inactive = paused by the provider (it can resume); Suspended = suspended by an administrator with a reason. */
+export type BusinessProfileStatus = "Draft" | "Pending" | "Approved" | "Rejected" | "Inactive" | "Suspended";
 export interface BusinessProfile {
   id: string;
   businessName: string;
@@ -10,6 +11,8 @@ export interface BusinessProfile {
   operatingHours: string | null;
   status: BusinessProfileStatus;
   rejectReason: string | null;
+  suspendReason?: string | null;
+  suspendedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

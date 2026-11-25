@@ -29,19 +29,53 @@ public sealed class ServiceProviderAccessService(
             ?? throw BusinessException.NotFound("service provider profile");
     }
 
-    /// <summary>Hides the profile and its services from residents; idempotent.</summary>
+    /// <summary>
+    /// The provider pauses its own approved profile (Inactive): the profile and its services are hidden from residents
+    /// until the provider resumes it. Idempotent for a profile that is already paused.
+    /// </summary>
     public async Task<ServiceProviderResponse> DeactivateAsync(Guid id, CancellationToken cancellationToken)
     {
         var entity = await serviceProviderRepository.GetByIdAsync(id, cancellationToken)
             ?? throw BusinessException.NotFound("service provider");
-        if (entity.Status != ProviderStatus.Suspended)
-        {
-            entity.Deactivate(clock.GetUtcNow().UtcDateTime);
-            await notifications.EnqueueSystemAsync(entity.UserId, "Hồ sơ doanh nghiệp ngừng hoạt động",
-                $"Hồ sơ {entity.BusinessName} đã ngừng hoạt động. Hồ sơ và dịch vụ không còn hiển thị công khai.",
-                "ServiceProvider", entity.Id, cancellationToken);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
+        if (entity.Status == ProviderStatus.Inactive) return mapper.Map<ServiceProviderResponse>(entity);
+        if (entity.Status != ProviderStatus.Approved)
+            throw ServiceProviderRules.Conflict(entity.Status == ProviderStatus.Suspended
+                ? "Hồ sơ đang bị quản trị viên đình chỉ."
+                : "Chỉ hồ sơ đã được duyệt mới có thể tạm ngưng hoạt động.");
+        entity.Pause(clock.GetUtcNow().UtcDateTime);
+        await notifications.EnqueueSystemAsync(entity.UserId, "Trạm dịch vụ đã tạm ngưng",
+            $"Hồ sơ {entity.BusinessName} đã tạm ngưng. Hồ sơ và dịch vụ tạm ẩn với cư dân cho đến khi bạn mở lại.",
+            "ServiceProvider", entity.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return mapper.Map<ServiceProviderResponse>(entity);
+    }
+
+    /// <summary>The provider resumes a paused profile; its unchanged, approved content is public again.</summary>
+    public async Task<ServiceProviderResponse> ResumeAsync(ServiceProvider entity, CancellationToken cancellationToken)
+    {
+        if (entity.Status != ProviderStatus.Inactive)
+            throw ServiceProviderRules.Conflict(entity.Status == ProviderStatus.Suspended
+                ? "Hồ sơ đang bị quản trị viên đình chỉ, bạn không thể tự mở lại."
+                : "Chỉ hồ sơ đang tạm ngưng mới có thể mở lại.");
+        entity.Resume(clock.GetUtcNow().UtcDateTime);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return mapper.Map<ServiceProviderResponse>(entity);
+    }
+
+    /// <summary>An administrator suspends a profile with a reason the provider is told; idempotent.</summary>
+    public async Task<ServiceProviderResponse> SuspendAsync(Guid id, Guid administratorId, string? reason, CancellationToken cancellationToken)
+    {
+        var text = reason?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 300)
+            throw ServiceProviderRules.Invalid("reason", "Vui lòng nhập lý do đình chỉ, tối đa 300 ký tự.");
+        var entity = await serviceProviderRepository.GetByIdAsync(id, cancellationToken)
+            ?? throw BusinessException.NotFound("service provider");
+        if (entity.Status == ProviderStatus.Suspended) return mapper.Map<ServiceProviderResponse>(entity);
+        entity.Suspend(text, administratorId, clock.GetUtcNow().UtcDateTime);
+        await notifications.EnqueueSystemAsync(entity.UserId, "Trạm dịch vụ bị đình chỉ",
+            $"Hồ sơ {entity.BusinessName} đã bị quản trị viên đình chỉ: {text}. Hồ sơ và dịch vụ không còn hiển thị với cư dân.",
+            "ServiceProvider", entity.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         return mapper.Map<ServiceProviderResponse>(entity);
     }
 

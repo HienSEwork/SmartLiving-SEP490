@@ -10,7 +10,7 @@ public sealed class ServiceProviderConfiguration : IEntityTypeConfiguration<Serv
     {
         builder.ToTable("ServiceProviders", t =>
         {
-            t.HasCheckConstraint("CK_ServiceProviders_Status", ModelConstraints.In("Status", ProviderStatus.Draft, ProviderStatus.Pending, ProviderStatus.Approved, ProviderStatus.Rejected, ProviderStatus.Suspended));
+            t.HasCheckConstraint("CK_ServiceProviders_Status", ModelConstraints.In("Status", ProviderStatus.Draft, ProviderStatus.Pending, ProviderStatus.Approved, ProviderStatus.Rejected, ProviderStatus.Inactive, ProviderStatus.Suspended));
             t.HasCheckConstraint("CK_ServiceProviders_Latitude", "Latitude IS NULL OR (Latitude BETWEEN -90 AND 90)");
             t.HasCheckConstraint("CK_ServiceProviders_Longitude", "Longitude IS NULL OR (Longitude BETWEEN -180 AND 180)");
         });
@@ -27,7 +27,9 @@ public sealed class ServiceProviderConfiguration : IEntityTypeConfiguration<Serv
         builder.Property(x => x.LogoUrl).HasMaxLength(500);
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.Property(x => x.RejectReason).HasMaxLength(300);
+        builder.Property(x => x.SuspendReason).HasMaxLength(300);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.ReviewedBy).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.SuspendedBy).OnDelete(DeleteBehavior.Restrict);
     }
 }

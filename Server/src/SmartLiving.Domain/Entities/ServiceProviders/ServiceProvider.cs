@@ -6,6 +6,9 @@ public static class ProviderStatus
     public const string Pending = "Pending";
     public const string Approved = "Approved";
     public const string Rejected = "Rejected";
+    /// <summary>Paused by the provider; the provider can resume it.</summary>
+    public const string Inactive = "Inactive";
+    /// <summary>Suspended by an administrator with a recorded reason.</summary>
     public const string Suspended = "Suspended";
 }
 
@@ -27,6 +30,9 @@ public sealed class ServiceProvider
     public string? RejectReason { get; private set; }
     public Guid? ReviewedBy { get; private set; }
     public DateTime? ReviewedAt { get; private set; }
+    public string? SuspendReason { get; private set; }
+    public Guid? SuspendedBy { get; private set; }
+    public DateTime? SuspendedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -46,7 +52,8 @@ public sealed class ServiceProvider
             || Latitude != latitude || Longitude != longitude || Description != description || OperatingHours != operatingHours;
         BusinessName = businessName; Phone = phone; Address = address;
         Latitude = latitude; Longitude = longitude; Description = description; OperatingHours = operatingHours; UpdatedAt = now;
-        if (materialChange && Status == ProviderStatus.Approved)
+        // A paused profile was approved too: changing it means it must be reviewed again before it is public.
+        if (materialChange && Status is ProviderStatus.Approved or ProviderStatus.Inactive)
         {
             Status = ProviderStatus.Pending;
             ReviewedBy = null; ReviewedAt = null; RejectReason = null;
@@ -59,9 +66,22 @@ public sealed class ServiceProvider
         ReviewedBy = null; ReviewedAt = null; UpdatedAt = now;
     }
 
-    public void Deactivate(DateTime now)
+    /// <summary>The provider pauses an approved profile; it stays approved content and can be resumed.</summary>
+    public void Pause(DateTime now)
     {
-        Status = ProviderStatus.Suspended; UpdatedAt = now;
+        Status = ProviderStatus.Inactive; UpdatedAt = now;
+    }
+
+    /// <summary>The provider resumes a paused profile without a new review, as its content has not changed.</summary>
+    public void Resume(DateTime now)
+    {
+        Status = ProviderStatus.Approved; UpdatedAt = now;
+    }
+
+    /// <summary>An administrator suspends the profile; only an administrator can lift this.</summary>
+    public void Suspend(string reason, Guid administratorId, DateTime now)
+    {
+        Status = ProviderStatus.Suspended; SuspendReason = reason; SuspendedBy = administratorId; SuspendedAt = now; UpdatedAt = now;
     }
 
     public void Review(bool approved, string? reason, Guid reviewerId, DateTime now)
