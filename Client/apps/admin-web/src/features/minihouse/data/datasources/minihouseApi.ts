@@ -329,6 +329,26 @@ export interface MiniHouseDocumentItem {
   uploadedAt: string;
 }
 
+/** True when the document is a link the owner typed; uploaded files are private storage keys, not URLs. */
+export function isLinkedDocument(doc: MiniHouseDocumentItem): boolean {
+  return /^https?:\/\//i.test(doc.fileUrl);
+}
+
+/**
+ * Downloads an uploaded (private) verification file with the access token and returns a temporary object URL to
+ * open it; the caller revokes it. The storage key itself is not a URL the browser can open (BR-08: private files).
+ */
+export async function openMiniHouseDocumentFile(miniHouseId: string, documentId: string, accessToken: string): Promise<string> {
+  const res = await fetch(`${GATEWAY_API_URL}/minihouses/${miniHouseId}/documents/${documentId}/file`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) {
+    const envelope = await res.json().catch(() => null);
+    throw new Error(envelope?.message || "Không mở được tài liệu.");
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
 export async function fetchMiniHouseDocuments(
   miniHouseId: string,
   accessToken: string

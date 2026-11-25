@@ -15,6 +15,9 @@ public interface IContractRepository : IGenericRepository<RentalContract>
     /// </summary>
     Task<bool> HasActiveForRoomAsync(Guid roomId, CancellationToken cancellationToken);
 
+    /// <summary>BR-12: some room of the Mini-House has an Active contract (signed, even before the resident moves in).</summary>
+    Task<bool> HasActiveForMiniHouseAsync(Guid miniHouseId, CancellationToken cancellationToken);
+
     /// <summary>Highest sequence used in contract numbers <c>HD-{year}-NNNN</c>; 0 when none.</summary>
     Task<int> MaxSequenceForYearAsync(int year, CancellationToken cancellationToken);
 }

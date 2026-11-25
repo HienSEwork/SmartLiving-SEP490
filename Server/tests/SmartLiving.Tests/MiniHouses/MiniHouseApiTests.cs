@@ -70,6 +70,27 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
+    public async Task UploadRejectsAFileThatIsNotAPdfOrAnImage()
+    {
+        // BR-08: the type comes from the content, so an executable renamed to .pdf with a PDF content type is refused.
+        var token = await Login();
+        var id = await NewHouse(token);
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent("Ownership"), "kind");
+        var file = new ByteArrayContent("MZ\u0090\0\u0003\0\0\0 not really a pdf"u8.ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "file", "so-do.pdf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/minihouses/{id}/documents") { Content = form };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("INVALID_FILE_TYPE", await Code(response));
+        var docs = (await Body(await _client.Get($"/api/v1/minihouses/{id}/documents", token))).GetProperty("data");
+        Assert.Equal(0, docs.GetArrayLength());
+    }
+
+    [Fact]
     public async Task OwnerCanCreateReadUpdateAndDeactivateMiniHouse()
     {
         var token = await Login();
