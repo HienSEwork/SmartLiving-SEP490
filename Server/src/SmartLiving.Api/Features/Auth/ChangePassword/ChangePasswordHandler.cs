@@ -12,6 +12,7 @@ public sealed class ChangePasswordHandler(
     IPasswordHasher passwordHasher,
     SessionService sessions,
     AuthAuditService audit,
+    PasswordNoticeService notice,
     IUnitOfWork unitOfWork,
     AuthOptions options,
     TimeProvider clock)
@@ -59,6 +60,8 @@ public sealed class ChangePasswordHandler(
         await sessions.EndAllSessionsAsync(user.Id, now);
         await sessions.RevokeAccessTokenAsync(session);
         await audit.RecordAsync(AuthAuditAction.PasswordChanged, user.Id, "Đã đăng xuất các phiên khác", cancellationToken);
-        return await sessions.IssueAsync(user, cancellationToken);
+        var fresh = await sessions.IssueAsync(user, cancellationToken);   // saves the new hash with the new session
+        notice.SendInBackground(user, PasswordNoticeService.Changed, now);
+        return fresh;
     }
 }

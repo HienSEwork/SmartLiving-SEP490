@@ -190,6 +190,38 @@ public sealed class AuthSessionSecurityTests(AuthApiFactory factory) : IClassFix
         Assert.Equal(HttpStatusCode.OK, await Me(fresh));
     }
 
+    // ------------------------------------------------------------------ UC-04 / UC-05 confirmation notice
+    [Fact]
+    public async Task PasswordResetEmailsAConfirmationNotice()
+    {
+        var (_, email) = await AdminTestHelpers.NewUser(factory.Services, UserRoles.Resident);
+        await _client.Post("/api/v1/auth/password/forgot", new { email });
+        var otp = factory.Emails.LastCode(email, OtpPurpose.PasswordReset);
+        Assert.Empty(factory.Emails.PasswordNotices(email, 1, TimeSpan.Zero));   // requesting a code changes nothing yet
+
+        using var reset = await _client.Post("/api/v1/auth/password/reset",
+            new { email, code = otp, newPassword = "NewSecret456", confirmPassword = "NewSecret456" });
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        Assert.Equal(["RESET"], factory.Emails.PasswordNotices(email, 1, TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task PasswordChangeEmailsAConfirmationNoticeOnlyWhenItSucceeds()
+    {
+        var (_, email) = await AdminTestHelpers.NewUser(factory.Services, UserRoles.Owner);
+        var (access, _) = await Login(email);
+        using var wrong = await _client.Put("/api/v1/auth/password/change",
+            new { currentPassword = "NotMine123", newPassword = "Changed789", confirmPassword = "Changed789" }, access);
+        Assert.Equal("INVALID_CURRENT_PASSWORD", await Code(wrong));
+
+        using var right = await _client.Put("/api/v1/auth/password/change",
+            new { currentPassword = DatabaseInitializer.DemoPassword, newPassword = "Changed789", confirmPassword = "Changed789" }, access);
+        Assert.Equal(HttpStatusCode.OK, right.StatusCode);
+        Assert.Equal(["CHANGED"], factory.Emails.PasswordNotices(email, 1, TimeSpan.FromSeconds(10)));
+        Thread.Sleep(200);   // nothing else (the failed attempt) arrives late
+        Assert.Equal(["CHANGED"], factory.Emails.PasswordNotices(email, 2, TimeSpan.Zero));
+    }
+
     [Fact]
     public async Task RefreshTokenReuseEndsTheThiefsAccessTokensToo()
     {

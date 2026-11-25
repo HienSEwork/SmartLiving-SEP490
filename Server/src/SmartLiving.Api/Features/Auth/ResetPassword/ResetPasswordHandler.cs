@@ -13,6 +13,7 @@ public sealed class ResetPasswordHandler(
     OtpService otp,
     SessionService sessions,
     AuthAuditService audit,
+    PasswordNoticeService notice,
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
@@ -30,5 +31,6 @@ public sealed class ResetPasswordHandler(
         await sessions.EndAllSessionsAsync(user.Id, now);     // including access tokens already issued
         await audit.RecordAsync(AuthAuditAction.PasswordReset, user.Id, "Đã đăng xuất mọi phiên", cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        notice.SendInBackground(user, PasswordNoticeService.Reset, now);
     }
 }

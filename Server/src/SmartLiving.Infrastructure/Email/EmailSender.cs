@@ -12,6 +12,12 @@ public interface IEmailSender
     /// <summary>FE-14: invitation for a technician to create their own login; <paramref name="link"/> carries the one-time token.</summary>
     Task SendTechnicianInvitationAsync(string email, string technicianName, string ownerName, string link, DateTime expiresAt,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// FE-01 UC-04 / UC-05: confirmation that the password was changed (<paramref name="how"/>: CHANGED or RESET), so the owner
+    /// of the mailbox notices a change they did not make.
+    /// </summary>
+    Task SendPasswordChangedAsync(string email, string fullName, string how, DateTime changedAtUtc, CancellationToken cancellationToken);
 }
 
 public sealed class EmailOptions
@@ -53,6 +59,34 @@ internal static class InvitationEmailTemplate
             "Nếu bạn không biết lời mời này, hãy bỏ qua email.");
 }
 
+internal static class PasswordChangedEmailTemplate
+{
+    private static readonly TimeZoneInfo Vietnam = FindVietnamTimeZone();
+
+    public static (string Subject, string Body) Build(string fullName, string how, DateTime changedAtUtc)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(changedAtUtc, DateTimeKind.Utc), Vietnam);
+        var action = how == "RESET" ? "được đặt lại qua mã OTP gửi tới email này" : "được đổi trong phần Đổi mật khẩu";
+        return ("Mật khẩu SmartLiving của bạn vừa được thay đổi",
+            $"Xin chào {fullName},\n\n" +
+            $"Mật khẩu tài khoản SmartLiving của bạn đã {action} lúc {local:HH:mm dd/MM/yyyy} (giờ Việt Nam). " +
+            "Mọi phiên đăng nhập cũ trên các thiết bị đã được đăng xuất.\n\n" +
+            "Nếu không phải bạn thực hiện, hãy dùng chức năng Quên mật khẩu ngay để lấy lại tài khoản và liên hệ quản trị viên.");
+    }
+
+    private static TimeZoneInfo FindVietnamTimeZone()
+    {
+        foreach (var id in new[] { "Asia/Ho_Chi_Minh", "SE Asia Standard Time" })
+        {
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
+            {
+                return zone;
+            }
+        }
+        return TimeZoneInfo.CreateCustomTimeZone("UTC+7", TimeSpan.FromHours(7), "UTC+7", "UTC+7");
+    }
+}
+
 /// <summary>DEVELOPMENT ONLY: writes the OTP to the log instead of sending mail. Never enable in production.</summary>
 public sealed partial class LogEmailSender(ILogger<LogEmailSender> logger) : IEmailSender
 {
@@ -74,6 +108,15 @@ public sealed partial class LogEmailSender(ILogger<LogEmailSender> logger) : IEm
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "[DEV EMAIL] Technician invitation for {Email}: {Link}")]
     private static partial void LogInvitation(ILogger logger, string email, string link);
+
+    public Task SendPasswordChangedAsync(string email, string fullName, string how, DateTime changedAtUtc, CancellationToken cancellationToken)
+    {
+        LogPasswordChanged(logger, how, email);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[DEV EMAIL] Password {How} notice for {Email}")]
+    private static partial void LogPasswordChanged(ILogger logger, string how, string email);
 }
 
 public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
@@ -88,6 +131,12 @@ public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
         CancellationToken cancellationToken)
     {
         var (subject, body) = InvitationEmailTemplate.Build(technicianName, ownerName, link, expiresAt);
+        return SendAsync(email, subject, body, cancellationToken);
+    }
+
+    public Task SendPasswordChangedAsync(string email, string fullName, string how, DateTime changedAtUtc, CancellationToken cancellationToken)
+    {
+        var (subject, body) = PasswordChangedEmailTemplate.Build(fullName, how, changedAtUtc);
         return SendAsync(email, subject, body, cancellationToken);
     }
 
