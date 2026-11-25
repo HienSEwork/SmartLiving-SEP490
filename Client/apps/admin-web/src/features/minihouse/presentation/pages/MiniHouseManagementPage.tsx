@@ -9,6 +9,8 @@ import {
   fetchMiniHouseDocuments,
   fetchMiniHouses,
   activateMiniHouse,
+  isLinkedDocument,
+  openMiniHouseDocumentFile,
   reviewMiniHouse,
   submitMiniHouseForVerification,
   updateMiniHouse,
@@ -32,6 +34,22 @@ const DOCUMENT_KIND_LABEL: Record<string, string> = {
   FireSafety: "Chứng nhận PCCC",
   Other: "Tài liệu khác",
 };
+
+/** "PDF", "JPG"… from the extension of the stored file (the private storage key is not shown to the user). */
+function fileTypeLabel(fileUrl: string): string {
+  const ext = fileUrl.split("?")[0].split(".").pop()?.toUpperCase();
+  return ext && ext.length <= 4 ? ext : "tệp";
+}
+
+function ExternalIcon() {
+  return (
+    <svg className="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <polyline points="15 3 21 3 21 9" />
+      <line x1="10" y1="14" x2="21" y2="3" />
+    </svg>
+  );
+}
 
 const verificationOf = (house: MiniHouse) => String(house.verificationStatus).toUpperCase();
 
@@ -204,7 +222,10 @@ export function MiniHouseManagementPage() {
       setAlert({ type: "success", text: msg || "Nhà trọ đã được chuyển sang trạng thái ngưng hoạt động." });
       setConfirmDeleteId(null);
     } catch (err: any) {
+      // Close the confirmation so the reason (occupied rooms, active contracts) is not hidden behind it.
+      setConfirmDeleteId(null);
       setAlert({ type: "error", text: err.message || "Không thể vô hiệu hoá nhà trọ." });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setBusy(false);
     }
@@ -316,6 +337,23 @@ export function MiniHouseManagementPage() {
       setDocsAlert({ type: "error", text: err.message || "Không thể tải lên tài liệu." });
     } finally {
       setUploadBusy(false);
+    }
+  }
+
+  async function handleOpenDoc(doc: MiniHouseDocumentItem) {
+    if (!docsModalHouse) return;
+    // Open the tab now (inside the click) so the browser does not block it, then load the private file into it.
+    const tab = window.open("", "_blank");
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error("Vui lòng đăng nhập.");
+      const url = await openMiniHouseDocumentFile(docsModalHouse.id, doc.id, token);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: any) {
+      tab?.close();
+      setDocsAlert({ type: "error", text: err.message || "Không mở được tài liệu." });
     }
   }
 
@@ -535,7 +573,9 @@ export function MiniHouseManagementPage() {
                     loading="lazy"
                     className="h-full w-full object-cover"
                   />
-                  <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1">
+                  {/* One row: status badges wrap on the left, the city stays on the right without overlapping them. */}
+                  <div className="absolute inset-x-2.5 top-2.5 flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap gap-1">
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm ${
                         verification === "VERIFIED"
@@ -561,9 +601,10 @@ export function MiniHouseManagementPage() {
                       </span>
                     )}
                   </div>
-                  <span className="absolute right-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#2563EB] shadow-sm">
+                  <span className="shrink-0 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#2563EB] shadow-sm">
                     {house.city || "Việt Nam"}
                   </span>
+                  </div>
                 </div>
 
                 <div className="flex flex-1 flex-col p-4">
@@ -868,19 +909,29 @@ export function MiniHouseManagementPage() {
                         <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-[#2563EB] border border-slate-200">
                           {DOCUMENT_KIND_LABEL[doc.kind] ?? doc.kind}
                         </span>
-                        <a
-                          href={doc.fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-semibold text-slate-800 hover:text-[#2563EB] hover:underline flex items-center gap-1"
-                        >
-                          <span className="truncate max-w-[240px] sm:max-w-xs">{doc.fileUrl}</span>
-                          <svg className="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                            <polyline points="15 3 21 3 21 9" />
-                            <line x1="10" y1="14" x2="21" y2="3" />
-                          </svg>
-                        </a>
+                        {isLinkedDocument(doc) ? (
+                          <a
+                            href={doc.fileUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-slate-800 hover:text-[#2563EB] hover:underline flex items-center gap-1"
+                          >
+                            <span className="truncate max-w-[240px] sm:max-w-xs">{doc.fileUrl}</span>
+                            <ExternalIcon />
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDoc(doc)}
+                            title="Mở tệp (chỉ chủ trọ và quản trị viên xem được)"
+                            className="font-semibold text-slate-800 hover:text-[#2563EB] hover:underline flex items-center gap-1 text-left"
+                          >
+                            <span className="truncate max-w-[240px] sm:max-w-xs">
+                              Tệp đã tải lên ({fileTypeLabel(doc.fileUrl)}) · {new Date(doc.uploadedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}
+                            </span>
+                            <ExternalIcon />
+                          </button>
+                        )}
                       </div>
 
                       <button
@@ -933,6 +984,8 @@ export function MiniHouseManagementPage() {
                       Chọn tệp
                       <input
                         type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                        title="PDF hoặc ảnh JPG, PNG, WEBP, tối đa 10 MB"
                         className="hidden"
                         onChange={(e) => {
                           if (e.target.files?.[0]) {
@@ -1040,7 +1093,7 @@ export function MiniHouseManagementPage() {
           <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95">
             <h3 className="text-base font-bold text-red-600">Xác nhận vô hiệu hoá nhà trọ</h3>
             <p className="mt-2 text-xs text-slate-600">
-              Bạn có chắc chắn muốn chuyển nhà trọ này sang trạng thái ngưng hoạt động? Hành động này sẽ ẩn nhà trọ khỏi danh sách cho thuê. Lưu ý: nhà trọ chỉ có thể vô hiệu hoá khi không còn phòng đang có người ở.
+              Bạn có chắc chắn muốn chuyển nhà trọ này sang trạng thái ngưng hoạt động? Hành động này sẽ ẩn nhà trọ khỏi danh sách cho thuê. Lưu ý: nhà trọ chỉ có thể vô hiệu hoá khi không còn phòng đang có người ở và không còn hợp đồng thuê đang hiệu lực.
             </p>
 
             <div className="mt-5 flex justify-end gap-3">

@@ -102,6 +102,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   USER_ROLE_CHANGED: "Đổi vai trò",
   MINIHOUSE_VERIFICATION_APPROVED: "Duyệt hồ sơ nhà trọ",
   MINIHOUSE_VERIFICATION_REJECTED: "Từ chối hồ sơ nhà trọ",
+  MINIHOUSE_DEACTIVATED: "Ngừng hoạt động nhà trọ",
+  MINIHOUSE_ACTIVATED: "Mở lại hoạt động nhà trọ",
   PROVIDER_APPROVED: "Duyệt nhà cung cấp dịch vụ",
   PROVIDER_REJECTED: "Từ chối nhà cung cấp dịch vụ",
   VerifyMiniHouse: "Duyệt hồ sơ nhà trọ (dữ liệu mẫu)",

@@ -7,11 +7,13 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.MiniHouses;
 
-/// <summary>Audit actions written by the Mini-House verification review (UC-95, BR-44).</summary>
+/// <summary>Audit actions of Mini-Houses (BR-44): verification review (UC-95), deactivation (UC-14) and reactivation.</summary>
 public static class MiniHouseAuditAction
 {
     public const string VerificationApproved = "MINIHOUSE_VERIFICATION_APPROVED";
     public const string VerificationRejected = "MINIHOUSE_VERIFICATION_REJECTED";
+    public const string Deactivated = "MINIHOUSE_DEACTIVATED";
+    public const string Activated = "MINIHOUSE_ACTIVATED";
 }
 
 /// <summary>Data scope authorization and concurrency/conflict handling for Mini-Houses (FE-03).</summary>

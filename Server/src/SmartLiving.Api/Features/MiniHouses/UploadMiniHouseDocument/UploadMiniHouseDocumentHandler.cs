@@ -46,7 +46,7 @@ public sealed class UploadMiniHouseDocumentHandler(
         string resolvedUrl;
         if (file is { Length: > 0 })
         {
-            if (file.Length > 10 * 1024 * 1024)
+            if (file.Length > MiniHouseFiles.MaxDocumentBytes)
             {
                 throw new BusinessException(
                     ErrorKind.Validation,
@@ -55,8 +55,22 @@ public sealed class UploadMiniHouseDocumentHandler(
                     "file");
             }
 
+            string? contentType;
+            await using (var header = file.OpenReadStream())
+            {
+                contentType = await MiniHouseFiles.DetectContentTypeAsync(header, cancellationToken);
+            }
+            if (contentType is null)
+            {
+                throw new BusinessException(
+                    ErrorKind.Validation,
+                    "INVALID_FILE_TYPE",
+                    "Tài liệu phải là tệp PDF hoặc ảnh (JPG, PNG, WEBP).",
+                    "file");
+            }
+
             await using var stream = file.OpenReadStream();
-            resolvedUrl = await fileStorage.StorePrivateAsync(stream, file.FileName, file.ContentType, cancellationToken);
+            resolvedUrl = await fileStorage.StorePrivateAsync(stream, file.FileName, contentType, cancellationToken);
         }
         else if (!string.IsNullOrWhiteSpace(fileUrl))
         {
