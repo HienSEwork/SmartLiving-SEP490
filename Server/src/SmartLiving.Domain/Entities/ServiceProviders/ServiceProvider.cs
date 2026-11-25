@@ -84,6 +84,15 @@ public sealed class ServiceProvider
         Status = ProviderStatus.Suspended; SuspendReason = reason; SuspendedBy = administratorId; SuspendedAt = now; UpdatedAt = now;
     }
 
+    /// <summary>
+    /// An administrator lifts a suspension. The profile returns to Draft so the provider corrects it and submits it
+    /// again through every review check; the suspension fields are kept as history.
+    /// </summary>
+    public void LiftSuspension(DateTime now)
+    {
+        Status = ProviderStatus.Draft; RejectReason = null; ReviewedBy = null; ReviewedAt = null; UpdatedAt = now;
+    }
+
     public void Review(bool approved, string? reason, Guid reviewerId, DateTime now)
     {
         Status = approved ? ProviderStatus.Approved : ProviderStatus.Rejected;

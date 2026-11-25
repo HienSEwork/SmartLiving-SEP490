@@ -62,6 +62,21 @@ public sealed class ServiceProviderAccessService(
         return mapper.Map<ServiceProviderResponse>(entity);
     }
 
+    /// <summary>An administrator lifts a suspension; the provider must submit the profile for review again.</summary>
+    public async Task<ServiceProviderResponse> LiftSuspensionAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var entity = await serviceProviderRepository.GetByIdAsync(id, cancellationToken)
+            ?? throw BusinessException.NotFound("service provider");
+        if (entity.Status != ProviderStatus.Suspended)
+            throw ServiceProviderRules.Conflict("Chỉ hồ sơ đang bị đình chỉ mới có thể gỡ đình chỉ.");
+        entity.LiftSuspension(clock.GetUtcNow().UtcDateTime);
+        await notifications.EnqueueSystemAsync(entity.UserId, "Trạm dịch vụ đã được gỡ đình chỉ",
+            $"Hồ sơ {entity.BusinessName} đã được gỡ đình chỉ và chuyển về bản nháp. Hãy kiểm tra lại thông tin rồi gửi duyệt để hiển thị lại với cư dân.",
+            "ServiceProvider", entity.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return mapper.Map<ServiceProviderResponse>(entity);
+    }
+
     /// <summary>An administrator suspends a profile with a reason the provider is told; idempotent.</summary>
     public async Task<ServiceProviderResponse> SuspendAsync(Guid id, Guid administratorId, string? reason, CancellationToken cancellationToken)
     {

@@ -209,6 +209,16 @@ function ProviderAdministration() {
     } catch (e) { setError(e instanceof Error ? e.message : "Không thể đình chỉ hồ sơ."); }
     finally { setBusy(undefined); }
   }
+  async function reinstate(profile: BusinessProfile) {
+    if (busy || !window.confirm(`Gỡ đình chỉ trạm ${profile.businessName}? Hồ sơ chuyển về bản nháp; trạm phải gửi duyệt lại trước khi hiển thị với cư dân.`)) return;
+    setBusy(profile.id); setError(""); setMessage("");
+    try {
+      const updated = await api.reinstate(profile.id);
+      setProfiles(value => value.map(item => item.id === updated.id ? updated : item));
+      setMessage(`Đã gỡ đình chỉ trạm ${updated.businessName}. Trạm cần gửi duyệt lại.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "Không thể gỡ đình chỉ hồ sơ."); }
+    finally { setBusy(undefined); }
+  }
   async function review(profile: BusinessProfile, approved: boolean) {
     if (busy) return;
     if (!approved && (!reason.trim() || reason.trim().length > 300)) { setError("Nhập lý do từ chối, tối đa 300 ký tự."); return; }
@@ -270,6 +280,7 @@ function ProviderAdministration() {
             <button type="button" disabled={!!busy} onClick={() => { setReviewTarget(profile); setReason(""); setError(""); }} className={secondary}>Từ chối</button>
           </>}
           {profile.status !== "Suspended" && <button type="button" disabled={!!busy} onClick={() => void deactivate(profile)} className={danger}>{busy === profile.id ? "Đang xử lý…" : "Đình chỉ"}</button>}
+          {profile.status === "Suspended" && <button type="button" disabled={!!busy} onClick={() => void reinstate(profile)} className={secondary}>{busy === profile.id ? "Đang xử lý…" : "Gỡ đình chỉ"}</button>}
         </div>
         {reviewTarget?.id === profile.id && <form onSubmit={event => { event.preventDefault(); void review(profile, false); }} className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
           <label className="block text-sm font-medium text-slate-700">Lý do từ chối<textarea required maxLength={300} rows={3} value={reason} onChange={event => setReason(event.target.value)} disabled={!!busy} className={inputClass} /></label>

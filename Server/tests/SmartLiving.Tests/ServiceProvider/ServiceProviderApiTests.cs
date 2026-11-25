@@ -240,6 +240,12 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
         Assert.Equal(DatabaseInitializer.DemoIds.Admin, entity.SuspendedBy); Assert.NotNull(entity.SuspendedAt);
         Assert.Contains(await db.Set<AppNotification>().Where(n => n.ReferenceId == id).ToListAsync(),
             n => n.UserId == entity.UserId && n.Content.Contains("Địa chỉ không có thật", StringComparison.Ordinal));
+        // Only an administrator lifts a suspension; the profile goes back to draft and must be submitted again.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, $"providers/{id}/reinstate", first)).StatusCode);
+        Assert.Equal("Draft", (await Data(await Send(HttpMethod.Post, $"providers/{id}/reinstate", admin))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"providers/{id}/reinstate", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"providers/{id}", second)).StatusCode);
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", first))).GetProperty("status").GetString());
     }
 
     [Fact]
