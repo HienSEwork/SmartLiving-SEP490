@@ -102,7 +102,13 @@ export const userAdminApi = {
     }));
   },
 
-  listMiniHouseDocuments: (token: string, id: string) => request<ReviewDocument[]>(`/minihouses/${id}/documents`, token),
+  /** UC-95 number of files waiting for a decision, for the tab badge (reads only the total, not the items). */
+  async countPendingReviews(token: string): Promise<number> {
+    const page = await request<{ total: number }>("/admin/verifications?pageSize=1", token);
+    return page.total;
+  },
+
+  listMiniHouseDocuments:(token: string, id: string) => request<ReviewDocument[]>(`/minihouses/${id}/documents`, token),
 
   /** Downloads an uploaded verification file with the access token and returns a temporary object URL to open it. */
   async openMiniHouseDocument(token: string, houseId: string, documentId: string): Promise<string> {
