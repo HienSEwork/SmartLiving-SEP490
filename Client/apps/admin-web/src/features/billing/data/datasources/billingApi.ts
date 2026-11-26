@@ -1,136 +1,71 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
-import type { InvoiceItem } from "../../domain/entities/billing";
+import type { InvoiceItem, InvoiceStatus } from "../../domain/entities/billing";
+import type { AuthFetch } from "./utilityBillApi";
 
-const FALLBACK_INVOICES: InvoiceItem[] = [
-  {
-    id: "inv-101",
-    invoiceNo: "INV-202610-101",
-    roomId: "r101",
-    roomCode: "101",
-    residentName: "Nguyễn Văn An",
-    residentPhone: "0905123456",
-    periodMonth: "2026-10",
-    rentAmount: 7500000,
-    electricityKwh: 145,
-    electricityAmount: 507500,
-    waterM3: 8,
-    waterAmount: 120000,
-    serviceFee: 150000,
-    wifiFee: 100000,
-    totalAmount: 8377500,
-    dueDate: "2026-10-05",
-    paidDate: "2026-10-03",
-    paymentMethod: "VIETQR",
-    status: "PAID",
-  },
-  {
-    id: "inv-102",
-    invoiceNo: "INV-202610-102",
-    roomId: "r102",
-    roomCode: "102",
-    residentName: "Trần Thị Bích",
-    residentPhone: "0914234567",
-    periodMonth: "2026-10",
-    rentAmount: 8000000,
-    electricityKwh: 170,
-    electricityAmount: 595000,
-    waterM3: 9,
-    waterAmount: 135000,
-    serviceFee: 150000,
-    wifiFee: 100000,
-    totalAmount: 8980000,
-    dueDate: "2026-10-05",
-    paidDate: "2026-10-04",
-    paymentMethod: "VIETQR",
-    status: "PAID",
-  },
-  {
-    id: "inv-201",
-    invoiceNo: "INV-202610-201",
-    roomId: "r201",
-    roomCode: "201",
-    residentName: "Lê Hoàng Cường",
-    residentPhone: "0988345678",
-    periodMonth: "2026-10",
-    rentAmount: 7800000,
-    electricityKwh: 330,
-    electricityAmount: 1155000,
-    waterM3: 15,
-    waterAmount: 225000,
-    serviceFee: 150000,
-    wifiFee: 100000,
-    totalAmount: 9430000,
-    dueDate: "2026-10-05",
-    status: "UNPAID",
-  },
-  {
-    id: "inv-204",
-    invoiceNo: "INV-202610-204",
-    roomId: "r204",
-    roomCode: "204",
-    residentName: "Đoàn Quốc Em",
-    residentPhone: "0932456789",
-    periodMonth: "2026-10",
-    rentAmount: 7000000,
-    electricityKwh: 125,
-    electricityAmount: 437500,
-    waterM3: 7,
-    waterAmount: 105000,
-    serviceFee: 150000,
-    wifiFee: 100000,
-    totalAmount: 7792500,
-    dueDate: "2026-10-05",
-    status: "UNPAID",
-  },
-  {
-    id: "inv-301",
-    invoiceNo: "INV-202609-301",
-    roomId: "r301",
-    roomCode: "301",
-    residentName: "Bùi Minh Phúc",
-    residentPhone: "0977567890",
-    periodMonth: "2026-09",
-    rentAmount: 12500000,
-    electricityKwh: 220,
-    electricityAmount: 770000,
-    waterM3: 14,
-    waterAmount: 210000,
-    serviceFee: 200000,
-    wifiFee: 100000,
-    totalAmount: 13780000,
-    dueDate: "2026-09-05",
-    status: "OVERDUE",
-  },
-];
+/** One line of a utility bill as returned by GET /invoices (FE-09 InvoiceLineResponse). */
+interface InvoiceLineDto {
+  itemType: string;
+  quantity: number;
+  amount: number;
+}
 
-export async function fetchInvoices(): Promise<InvoiceItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_API_URL}/invoices`, { credentials: "omit" });
-    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
-    const data = await res.json();
-    if (Array.isArray(data?.data) && data.data.length > 0) {
-      return data.data.map((inv: any) => ({
-        id: inv.id,
-        invoiceNo: inv.invoiceNo || `INV-${inv.id.slice(0, 6)}`,
-        roomId: inv.roomId,
-        roomCode: "Phòng " + (inv.roomId ? inv.roomId.slice(-3) : "101"),
-        residentName: "Cư dân SmartLiving",
-        residentPhone: "0900000000",
-        periodMonth: inv.periodMonth || "2026-10",
-        rentAmount: Number(inv.totalAmount) * 0.85,
-        electricityKwh: 150,
-        electricityAmount: Number(inv.totalAmount) * 0.1,
-        waterM3: 8,
-        waterAmount: Number(inv.totalAmount) * 0.05,
-        serviceFee: 150000,
-        wifiFee: 100000,
-        totalAmount: Number(inv.totalAmount) || 8000000,
-        dueDate: inv.dueDate || "2026-10-05",
-        status: (inv.status?.toUpperCase() as any) || "UNPAID",
-      }));
-    }
-    return FALLBACK_INVOICES;
-  } catch {
-    return FALLBACK_INVOICES;
-  }
+/** A utility bill as returned by GET /invoices (FE-09 InvoiceResponse). */
+interface InvoiceDto {
+  id: string;
+  invoiceNo: string;
+  roomId: string;
+  roomCode: string;
+  miniHouseName: string;
+  residentName: string | null;
+  periodMonth: string;
+  totalAmount: number;
+  dueDate: string;
+  status: string; // Draft | Issued | Paid | Void
+  lines: InvoiceLineDto[];
+}
+
+/**
+ * The utility bills in the caller's scope (owner: their Mini-Houses, resident: their room), newest period first.
+ * Voided bills are left out. Throws when the server cannot answer, so the caller can show that section as failed
+ * instead of figures that are not real.
+ */
+export async function fetchInvoices(authFetch: AuthFetch): Promise<InvoiceItem[]> {
+  const res = await authFetch(`${GATEWAY_API_URL}/invoices`, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
+  const body = (await res.json()) as { data?: InvoiceDto[] };
+  const today = new Date().toISOString().slice(0, 10);
+  return (body.data ?? []).filter((inv) => inv.status !== "Void").map((inv) => toInvoiceItem(inv, today));
+}
+
+function toInvoiceItem(inv: InvoiceDto, today: string): InvoiceItem {
+  const line = (type: string) => inv.lines.filter((l) => l.itemType === type);
+  const total = (type: string, pick: (l: InvoiceLineDto) => number) => line(type).reduce((s, l) => s + Number(pick(l) || 0), 0);
+  const electricityAmount = total("Electricity", (l) => l.amount);
+  const waterAmount = total("Water", (l) => l.amount);
+  return {
+    id: inv.id,
+    invoiceNo: inv.invoiceNo,
+    roomId: inv.roomId,
+    roomCode: `${inv.roomCode} · ${inv.miniHouseName}`,
+    residentName: inv.residentName ?? "",
+    residentPhone: "",
+    periodMonth: inv.periodMonth,
+    // Utility bills (FE-09) carry no rent; rent is collected through the monthly dues (FE-23).
+    rentAmount: 0,
+    electricityKwh: total("Electricity", (l) => l.quantity),
+    electricityAmount,
+    waterM3: total("Water", (l) => l.quantity),
+    waterAmount,
+    serviceFee: Number(inv.totalAmount) - electricityAmount - waterAmount,
+    wifiFee: 0,
+    totalAmount: Number(inv.totalAmount),
+    dueDate: inv.dueDate,
+    status: toStatus(inv.status, inv.dueDate, today),
+  };
+}
+
+function toStatus(status: string, dueDate: string, today: string): InvoiceStatus {
+  if (status === "Paid") return "PAID";
+  if (status === "Draft") return "DRAFT";
+  return dueDate < today ? "OVERDUE" : "UNPAID";
 }

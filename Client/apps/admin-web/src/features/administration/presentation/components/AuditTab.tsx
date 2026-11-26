@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Search, X } from "lucide-react";
 import { Pagination, type PageState } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth";
 import { userAdminApi } from "../../data/userAdminApi";
-import { AUDIT_ACTION_LABEL, type AuditLogPage } from "../../domain/user-admin";
+import { AUDIT_ACTION_LABEL, ENTITY_LABEL, ROLE_LABEL, type AuditActionOption, type AuditLogDetail, type AuditLogPage } from "../../domain/user-admin";
 import { EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
 
 const PAGE_SIZE = 20;
+const actionLabel = (code: string) => AUDIT_ACTION_LABEL[code] ?? code;
+const entityLabel = (name: string) => ENTITY_LABEL[name] ?? name;
 
-/** UC-96 View Audit Logs: read-only, newest first, filtered and paged on the server. */
+/** UC-96 View Audit Logs: read-only, newest first, filtered and paged on the server; a row opens its detail. */
 export function AuditTab() {
   const { getAccessToken } = useAuth();
   const [action, setAction] = useState("");
+  const [entityName, setEntityName] = useState("");
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -19,6 +22,28 @@ export function AuditTab() {
   const [result, setResult] = useState<AuditLogPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const [actions, setActions] = useState<AuditActionOption[]>([]);
+  const [detail, setDetail] = useState<AuditLogDetail | "loading" | { error: string } | null>(null);
+
+  // Filter options: every action code present in the log, grouped by the kind of record it targets.
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        if (token) setActions(await userAdminApi.listAuditActions(token));
+      } catch {
+        // the list still works without the options
+      }
+    })();
+  }, [getAccessToken]);
+
+  const entities = useMemo(() => [...new Set(actions.map((a) => a.entityName))].sort((a, b) => entityLabel(a).localeCompare(entityLabel(b), "vi")), [actions]);
+  const actionGroups = useMemo(() => {
+    const shown = entityName ? actions.filter((a) => a.entityName === entityName) : actions;
+    const groups = new Map<string, AuditActionOption[]>();
+    shown.forEach((a) => groups.set(a.entityName, [...(groups.get(a.entityName) ?? []), a]));
+    return [...groups.entries()].sort(([a], [b]) => entityLabel(a).localeCompare(entityLabel(b), "vi"));
+  }, [actions, entityName]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -26,13 +51,13 @@ export function AuditTab() {
     try {
       const token = await getAccessToken();
       if (!token) return;
-      setResult(await userAdminApi.listAuditLogs(token, { action, search, from, to, page, pageSize: PAGE_SIZE }));
+      setResult(await userAdminApi.listAuditLogs(token, { action, entityName, search, from, to, page, pageSize: PAGE_SIZE }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [getAccessToken, action, search, from, to, page]);
+  }, [getAccessToken, action, entityName, search, from, to, page]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 300);
@@ -40,7 +65,18 @@ export function AuditTab() {
   }, [load]);
 
   // Any filter change starts again from the first page.
-  useEffect(() => setPage(1), [action, search, from, to]);
+  useEffect(() => setPage(1), [action, entityName, search, from, to]);
+
+  async function openDetail(id: string) {
+    setDetail("loading");
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      setDetail(await userAdminApi.getAuditLog(token, id));
+    } catch (e) {
+      setDetail({ error: (e as Error).message });
+    }
+  }
 
   const items = result?.items ?? [];
   const pageState: PageState<unknown> = {
@@ -54,15 +90,23 @@ export function AuditTab() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto]">
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
         <label className="relative">
           <span className="sr-only">Tìm theo mã đối tượng hoặc chi tiết</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Mã đối tượng hoặc nội dung chi tiết" className={`${fieldClass} pl-9`} />
         </label>
+        <select value={entityName} onChange={(e) => { setEntityName(e.target.value); setAction(""); }} aria-label="Lọc theo loại đối tượng" className={fieldClass}>
+          <option value="">Mọi loại đối tượng</option>
+          {entities.map((name) => <option key={name} value={name}>{entityLabel(name)}</option>)}
+        </select>
         <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Lọc theo hành động" className={fieldClass}>
           <option value="">Mọi hành động</option>
-          {Object.entries(AUDIT_ACTION_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          {actionGroups.map(([group, options]) => (
+            <optgroup key={group} label={entityLabel(group)}>
+              {options.map((o) => <option key={o.action} value={o.action}>{actionLabel(o.action)} ({o.count})</option>)}
+            </optgroup>
+          ))}
         </select>
         <label className="flex items-center gap-2 text-sm text-slate-500">
           Từ
@@ -96,7 +140,7 @@ export function AuditTab() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((log) => (
-                  <tr key={log.id} className="align-top">
+                  <tr key={log.id} onClick={() => openDetail(log.id)} className="cursor-pointer align-top hover:bg-blue-50/40" title="Xem chi tiết">
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDateTime(log.createdAt)}</td>
                     <td className="px-4 py-3">
                       {log.actorEmail ? (
@@ -108,12 +152,12 @@ export function AuditTab() {
                         <span className="text-slate-400">Hệ thống / khách</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-800">{AUDIT_ACTION_LABEL[log.action] ?? log.action}</td>
+                    <td className="px-4 py-3 font-medium text-slate-800">{actionLabel(log.action)}</td>
                     <td className="px-4 py-3">
-                      <p className="text-slate-700">{log.entityName}</p>
+                      <p className="text-slate-700">{entityLabel(log.entityName)}</p>
                       <p className="max-w-[12rem] truncate font-mono text-[11px] text-slate-400" title={log.entityId}>{log.entityId || "—"}</p>
                     </td>
-                    <td className="max-w-xs px-4 py-3 text-slate-600">{log.detail ?? "—"}</td>
+                    <td className="max-w-xs truncate px-4 py-3 text-slate-600">{log.detail ?? "—"}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{log.ipAddress ?? "—"}</td>
                   </tr>
                 ))}
@@ -123,6 +167,75 @@ export function AuditTab() {
         )}
       </div>
       <Pagination state={pageState} unit="bản ghi" />
+
+      {detail && <AuditDetailDialog detail={detail} onClose={() => setDetail(null)} onShowHistory={(name, id) => { setDetail(null); setAction(""); setEntityName(name); setSearch(id); }} />}
+    </div>
+  );
+}
+
+function AuditDetailDialog({
+  detail,
+  onClose,
+  onShowHistory,
+}: {
+  detail: AuditLogDetail | "loading" | { error: string };
+  onClose: () => void;
+  onShowHistory: (entityName: string, entityId: string) => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const rows: [string, string][] =
+    detail !== "loading" && !("error" in detail)
+      ? [
+          ["Thời gian", formatDateTime(detail.createdAt)],
+          ["Người thực hiện", detail.actorEmail ? `${detail.actorName} (${detail.actorEmail})` : "Hệ thống / khách"],
+          ["Vai trò", detail.actorRole ? ROLE_LABEL[detail.actorRole] ?? detail.actorRole : "—"],
+          ["Hành động", `${actionLabel(detail.action)} — ${detail.action}`],
+          ["Loại đối tượng", entityLabel(detail.entityName)],
+          ["Mã đối tượng", detail.entityId || "—"],
+          ["Chi tiết", detail.detail ?? "—"],
+          ["Địa chỉ IP", detail.ipAddress ?? "—"],
+          ["Mã yêu cầu", detail.correlationId ?? "—"],
+        ]
+      : [];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Chi tiết nhật ký" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="text-lg font-bold text-slate-900">Chi tiết nhật ký</h2>
+          <button type="button" onClick={onClose} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {detail === "loading" && <div className="mt-4 h-40 animate-pulse rounded-xl bg-slate-100" />}
+        {detail !== "loading" && "error" in detail && <div className="mt-4"><ErrorBanner message={detail.error} /></div>}
+        {rows.length > 0 && (
+          <dl className="mt-4 divide-y divide-slate-100 text-sm">
+            {rows.map(([label, value]) => (
+              <div key={label} className="grid grid-cols-[9rem_minmax(0,1fr)] gap-3 py-2">
+                <dt className="text-slate-500">{label}</dt>
+                <dd className="break-words font-medium text-slate-800">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <p className="mt-3 text-xs text-slate-400">Nhật ký chỉ được xem, không thể sửa hoặc xoá (BR-44).</p>
+        <div className="mt-5 flex justify-end gap-2">
+          {detail !== "loading" && !("error" in detail) && detail.entityId && (
+            <button type="button" onClick={() => onShowHistory(detail.entityName, detail.entityId)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Xem mọi thao tác trên đối tượng này
+            </button>
+          )}
+          <button type="button" onClick={onClose} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+            Đóng
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

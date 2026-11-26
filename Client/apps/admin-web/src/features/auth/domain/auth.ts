@@ -13,10 +13,13 @@ export interface AuthUser {
   status: AccountStatus;
 }
 
+/**
+ * A signed-in session as the web portal sees it. The refresh token is deliberately absent: the gateway keeps it in an
+ * HttpOnly cookie that scripts (and therefore XSS) cannot read. The access token lives in memory only.
+ */
 export interface Session {
   accessToken: string;
   accessTokenExpiresAt: string;
-  refreshToken: string;
   refreshTokenExpiresAt: string;
   user: AuthUser;
 }
@@ -50,6 +53,15 @@ export const WEB_REGISTRATION_ROLE: Role = "OWNER";
 
 export const OTP_LENGTH = 6;
 export const OTP_RESEND_SECONDS = 60;
+
+/** Answer to an OTP request: 0 when a new code was emailed, otherwise the seconds left before another can be sent. */
+export interface OtpSendResult {
+  retryAfterSeconds: number;
+}
+
+/** Countdown to show after an OTP request: the server's remaining cooldown, or a full one when a new code was sent. */
+export const resendCountdown = (retryAfterSeconds: number | undefined) =>
+  retryAfterSeconds && retryAfterSeconds > 0 ? retryAfterSeconds : OTP_RESEND_SECONDS;
 
 /** Error returned by the Core API. `code` follows the Report 3 message list (MSG02, MSG07, MSG09 …). */
 export class AuthError extends Error {

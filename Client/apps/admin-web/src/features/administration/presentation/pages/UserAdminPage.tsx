@@ -1,5 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BadgeCheck, ScrollText, Users } from "lucide-react";
+import { useAuth } from "../../../auth";
+import { userAdminApi } from "../../data/userAdminApi";
 import { Toast } from "../components/AdminUi";
 import { AuditTab } from "../components/AuditTab";
 import { ReviewsTab } from "../components/ReviewsTab";
@@ -19,6 +21,26 @@ export function UserAdminPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [pending, setPending] = useState<number | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
+  const { getAccessToken } = useAuth();
+
+  // The badge shows how many files wait for review as soon as the page opens, whichever tab is shown;
+  // the Reviews tab keeps it up to date after each decision.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const count = await userAdminApi.countPendingReviews(token);
+        if (!cancelled) setPending(count);
+      } catch {
+        // the badge is only a hint; the tab still loads its own list
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [getAccessToken]);
 
   return (
     <div className="space-y-6">

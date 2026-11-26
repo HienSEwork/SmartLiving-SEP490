@@ -25,7 +25,8 @@ public sealed class ServiceProviderConfiguration : IEntityTypeConfiguration<Serv
         builder.Property(x => x.Description).HasMaxLength(2000);
         builder.Property(x => x.OperatingHours).HasMaxLength(100);
         builder.Property(x => x.LogoUrl).HasMaxLength(500);
-        builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        // UC-95: two administrators deciding on the same profile at once - the second save fails instead of overwriting.
+        builder.Property(x => x.Status).HasMaxLength(20).IsRequired().IsConcurrencyToken();
         builder.Property(x => x.RejectReason).HasMaxLength(300);
         builder.Property(x => x.SuspendReason).HasMaxLength(300);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);

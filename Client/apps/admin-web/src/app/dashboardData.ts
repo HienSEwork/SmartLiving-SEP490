@@ -44,7 +44,7 @@ export function useDashboardData() {
       const maintenance = createMaintenanceApi(authFetch);
       const [houses, invoices, contracts, payments, requests] = await Promise.allSettled([
         fetchMiniHouses({ myHouses: true }, token),
-        fetchInvoices(),
+        fetchInvoices(authFetch),
         token ? fetchContracts(token) : Promise.resolve([]),
         paymentApi.listPayments(authFetch, { period: "", status: "Pending", miniHouseId: "" }).then((r) => r.data),
         maintenance.listRequests(),

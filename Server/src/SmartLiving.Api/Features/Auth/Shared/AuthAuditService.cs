@@ -34,10 +34,14 @@ public sealed class AuthAuditService(IAuditLogRepository auditLogs, IHttpContext
     public Task RecordAsync(string action, Guid? userId, string? detail, CancellationToken cancellationToken)
     {
         var http = httpContextAccessor.HttpContext;
-        var entry = new AuditLog(Guid.NewGuid(), userId, action, nameof(User), userId?.ToString() ?? string.Empty, detail,
-            http?.Connection.RemoteIpAddress?.ToString(), Truncate(http?.TraceIdentifier), clock.GetUtcNow().UtcDateTime);
+        var entry = new AuditLog(Guid.NewGuid(), userId, action, nameof(User), userId?.ToString() ?? string.Empty,
+            Truncate(detail, MaxDetailLength), http?.Connection.RemoteIpAddress?.ToString(), Truncate(http?.TraceIdentifier, MaxIdLength),
+            clock.GetUtcNow().UtcDateTime);
         return auditLogs.AddAsync(entry, cancellationToken);
     }
 
-    private static string? Truncate(string? value) => value is { Length: > MaxIdLength } ? value[..MaxIdLength] : value;
+    // The detail can echo caller input (the email of a failed login): bounded so it cannot bloat the audit log.
+    private const int MaxDetailLength = 300;
+
+    private static string? Truncate(string? value, int max) => value is { } text && text.Length > max ? text[..max] : value;
 }

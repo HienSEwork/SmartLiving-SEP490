@@ -13,4 +13,8 @@ public sealed class RefreshTokenRepository(SmartLivingDbContext context)
     public async Task<IReadOnlyList<RefreshToken>> ListActiveAsync(Guid userId, DateTime now, CancellationToken cancellationToken) =>
         await Set.Where(t => t.UserId == userId && t.RevokedAt == null && t.ExpiresAt > now)
             .ToListAsync(cancellationToken);
+
+    public Task<int> RevokeAllActiveAsync(Guid userId, DateTime now, CancellationToken cancellationToken) =>
+        Set.Where(t => t.UserId == userId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
 }

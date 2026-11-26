@@ -4,11 +4,14 @@ import { authApi } from "../../data/authApi";
 import { errorMessage } from "../AuthProvider";
 import { Alert, AuthShell, OtpField, ResendButton, SubmitButton, TextField } from "../components";
 import { hasErrors, validateEmail, validateOtp, type FieldErrors } from "../validators";
+import { resendCountdown } from "../../domain/auth";
 
 interface LocationState {
   email?: string;
   flash?: string;
   warn?: boolean;
+  /** Resend cooldown left on the server when the code was requested before opening this screen (login). */
+  retryAfterSeconds?: number;
 }
 
 /** SCR-03 Verify Email (UC-06). */
@@ -45,16 +48,20 @@ export function VerifyEmailPage() {
     }
   }
 
-  async function resend() {
+  async function resend(): Promise<number> {
     const emailError = validateEmail(email);
     if (emailError) {
       setErrors({ email: emailError });
       throw new Error(emailError);
     }
     try {
-      await authApi.sendOtp(email.trim(), "EMAIL_VERIFICATION");
-      setCode("");
-      setNotice({ kind: "success", text: `Đã gửi mã OTP tới ${email.trim()}.` }); // MSG08
+      const { data, message } = await authApi.sendOtp(email.trim(), "EMAIL_VERIFICATION");
+      if (data.retryAfterSeconds === 0) setCode("");
+      setNotice({
+        kind: data.retryAfterSeconds > 0 ? "info" : "success",
+        text: message ?? `Nếu email ${email.trim()} đã đăng ký, mã OTP đã được gửi tới email đó.`, // MSG08, BR-06
+      });
+      return data.retryAfterSeconds;
     } catch (error) {
       setNotice({ kind: "error", text: errorMessage(error) });
       throw error;
@@ -73,9 +80,6 @@ export function VerifyEmailPage() {
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
-        {import.meta.env.DEV && (
-          <Alert kind="info">Môi trường demo: email không được gửi thật, mã OTP nằm trong log của API (dòng [DEV EMAIL]).</Alert>
-        )}
         {knownEmail && !isEditingEmail ? (
           <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
             <span>
@@ -112,7 +116,7 @@ export function VerifyEmailPage() {
           error={errors.code}
         />
         <div className="text-right">
-          <ResendButton onResend={resend} />
+          <ResendButton onResend={resend} initialSeconds={resendCountdown(state.retryAfterSeconds)} />
         </div>
         <SubmitButton busy={busy}>Xác thực tài khoản</SubmitButton>
       </form>

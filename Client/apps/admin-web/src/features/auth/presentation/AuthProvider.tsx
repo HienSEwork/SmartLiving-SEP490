@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { authApi } from "../data/authApi";
-import { clearSession, loadSession, onSessionChangedElsewhere, refreshSession, saveSession } from "../data/sessionStore";
+import { clearSession, hasStoredSession, loadSession, onSessionChangedElsewhere, refreshSession, saveSession } from "../data/sessionStore";
 import { AuthError, isAccessTokenFresh, type AuthUser, type Session } from "../domain/auth";
 
 type Status = "loading" | "authenticated" | "anonymous";
@@ -57,28 +57,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [adopt]);
 
-  // Restore the session on start-up.
+  // Restore the session on start-up: the access token is never stored, so a signed-in tab asks for a new one
+  // with the HttpOnly refresh cookie.
   useEffect(() => {
     let cancelled = false;
-    const stored = loadSession();
-    if (!stored) {
-      adopt(null);
+    const inMemory = loadSession();
+    if (inMemory && isAccessTokenFresh(inMemory)) {
+      adopt(inMemory);
       return;
     }
-    if (isAccessTokenFresh(stored)) {
-      adopt(stored);
+    if (!hasStoredSession()) {
+      adopt(null);
       return;
     }
     refreshSession()
       .then((next) => !cancelled && adopt(next))
-      .catch(() => !cancelled && adopt(stored)); // offline: keep the stored session and retry later
+      .catch(() => !cancelled && adopt(null)); // offline: show the login page; the sign-in is kept for the next try
     return () => {
       cancelled = true;
     };
   }, [adopt]);
 
-  // Follow sign-in / refresh / sign-out performed in other tabs.
-  useEffect(() => onSessionChangedElsewhere(adopt), [adopt]);
+  // Follow sign-in and sign-out performed in other tabs (each tab holds its own access token).
+  useEffect(
+    () =>
+      onSessionChangedElsewhere((signedIn) => {
+        if (!signedIn) {
+          adopt(null);
+        } else if (!sessionRef.current) {
+          refreshSession().then(adopt).catch(() => undefined);
+        }
+      }),
+    [adopt],
+  );
 
   // Refresh one minute before the access token expires.
   useEffect(() => {
@@ -102,10 +113,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     const current = sessionRef.current;
     signOutLocally();
-    if (current) {
-      // Best effort: the local session is already gone even if the server cannot be reached.
-      await authApi.logout(current.accessToken, current.refreshToken).catch(() => undefined);
-    }
+    // Always tell the server, even without a valid access token: it revokes the refresh token and deletes the
+    // HttpOnly cookie, which this script cannot do itself. Best effort when the server cannot be reached.
+    await authApi.logout(current?.accessToken).catch(() => undefined);
   }, [signOutLocally]);
 
   const authFetch = useCallback(

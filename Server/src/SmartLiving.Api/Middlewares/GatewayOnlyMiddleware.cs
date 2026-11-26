@@ -9,12 +9,17 @@ public sealed class GatewayOptions
 {
     public const string Section = "Gateway";
     public const string HeaderName = "X-Gateway-Secret";
+    public const string DevelopmentSecret = "SmartLiving-dev-gateway-secret-change-me";
+    public const int MinimumSecretBytes = 32;
 
     /// <summary>When true (default) only requests forwarded by SmartLiving.Gateway are served.</summary>
     public bool RequireGateway { get; init; } = true;
 
     /// <summary>Shared with the gateway, which stamps it on every request it forwards.</summary>
     public string SharedSecret { get; init; } = string.Empty;
+
+    public bool HasProductionSecret =>
+        SharedSecret != DevelopmentSecret && Encoding.UTF8.GetByteCount(SharedSecret) >= MinimumSecretBytes;
 }
 
 /// <summary>

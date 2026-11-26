@@ -11,7 +11,7 @@ public sealed class ReviewProviderHandler(
     IServiceProviderRepository serviceProviderRepository,
     ServiceProviderAccessService access,
     INotificationService notifications,
-    IUnitOfWork unitOfWork,
+    ServiceProviderAuditService audit,
     IMapper mapper,
     TimeProvider clock)
 {
@@ -30,12 +30,16 @@ public sealed class ReviewProviderHandler(
             // Another profile with the same phone may have been approved while this one waited.
             await access.EnsurePhoneNotTakenAsync(entity, cancellationToken);
         }
-        entity.Review(request.Approved, request.Approved ? null : request.Reason!.Trim(), reviewerId, clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow().UtcDateTime;
+        entity.Review(request.Approved, request.Approved ? null : request.Reason!.Trim(), reviewerId, now);
+        // UC-95 / BR-44: the decision is audited in the same unit of work as the status change.
+        await audit.AuditAsync(reviewerId, request.Approved ? ProviderAuditAction.Approved : ProviderAuditAction.Rejected,
+            entity, request.Approved ? entity.BusinessName : entity.RejectReason, now, cancellationToken);
         await notifications.EnqueueSystemAsync(entity.UserId,
             request.Approved ? "Hồ sơ doanh nghiệp đã được duyệt" : "Hồ sơ doanh nghiệp bị từ chối",
             request.Approved ? $"Hồ sơ {entity.BusinessName} đã được duyệt." : $"Hồ sơ {entity.BusinessName} bị từ chối: {entity.RejectReason}",
             "ServiceProvider", entity.Id, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await audit.SaveAsync(cancellationToken);
         return mapper.Map<ServiceProviderResponse>(entity);
     }
 }

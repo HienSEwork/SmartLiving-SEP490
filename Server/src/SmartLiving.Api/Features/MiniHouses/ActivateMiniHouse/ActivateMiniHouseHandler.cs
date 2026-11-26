@@ -19,7 +19,10 @@ public sealed class ActivateMiniHouseHandler(
             throw new BusinessException(ErrorKind.Conflict, "MINIHOUSE_ALREADY_ACTIVE", "Nhà trọ đang hoạt động.");
         }
 
-        house.Activate(clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow().UtcDateTime;
+        house.Activate(now);
+        await access.AuditAsync(actorId, MiniHouseAuditAction.Activated, house, $"Mở lại hoạt động nhà trọ \"{house.Name}\"", now,
+            cancellationToken);
         await access.SaveAsync(cancellationToken);
 
         var counts = await roomRepository.CountByMiniHouseAsync([house.Id], cancellationToken);
