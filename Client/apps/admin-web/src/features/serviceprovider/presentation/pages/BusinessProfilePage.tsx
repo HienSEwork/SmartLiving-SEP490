@@ -31,6 +31,8 @@ export function BusinessProfilePage() {
   const api = useMemo(() => createBusinessProfileApi(authFetch), [authFetch]);
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [form, setForm] = useState(empty);
+  // Needed only to create the profile: a one-time code from an owner or an administrator.
+  const [invitationCode, setInvitationCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -88,7 +90,8 @@ export function BusinessProfilePage() {
     if ((input.latitude !== null && !Number.isFinite(input.latitude)) || (input.longitude !== null && !Number.isFinite(input.longitude))) {
       setError("Tọa độ phải là số hợp lệ."); return;
     }
-    void execute(() => profile ? api.update(input) : api.create(input), profile ? "Đã cập nhật hồ sơ." : "Đã tạo hồ sơ nháp.");
+    if (!profile && !invitationCode.trim()) { setError("Vui lòng nhập mã mời do chủ trọ hoặc quản trị viên cung cấp."); setField("invitationCode"); return; }
+    void execute(() => profile ? api.update(input) : api.create(input, invitationCode.trim()), profile ? "Đã cập nhật hồ sơ." : "Đã tạo hồ sơ nháp.");
   }
 
   // The portal guards the route; admins review every station, a station manages its own profile.
@@ -132,6 +135,13 @@ export function BusinessProfilePage() {
       {(!profile || editing) && <form onSubmit={save}>
         <h2 className="mb-4 text-base font-semibold text-slate-900">{profile ? "Chỉnh sửa hồ sơ" : "Tạo hồ sơ trạm dịch vụ"}</h2>
         <fieldset disabled={busy || !editable} className="grid gap-4 sm:grid-cols-2">
+          {!profile && <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="invitationCode">Mã mời *
+            <input id="invitationCode" name="invitationCode" required maxLength={20} autoComplete="off" value={invitationCode}
+              aria-invalid={field?.toLowerCase() === "invitationcode"} placeholder="Ví dụ K7QH4MPZ"
+              onChange={event => { setInvitationCode(event.target.value.toUpperCase()); setField(undefined); setError(""); }}
+              className={`${inputClass} font-mono tracking-widest`} />
+            <span className="mt-1 block text-xs font-normal text-slate-500">Trạm mới cần được chủ trọ có nhà trọ đã xác minh hoặc quản trị viên giới thiệu. Xin mã mời từ họ; mỗi mã chỉ dùng một lần và hết hạn sau 14 ngày.</span>
+          </label>}
           {([
             ["businessName", "Tên trạm dịch vụ", 150, true], ["phone", "Số điện thoại", 20, true],
           ] as const).map(([key, label, maxLength, required]) => <label key={key} className="block text-sm font-medium text-slate-700" htmlFor={key}>
@@ -270,6 +280,7 @@ function ProviderAdministration() {
           <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Mô tả</dt><dd className="text-slate-900">{profile.description || "Chưa bổ sung"}</dd></div>
           {profile.rejectReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do từ chối</dt><dd className="text-rose-700">{profile.rejectReason}</dd></div>}
           {profile.status === "Suspended" && profile.suspendReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do đình chỉ</dt><dd className="text-rose-700">{profile.suspendReason}</dd></div>}
+          <div><dt className="text-xs font-medium text-slate-500">Được giới thiệu bởi</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? "Tài khoản đã xóa" : "Trạm tạo trước khi có mã mời")}</dd></div>
         </dl>
         {profile.status === "Pending" && warnings(profile).length > 0 && <ul role="alert" className="mt-3 list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-800">
           {warnings(profile).map(text => <li key={text}>{text}</li>)}</ul>}

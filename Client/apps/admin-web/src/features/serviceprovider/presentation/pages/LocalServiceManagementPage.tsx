@@ -92,7 +92,7 @@ export function LocalServiceManagementPage() {
     const numbers = { priceFrom: number(form.priceFrom), priceTo: number(form.priceTo) };
     if (Object.values(numbers).some(value => value !== null && !Number.isFinite(value))) { setError("Giá phải là số hợp lệ."); return; }
     let location;
-    try { location = serviceLocationPayload({ address: locationLabel, latitude: form.latitude, longitude: form.longitude }, useStation, stationPoint); }
+    try { location = serviceLocationPayload({ address: locationLabel, latitude: form.latitude, longitude: form.longitude }, useStation); }
     catch (e) { if (e instanceof LocalServiceError) { setError(e.message); setField(e.field); } return; }
     const data = { ...form, ...numbers, ...location, description: form.description.trim() || null, priceNote: form.priceNote.trim() || null,
       openingHours: form.openingHours.trim() || null, imageUrl: form.imageUrl.trim() || null };

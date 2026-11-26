@@ -194,18 +194,13 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, " SAME-DAY LAUNDRY "))).StatusCode);
     }
     [Fact]
-    public async Task ListingPinMustStayNearTheProvidersApprovedAddress()
+    public async Task ListingMayUseItsOwnLocationAwayFromTheProvider()
     {
-        // The provider is registered at (10, 105). 0.001° of latitude is about 111 m, 0.01° about 1.1 km.
+        // The provider is registered at (10, 105); a listing may be placed elsewhere, e.g. at the user's current location.
         var admin = await Login("admin@smartliving.local"); var provider = await Provider(); var category = await Category(admin);
-        var far = await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Far pin", latitude: 10.01m, longitude: 105m));
-        Assert.Equal(HttpStatusCode.BadRequest, far.StatusCode);
-        var near = await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Near pin", latitude: 10.001m, longitude: 105m));
-        Assert.Equal(HttpStatusCode.Created, near.StatusCode);
-        var id = (await Data(near)).GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category, "Near pin", latitude: 10m, longitude: 105.02m))).StatusCode);
-        Assert.Single((await Data(await Send(HttpMethod.Get, "local-services/me", provider.Token))).EnumerateArray());
+        var far = await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Own location", latitude: 10.05m, longitude: 105.02m));
+        Assert.Equal(HttpStatusCode.Created, far.StatusCode);
+        Assert.Equal(10.05m, (await Data(far)).GetProperty("latitude").GetDecimal());
     }
     [Fact]
     public async Task ProviderCannotExceedTheActiveListingLimit()

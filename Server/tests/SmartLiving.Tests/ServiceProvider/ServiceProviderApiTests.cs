@@ -33,6 +33,13 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
     {
+        // Creating a profile needs a one-time invitation code; these tests get a fresh one from the administrator.
+        if (method == HttpMethod.Post && path == "providers/me" && body is not null)
+        {
+            var json = JsonSerializer.SerializeToNode(body)!.AsObject();
+            if (!json.ContainsKey("invitationCode")) json["invitationCode"] = await NewInvitationCode();
+            body = json;
+        }
         using var request = new HttpRequestMessage(method, "/api/v1/" + path);
         if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body != null) request.Content = JsonContent.Create(body);
@@ -41,6 +48,13 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
 
     private static async Task<JsonElement> Data(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
+
+    private async Task<string> NewInvitationCode()
+    {
+        using var response = await Send(HttpMethod.Post, "providers/invitations", await Login("admin@smartliving.local"), new { note = "test" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await Data(response)).GetProperty("code").GetString()!;
+    }
 
     private async Task<string> Login(string email)
     {

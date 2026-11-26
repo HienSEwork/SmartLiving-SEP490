@@ -1,5 +1,5 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
-import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../domain/businessProfile";
+import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderInvitation, type ProviderNotice } from "../domain/businessProfile";
 import type { ProviderAddressChoice } from "../domain/providerLocation";
 
 export function createBusinessProfileApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
@@ -20,7 +20,9 @@ export function createBusinessProfileApi(authFetch: (input: string, init?: Reque
   return {
     addresses: (query: string, signal?: AbortSignal) => request<ProviderAddressChoice[]>(`/addresses?query=${encodeURIComponent(query)}`, "GET", undefined, signal),
     mine: (signal?: AbortSignal) => request<BusinessProfile | null>("/me", "GET", undefined, signal),
-    create: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "POST", input),
+    create: (input: BusinessProfileInput, invitationCode: string) => request<BusinessProfile>("/me", "POST", { ...input, invitationCode }),
+    invitations: (signal?: AbortSignal) => request<ProviderInvitation[]>("/invitations", "GET", undefined, signal),
+    createInvitation: (note: string | null) => request<ProviderInvitation>("/invitations", "POST", { note }),
     update: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "PUT", input),
     submit: () => request<BusinessProfile>("/me/submit", "POST"),
     deactivate: () => request<BusinessProfile>("/me/deactivate", "POST"),

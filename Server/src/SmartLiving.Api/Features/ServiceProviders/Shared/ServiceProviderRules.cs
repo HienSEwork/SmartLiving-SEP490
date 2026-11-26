@@ -46,9 +46,6 @@ internal static class ServiceProviderRules
     // Bounding box of Vietnam, islands included.
     private const decimal VietnamMinLatitude = 7.0m, VietnamMaxLatitude = 23.5m, VietnamMinLongitude = 102.0m, VietnamMaxLongitude = 117.5m;
 
-    /// <summary>A pin may sit at most this far from where the map service places the typed address.</summary>
-    public const double MaxPinDistanceFromAddressMeters = 1000;
-
     /// <summary>A rejected profile must wait this long before it can be submitted again.</summary>
     public static readonly TimeSpan ResubmitCooldown = TimeSpan.FromMinutes(30);
 
@@ -57,15 +54,5 @@ internal static class ServiceProviderRules
     {
         var digits = new string(phone.Where(char.IsAsciiDigit).ToArray());
         return digits.StartsWith("84", StringComparison.Ordinal) && digits.Length >= 11 ? "0" + digits[2..] : digits;
-    }
-
-    /// <summary>Great-circle distance in metres.</summary>
-    public static double DistanceMeters(double latitude, double longitude, double otherLatitude, double otherLongitude)
-    {
-        const double radians = Math.PI / 180;
-        var lat1 = latitude * radians; var lat2 = otherLatitude * radians;
-        var a = Math.Clamp(Math.Pow(Math.Sin((lat2 - lat1) / 2), 2)
-            + Math.Cos(lat1) * Math.Cos(lat2) * Math.Pow(Math.Sin((otherLongitude - longitude) * radians / 2), 2), 0, 1);
-        return 6371000 * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 }

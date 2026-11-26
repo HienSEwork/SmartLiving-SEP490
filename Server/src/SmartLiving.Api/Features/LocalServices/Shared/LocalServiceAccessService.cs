@@ -65,19 +65,6 @@ public sealed class LocalServiceAccessService(
             throw LocalServiceRules.Invalid("latitude", "Vĩ độ từ -90 đến 90, tối đa 6 chữ số thập phân.");
         if (request.Longitude is < -180 or > 180 || request.Longitude.HasValue && decimal.Round(request.Longitude.Value, 6) != request.Longitude)
             throw LocalServiceRules.Invalid("longitude", "Kinh độ từ -180 đến 180, tối đa 6 chữ số thập phân.");
-        if (request.Latitude.HasValue && request.Longitude.HasValue)
-        {
-            // A listing pin must stay at the provider's verified address; otherwise one approved account could pin
-            // listings anywhere in the city.
-            var provider = await providerRepository.GetByIdAsync(providerId, cancellationToken)
-                ?? throw BusinessException.NotFound("service provider");
-            if (!provider.Latitude.HasValue || !provider.Longitude.HasValue)
-                throw LocalServiceRules.Invalid("latitude", "Hồ sơ doanh nghiệp chưa có tọa độ. Hãy để trống vị trí dịch vụ hoặc cập nhật hồ sơ doanh nghiệp trước.");
-            if (LocalServiceRules.DistanceMeters(provider.Latitude.Value, provider.Longitude.Value,
-                    request.Latitude.Value, request.Longitude.Value) > LocalServiceRules.MaxDistanceFromProviderMeters)
-                throw LocalServiceRules.Invalid("latitude",
-                    $"Vị trí dịch vụ phải cách địa chỉ doanh nghiệp đã đăng ký không quá {LocalServiceRules.MaxDistanceFromProviderMeters:0} m.");
-        }
         if (!await categories.AnyAsync(c => c.Id == request.CategoryId && c.IsActive, cancellationToken)) throw LocalServiceRules.Invalid("categoryId", "Chọn một danh mục đang hoạt động.");
         var name = request.Name.Trim().ToUpperInvariant();
         var others = await localServiceRepository.FindAsync(s => s.ProviderId == providerId && s.Id != id, cancellationToken);

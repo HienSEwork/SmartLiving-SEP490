@@ -33,6 +33,8 @@ public sealed class ServiceProvider
     public string? SuspendReason { get; private set; }
     public Guid? SuspendedBy { get; private set; }
     public DateTime? SuspendedAt { get; private set; }
+    /// <summary>Administrator or owner whose invitation code created this profile; null for profiles created before invitations.</summary>
+    public Guid? InvitedBy { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -59,6 +61,9 @@ public sealed class ServiceProvider
             ReviewedBy = null; ReviewedAt = null; RejectReason = null;
         }
     }
+
+    /// <summary>Records who vouched for this business through an invitation code.</summary>
+    public void SetInviter(Guid inviterId) => InvitedBy = inviterId;
 
     public void SubmitForReview(DateTime now)
     {
