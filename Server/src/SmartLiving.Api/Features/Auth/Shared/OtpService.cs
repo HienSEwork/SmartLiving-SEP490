@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Caching.Distributed;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Email;
 using SmartLiving.Infrastructure.Persistence;
@@ -12,6 +14,7 @@ public sealed partial class OtpService(
     IAuthOtpRepository otpRepository,
     IEmailSender emailSender,
     IUnitOfWork unitOfWork,
+    IDistributedCache cache,
     AuthOptions options,
     TimeProvider clock,
     ILogger<OtpService> logger)
@@ -21,6 +24,29 @@ public sealed partial class OtpService(
     {
         var latest = await otpRepository.GetLatestAsync(userId, purpose, cancellationToken);
         return latest is not null && now - latest.CreatedAt < options.OtpResendCooldown;
+    }
+
+    /// <summary>
+    /// Resend cooldown kept per email address, before looking the account up, so an unknown email gets exactly the
+    /// same answers as a registered one (BR-06). Returns 0 and starts a new cooldown when a code may be requested,
+    /// otherwise the seconds left.
+    /// </summary>
+    public async Task<int> ClaimRequestSlotAsync(string email, string purpose, CancellationToken cancellationToken)
+    {
+        var key = $"auth:otp-request:{purpose}:{AuthRules.Sha256(User.NormalizeEmail(email))}";
+        var now = clock.GetUtcNow().UtcDateTime;
+        var stored = await cache.GetStringAsync(key, cancellationToken);
+        if (stored is not null && long.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks))
+        {
+            var left = options.OtpResendCooldown - (now - new DateTime(ticks, DateTimeKind.Utc));
+            if (left > TimeSpan.Zero)
+            {
+                return (int)Math.Ceiling((left < options.OtpResendCooldown ? left : options.OtpResendCooldown).TotalSeconds);
+            }
+        }
+        await cache.SetStringAsync(key, now.Ticks.ToString(CultureInfo.InvariantCulture),
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = options.OtpResendCooldown }, cancellationToken);
+        return 0;
     }
 
     /// <summary>

@@ -54,6 +54,15 @@ export const WEB_REGISTRATION_ROLE: Role = "OWNER";
 export const OTP_LENGTH = 6;
 export const OTP_RESEND_SECONDS = 60;
 
+/** Answer to an OTP request: 0 when a new code was emailed, otherwise the seconds left before another can be sent. */
+export interface OtpSendResult {
+  retryAfterSeconds: number;
+}
+
+/** Countdown to show after an OTP request: the server's remaining cooldown, or a full one when a new code was sent. */
+export const resendCountdown = (retryAfterSeconds: number | undefined) =>
+  retryAfterSeconds && retryAfterSeconds > 0 ? retryAfterSeconds : OTP_RESEND_SECONDS;
+
 /** Error returned by the Core API. `code` follows the Report 3 message list (MSG02, MSG07, MSG09 …). */
 export class AuthError extends Error {
   constructor(

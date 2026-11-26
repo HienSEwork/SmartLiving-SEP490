@@ -5,6 +5,7 @@ import {
   MESSAGES,
   type AuthUser,
   type OtpPurpose,
+  type OtpSendResult,
   type RegisterInput,
   type RegisterResult,
   type Session,
@@ -77,8 +78,8 @@ export const authApi = {
   register: (input: RegisterInput) =>
     call<RegisterResult>("/register", "POST", { ...input, phone: input.phone || null, role: WEB_REGISTRATION_ROLE }),
 
-  /** Resend OTP (UC-04, UC-06). Always "accepted" so the email's existence is not revealed. */
-  sendOtp: (email: string, purpose: OtpPurpose) => call<null>("/otp/send", "POST", { email, purpose }),
+  /** Resend OTP (UC-04, UC-06); the answer carries the resend cooldown left on the server. */
+  sendOtp: (email: string, purpose: OtpPurpose) => call<OtpSendResult>("/otp/send", "POST", { email, purpose }),
 
   /** UC-06 */
   verifyEmail: (email: string, code: string) => call<null>("/email/verify", "POST", { email, code }),
@@ -99,7 +100,8 @@ export const authApi = {
   logout: (accessToken?: string) => call<null>("/logout", "POST", {}, accessToken),
 
   /** UC-04 */
-  forgotPassword: (email: string) => call<null>("/password/forgot", "POST", { email }),
+  /** BR-06: the same answer (and cooldown) whether or not the email has an account. */
+  forgotPassword: (email: string) => call<OtpSendResult>("/password/forgot", "POST", { email }),
   verifyResetOtp: (email: string, code: string) => call<null>("/password/verify-otp", "POST", { email, code }),
   resetPassword: (email: string, code: string, newPassword: string, confirmPassword: string) =>
     call<null>("/password/reset", "POST", { email, code, newPassword, confirmPassword }),

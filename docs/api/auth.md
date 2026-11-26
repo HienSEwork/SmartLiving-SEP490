@@ -6,11 +6,11 @@ Owner: HienNN · Use cases UC-01 … UC-06 · Base path `/api/v1/auth`
 |---|---|---|---|
 | POST | `/register` | – | UC-01 create account (status `UNVERIFIED`) and email a 6-digit OTP |
 | POST | `/email/verify` | – | UC-06 verify email OTP → status `ACTIVE` |
-| POST | `/otp/send` | – | resend OTP (`EMAIL_VERIFICATION` or `PASSWORD_RESET`), 60 s cooldown |
+| POST | `/otp/send` | – | resend OTP (`EMAIL_VERIFICATION` or `PASSWORD_RESET`), 60 s cooldown; answers `{ retryAfterSeconds }` |
 | POST | `/login` | – | UC-02 returns access token (30 min) + refresh token (7 days) |
 | POST | `/refresh` | refresh token (cookie or body) | rotate refresh token; reusing an old one ends every session of the user |
 | POST | `/logout` | Bearer and/or refresh token | UC-03 revoke refresh token and current access token; works after the access token expired |
-| POST | `/password/forgot` | – | UC-04 email a reset OTP (same answer whether or not the email exists) |
+| POST | `/password/forgot` | – | UC-04 email a reset OTP (same answer whether or not the email exists); answers `{ retryAfterSeconds }` |
 | POST | `/password/verify-otp` | – | UC-04 check the reset OTP before showing the new-password form |
 | POST | `/password/reset` | – | UC-04 set new password; ends every session; emails a confirmation notice |
 | PUT | `/password/change` | Bearer | UC-05 change password; returns a new token pair; emails a confirmation notice |
@@ -69,6 +69,10 @@ Passwords, OTPs and tokens are never written to the log.
 - Access tokens: HS256 only (`alg` pinned, `none` refused), issuer/audience/expiry required, 30 s clock skew.
 - Every endpoint requires a signed-in user unless it says `[AllowAnonymous]` (authorization fallback policy).
 - Reset/resend OTP emails are sent in the background so the response time does not reveal whether an email exists (BR-06).
+- `/password/forgot` and `/otp/send` answer `202 { retryAfterSeconds }`: 0 after a request, otherwise the seconds left
+  in the 60 s cooldown (nothing is sent, a code sent before stays valid). The cooldown is kept per email address before
+  the account is looked up, so an unknown email gets exactly the same answers as a registered one (BR-06); the web
+  starts its "resend" countdown from this value.
 - After a password reset or change the account's email receives a confirmation notice (UC-04 / UC-05 postcondition),
   telling the owner of the mailbox to recover the account if they did not make the change. It is sent in the background
   after the change is saved: a mail server failure is logged and never fails or delays the change.
@@ -104,16 +108,20 @@ Protect a controller with `[Authorize]` (or `[Authorize(Roles = "OWNER,ADMIN")]`
 - Demo accounts (DEMO ONLY, password `Demo@123`), seeded by `DB/seeds/V1_Demo_Accounts.sql`: `demo@smartliving.local`
   (OWNER), `resident@…`, `technician@…`, `provider@…`, `admin@smartliving.local`, plus `unverified@…` and `locked@…`
   for the EMAIL_NOT_VERIFIED / ACCOUNT_LOCKED paths. Full list in [DB/README.md](../../DB/README.md).
-- `Email:Provider = Log` (Development): OTP codes are written to the API console as `[DEV EMAIL] … OTP for …`.
-  Set `Email:Provider = Smtp` and the `Email:Smtp*` settings to send real mail.
+- Development sends real mail (`Email:Provider = Smtp`) through the team account `smartlivingnoreply@gmail.com`
+  (a send-only Gmail account; its app password is in `appsettings.Development.json` of this private repository):
+  verification and password reset OTPs, the password changed notice and technician invitations. Register with an
+  address you can read. To work offline, set the environment variable `Email__Provider=Log`: OTP codes and invitation
+  links are then written to the API console as `[DEV EMAIL] …`.
 - Development uses an in-memory token deny-list; Docker Compose sets `ConnectionStrings__Redis` to use Redis.
   Production must use Redis (shared by every API instance); if it is unreachable the check fails open and a revoked
   access token lives until it expires (refresh tokens are always revoked in the database).
 - Outside Development the API refuses to start unless `Jwt:Key` is a secret of at least 32 bytes, `Gateway:SharedSecret`
   is a non-default secret of at least 32 bytes with `Gateway:RequireGateway=true`, and `Email:Provider` is `Smtp`.
   The gateway also refuses the default secret outside Development.
-- SMTP credentials are never committed: set `Email__Provider=Smtp`, `Email__SmtpUsername` and `Email__SmtpPassword`
-  as environment variables (or a secret store) when real emails are needed.
+- Production SMTP credentials are never committed: the host sets `Email__Provider=Smtp`, `Email__SmtpUsername` and
+  `Email__SmtpPassword` as environment variables (or a secret store). If the repository is ever made public, revoke the
+  development app password first.
 - Schema: `DB/migrations/V1_Authentication.sql` (Roles, Users, AuthOtps, RefreshTokens) is applied automatically when
   the API starts. A local database created by the old `EnsureCreated` start-up must be dropped once.
 - Tests: `dotnet test Server/SmartLiving.sln` (auth tests in `tests/SmartLiving.Tests/Auth`).
