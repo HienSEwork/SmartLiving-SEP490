@@ -2,7 +2,7 @@ import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "r
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { BrandMark, Wordmark } from "../../../shared/ui/PublicChrome";
-import { OTP_LENGTH, OTP_RESEND_SECONDS } from "../domain/auth";
+import { OTP_LENGTH, OTP_RESEND_SECONDS, resendCountdown } from "../domain/auth";
 
 const HIGHLIGHTS = [
   "Quản lý toà nhà, phòng và cư dân tập trung",
@@ -173,9 +173,18 @@ export function OtpField({ value, onChange, error }: { value: string; onChange: 
   );
 }
 
-/** "Resend code" link with the server's 60-second cooldown. */
-export function ResendButton({ onResend }: { onResend: () => Promise<void> }) {
-  const [seconds, setSeconds] = useState(OTP_RESEND_SECONDS);
+/**
+ * "Resend code" link that follows the server's resend cooldown: it starts from `initialSeconds` and, after a resend,
+ * from the seconds the server returns (`onResend` resolves to the server's `retryAfterSeconds`, 0 when a code was sent).
+ */
+export function ResendButton({
+  onResend,
+  initialSeconds = OTP_RESEND_SECONDS,
+}: {
+  onResend: () => Promise<number>;
+  initialSeconds?: number;
+}) {
+  const [seconds, setSeconds] = useState(initialSeconds);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -192,8 +201,7 @@ export function ResendButton({ onResend }: { onResend: () => Promise<void> }) {
       onClick={async () => {
         setBusy(true);
         try {
-          await onResend();
-          setSeconds(OTP_RESEND_SECONDS);
+          setSeconds(resendCountdown(await onResend()));
         } finally {
           setBusy(false);
         }

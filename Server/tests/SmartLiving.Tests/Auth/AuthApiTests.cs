@@ -316,9 +316,42 @@ public sealed class AuthApiTests : IClassFixture<AuthApiFactory>
         var known = await RegisterAndVerify(NewEmail());
         var knownResponse = await _client.Post("/api/v1/auth/password/forgot", new { email = known });
         Assert.Equal(HttpStatusCode.Accepted, knownResponse.StatusCode);
-        Assert.Equal((await Body(response)).GetProperty("message").GetString(),
-                     (await Body(knownResponse)).GetProperty("message").GetString());
+        Assert.NotNull(_factory.Emails.LastCode(known, OtpPurpose.PasswordReset));
+        Assert.Equal(Generic(await Body(response), unknown), Generic(await Body(knownResponse), known));
     }
+
+    [Fact]
+    public async Task TheResendCooldownIsTheSameForRegisteredAndUnknownEmails()
+    {
+        var unknown = NewEmail();
+        var known = await RegisterAndVerify(NewEmail());
+        await _client.Post("/api/v1/auth/password/forgot", new { email = unknown });
+        await _client.Post("/api/v1/auth/password/forgot", new { email = known });
+        var sentBefore = _factory.Emails.Count(known);
+
+        _factory.Clock.Advance(TimeSpan.FromSeconds(20));
+        try
+        {
+            foreach (var email in new[] { unknown, known })
+            {
+                var again = await _client.Post("/api/v1/auth/password/forgot", new { email });
+                Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
+                Assert.Equal(40, (await Body(again)).GetProperty("data").GetProperty("retryAfterSeconds").GetInt32());
+
+                var resend = await _client.Post("/api/v1/auth/otp/send", new { email, purpose = OtpPurpose.PasswordReset });
+                Assert.Equal(40, (await Body(resend)).GetProperty("data").GetProperty("retryAfterSeconds").GetInt32());
+            }
+            Assert.Equal(sentBefore, _factory.Emails.Count(known));     // inside the cooldown nothing new is sent
+        }
+        finally
+        {
+            _factory.Clock.Advance(-TimeSpan.FromSeconds(20));
+        }
+    }
+
+    /// <summary>Message and data of a recovery answer with the email taken out, to compare two answers.</summary>
+    private static string Generic(JsonElement body, string email) =>
+        body.GetProperty("message").GetString()!.Replace(email, "<email>", StringComparison.Ordinal) + body.GetProperty("data");
 
     [Fact]
     public async Task RecoverPasswordEndToEnd()

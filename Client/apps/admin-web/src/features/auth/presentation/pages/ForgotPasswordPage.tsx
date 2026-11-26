@@ -1,9 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { authApi } from "../../data/authApi";
+import { AuthError, resendCountdown } from "../../domain/auth";
 import { errorMessage } from "../AuthProvider";
 import { Alert, AuthShell, Modal, OtpField, ResendButton, SubmitButton, TextField } from "../components";
 import { validateEmail, validateOtp } from "../validators";
+
+interface SentCode {
+  /** Server message (BR-06 wording): code sent if the email is registered, or the code sent a moment ago is still valid. */
+  message: string;
+  retryAfterSeconds: number;
+}
 
 /** SCR-05 Forgot Password + DLG-01 OTP Verification Popup (UC-04 steps 1–2). */
 export function ForgotPasswordPage() {
@@ -12,7 +19,7 @@ export function ForgotPasswordPage() {
   const [emailError, setEmailError] = useState<string>();
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [otpOpen, setOtpOpen] = useState(false);
+  const [sent, setSent] = useState<SentCode | null>(null);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -23,10 +30,18 @@ export function ForgotPasswordPage() {
 
     setBusy(true);
     try {
-      await authApi.forgotPassword(email.trim());
-      setOtpOpen(true); // BR-06: shown whether or not the email is registered
+      // BR-06: the popup opens whether or not the email is registered.
+      const { data, message } = await authApi.forgotPassword(email.trim());
+      setSent({
+        message: message ?? `Nếu email ${email.trim()} đã đăng ký, mã xác thực đã được gửi tới email đó.`,
+        retryAfterSeconds: data.retryAfterSeconds,
+      });
     } catch (err) {
-      setFormError(errorMessage(err));
+      if (err instanceof AuthError && err.field === "email") {
+        setEmailError(err.message); // invalid email format (MSG03)
+      } else {
+        setFormError(errorMessage(err)); // rate limited, network …
+      }
     } finally {
       setBusy(false);
     }
@@ -61,10 +76,11 @@ export function ForgotPasswordPage() {
         <SubmitButton busy={busy}>Gửi mã</SubmitButton>
       </form>
 
-      {otpOpen && (
+      {sent && (
         <OtpPopup
           email={email.trim()}
-          onClose={() => setOtpOpen(false)}
+          sent={sent}
+          onClose={() => setSent(null)}
           onVerified={(code) => navigate("/reset-password", { state: { email: email.trim(), code } })}
         />
       )}
@@ -72,11 +88,20 @@ export function ForgotPasswordPage() {
   );
 }
 
-function OtpPopup({ email, onClose, onVerified }: { email: string; onClose: () => void; onVerified: (code: string) => void }) {
+function OtpPopup({
+  email,
+  sent,
+  onClose,
+  onVerified,
+}: {
+  email: string;
+  sent: SentCode;
+  onClose: () => void;
+  onVerified: (code: string) => void;
+}) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
-  // BR-06: the same wording whether or not the email is registered.
-  const [notice, setNotice] = useState(`Nếu email ${email} đã đăng ký, mã xác thực đã được gửi tới email đó.`);
+  const [notice, setNotice] = useState(sent.message);
   const [busy, setBusy] = useState(false);
 
   async function verify(event: FormEvent) {
@@ -112,10 +137,12 @@ function OtpPopup({ email, onClose, onVerified }: { email: string; onClose: () =
             Huỷ
           </button>
           <ResendButton
+            initialSeconds={resendCountdown(sent.retryAfterSeconds)}
             onResend={async () => {
-              await authApi.sendOtp(email, "PASSWORD_RESET");
-              setCode("");
-              setNotice(`Nếu email ${email} đã đăng ký, mã mới đã được gửi.`);
+              const { data, message } = await authApi.sendOtp(email, "PASSWORD_RESET");
+              if (data.retryAfterSeconds === 0) setCode("");
+              setNotice(message ?? `Nếu email ${email} đã đăng ký, mã mới đã được gửi.`);
+              return data.retryAfterSeconds;
             }}
           />
         </div>

@@ -62,6 +62,8 @@ public sealed class RegisterHandler(
 
     private async Task<RegisterResponse> IssueVerificationOtpAsync(User user, DateTime now, CancellationToken cancellationToken)
     {
+        // Starts the resend cooldown of the address, so a resend from the Verify Email screen gets the right countdown.
+        await otp.ClaimRequestSlotAsync(user.Email, OtpPurpose.EmailVerification, cancellationToken);
         var code = await otp.IssueAsync(user, OtpPurpose.EmailVerification, now, cancellationToken);
         await audit.RecordAsync(AuthAuditAction.Register, user.Id, $"Role {user.Role}", cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);

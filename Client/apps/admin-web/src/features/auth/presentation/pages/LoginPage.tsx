@@ -73,8 +73,10 @@ export function LoginPage() {
     } catch (error) {
       if (error instanceof AuthError && error.code === "EMAIL_NOT_VERIFIED") {
         // UC-02 A3: send a fresh code and continue on Verify Email.
-        await authApi.sendOtp(email.trim(), "EMAIL_VERIFICATION").catch(() => undefined);
-        navigate("/verify-email", { state: { email: email.trim(), flash: error.message } });
+        const sent = await authApi.sendOtp(email.trim(), "EMAIL_VERIFICATION").catch(() => undefined);
+        navigate("/verify-email", {
+          state: { email: email.trim(), flash: error.message, retryAfterSeconds: sent?.data.retryAfterSeconds },
+        });
         return;
       }
       if (error instanceof AuthError && (error.field === "email" || error.field === "password")) {

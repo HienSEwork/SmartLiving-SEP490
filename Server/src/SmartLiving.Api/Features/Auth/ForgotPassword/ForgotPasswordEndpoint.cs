@@ -6,7 +6,7 @@ using SmartLiving.Api.Extensions;
 
 namespace SmartLiving.Api.Features.Auth;
 
-/// <summary>FE-01 UC-04 Recover Password, step 1: email a reset OTP (owner: HienNN).</summary>
+/// <summary>FE-01 UC-04 Recover Password, step 1: email a reset OTP; same answer whether or not the email exists (owner: HienNN).</summary>
 [ApiController]
 [Tags("Auth")]
 [Route("api/v1/auth")]
@@ -17,9 +17,10 @@ public sealed class ForgotPasswordEndpoint(ForgotPasswordHandler handler) : Cont
 {
     [HttpPost("password/forgot")]
     [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<OtpSendResponse>), StatusCodes.Status202Accepted)]
     public async Task<IActionResult> Handle(ForgotPasswordRequest request, CancellationToken cancellationToken)
     {
-        await handler.HandleAsync(request, cancellationToken);
-        return Accepted(ApiResponse.Ok<object?>(null, "Nếu email đã được đăng ký, mã OTP đã được gửi tới email đó."));
+        var result = await handler.HandleAsync(request, cancellationToken);
+        return Accepted(ApiResponse.Ok(result, OtpMessages.Sent(request.Email, result.RetryAfterSeconds)));
     }
 }

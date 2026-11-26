@@ -17,9 +17,10 @@ public sealed class SendOtpEndpoint(SendOtpHandler handler) : ControllerBase
 {
     [HttpPost("otp/send")]
     [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<OtpSendResponse>), StatusCodes.Status202Accepted)]
     public async Task<IActionResult> Handle(SendOtpRequest request, CancellationToken cancellationToken)
     {
-        await handler.HandleAsync(request, cancellationToken);
-        return Accepted(ApiResponse.Ok<object?>(null, "Nếu email đã được đăng ký, mã OTP đã được gửi tới email đó."));
+        var result = await handler.HandleAsync(request, cancellationToken);
+        return Accepted(ApiResponse.Ok(result, OtpMessages.Sent(request.Email, result.RetryAfterSeconds)));
     }
 }
