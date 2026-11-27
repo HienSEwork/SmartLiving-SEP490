@@ -3,6 +3,8 @@ namespace SmartLiving.Domain.Entities;
 public static class PublishStatus
 {
     public const string Draft = "Draft";
+    /// <summary>Waiting for the owner who invited the station (FE-17) to confirm it before an administrator reviews it.</summary>
+    public const string AwaitingSponsor = "AwaitingSponsor";
     public const string Pending = "Pending";
     public const string Published = "Published";
     public const string Unpublished = "Unpublished";
@@ -32,6 +34,9 @@ public sealed class LocalService
     public DateTime? ReviewedAt { get; private set; }
     public decimal? Latitude { get; private set; }
     public decimal? Longitude { get; private set; }
+    /// <summary>Owner who vouched for this version of the listing, when the station was invited by an owner.</summary>
+    public Guid? SponsorConfirmedBy { get; private set; }
+    public DateTime? SponsorConfirmedAt { get; private set; }
 
     private LocalService() { }
 
@@ -51,6 +56,21 @@ public sealed class LocalService
     }
 
     public void Submit(DateTime now) { PublishStatus = Entities.PublishStatus.Pending; RejectReason = null; UpdatedAt = now; }
+
+    /// <summary>Sends the listing to the sponsoring owner first; an earlier confirmation no longer applies to this version.</summary>
+    public void AwaitSponsor(DateTime now)
+    {
+        PublishStatus = Entities.PublishStatus.AwaitingSponsor; RejectReason = null;
+        SponsorConfirmedBy = null; SponsorConfirmedAt = null; UpdatedAt = now;
+    }
+
+    /// <summary>The sponsoring owner confirms the listing (it goes to the administrator) or declines it with a reason.</summary>
+    public void SponsorReview(bool confirmed, string? reason, Guid ownerId, DateTime now)
+    {
+        if (confirmed) { PublishStatus = Entities.PublishStatus.Pending; SponsorConfirmedBy = ownerId; SponsorConfirmedAt = now; RejectReason = null; }
+        else { PublishStatus = Entities.PublishStatus.Rejected; RejectReason = reason; }
+        UpdatedAt = now;
+    }
 
     public void Review(bool approved, string? reason, Guid reviewerId, DateTime now)
     {

@@ -10,7 +10,7 @@ public sealed class LocalServiceConfiguration : IEntityTypeConfiguration<LocalSe
     {
         builder.ToTable("LocalServices", t =>
         {
-            t.HasCheckConstraint("CK_LocalServices_PublishStatus", ModelConstraints.In("PublishStatus", PublishStatus.Draft, PublishStatus.Pending, PublishStatus.Published, PublishStatus.Unpublished, PublishStatus.Rejected));
+            t.HasCheckConstraint("CK_LocalServices_PublishStatus", ModelConstraints.In("PublishStatus", PublishStatus.Draft, PublishStatus.AwaitingSponsor, PublishStatus.Pending, PublishStatus.Published, PublishStatus.Unpublished, PublishStatus.Rejected));
             t.HasCheckConstraint("CK_LocalServices_Price", "(PriceFrom IS NULL OR PriceFrom >= 0) AND (PriceTo IS NULL OR PriceFrom IS NULL OR PriceTo >= PriceFrom)");
             t.HasCheckConstraint("CK_LocalServices_Latitude", "Latitude IS NULL OR Latitude BETWEEN -90 AND 90");
             t.HasCheckConstraint("CK_LocalServices_Longitude", "Longitude IS NULL OR Longitude BETWEEN -180 AND 180");
@@ -31,5 +31,6 @@ public sealed class LocalServiceConfiguration : IEntityTypeConfiguration<LocalSe
         builder.HasIndex(x => new { x.CategoryId, x.PublishStatus });
         builder.HasOne<ServiceProvider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ServiceCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.SponsorConfirmedBy).OnDelete(DeleteBehavior.Restrict);
     }
 }

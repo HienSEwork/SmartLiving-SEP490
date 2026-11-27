@@ -32,7 +32,16 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await Data(response)).GetProperty("accessToken").GetString()!;
     }
-    private async Task<(string Token, Guid UserId, Guid ProfileId)> Provider(bool approved = true)
+    private async Task<(string Token, Guid UserId)> Owner()
+    {
+        var email = $"fe18-owner-{Guid.NewGuid():N}@example.com"; var id = Guid.NewGuid();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        db.Users.Add(new User(id, email, "Sponsor owner", null, UserRoles.Owner, DatabaseInitializer.DemoPasswordHash, UserStatus.Active, DateTime.UtcNow));
+        await db.SaveChangesAsync();
+        return (await Login(email), id);
+    }
+    private async Task<(string Token, Guid UserId, Guid ProfileId)> Provider(bool approved = true, Guid? invitedBy = null)
     {
         var email = $"fe18-{Guid.NewGuid():N}@example.com";
         var userId = Guid.NewGuid(); var profileId = Guid.NewGuid();
@@ -44,6 +53,7 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         var phone = "09" + Random.Shared.Next(10_000_000, 99_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var profile = new SmartLiving.Domain.Entities.ServiceProvider(profileId, userId, "FE18 shop", phone, "Can Tho", 10m, 105m, DateTime.UtcNow);
         if (approved) profile.Review(true, null, DatabaseInitializer.DemoIds.Admin, DateTime.UtcNow);
+        if (invitedBy is { } inviter) profile.SetInviter(inviter);
         db.ServiceProviders.Add(profile); await db.SaveChangesAsync();
         return (await Login(email), userId, profileId);
     }
@@ -221,6 +231,72 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
             new { businessName = "FE18 shop renamed", phone = "09" + Random.Shared.Next(10_000_000, 99_999_999), address = "Can Tho", latitude = 10m, longitude = 105m })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = false, reason = "Chờ duyệt hồ sơ" })).StatusCode);
+    }
+    [Fact]
+    public async Task ListingOfAStationInvitedByAnOwnerNeedsThatOwnersConfirmationFirst()
+    {
+        var admin = await Login("admin@smartliving.local"); var category = await Category(admin);
+        var owner = await Owner(); var otherOwner = await Owner();
+        var provider = await Provider(invitedBy: owner.UserId);
+        var id = await Create(provider.Token, category);
+        var submitted = await Data(await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token));
+        Assert.Equal("AwaitingSponsor", submitted.GetProperty("publishStatus").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category, "Changed"))).StatusCode);
+        // The owner sees it with the station's name and is notified; another owner cannot act on it.
+        var queue = (await Data(await Send(HttpMethod.Get, "local-services/sponsored", owner.Token))).EnumerateArray().ToList();
+        var item = Assert.Single(queue);
+        Assert.Equal(id, item.GetProperty("service").GetProperty("id").GetGuid());
+        Assert.Equal("FE18 shop", item.GetProperty("providerName").GetString());
+        Assert.Empty((await Data(await Send(HttpMethod.Get, "local-services/sponsored", otherOwner.Token))).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", otherOwner.Token, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", provider.Token, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", owner.Token, new { approved = false, reason = " " })).StatusCode);
+        // Confirmed: it goes to the administrators, who then approve it as usual.
+        var confirmed = await Data(await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", owner.Token, new { approved = true }));
+        Assert.Equal("Pending", confirmed.GetProperty("publishStatus").GetString());
+        Assert.Equal(owner.UserId, confirmed.GetProperty("sponsorConfirmedBy").GetGuid());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", owner.Token, new { approved = true })).StatusCode);
+        var approved = await Data(await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true }));
+        Assert.Equal("Unpublished", approved.GetProperty("publishStatus").GetString());
+        using var scope = factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        Assert.Contains(await db.Set<AppNotification>().Where(n => n.ReferenceId == id).ToListAsync(), n => n.UserId == owner.UserId);
+    }
+    [Fact]
+    public async Task OwnerDeclineReturnsTheListingToTheStationAndResubmissionGoesBackToTheOwner()
+    {
+        var admin = await Login("admin@smartliving.local"); var category = await Category(admin);
+        var owner = await Owner(); var provider = await Provider(invitedBy: owner.UserId);
+        var id = await Create(provider.Token, category);
+        await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token);
+        var declined = await Data(await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", owner.Token, new { approved = false, reason = "Giá chưa đúng" }));
+        Assert.Equal("Rejected", declined.GetProperty("publishStatus").GetString());
+        Assert.Equal("Giá chưa đúng", declined.GetProperty("rejectReason").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category, "Corrected price"))).StatusCode);
+        Assert.Equal("AwaitingSponsor", (await Data(await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token))).GetProperty("publishStatus").GetString());
+        // An administrator may still decide it if the owner does not respond.
+        Assert.Equal("Unpublished", (await Data(await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true }))).GetProperty("publishStatus").GetString());
+    }
+    [Fact]
+    public async Task MaterialEditOfAPublishedListingGoesBackThroughTheOwner()
+    {
+        var admin = await Login("admin@smartliving.local"); var category = await Category(admin);
+        var owner = await Owner(); var provider = await Provider(invitedBy: owner.UserId);
+        var id = await Create(provider.Token, category);
+        await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token);
+        await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", owner.Token, new { approved = true });
+        await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true });
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        var edited = await Data(await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, Input(category, "New price list")));
+        Assert.Equal("AwaitingSponsor", edited.GetProperty("publishStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, edited.GetProperty("sponsorConfirmedBy").ValueKind);
+    }
+    [Fact]
+    public async Task StationInvitedByAnAdministratorGoesStraightToTheAdministrators()
+    {
+        var admin = await Login("admin@smartliving.local"); var category = await Category(admin);
+        var provider = await Provider(invitedBy: DatabaseInitializer.DemoIds.Admin);
+        var id = await Create(provider.Token, category);
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token))).GetProperty("publishStatus").GetString());
     }
 }
 

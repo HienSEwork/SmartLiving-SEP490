@@ -19,7 +19,10 @@ public sealed class ReviewLocalServiceHandler(
     public async Task<LocalServiceResponse> HandleAsync(Guid id, Guid reviewerId, ReviewLocalServiceRequest request, CancellationToken cancellationToken)
     {
         var entity = await access.GetListingAsync(id, cancellationToken);
-        if (!entity.IsActive || entity.PublishStatus != PublishStatus.Pending) throw LocalServiceRules.Conflict("Chỉ dịch vụ chờ duyệt mới có thể xét duyệt.");
+        // An administrator may also decide a listing still waiting for its sponsoring owner, so a station is never stuck
+        // when that owner does not respond.
+        if (!entity.IsActive || entity.PublishStatus is not (PublishStatus.Pending or PublishStatus.AwaitingSponsor))
+            throw LocalServiceRules.Conflict("Chỉ dịch vụ chờ duyệt mới có thể xét duyệt.");
         var reason = LocalServiceRules.Clean(request.Reason);
         if (!request.Approved && (reason is null || reason.Length > 300)) throw LocalServiceRules.Invalid("reason", "Nhập lý do từ chối, tối đa 300 ký tự.");
         if (request.Approved) await access.ValidateAsync(LocalServiceRules.Current(entity), entity.ProviderId, entity.Id, cancellationToken);

@@ -8,7 +8,7 @@ import { LocalServiceError, type LocalService, type ListingStatus, type ServiceC
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { formatVnd } from "../../../minihouse";
 
-const labels: Record<ListingStatus, string> = { Draft: "Bản nháp", Pending: "Chờ duyệt", Published: "Đang công khai", Unpublished: "Đã duyệt · Đang ẩn", Rejected: "Bị từ chối" };
+const labels: Record<ListingStatus, string> = { Draft: "Bản nháp", AwaitingSponsor: "Chờ chủ trọ xác nhận", Pending: "Chờ duyệt", Published: "Đang công khai", Unpublished: "Đã duyệt · Đang ẩn", Rejected: "Bị từ chối" };
 const blank = { categoryId: "", name: "", description: "", priceFrom: "", priceTo: "", priceNote: "", openingHours: "", imageUrl: "", latitude: "", longitude: "" };
 const blankCategory = { code: "", name: "", icon: "", sortOrder: "0", isActive: true };
 const button = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50";
@@ -136,7 +136,7 @@ export function LocalServiceManagementPage() {
           : suspended ? <p className="mt-2 text-sm text-rose-700">Trạm đã ngừng hoạt động. Bạn có thể xem lịch sử và ẩn dịch vụ đang công khai.</p>
           : profile.status !== "Approved" && <p className="mt-2 text-sm text-amber-700">Hồ sơ trạm chưa được duyệt; bạn có thể soạn bản nháp nhưng chưa thể gửi duyệt hay công khai dịch vụ.</p>}
       </section>}
-      <section className="grid grid-cols-3 gap-3" aria-label="Thống kê dịch vụ">{[["Tổng dịch vụ", list.length], ["Chờ duyệt", list.filter(s => s.publishStatus === "Pending").length], ["Đang công khai", list.filter(s => s.publishStatus === "Published").length]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1.5 text-xl font-bold text-slate-900">{count} dịch vụ</p></div>)}</section>
+      <section className="grid grid-cols-3 gap-3" aria-label="Thống kê dịch vụ">{[["Tổng dịch vụ", list.length], ["Chờ duyệt", list.filter(s => s.publishStatus === "Pending" || s.publishStatus === "AwaitingSponsor").length], ["Đang công khai", list.filter(s => s.publishStatus === "Published").length]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1.5 text-xl font-bold text-slate-900">{count} dịch vụ</p></div>)}</section>
       <section className={card}>
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-48 flex-1 text-sm font-medium text-slate-700">Tìm dịch vụ<input className={inputClass} value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -151,14 +151,18 @@ export function LocalServiceManagementPage() {
             <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-base font-semibold text-slate-900">{service.name}</h2><p className="mt-1 text-sm text-slate-600">{categoryName(service.categoryId)} · {labels[service.publishStatus]}</p><p className="mt-1 text-sm text-slate-600">{money(service.priceFrom)}{service.priceTo !== null ? ` – ${money(service.priceTo)}` : ""}{service.priceNote ? ` / ${service.priceNote}` : ""}</p></div>
               <button className={button} disabled={busy} onClick={() => openService(service)}>Xem chi tiết</button></div>
             {service.rejectReason && <p className="mt-2 text-sm text-red-700">Lý do từ chối: {service.rejectReason}</p>}
+            {service.publishStatus === "AwaitingSponsor" && <p className="mt-2 text-sm text-amber-700">{admin
+              ? "Chủ trọ giới thiệu trạm chưa xác nhận dịch vụ này. Bạn vẫn có thể duyệt nếu chủ trọ không phản hồi."
+              : "Đang chờ chủ trọ đã giới thiệu trạm của bạn xác nhận, sau đó quản trị viên mới duyệt."}</p>}
+            {service.sponsorConfirmedAt && <p className="mt-2 text-sm text-emerald-700">Chủ trọ giới thiệu đã xác nhận lúc {new Date(service.sponsorConfirmedAt).toLocaleString("vi-VN")}.</p>}
             <div className="mt-3 flex flex-wrap gap-2">
               {!admin && <>
-                <button className={button} disabled={busy || !canEdit || editing || service.publishStatus === "Pending"} onClick={() => startEdit(service)}>Chỉnh sửa</button>
+                <button className={button} disabled={busy || !canEdit || editing || service.publishStatus === "Pending" || service.publishStatus === "AwaitingSponsor"} onClick={() => startEdit(service)}>Chỉnh sửa</button>
                 {(service.publishStatus === "Draft" || service.publishStatus === "Rejected") && <button className={primary} disabled={busy || !canEdit || editing || profile?.status !== "Approved"} onClick={() => setConfirmation({ text: `Gửi duyệt dịch vụ ${service.name}?`, run: () => { void execute(() => api.submit(service.id), "Đã gửi dịch vụ để xét duyệt."); } })}>Gửi duyệt</button>}
                 {service.publishStatus === "Unpublished" && <button className={primary} disabled={busy || profile?.status !== "Approved" || editing} onClick={() => setConfirmation({ text: `Công khai dịch vụ ${service.name}?`, run: () => { void execute(() => api.publish(service.id, true), "Dịch vụ đã được công khai."); } })}>Công khai</button>}
                 {service.publishStatus === "Published" && <button className={button} disabled={busy || editing} onClick={() => setConfirmation({ text: `Ẩn dịch vụ ${service.name} khỏi danh sách công khai?`, run: () => { void execute(() => api.publish(service.id, false), "Đã ẩn dịch vụ."); } })}>Ẩn dịch vụ</button>}
               </>}
-              {admin && service.publishStatus === "Pending" && <><button className={primary} disabled={busy} onClick={() => setConfirmation({ text: `Duyệt dịch vụ ${service.name}? Sau khi duyệt, dịch vụ ở trạng thái "Đã duyệt · Đang ẩn" cho đến khi trạm tự bấm Công khai.`, run: () => { void execute(() => api.review(service.id, true, null), "Đã duyệt dịch vụ; trạm có thể công khai."); } })}>Duyệt dịch vụ</button>
+              {admin && (service.publishStatus === "Pending" || service.publishStatus === "AwaitingSponsor") && <><button className={primary} disabled={busy} onClick={() => setConfirmation({ text: `Duyệt dịch vụ ${service.name}? Sau khi duyệt, dịch vụ ở trạng thái "Đã duyệt · Đang ẩn" cho đến khi trạm tự bấm Công khai.`, run: () => { void execute(() => api.review(service.id, true, null), "Đã duyệt dịch vụ; trạm có thể công khai."); } })}>Duyệt dịch vụ</button>
                 <button className={button} disabled={busy} onClick={() => { setRejectId(service.id); setReason(""); }}>Từ chối</button></>}
             </div>
             {rejectId === service.id && <form className="mt-3" onSubmit={e => { e.preventDefault(); void execute(() => api.review(service.id, false, reason.trim()), "Đã từ chối và thông báo cho trạm dịch vụ."); }}><label className="text-sm">Lý do từ chối<textarea required maxLength={300} className={inputClass} value={reason} onChange={e => setReason(e.target.value)} /></label><div className="mt-2 flex gap-2"><button className={primary} disabled={busy || !reason.trim()}>Xác nhận từ chối</button><button type="button" className={button} disabled={busy} onClick={() => setRejectId(null)}>Hủy</button></div></form>}

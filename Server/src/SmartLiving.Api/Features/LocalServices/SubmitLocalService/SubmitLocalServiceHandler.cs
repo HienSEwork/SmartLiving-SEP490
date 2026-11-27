@@ -13,8 +13,8 @@ public sealed class SubmitLocalServiceHandler(LocalServiceAccessService access, 
             throw LocalServiceRules.Conflict("Chỉ bản nháp hoặc dịch vụ bị từ chối mới được gửi duyệt.");
         await access.EnsureProviderApprovedAsync(entity.ProviderId, cancellationToken);
         await access.ValidateAsync(LocalServiceRules.Current(entity), entity.ProviderId, entity.Id, cancellationToken);
-        entity.Submit(clock.GetUtcNow().UtcDateTime);
-        await access.NotifyAdminsAsync(entity, cancellationToken);
+        // A station invited by an owner goes to that owner first; any other station goes straight to the administrators.
+        await access.SendToReviewAsync(entity, clock.GetUtcNow().UtcDateTime, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return mapper.Map<LocalServiceResponse>(entity);
     }
