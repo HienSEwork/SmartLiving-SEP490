@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SmartLiving.Api.Common;
+using SmartLiving.Api.Common.Localization;
 using SmartLiving.Api.Middlewares;
 using SmartLiving.Infrastructure.Security;
 
@@ -102,13 +103,13 @@ public static class ServiceCollectionExtensions
                         var message = context.AuthenticateFailure is null
                             ? "Vui lòng đăng nhập để tiếp tục."
                             : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-                        await context.Response.WriteAsJsonAsync(ErrorResponse.From("UNAUTHORIZED", message));
+                        await context.Response.WriteAsJsonAsync(ErrorResponse.From("UNAUTHORIZED", MessageLocalizer.Localize(message, context.HttpContext)!));
                     },
                     OnForbidden = context =>
                     {
                         context.Response.StatusCode = StatusCodes.Status403Forbidden;
                         return context.Response.WriteAsJsonAsync(
-                            ErrorResponse.From("MSG10", "Bạn không có quyền thực hiện thao tác này."));
+                            ErrorResponse.From("MSG10", MessageLocalizer.Localize("Bạn không có quyền thực hiện thao tác này.", context.HttpContext)!));
                     },
                 };
             });
@@ -153,7 +154,8 @@ public static class ServiceCollectionExtensions
             {
                 context.HttpContext.Response.Headers.RetryAfter = "60";
                 return new ValueTask(context.HttpContext.Response.WriteAsJsonAsync(
-                    ErrorResponse.From("TOO_MANY_REQUESTS", "Bạn thử quá nhiều lần. Vui lòng đợi một phút rồi thử lại."), cancellationToken));
+                    ErrorResponse.From("TOO_MANY_REQUESTS", MessageLocalizer.Localize(
+                        "Bạn thử quá nhiều lần. Vui lòng đợi một phút rồi thử lại.", context.HttpContext)!), cancellationToken));
             };
             o.AddPolicy(RateLimitPolicies.Auth, http => PerIpPerMinute(http, RateLimitPolicies.Auth, "Auth:RequestsPerMinutePerIp", 20));
             o.AddPolicy(RateLimitPolicies.AuthSession, http =>

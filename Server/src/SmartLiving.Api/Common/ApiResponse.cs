@@ -1,7 +1,18 @@
 namespace SmartLiving.Api.Common;
 
 /// <summary>Envelope of every successful response: <c>{ success, data, message }</c>.</summary>
-public sealed record ApiResponse<T>(bool Success, T? Data, string? Message);
+public sealed record ApiResponse<T>(bool Success, T? Data, string? Message) : ILocalizedMessage
+{
+    object ILocalizedMessage.WithMessage(string? message) => this with { Message = message };
+}
+
+/// <summary>A response body whose <c>message</c> is translated for the requested language (see LocalizeMessageFilter).</summary>
+public interface ILocalizedMessage
+{
+    string? Message { get; }
+
+    object WithMessage(string? message);
+}
 
 public static class ApiResponse
 {

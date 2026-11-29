@@ -5,7 +5,8 @@ using SmartLiving.Infrastructure;
 // Core API host: feature slices + infrastructure. Clients reach it only through SmartLiving.Gateway.
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+// Response messages follow Accept-Language (Vietnamese by default, English on request).
+builder.Services.AddControllers(o => o.Filters.Add<SmartLiving.Api.Common.Localization.LocalizeMessageFilter>());
 builder.Services.AddSwaggerWithJwt();
 builder.Services.AddJwtAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddAuthRateLimiting();

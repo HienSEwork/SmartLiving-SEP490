@@ -1,4 +1,5 @@
 using SmartLiving.Api.Common;
+using SmartLiving.Api.Common.Localization;
 using SmartLiving.Domain.Exceptions;
 
 namespace SmartLiving.Api.Middlewares;
@@ -26,13 +27,15 @@ public sealed partial class ExceptionHandlingMiddleware(RequestDelegate next, IL
                 ErrorKind.Conflict => StatusCodes.Status409Conflict,
                 _ => StatusCodes.Status400BadRequest,
             };
-            await context.Response.WriteAsJsonAsync(ErrorResponse.From(exception.Code, exception.Message, exception.Field));
+            await context.Response.WriteAsJsonAsync(ErrorResponse.From(exception.Code,
+                MessageLocalizer.Localize(exception.Message, context)!, exception.Field));
         }
         catch (Exception exception) when (exception is not OperationCanceledException && !context.Response.HasStarted)
         {
             LogUnhandled(logger, exception, context.Request.Method, context.Request.Path);
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            await context.Response.WriteAsJsonAsync(ErrorResponse.From("INTERNAL_ERROR", "Đã có lỗi xảy ra. Vui lòng thử lại sau."));
+            await context.Response.WriteAsJsonAsync(ErrorResponse.From("INTERNAL_ERROR",
+                MessageLocalizer.Localize("Đã có lỗi xảy ra. Vui lòng thử lại sau.", context)!));
         }
     }
 
