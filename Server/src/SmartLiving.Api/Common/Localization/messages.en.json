@@ -1,5 +1,17 @@
 [
  {
+  "vi": "Chủ nhà chịu",
+  "en": "Owner pays"
+ },
+ {
+  "vi": "Cư dân chịu",
+  "en": "Resident pays"
+ },
+ {
+  "vi": "Chia sẻ chi phí",
+  "en": "Shared cost"
+ },
+ {
   "vi": " (báo giá đã duyệt {0})",
   "en": " (approved quote {0})"
  },

@@ -41,6 +41,7 @@ import {
   formatMoney,
   inputClass,
   useMaintenanceApi,
+  ExpandableText,
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { codeLabel } from "../../../../shared/lib/format";
@@ -220,7 +221,7 @@ export function TechnicianTasksPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-mono text-[11px] font-bold text-slate-500">{t.requestNo}</div>
-                    <div className="mt-1 text-sm font-bold text-slate-900">{t.title}</div>
+                    <div className="mt-1 line-clamp-2 text-sm font-bold text-slate-900" title={t.title}>{t.title}</div>
                     <div className="mt-0.5 text-[11px] text-slate-500">{categoryLabel(t.category)}</div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
@@ -264,8 +265,8 @@ export function TechnicianTasksPage() {
               <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((h) => (
                   <tr key={h.id} className="cursor-pointer transition-colors hover:bg-slate-50/60" onClick={() => setHistoryRequestId(h.id)}>
-                    <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
-                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono font-bold">{h.requestNo}</td>
+                    <td className="px-4 py-3"><b className="line-clamp-2" title={h.title}>{h.title}</b><div className="text-[11px] text-slate-500">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
                     <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-slate-500">{h.result}</div>}</td>
                     <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
                     <td className="px-4 py-3 text-[11px] text-slate-500">{formatDateTime(h.completedAt)}</td>
@@ -361,7 +362,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
         <>
           <section>
             <h3 className="text-base font-bold text-slate-900">{task.title}</h3>
-            <p className="mt-1 whitespace-pre-line text-sm text-slate-500">{task.description}</p>
+            <ExpandableText text={task.description} />
           </section>
           <InfoGrid
             items={[
@@ -421,15 +422,15 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
                 items={[
                   { label: "Kết quả", value: task.result ?? "—" },
                   { label: "Lý do thất bại", value: task.failureReason ?? "—" },
-                  ...(task.materialCost != null ? [{ label: "Chi phí vật tư (hồ sơ cũ)", value: formatMoney(task.materialCost) }] : []),
-                  ...(task.laborCost != null ? [{ label: "Chi phí nhân công (hồ sơ cũ)", value: formatMoney(task.laborCost) }] : []),
+                  ...(task.materialCost != null ? [{ label: "Vật tư thợ ghi nhận khi hoàn thành", value: formatMoney(task.materialCost) }] : []),
+                  ...(task.laborCost != null ? [{ label: "Nhân công thợ ghi nhận khi hoàn thành", value: formatMoney(task.laborCost) }] : []),
                 ]}
               />
             </section>
           )}
           <section>
             <SectionTitle>Nhật ký công việc</SectionTitle>
-            <Timeline events={task.progressNotes} requestId={task.requestId} />
+            <Timeline events={task.progressNotes} requestId={task.requestId} quotes={task.quotes} />
           </section>
         </>
       )}

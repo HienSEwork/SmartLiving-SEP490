@@ -36,7 +36,7 @@ async function request<T>(path: string, token: string, init?: RequestInit): Prom
   return envelope.data as T;
 }
 
-const query = (params: Record<string, string | number | undefined>) => {
+const query = (params: Record<string, string | number | boolean | undefined>) => {
   const qs = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== "") qs.set(key, String(value));

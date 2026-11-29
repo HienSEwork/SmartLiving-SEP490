@@ -166,7 +166,7 @@ export function ResidentMaintenancePage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-mono text-[11px] font-bold text-slate-500">{r.requestNo} • Phòng {r.roomCode}</div>
-                    <div className="mt-1 text-sm font-bold text-slate-900">{r.title}</div>
+                    <div className="mt-1 line-clamp-2 text-sm font-bold text-slate-900" title={r.title}>{r.title}</div>
                     <div className="mt-0.5 text-[11px] text-slate-500">{categoryLabel(r.category)}</div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
@@ -208,8 +208,8 @@ export function ResidentMaintenancePage() {
               <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((h) => (
                   <tr key={h.id} className="cursor-pointer hover:bg-slate-50/60" onClick={() => setDetailId(h.id)}>
-                    <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
-                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">Phòng {h.roomCode}</div></td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono font-bold">{h.requestNo}</td>
+                    <td className="px-4 py-3"><b className="line-clamp-2" title={h.title}>{h.title}</b><div className="text-[11px] text-slate-500">Phòng {h.roomCode}</div></td>
                     <td className="px-4 py-3">{h.technicianName ?? "—"}</td>
                     <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-slate-500">{h.result}</div>}</td>
                     <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
@@ -358,7 +358,7 @@ function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>;
             {(items ?? []).map((h) => (
               <tr key={h.id} className={ownRequestIds.has(h.id) ? "cursor-pointer hover:bg-slate-50/60" : undefined} onClick={ownRequestIds.has(h.id) ? () => onOpen(h.id) : undefined}>
                 <td className="px-4 py-3 text-slate-500">{formatDateTime(h.createdAt)}</td>
-                <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">{categoryLabel(h.category)}</div></td>
+                <td className="px-4 py-3"><b className="line-clamp-2" title={h.title}>{h.title}</b><div className="text-[11px] text-slate-500">{categoryLabel(h.category)}</div></td>
                 <td className="px-4 py-3">
                   {h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}
                   {(h.result || h.failureReason) && (

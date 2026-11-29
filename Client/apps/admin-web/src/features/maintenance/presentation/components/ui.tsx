@@ -2,10 +2,12 @@
 // (rounded-2xl/3xl cards, brand primary, slate text and borders).
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowRight, CheckCircle2, TriangleAlert } from "lucide-react";
 import { useAuth } from "../../../auth";
 import { createMaintenanceApi } from "../../data/datasources/maintenanceApi";
 import {
   AVAILABILITY_LABEL,
+  COST_PARTY_LABEL,
   EVENT_LABEL,
   IMAGE_RULES,
   PRIORITY_LABEL,
@@ -14,14 +16,18 @@ import {
   ROLE_LABEL,
   STATUS_LABEL,
   type AiDiagnosisSummary,
+  type Assessment,
   type Attachment,
   type Availability,
   type Priority,
+  type Quote,
   type RequestStatus,
   type TaskProgress,
   type TimelineEvent,
 } from "../../domain/entities/maintenance";
 import { formatDateTime, formatMoney, parseApiDate } from "../../../../shared/lib/format";
+import { faultText } from "../../../ai/domain/entities/ai";
+import { locale } from "../../../../shared/i18n/language";
 
 export function useMaintenanceApi() {
   const { authFetch } = useAuth();
@@ -51,7 +57,7 @@ type ButtonProps = {
 };
 
 export function Button({ children, onClick, type = "button", variant = "primary", size = "md", disabled, busy }: ButtonProps) {
-  const base = size === "sm" ? "rounded-lg px-2.5 py-1.5 text-[11px]" : "rounded-xl px-4 py-2.5 text-xs";
+  const base = `whitespace-nowrap ${size === "sm" ? "rounded-lg px-2.5 py-1.5 text-[11px]" : "rounded-xl px-4 py-2.5 text-xs"}`;
   const look = {
     primary: "bg-brand-600 text-white shadow-sm hover:bg-brand-700",
     secondary: "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50",
@@ -102,9 +108,9 @@ export function KpiCard({ label, value, hint, tone = "green", icon }: {
   const style = KPI_TONE[tone];
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
-        <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${style.box}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate whitespace-nowrap text-xs font-medium text-slate-500" title={label}>{label}</span>
+        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${style.box}`}>
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d={icon} />
           </svg>
@@ -405,7 +411,7 @@ export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
     }
     for (const file of picked) {
       if (!(await hasImageSignature(file))) {
-        setError(`"${file.name}" không phải ảnh thật: nội dung tệp không phải JPG, PNG hoặc WebP (đổi đuôi tệp không có tác dụng).`);
+        setError(`"${file.name}" không đúng định dạng ảnh. Vui lòng chọn ảnh JPG, PNG hoặc WebP.`);
         return;
       }
     }
@@ -550,13 +556,36 @@ export function AttachmentList({ attachments, requestId }: { attachments: Attach
   );
 }
 
+/** A long description (often a whole AI answer pasted in) shows its first lines, with a toggle for the rest. */
+export function ExpandableText({ text, lines = 4 }: { text: string | null | undefined; lines?: number }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  const long = text.length > 280 || text.split("\n").length > lines;
+  return (
+    <div className="mt-1">
+      <p
+        className="whitespace-pre-line break-words text-sm text-slate-500"
+        style={!open && long ? { display: "-webkit-box", WebkitLineClamp: lines, WebkitBoxOrient: "vertical", overflow: "hidden" } : undefined}
+      >
+        {text}
+      </p>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} className="mt-1 text-xs font-semibold text-brand-600 hover:underline">
+          {open ? "Thu gọn" : "Xem thêm"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary | null }) {
   if (!diagnosis) return <p className="text-xs italic text-slate-400">Không có chẩn đoán AI kèm theo.</p>;
   return (
     <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-xs">
       <div className="flex items-center gap-1 font-bold text-emerald-700">
         <Icon path="M13 10V3L4 14h7v7l9-11h-7z" className="h-3.5 w-3.5" />
-        {diagnosis.faultLabel ?? "Chưa có kết luận"}
+        {/* AI codes such as AC_WATER_DRIP get the same readable names as on the AI page */}
+        {diagnosis.faultLabel ? faultText({ faultLabel: diagnosis.faultLabel, fallback: false } as Parameters<typeof faultText>[0]) : "Chưa có kết luận"}
         {diagnosis.equipmentType && <span className="font-normal text-slate-500">• {diagnosis.equipmentType}</span>}
       </div>
       {diagnosis.confidence !== null && (
@@ -568,30 +597,147 @@ export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary |
 }
 
 // ------------------------------------------------------------------ timeline (BR-36)
-/** `requestId` lets the photos of each entry be displayed (see {@link AttachmentList}). */
-export function Timeline({ events, requestId }: { events: TimelineEvent[]; requestId?: string }) {
+/** Notes saved before the server wrote amounts the Vietnamese way read "150,000 đ"; show them as "150.000 đ". */
+function tidyNote(note: string): string {
+  if (locale !== "vi-VN") return note;
+  return note.replace(/\b\d{1,3}(?:,\d{3})+\b/g, (n) => n.replace(/,/g, "."));
+}
+
+/** A row of a money breakdown: label on the left, amount on the right. */
+function MoneyRow({ label, value, strong }: { label: ReactNode; value: number; strong?: boolean }) {
+  return (
+    <div className={`flex items-center justify-between gap-3 ${strong ? "text-sm font-bold text-slate-900" : "text-slate-600"}`}>
+      <span>{label}</span>
+      <span className="tabular-nums">{formatMoney(value)}</span>
+    </div>
+  );
+}
+
+const COST_PARTY_TONE: Record<Assessment["costParty"], string> = {
+  Owner: "bg-slate-100 text-slate-700 ring-slate-200",
+  Resident: "bg-brand-50 text-brand-700 ring-brand-100",
+  Shared: "bg-brand-50 text-brand-700 ring-brand-100",
+};
+
+/** The owner's cost assessment as a small statement instead of the raw event text. */
+function AssessmentStatement({ assessment, approvedQuote }: { assessment: Assessment; approvedQuote?: Quote }) {
+  const matches = approvedQuote && approvedQuote.totalCost === assessment.totalCost;
+  return (
+    <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+      <div className="space-y-1">
+        {assessment.materialCost != null && <MoneyRow label="Tiền vật tư" value={assessment.materialCost} />}
+        {assessment.laborCost != null && <MoneyRow label="Tiền công" value={assessment.laborCost} />}
+      </div>
+      <div className="my-2 border-t border-dashed border-slate-300" />
+      <MoneyRow label="Tổng chi phí" value={assessment.totalCost} strong />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${COST_PARTY_TONE[assessment.costParty]}`}>
+          {COST_PARTY_LABEL[assessment.costParty]}
+        </span>
+        {assessment.residentShare > 0 && (
+          <span className="text-[11px] text-slate-500">Cư dân trả <b className="text-slate-900">{formatMoney(assessment.residentShare)}</b></span>
+        )}
+      </div>
+      {approvedQuote && (
+        <p className={`mt-2 flex items-center gap-1 text-[11px] font-semibold ${matches ? "text-emerald-700" : "text-amber-700"}`}>
+          {matches ? <CheckCircle2 size={13} aria-hidden /> : <TriangleAlert size={13} aria-hidden />}
+          {matches ? "Khớp báo giá đã duyệt" : "Khác báo giá đã duyệt"} ({formatMoney(approvedQuote.totalCost)})
+        </p>
+      )}
+      {assessment.note && (
+        <p className="mt-2 border-l-4 border-slate-300 pl-3 text-slate-700">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Ghi chú</span>
+          <br />
+          {assessment.note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The quote a technician sent, as a small receipt. */
+function QuoteStatement({ quote }: { quote: Quote }) {
+  return (
+    <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+      <div className="space-y-1">
+        <MoneyRow label="Tiền vật tư" value={quote.materialCost} />
+        <MoneyRow label="Tiền công" value={quote.laborCost} />
+      </div>
+      <div className="my-2 border-t border-dashed border-slate-300" />
+      <MoneyRow label="Tổng báo giá" value={quote.totalCost} strong />
+      {quote.note && <p className="mt-2 border-l-4 border-slate-300 pl-3 italic text-slate-700">{quote.note}</p>}
+    </div>
+  );
+}
+
+/** The quote created by this event: same technician, submitted within a minute of it. */
+function quoteOf(event: TimelineEvent, quotes: Quote[]): Quote | undefined {
+  const at = parseApiDate(event.createdAt)?.getTime();
+  if (at == null) return undefined;
+  return quotes
+    .filter((q) => q.submittedBy === event.actorUserId)
+    .map((q) => ({ q, gap: Math.abs((parseApiDate(q.submittedAt)?.getTime() ?? Infinity) - at) }))
+    .filter((x) => x.gap <= 60_000)
+    .sort((a, b) => a.gap - b.gap)[0]?.q;
+}
+
+function StatusChip({ status, strong }: { status: string; strong?: boolean }) {
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${strong ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+      {STATUS_LABEL[status as RequestStatus] ?? status}
+    </span>
+  );
+}
+
+/**
+ * `requestId` lets the photos of each entry be displayed (see {@link AttachmentList}). When the quotes and the
+ * assessment are given, quote and assessment events are shown as statements instead of their raw text.
+ */
+export function Timeline({ events, requestId, quotes = [], assessment = null }: {
+  events: TimelineEvent[];
+  requestId?: string;
+  quotes?: Quote[];
+  assessment?: Assessment | null;
+}) {
   if (events.length === 0) return <p className="text-xs italic text-slate-400">Chưa có hoạt động nào.</p>;
+  const approvedQuote = [...quotes].reverse().find((q) => q.status === "Approved");
   return (
     <ol className="relative space-y-4 border-l-2 border-brand-50 pl-5">
-      {events.map((e) => (
-        <li key={e.id} className="relative">
-          <span className="absolute -left-[27px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-brand-600 shadow" />
-          <div className="rounded-2xl border border-slate-200 bg-white p-3 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-slate-900">{EVENT_LABEL[e.action] ?? e.action}</span>
-              <span className="text-[11px] text-slate-400">{formatDateTime(e.createdAt)}</span>
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
-              bởi <b className="text-slate-900">{e.actorName}</b> ({ROLE_LABEL[e.actorRole] ?? e.actorRole})
-              {e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus && (
-                <> • {STATUS_LABEL[e.fromStatus as RequestStatus] ?? e.fromStatus} → <b>{STATUS_LABEL[e.toStatus as RequestStatus] ?? e.toStatus}</b></>
+      {events.map((e) => {
+        const quote = e.action === "QuoteSubmitted" ? quoteOf(e, quotes) : undefined;
+        const assessed = e.action === "Assessed" && assessment ? assessment : null;
+        return (
+          <li key={e.id} className="relative">
+            <span className="absolute -left-[27px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-brand-600 shadow" />
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 text-xs shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">{EVENT_LABEL[e.action] ?? e.action}</span>
+                <span className="text-[11px] text-slate-400">{formatDateTime(e.createdAt)}</span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                <span>
+                  bởi <b className="text-slate-900">{e.actorName}</b> ({ROLE_LABEL[e.actorRole] ?? e.actorRole})
+                </span>
+                {e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus && (
+                  <span className="flex items-center gap-1">
+                    <StatusChip status={e.fromStatus} />
+                    <ArrowRight size={12} className="text-slate-400" aria-hidden />
+                    <StatusChip status={e.toStatus} strong />
+                  </span>
+                )}
+              </div>
+              {assessed ? (
+                <AssessmentStatement assessment={assessed} approvedQuote={approvedQuote} />
+              ) : quote ? (
+                <QuoteStatement quote={quote} />
+              ) : (
+                e.note && <p className="mt-1.5 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-slate-900">{tidyNote(e.note)}</p>
               )}
+              {e.attachments.length > 0 && <div className="mt-2"><AttachmentList attachments={e.attachments} requestId={requestId} /></div>}
             </div>
-            {e.note && <p className="mt-1.5 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-slate-900">{e.note}</p>}
-            {e.attachments.length > 0 && <div className="mt-2"><AttachmentList attachments={e.attachments} requestId={requestId} /></div>}
-          </div>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ol>
   );
 }

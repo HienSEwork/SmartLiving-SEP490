@@ -79,11 +79,11 @@ public sealed class RecordAssessmentHandler(
         await assessmentRepository.AddAsync(assessment, cancellationToken);
         var from = entity.Status;
         entity.Close(workflow.Now);
-        var summary = string.Create(CultureInfo.InvariantCulture,
-            $"{costParty}: vật tư {materialCost:0.##} + công {laborCost:0.##} = tổng {total:0.##}, cư dân chịu {residentShare:0.##}");
+        var summary = string.Create(MaintenanceRules.Vietnamese,
+            $"{MaintenanceRules.CostPartyText(costParty)}: vật tư {materialCost:#,0.##} + công {laborCost:#,0.##} = tổng {total:#,0.##}, cư dân chịu {residentShare:#,0.##}");
         if (work.Approved is { } approved)
         {
-            summary += string.Create(CultureInfo.InvariantCulture, $" (báo giá đã duyệt {approved.TotalCost:0.##})");
+            summary += string.Create(MaintenanceRules.Vietnamese, $" (báo giá đã duyệt {approved.TotalCost:#,0.##})");
         }
         await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Assessed, from, note is null ? summary : $"{summary}. {note}",
             actor.UserId, cancellationToken);
@@ -95,7 +95,7 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.ResidentUserId, "Chi phí sửa chữa bạn chịu", string.Create(CultureInfo.InvariantCulture,
+                new(scope.ResidentUserId, "Chi phí sửa chữa bạn chịu", string.Create(MaintenanceRules.Vietnamese,
                     $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.")),
             ], cancellationToken);
         }

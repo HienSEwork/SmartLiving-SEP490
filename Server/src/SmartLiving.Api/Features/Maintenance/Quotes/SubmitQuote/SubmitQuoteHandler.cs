@@ -40,7 +40,7 @@ public sealed class SubmitQuoteHandler(
         var quote = new MaintenanceQuote(Guid.NewGuid(), row.AssignmentId, entity.Id, materialCost, laborCost, note, actor.UserId,
             workflow.Now);
         await quoteRepository.AddAsync(quote, cancellationToken);
-        var summary = string.Create(CultureInfo.InvariantCulture,
+        var summary = string.Create(MaintenanceRules.Vietnamese,
             $"Báo giá: vật tư {materialCost:#,0} + công {laborCost:#,0} = {quote.TotalCost:#,0} đ");
         var overLimit = row.CostLimit is { } limit && quote.TotalCost > limit;
         await workflow.AddEventAsync(entity, row.AssignmentId, MaintenanceEventAction.QuoteSubmitted, entity.Status,
@@ -51,7 +51,7 @@ public sealed class SubmitQuoteHandler(
         await workflow.DeliverAsync(entity.Id,
         [
             new(scope.OwnerId, "Báo giá mới cần duyệt",
-                string.Create(CultureInfo.InvariantCulture,
+                string.Create(MaintenanceRules.Vietnamese,
                     $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}: {quote.TotalCost:#,0} đ{(overLimit ? " (vượt hạn mức)" : "")}.")),
         ], cancellationToken);
 
