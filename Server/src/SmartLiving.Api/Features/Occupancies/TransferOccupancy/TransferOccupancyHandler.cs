@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -48,7 +49,7 @@ public sealed class TransferOccupancyHandler(
         await access.EnsureSingleRepresentativeAsync(newRoom.Id, newRoom.RoomCode, request.IsRepresentative, null, cancellationToken);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var transferDate = request.TransferDate ?? DateOnly.FromDateTime(now);
+        var transferDate = request.TransferDate ?? VietnamTime.DateOf(now);
         OccupancyValidation.ValidateDates(oldOccupancy.CheckInDate, transferDate);
         if (!string.IsNullOrWhiteSpace(request.Note))
         {

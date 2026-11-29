@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutoMapper;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -28,7 +29,7 @@ public sealed class UpdateProfileHandler(
             throw new BusinessException(ErrorKind.Validation, "MSG02", "Thiếu dữ liệu gửi lên.");
         }
         var now = clock.GetUtcNow().UtcDateTime;
-        var today = DateOnly.FromDateTime(now);
+        var today = VietnamTime.DateOf(now);
 
         // display name 2-150 characters, letters required; digits and . , ' ( ) & - allowed (business names).
         var displayName = ProfileValidation.CollapseSpaces(request.DisplayName);

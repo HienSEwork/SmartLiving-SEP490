@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -33,7 +34,7 @@ public sealed class CheckOutOccupancyHandler(
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == occupancy.ResidentId, cancellationToken);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var checkOutDate = request.CheckOutDate ?? DateOnly.FromDateTime(now);
+        var checkOutDate = request.CheckOutDate ?? VietnamTime.DateOf(now);
 
         OccupancyValidation.ValidateDates(occupancy.CheckInDate, checkOutDate);
         if (!string.IsNullOrWhiteSpace(request.Note))

@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartLiving.Api.Features.Notifications;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -42,7 +43,7 @@ public sealed class ContractService(
     public const int MaxTermsLength = 4000;
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
-    public DateOnly Today => DateOnly.FromDateTime(Now);
+    public DateOnly Today => VietnamTime.DateOf(Now);
 
     public async Task<ManagedContract> GetManagedAsync(Guid id, Guid ownerId, CancellationToken cancellationToken)
     {
@@ -97,7 +98,7 @@ public sealed class ContractService(
 
     public async Task<string> NextContractNoAsync(CancellationToken cancellationToken)
     {
-        var year = Now.Year;
+        var year = Today.Year;
         return $"HD-{year}-{await contracts.MaxSequenceForYearAsync(year, cancellationToken) + 1:D4}";
     }
 

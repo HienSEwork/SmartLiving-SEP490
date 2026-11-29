@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
@@ -34,7 +35,7 @@ public sealed class BillingApiTests(BillingApiFactory factory) : IClassFixture<B
 
     private readonly HttpClient _client = factory.CreateClient();
 
-    private static readonly DateOnly ThisMonth = new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+    private static readonly DateOnly ThisMonth = new(VietnamTime.DateOf(DateTime.UtcNow).Year, VietnamTime.DateOf(DateTime.UtcNow).Month, 1);
     private static readonly string Period = Month(0);
 
     private static string Month(int offset) => ThisMonth.AddMonths(offset).ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -623,7 +624,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>
         await SeedAsync();
         var n = Interlocked.Increment(ref _count);
         var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
+        var today = VietnamTime.DateOf(now);
         var owner = otherOwner ? _otherOwner : DatabaseInitializer.DemoIds.Owner;
         var house = houseId ?? Guid.NewGuid();
         var code = string.Create(CultureInfo.InvariantCulture, $"P{n:000}");
@@ -669,7 +670,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>
         var to = await NewTenancyAsync();
         var n = Interlocked.Increment(ref _count);
         var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
+        var today = VietnamTime.DateOf(now);
         var moved = new DateOnly(today.Year, today.Month, 1);
         var code = string.Create(CultureInfo.InvariantCulture, $"P{n:000}");
         var fromRoom = MeteredRoom(to.HouseId, code, RoomStatus.Vacant, now);
@@ -723,7 +724,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>
         await WithDbAsync(async db =>
         {
             var now = DateTime.UtcNow;
-            var due = new MonthlyDue(id, contractId, null, period, 3_000_000m, 0, 0, DateOnly.FromDateTime(now).AddDays(dueInDays), now);
+            var due = new MonthlyDue(id, contractId, null, period, 3_000_000m, 0, 0, VietnamTime.DateOf(now).AddDays(dueInDays), now);
             db.MonthlyDues.Add(due);
             db.Entry(due).Property(d => d.Status).CurrentValue = status;
             if (status == MonthlyDueStatus.Paid)

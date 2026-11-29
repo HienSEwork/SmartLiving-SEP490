@@ -13,6 +13,7 @@ import {
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth";
 import { t } from "../../../../shared/i18n/language";
+import { todayInVietnam } from "../../../../shared/lib/format";
 
 type Tab = "ASSIGNED" | "ACTIVE" | "ENDED";
 type Dialog =
@@ -23,7 +24,7 @@ type Dialog =
   | { kind: "cancel"; record: OccupancyRecord }
   | { kind: "detail"; record: OccupancyRecord };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayInVietnam;
 /** dd/MM/yyyy (CR11). */
 const formatDate = (iso?: string) => {
   if (!iso) return "—";

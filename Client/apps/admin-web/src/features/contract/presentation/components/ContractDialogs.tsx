@@ -14,14 +14,14 @@ import {
   type DepositMethod,
   type RentalContractItem,
 } from "../../domain/entities/contract";
-import { formatDate, formatDateTime, formatMoney } from "../../../../shared/lib/format";
+import { formatDate, formatDateTime, formatMoney, todayInVietnam } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
 
 export const field =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 
 export { formatDate };
-const todayIso = () => new Date().toLocaleDateString("sv-SE"); // yyyy-mm-dd in local time
+const todayIso = todayInVietnam;
 const addYear = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
   d.setFullYear(d.getFullYear() + 1);
