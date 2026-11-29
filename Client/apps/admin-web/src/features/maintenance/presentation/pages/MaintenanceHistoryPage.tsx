@@ -35,6 +35,7 @@ import {
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { DateInput } from "../../../../shared/ui/DateInput";
+import { t } from "../../../../shared/i18n/language";
 
 type Mode = "all" | "room";
 
@@ -102,21 +103,21 @@ export function MaintenanceHistoryPage() {
   return (
     <div className="space-y-6">
       <PageBanner
-        eyebrow="Vận hành & kỹ thuật"
-        title="Lịch sử bảo trì"
-        description="Tra cứu hồ sơ sửa chữa, quá trình xử lý của từng yêu cầu, lịch sử theo phòng và thiết bị, đánh giá chi phí."
+        eyebrow={t("Vận hành & kỹ thuật")}
+        title={t("Lịch sử bảo trì")}
+        description={t("Tra cứu hồ sơ sửa chữa, quá trình xử lý của từng yêu cầu, lịch sử theo phòng và thiết bị, đánh giá chi phí.")}
         actions={
           <Link to="/maintenance" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-50">
-            <Icon path={ICONS.wrench} className="h-4 w-4 text-brand-700" /> Điều phối bảo trì
+            <Icon path={ICONS.wrench} className="h-4 w-4 text-brand-700" /> {t("Điều phối bảo trì")}
           </Link>
         }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Số hồ sơ" value={stats.total} hint="Theo bộ lọc hiện tại" icon={ICONS.history} />
-        <KpiCard label="Đang mở" value={stats.open} hint="Chưa hoàn thành" tone="amber" icon={ICONS.clock} />
-        <KpiCard label="Hoàn thành hoặc đã đóng" value={stats.done} hint="Đã có kết quả xử lý" tone="emerald" icon={ICONS.check} />
-        <KpiCard label="Sửa không thành công" value={stats.failed} hint="Kỹ thuật viên không khắc phục được" tone="rose" icon={ICONS.alert} />
+        <KpiCard label={t("Số hồ sơ")} value={stats.total} hint={t("Theo bộ lọc hiện tại")} icon={ICONS.history} />
+        <KpiCard label={t("Đang mở")} value={stats.open} hint={t("Chưa hoàn thành")} tone="amber" icon={ICONS.clock} />
+        <KpiCard label={t("Hoàn thành hoặc đã đóng")} value={stats.done} hint={t("Đã có kết quả xử lý")} tone="emerald" icon={ICONS.check} />
+        <KpiCard label={t("Sửa không thành công")} value={stats.failed} hint={t("Kỹ thuật viên không khắc phục được")} tone="rose" icon={ICONS.alert} />
       </div>
 
       <Card className="space-y-3 p-4">
@@ -124,65 +125,65 @@ export function MaintenanceHistoryPage() {
           value={mode}
           onChange={setMode}
           items={[
-            { value: "all", label: "Lịch sử chung" },
-            { value: "room", label: "Theo phòng và thiết bị" },
+            { value: "all", label: t("Lịch sử chung") },
+            { value: "room", label: t("Theo phòng và thiết bị") },
           ]}
         />
         {mode === "all" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <label className="text-[11px] font-bold text-slate-500">Nhà trọ
+            <label className="text-[11px] font-bold text-slate-500">{t("Nhà trọ")}
               <select className={inputClass} value={filter.miniHouseId ?? ""} onChange={(e) => set({ miniHouseId: e.target.value || undefined, roomId: undefined })}>
-                <option value="">Tất cả</option>
+                <option value="">{t("Tất cả")}</option>
                 {houses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-slate-500">Phòng
+            <label className="text-[11px] font-bold text-slate-500">{t("Phòng")}
               <select className={inputClass} value={filter.roomId ?? ""} onChange={(e) => set({ roomId: e.target.value || undefined })}>
-                <option value="">Tất cả</option>
+                <option value="">{t("Tất cả")}</option>
                 {rooms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-slate-500">Kỹ thuật viên
+            <label className="text-[11px] font-bold text-slate-500">{t("Kỹ thuật viên")}
               <select className={inputClass} value={filter.technicianId ?? ""} onChange={(e) => set({ technicianId: e.target.value || undefined })}>
-                <option value="">Tất cả</option>
-                {technicians.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
+                <option value="">{t("Tất cả")}</option>
+                {technicians.map((row) => <option key={row.id} value={row.id}>{row.fullName}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-slate-500">Trạng thái
+            <label className="text-[11px] font-bold text-slate-500">{t("Trạng thái")}
               <select className={inputClass} value={filter.status ?? ""} onChange={(e) => set({ status: e.target.value as RequestStatus | "" })}>
-                <option value="">Tất cả</option>
+                <option value="">{t("Tất cả")}</option>
                 {(Object.keys(STATUS_LABEL) as RequestStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-slate-500">Tạo từ ngày
+            <label className="text-[11px] font-bold text-slate-500">{t("Tạo từ ngày")}
               <DateInput className={inputClass} textSize="text-xs" value={filter.from ?? ""} onChange={(v) => set({ from: v || undefined })} />
             </label>
-            <label className="text-[11px] font-bold text-slate-500">Đến ngày
+            <label className="text-[11px] font-bold text-slate-500">{t("Đến ngày")}
               <DateInput className={inputClass} textSize="text-xs" value={filter.to ?? ""} onChange={(v) => set({ to: v || undefined })} />
             </label>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="text-[11px] font-bold text-slate-500">Phòng
+            <label className="text-[11px] font-bold text-slate-500">{t("Phòng")}
               <select className={inputClass} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-                <option value="">— Chọn phòng —</option>
+                <option value="">{t("— Chọn phòng —")}</option>
                 {allRooms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-slate-500">Hạng mục thiết bị
+            <label className="text-[11px] font-bold text-slate-500">{t("Hạng mục thiết bị")}
               <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">Tất cả thiết bị</option>
+                <option value="">{t("Tất cả thiết bị")}</option>
                 {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
             </label>
             <div className="flex items-end">
-              <Button variant="secondary" onClick={load}><Icon path={ICONS.refresh} className="h-3.5 w-3.5" /> Tải lại</Button>
+              <Button variant="secondary" onClick={load}><Icon path={ICONS.refresh} className="h-3.5 w-3.5" /> {t("Tải lại")}</Button>
             </div>
           </div>
         )}
         {mode === "all" && (
           <div className="flex justify-end">
-            <Button variant="ghost" size="sm" onClick={() => setFilter({})}>Xoá bộ lọc</Button>
+            <Button variant="ghost" size="sm" onClick={() => setFilter({})}>{t("Xoá bộ lọc")}</Button>
           </div>
         )}
       </Card>
@@ -194,8 +195,8 @@ export function MaintenanceHistoryPage() {
           <Loading />
         ) : items.length === 0 ? (
           <EmptyState
-            title={mode === "room" && !roomId ? "Chọn một phòng để xem lịch sử" : MSG01}
-            hint={mode === "room" && !roomId ? "Chỉ những phòng đã có hồ sơ bảo trì mới xuất hiện trong danh sách." : "Hãy thử thay đổi bộ lọc."}
+            title={mode === "room" && !roomId ? t("Chọn một phòng để xem lịch sử") : MSG01}
+            hint={mode === "room" && !roomId ? t("Chỉ những phòng đã có hồ sơ bảo trì mới xuất hiện trong danh sách.") : t("Hãy thử thay đổi bộ lọc.")}
           />
         ) : (
           <>
@@ -203,32 +204,32 @@ export function MaintenanceHistoryPage() {
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="px-4 py-3.5">Mã hồ sơ</th>
-                  <th className="px-4 py-3.5">Phòng</th>
-                  <th className="px-4 py-3.5">Sự cố</th>
-                  <th className="px-4 py-3.5">Kỹ thuật viên</th>
-                  <th className="px-4 py-3.5">Kết quả</th>
-                  <th className="px-4 py-3.5">Trạng thái</th>
-                  <th className="px-4 py-3.5">Ngày tạo / hoàn thành</th>
+                  <th className="px-4 py-3.5">{t("Mã hồ sơ")}</th>
+                  <th className="px-4 py-3.5">{t("Phòng")}</th>
+                  <th className="px-4 py-3.5">{t("Sự cố")}</th>
+                  <th className="px-4 py-3.5">{t("Kỹ thuật viên")}</th>
+                  <th className="px-4 py-3.5">{t("Kết quả")}</th>
+                  <th className="px-4 py-3.5">{t("Trạng thái")}</th>
+                  <th className="px-4 py-3.5">{t("Ngày tạo / hoàn thành")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((i) => (
                   <tr key={i.id} className="cursor-pointer transition-colors hover:bg-slate-50/60" onClick={() => setDetailId(i.id)}>
-                    <td className="px-4 py-3 whitespace-nowrap font-mono font-bold text-slate-900">{i.requestNo}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono font-bold text-slate-900"><button type="button" className="text-left text-brand-700 hover:underline" onClick={event => { event.stopPropagation(); setDetailId(i.id); }}>{i.requestNo}</button></td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-brand-700">Phòng {i.roomCode}</div>
+                      <div className="font-semibold text-brand-700">{t("Phòng")} {i.roomCode}</div>
                       <div className="text-[10px] text-slate-500">{i.miniHouseName}</div>
                     </td>
                     <td className="max-w-xs px-4 py-3">
                       <div className="line-clamp-2 font-bold text-slate-900" title={i.title}>{i.title}</div>
                       <div className="line-clamp-2 text-[11px] text-slate-500">{categoryLabel(i.category)} — {i.description}</div>
                     </td>
-                    <td className="px-4 py-3">{i.technicianName ?? <span className="italic text-slate-400">—</span>}</td>
+                    <td className="px-4 py-3">{i.technicianName ?? <span className="italic text-slate-500">—</span>}</td>
                     <td className="max-w-[220px] px-4 py-3">
                       {i.taskProgress && <ProgressBadge progress={i.taskProgress} />}
                       {i.result && <div className="mt-1 line-clamp-2 text-[11px] text-slate-500">{i.result}</div>}
-                      {i.failureReason && <div className="text-[11px] text-rose-700">Lý do: {i.failureReason}</div>}
+                      {i.failureReason && <div className="text-[11px] text-rose-700">{t("Lý do:")} {i.failureReason}</div>}
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={i.status} /></td>
                     <td className="px-4 py-3 text-[11px] text-slate-500">
@@ -240,7 +241,7 @@ export function MaintenanceHistoryPage() {
               </tbody>
             </table>
           </div>
-          <Pagination state={historyPage} unit="hồ sơ bảo trì" />
+          <Pagination state={historyPage} unit={t("hồ sơ bảo trì")} />
           </>
         )}
       </Card>
@@ -252,7 +253,7 @@ export function MaintenanceHistoryPage() {
           onClose={() => setDetailId(null)}
           actions={(d) =>
             isOwner && d.status === "Completed" && !d.assessment ? (
-              <Button size="sm" onClick={() => setAssessTarget(d)}>Đánh giá chi phí</Button>
+              <Button size="sm" onClick={() => setAssessTarget(d)}>{t("Đánh giá chi phí")}</Button>
             ) : undefined
           }
         />
@@ -264,7 +265,7 @@ export function MaintenanceHistoryPage() {
           onSubmit={async (input) => {
             await api.assess(assessTarget.id, input);
             setAssessTarget(null);
-            setToast(`Đã đánh giá chi phí và đóng hồ sơ ${assessTarget.requestNo}.`);
+            setToast(t("Đã đánh giá chi phí và đóng hồ sơ {0}.", assessTarget.requestNo));
             setReloadKey((k) => k + 1);
             load();
           }}

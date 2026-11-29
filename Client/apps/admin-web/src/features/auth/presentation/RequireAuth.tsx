@@ -4,6 +4,7 @@ import { WEB_PORTAL_ROLES } from "../domain/auth";
 import { useAuth } from "./AuthProvider";
 import { portalHome } from "../../../shared/ui/PublicChrome";
 import { AuthShell } from "./components";
+import { FirstPasswordPage } from "./pages/FirstPasswordPage";
 import { t } from "../../../shared/i18n/language";
 
 /** Guards portal routes: anonymous users go to Login; unknown roles see a notice. */
@@ -35,6 +36,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         </button>
       </AuthShell>
     );
+  }
+  if (user.mustChangePassword) {
+    return <FirstPasswordPage />;
   }
   return <>{children}</>;
 }

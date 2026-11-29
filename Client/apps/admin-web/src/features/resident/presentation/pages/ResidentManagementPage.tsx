@@ -1,176 +1,154 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Search, UserPlus } from "lucide-react";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth";
-import { fetchResidents } from "../../data/datasources/residentApi";
-import { CONTRACT_STATUS_LABEL, OCCUPANCY_STATUS_LABEL, RESIDENT_STATUS_LABEL, type ResidentItem, type ResidentStatus } from "../../domain/entities/resident";
-import { field, ResidentDetailDialog, ResidentFormDialog, ResidentStatusBadge } from "../components/ResidentDialogs";
+import { listOccupancies } from "../../../occupancy/data/datasources/occupancyApi";
+import { fetchResidents, residentApi } from "../../data/datasources/residentApi";
+import { CONTRACT_STATUS_LABEL, OCCUPANCY_STATUS_LABEL, RESIDENT_STATUS_LABEL, type ResidentDetail, type ResidentItem, type ResidentStatus } from "../../domain/entities/resident";
+import { formatDate, IssuedAccountDialog, ResidentDetailDialog, ResidentFormDialog, ResidentStatusBadge } from "../components/ResidentDialogs";
+import { t } from "../../../../shared/i18n/language";
 
-/** FE-05 residents of the signed-in owner (UC-21 … UC-24). */
+const stayLabel = (row: ResidentItem) => row.occupancyStatus
+  ? (OCCUPANCY_STATUS_LABEL[row.occupancyStatus] ?? row.occupancyStatus)
+  : t("Chưa có phòng");
+
 export function ResidentManagementPage() {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, authFetch } = useAuth();
   const [residents, setResidents] = useState<ResidentItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ResidentStatus | "">("Active");
+  const [selectedId, setSelectedId] = useState("");
+  const [moveIns, setMoveIns] = useState<Map<string, string> | null>(null);
+  const [stayError, setStayError] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [issued, setIssued] = useState<ResidentItem | null>(null);
+  const [toast, setToast] = useState("");
+  const [revision, setRevision] = useState(0);
   const page = usePagination(residents, 20);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(undefined);
-    try {
-      const token = await getAccessToken();
-      if (!token) return;
-      setResidents(await fetchResidents(token, { search, status }));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [getAccessToken, search, status]);
+  const selected = page.items.find(row => row.id === selectedId) ?? page.items[0];
+  const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const timer = window.setTimeout(load, 300);
-    return () => window.clearTimeout(timer);
-  }, [load]);
+    let current = true;
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const token = await getAccessToken();
+        if (!token) throw new Error(t("Phiên đăng nhập đã hết hạn."));
+        const rows = await fetchResidents(token, { search, status });
+        if (current) setResidents(rows);
+      } catch (e) {
+        if (current) { setResidents([]); setError((e as Error).message); }
+      } finally {
+        if (current) setLoading(false);
+      }
+    }, 250);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [getAccessToken, search, status, revision]);
+
+  useEffect(() => {
+    let current = true;
+    setStayError(false);
+    listOccupancies(authFetch).then(rows => {
+      const dates = new Map<string, string>();
+      for (const stay of rows) {
+        if (stay.status !== "ACTIVE" || stay.checkOutDate || !stay.checkInDate) continue;
+        const key = stay.residentId + "/" + stay.roomId;
+        if ((dates.get(key) ?? "") < stay.checkInDate) dates.set(key, stay.checkInDate);
+      }
+      if (current) setMoveIns(dates);
+    }).catch(() => { if (current) setStayError(true); });
+    return () => { current = false; };
+  }, [authFetch, revision]);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3500);
+    const timer = window.setTimeout(() => setToast(""), 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
   const stats = useMemo(() => ({
-    living: residents.filter((r) => r.occupancyStatus === "Active").length,
-    waiting: residents.filter((r) => r.occupancyStatus === "Assigned").length,
-    linked: residents.filter((r) => r.userId).length,
+    living: residents.filter(r => r.occupancyStatus === "Active").length,
+    waiting: residents.filter(r => r.occupancyStatus === "Assigned").length,
+    linked: residents.filter(r => r.userId).length,
   }), [residents]);
-
-  function changed(message: string) {
-    setOpenId(null);
-    setToast(message);
-    load();
+  function changed(message: string, saved?: ResidentItem) {
+    setOpenId(null); setToast(message); setRevision(value => value + 1);
+    if (saved?.issuedAccount) setIssued(saved);
+  }
+  function added(resident: ResidentItem) {
+    setAdding(false); setSelectedId(resident.id);
+    changed(resident.accountLinkStatus === "Pending"
+      ? t("Đã thêm cư dân {0}. Email đã có tài khoản, cư dân cần đăng nhập và đồng ý liên kết.", resident.fullName)
+      : t("Đã thêm cư dân {0}.", resident.fullName), resident);
+  }
+  function choose(id: string) {
+    setSelectedId(id);
+    if (window.matchMedia("(max-width:850px)").matches) {
+      requestAnimationFrame(() => panel.current?.focus());
+    }
   }
 
-  return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="page-title">Cư dân</h1>
-          <p className="mt-1 text-sm text-slate-500">Hồ sơ cư dân của các nhà trọ, phòng đang ở và hợp đồng.</p>
-        </div>
-        <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-          <UserPlus className="h-4 w-4" aria-hidden="true" /> Thêm cư dân
-        </button>
-      </header>
-
-      <div className="grid grid-cols-3 gap-3">
-        <Stat label="Đang ở" value={stats.living} />
-        <Stat label="Chờ nhận phòng" value={stats.waiting} />
-        <Stat label="Đã có tài khoản" value={stats.linked} />
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
-        <label className="relative flex-1">
-          <span className="sr-only">Tìm cư dân</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tên, số điện thoại hoặc số CCCD"
-            className={`${field} mt-0 border-slate-300 pl-9 focus:border-blue-500 focus:ring-blue-100`} />
-        </label>
-        <select value={status} onChange={(e) => setStatus(e.target.value as ResidentStatus | "")} aria-label="Lọc theo trạng thái"
-          className={`${field} mt-0 border-slate-300 focus:border-blue-500 focus:ring-blue-100 sm:w-52`}>
-          <option value="">Mọi trạng thái</option>
-          {(Object.keys(RESIDENT_STATUS_LABEL) as ResidentStatus[]).map((s) => <option key={s} value={s}>{RESIDENT_STATUS_LABEL[s]}</option>)}
-        </select>
-      </div>
-
-      {error && (
-        <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-          <button type="button" onClick={load} className="font-semibold hover:underline">Thử lại</button>
-        </div>
-      )}
-
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        {loading && residents.length === 0 ? (
-          <div className="space-y-2 p-4">{[1, 2, 3, 4].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
-        ) : residents.length === 0 ? (
-          <div className="px-6 py-14 text-center text-sm text-slate-500">
-            {search || status !== "Active" ? "Không có cư dân phù hợp với điều kiện tìm kiếm." : "Chưa có cư dân nào. Thêm cư dân vào phòng để lập hợp đồng và ghi chỉ số điện nước."}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Cư dân</th>
-                  <th className="px-4 py-3">Số CCCD</th>
-                  <th className="px-4 py-3">Phòng hiện tại</th>
-                  <th className="px-4 py-3">Hợp đồng</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {page.items.map((r) => (
-                  <tr key={r.id} onClick={() => setOpenId(r.id)} className="cursor-pointer hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <button type="button" onClick={() => setOpenId(r.id)} className="font-semibold text-slate-900 hover:text-blue-700">{r.fullName}</button>
-                      <p className="text-xs text-slate-500">{r.phone ?? "Chưa có số điện thoại"}</p>
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">{r.identityNo}</td>
-                    <td className="px-4 py-3">
-                      {r.currentRoomCode ? (
-                        <>
-                          <p className="font-medium text-slate-900">{r.currentRoomCode}</p>
-                          <p className="text-xs text-slate-500">{r.currentMiniHouseName} · {OCCUPANCY_STATUS_LABEL[r.occupancyStatus ?? ""] ?? r.occupancyStatus}</p>
-                        </>
-                      ) : (
-                        <span className="text-slate-400">Chưa có phòng</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {r.contractNo ? `${r.contractNo} · ${CONTRACT_STATUS_LABEL[r.contractStatus ?? ""] ?? r.contractStatus}` : <span className="text-slate-400">—</span>}
-                    </td>
-                    <td className="px-4 py-3"><ResidentStatusBadge status={r.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-      <Pagination state={page} unit="cư dân" />
-
-      {adding && (
-        <ResidentFormDialog
-          onClose={() => setAdding(false)}
-          onSaved={(r) => {
-            setAdding(false);
-            setToast(`Đã thêm cư dân ${r.fullName}.`);
-            load();
-          }}
-        />
-      )}
-      {openId && <ResidentDetailDialog residentId={openId} onClose={() => setOpenId(null)} onChanged={changed} />}
-
-      {toast && (
-        <div role="status" className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" /> {toast}
-        </div>
-      )}
+  return <div className="record-desk">
+    <header className="record-title"><div><h1>{t("Cư dân")}</h1><p>{t("Quản lý hồ sơ, phòng ở và thông tin liên hệ của cư dân.")}</p></div>
+      <button type="button" className="record-action record-primary" onClick={() => setAdding(true)}><UserPlus size={16}/>{t("Thêm cư dân")}</button>
+    </header>
+    <div className="record-filter">
+      <select aria-label={t("Lọc theo trạng thái")} value={status} onChange={e => {setStatus(e.target.value as ResidentStatus | "");page.setPage(1);}}>
+        <option value="">{t("Tất cả trạng thái")}</option>{(Object.keys(RESIDENT_STATUS_LABEL) as ResidentStatus[]).map(s => <option key={s} value={s}>{RESIDENT_STATUS_LABEL[s]}</option>)}
+      </select>
+      <label className="record-search"><Search size={16} aria-hidden="true"/><input aria-label={t("Tìm cư dân")} placeholder={t("Tên, số điện thoại hoặc số CCCD")} value={search} onChange={e => {setSearch(e.target.value);page.setPage(1);}}/></label>
     </div>
-  );
+    {error && <div role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error} <button className="underline" onClick={() => setRevision(v => v+1)}>{t("Thử lại")}</button></div>}
+    <div className="record-split">
+      <section className="record-card" aria-label={t("Danh sách cư dân")} aria-busy={loading}><div className="record-card-heading"><h2>{t("Danh sách cư dân")}</h2><span>{residents.length} {t("cư dân")}</span></div>
+        {residents.length > 0 ? <table className="record-table"><thead><tr><th>{t("Cư dân / phòng")}</th><th className="record-desktop">{t("Ngày vào ở")}</th><th className="record-desktop">{t("Điện thoại")}</th><th>{t("Trạng thái lưu trú")}</th></tr></thead>
+          <tbody>{page.items.map(row => <tr key={row.id} data-selected={row.id === selected?.id} onClick={() => choose(row.id)}>
+            <td><button type="button" aria-pressed={row.id === selected?.id} onClick={e => {e.stopPropagation();choose(row.id);}}>{row.fullName}</button>
+              <small>{[row.currentRoomCode, row.currentMiniHouseName].filter(Boolean).join(" · ") || t("Chưa có phòng")}</small></td>
+            <td className="record-desktop">{stayError ? t("Chưa tải được") : moveIns ? formatDate(moveIns.get(row.id + "/" + row.currentRoomId) ?? null) : t("Đang tải…")}</td><td className="record-desktop">{row.phone || "—"}</td>
+            <td><span className="record-tag" data-state={row.occupancyStatus}>{stayLabel(row)}</span></td>
+          </tr>)}</tbody></table> : <p className="record-empty">{loading ? t("Đang tải cư dân…") : error ? t("Không tải được danh sách cư dân.") : t("Chưa có cư dân phù hợp với bộ lọc.")}</p>}
+        <div className="record-pages"><Pagination state={page} unit={t("cư dân")}/></div>
+      </section>
+      <aside ref={panel} tabIndex={-1} className="record-card record-panel" aria-label={t("Hồ sơ đã chọn")}><h2>{t("Hồ sơ cư dân")}</h2>
+        {selected ? <ResidentPreview key={selected.id + "-" + revision} resident={selected} onOpen={() => setOpenId(selected.id)}/> : <p className="record-muted">{t("Chọn một cư dân để xem hồ sơ.")}</p>}
+      </aside>
+    </div>
+    {residents.length > 0 && <div className="record-summary"><span>{t("Đang ở")} <b>{stats.living}</b></span><span>{t("Chờ nhận phòng")} <b>{stats.waiting}</b></span><span>{t("Đã có tài khoản")} <b>{stats.linked}</b></span></div>}
+    {adding && <ResidentFormDialog onClose={() => setAdding(false)} onSaved={added}/>}
+    {openId && <ResidentDetailDialog residentId={openId} onClose={() => setOpenId(null)} onChanged={changed}/>}
+    {issued?.issuedAccount && <IssuedAccountDialog name={issued.fullName} account={issued.issuedAccount} onClose={() => setIssued(null)}/>}
+    {toast && <div role="status" className="fixed bottom-5 right-4 z-50 flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white"><CheckCircle2 size={16}/>{toast}</div>}
+  </div>;
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1.5 text-xl font-bold text-slate-900">{value} cư dân</p>
-    </div>
-  );
+function ResidentPreview({ resident, onOpen }: { resident: ResidentItem; onOpen: () => void }) {
+  const { getAccessToken } = useAuth();
+  const [detail, setDetail] = useState<ResidentDetail | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let current = true;
+    getAccessToken().then(token => {
+      if (!token) throw new Error(t("Phiên đăng nhập đã hết hạn."));
+      return residentApi.get(token, resident.id);
+    }).then(data => { if (current) setDetail(data); }).catch(() => { if (current) setError(true); });
+    return () => { current = false; };
+  }, [getAccessToken, resident.id]);
+  const row = detail?.resident ?? resident;
+  const stay = detail?.stays.find(item => !item.checkOutDate && item.roomCode === row.currentRoomCode && item.miniHouseName === row.currentMiniHouseName && item.status.toLowerCase() === "active");
+  const initials = row.fullName.trim().split(/\s+/).slice(-2).map(word => word[0]).join("").toLocaleUpperCase("vi");
+  return <>
+    <div className="record-identity"><span className="record-avatar" aria-hidden="true">{initials}</span><div><strong>{row.fullName}</strong><p>{row.currentRoomCode ?? t("Chưa có phòng")}{row.currentMiniHouseName && " · " + row.currentMiniHouseName}</p></div></div>
+    <dl><div><dt>{t("Điện thoại")}</dt><dd>{row.phone || t("Chưa cập nhật")}</dd></div>
+      <div><dt>Email</dt><dd>{row.email || row.accountEmail || t("Chưa cập nhật")}</dd></div>
+      <div><dt>{t("Ngày vào ở")}</dt><dd>{stay ? formatDate(stay.checkInDate) : error ? t("Không tải được lịch sử") : detail ? t("Chưa ghi nhận") : t("Đang tải…")}</dd></div>
+      <div><dt>{t("Hợp đồng")}</dt><dd>{row.contractNo || t("Chưa có hợp đồng")}{row.contractStatus && <small>{CONTRACT_STATUS_LABEL[row.contractStatus] || row.contractStatus}</small>}</dd></div>
+      <div><dt>{t("Trạng thái hồ sơ")}</dt><dd><ResidentStatusBadge status={row.status}/></dd></div></dl>
+    <footer><button type="button" className="record-action" onClick={onOpen}>{t("Mở hồ sơ chi tiết")}</button></footer>
+  </>;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { BedDouble, FileText, Pencil, UserMinus, UserPlus, X } from "lucide-react";
+import { BedDouble, FileText, KeyRound, Pencil, UserMinus, UserPlus, X } from "lucide-react";
 import { useAuth } from "../../../auth";
 import { residentApi, ResidentApiError } from "../../data/datasources/residentApi";
 import {
@@ -7,13 +7,14 @@ import {
   GENDER_LABEL,
   OCCUPANCY_STATUS_LABEL,
   RESIDENT_STATUS_LABEL,
+  type IssuedAccount,
   type ResidentDetail,
   type ResidentGender,
   type ResidentItem,
   type ResidentRoomOption,
   type SaveResidentPayload,
 } from "../../domain/entities/resident";
-import { formatDate as formatDay } from "../../../../shared/lib/format";
+import { formatDate as formatDay, todayInVietnam } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
 
 export const field =
@@ -28,17 +29,18 @@ export function ResidentStatusBadge({ status }: { status: ResidentItem["status"]
   return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone}`}>{RESIDENT_STATUS_LABEL[status]}</span>;
 }
 
-/** Modal shell: Escape, Cancel or a click outside closes it without saving. */
-export function Dialog({ title, icon, children, onClose, wide = false }: {
-  title: string; icon?: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean;
+/** Modal shell: Escape, Cancel or a click outside closes it without saving. A locked one closes only by its buttons. */
+export function Dialog({ title, icon, children, onClose, wide = false, locked = false }: {
+  title: string; icon?: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean; locked?: boolean;
 }) {
   useEffect(() => {
+    if (locked) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, locked]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onMouseDown={locked ? undefined : onClose}>
       <div role="dialog" aria-modal="true" aria-label={title}
         className={`max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl ${wide ? "max-w-2xl" : "max-w-md"}`}
         onMouseDown={(e) => e.stopPropagation()}>
@@ -56,7 +58,7 @@ export function Dialog({ title, icon, children, onClose, wide = false }: {
 
 const EMPTY: SaveResidentPayload = { fullName: "", identityNo: "", phone: "", email: "", dateOfBirth: "", hometownAddress: "", emergencyContactName: "", emergencyContactPhone: "", accountEmail: "" };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayInVietnam;
 
 const fromItem = (r: ResidentItem): SaveResidentPayload => ({
   fullName: r.fullName,
@@ -122,11 +124,13 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
         setError({ message: t("Vui lòng chọn phòng cho cư dân."), field: "roomId" });
         return;
       }
+      // A new resident has one email: their sign-in, which is also the contact address.
       onSaved(resident
         ? await residentApi.update(token, resident.id, form)
-        : await residentApi.create(token, { ...form, roomId, checkInDate, isRepresentative: false }));
+        : await residentApi.create(token, { ...form, email: form.accountEmail, roomId, checkInDate, isRepresentative: false }));
     } catch (err) {
-      setError({ message: (err as Error).message, field: err instanceof ResidentApiError ? err.field : null });
+      const failed = err instanceof ResidentApiError ? err.field : null;
+      setError({ message: (err as Error).message, field: !resident && failed === "email" ? "accountEmail" : failed });
     } finally {
       setBusy(false);
     }
@@ -178,7 +182,9 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
           {input("fullName", t("Họ và tên"), { required: true, maxLength: 150, autoFocus: true })}
           {input("identityNo", t("Số CCCD"), { required: true, inputMode: "numeric", maxLength: 12, placeholder: t("12 chữ số") })}
           {input("phone", t("Số điện thoại"), { type: "tel", placeholder: "0912345678" })}
-          {input("email", "Email", { type: "email" })}
+          {resident
+            ? input("email", "Email", { type: "email" })
+            : input("accountEmail", t("Email đăng nhập"), { type: "email", required: true, placeholder: "cudan@example.com" })}
           {input("dateOfBirth", t("Ngày sinh"), { type: "date" })}
           <label className="block font-medium text-slate-700">
             {t("Giới tính")}
@@ -194,7 +200,14 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
           {input("emergencyContactName", t("Người liên hệ khẩn cấp"), { maxLength: 150 })}
           {input("emergencyContactPhone", t("SĐT người liên hệ"), { type: "tel" })}
         </div>
-        {input("accountEmail", t("Email tài khoản app SmartLiving (nếu có)"), { type: "email", placeholder: t("Để cư dân xem hoá đơn và báo sửa chữa trên điện thoại") })}
+        {resident && input("accountEmail", t("Email đăng nhập"), { type: "email", placeholder: "cudan@example.com" })}
+        <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-slate-600">
+          {!resident
+            ? t("Hệ thống tạo tài khoản cho cư dân bằng email này. Nếu email đã có tài khoản cư dân, cư dân chỉ cần bấm đồng ý liên kết.")
+            : resident.accountEmail
+              ? t("Để trống email đăng nhập sẽ gỡ liên kết tài khoản.")
+              : t("Cư dân chưa có tài khoản. Nhập email đăng nhập để cấp tài khoản.")}
+        </p>
         {error && !error.field && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">{error.message}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">{t("Huỷ")}</button>
@@ -207,11 +220,58 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
   );
 }
 
+/**
+ * UC-21: the sign-in just created for a resident, shown once for the owner to hand over. It closes only by its
+ * buttons, so a stray click does not lose the temporary password.
+ */
+export function IssuedAccountDialog({ name, account, onClose }: { name: string; account: IssuedAccount; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`${t("Email đăng nhập")}: ${account.email}\n${t("Mật khẩu tạm")}: ${account.temporaryPassword}`);
+      setCopied(true);
+    } catch {
+      setCopied(false); // no clipboard access: the values stay on screen to be written down
+    }
+  }
+
+  return (
+    <Dialog title={t("Tài khoản của {0}", name)} icon={<KeyRound className="h-5 w-5 text-blue-600" />} onClose={onClose} locked>
+      <div className="space-y-4 text-sm">
+        <p className="text-slate-600">{t("Đưa thông tin này cho cư dân. Mật khẩu tạm chỉ hiện một lần.")}</p>
+        <dl className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+          <div>
+            <dt className="text-xs font-medium text-slate-500">{t("Email đăng nhập")}</dt>
+            <dd className="mt-0.5 break-all font-semibold text-slate-900">{account.email}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-500">{t("Mật khẩu tạm")}</dt>
+            <dd className="mt-0.5 select-all font-mono text-lg font-bold tracking-wider text-slate-900">{account.temporaryPassword}</dd>
+          </div>
+        </dl>
+        <p className="text-xs text-slate-500">
+          {t("Cư dân đặt mật khẩu riêng trong lần đăng nhập đầu tiên.")}{" "}
+          {account.emailSent
+            ? t("Đã gửi email báo tạo tài khoản (không kèm mật khẩu).")
+            : t("Chưa gửi được email báo. Hãy đưa thông tin trực tiếp cho cư dân.")}
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={() => void copy()} className="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">
+            {copied ? t("Đã sao chép") : t("Sao chép")}
+          </button>
+          <button type="button" onClick={onClose} className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">{t("Xong")}</button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 /** UC-22 detail with stays and contracts; UC-23 / UC-24 actions for an active resident. */
 export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
   residentId: string;
   onClose: () => void;
-  onChanged: (message: string) => void;
+  onChanged: (message: string, saved?: ResidentItem) => void;
 }) {
   const { getAccessToken } = useAuth();
   const [detail, setDetail] = useState<ResidentDetail | null>(null);
@@ -280,7 +340,7 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
             <Info label={t("Giới tính")} value={r.gender ? GENDER_LABEL[r.gender] : null} />
             <Info label={t("Quê quán")} value={r.hometownAddress} />
             <Info label={t("Liên hệ khẩn cấp")} value={r.emergencyContactName ? `${r.emergencyContactName}${r.emergencyContactPhone ? ` · ${r.emergencyContactPhone}` : ""}` : null} />
-            <Info label={t("Tài khoản đăng nhập")} value={r.accountEmail ?? t("Chưa liên kết")} />
+            <Info label={t("Tài khoản đăng nhập")} value={r.accountEmail ? (r.accountLinkStatus === "Pending" ? `${r.accountEmail} · ${t("Chờ cư dân đồng ý")}` : r.accountEmail) : t("Chưa liên kết")} />
           </dl>
 
           <section>
@@ -318,7 +378,7 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
       )}
 
       {editing && r && (
-        <ResidentFormDialog resident={r} onClose={() => setEditing(false)} onSaved={(saved) => { setEditing(false); onChanged(t("Đã cập nhật thông tin {0}.", saved.fullName)); }} />
+        <ResidentFormDialog resident={r} onClose={() => setEditing(false)} onSaved={(saved) => { setEditing(false); onChanged(t("Đã cập nhật thông tin {0}.", saved.fullName), saved); }} />
       )}
       {confirmRemove && r && (
         <Dialog title={t("Ngưng hoạt động {0}?", r.fullName)} icon={<UserMinus className="h-5 w-5 text-rose-600" />} onClose={() => setConfirmRemove(false)}>

@@ -43,7 +43,7 @@ public sealed partial class PaymentAccessService(
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public DateOnly Today => DateOnly.FromDateTime(Now);
+    public DateOnly Today => VietnamTime.DateOf(Now);
 
     /// <summary>An owner sees the dues of their Mini-Houses, a resident their own dues; other roles are denied.</summary>
     public static PaymentScope ScopeOf(Actor actor) => actor.Role switch

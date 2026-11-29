@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -34,7 +35,7 @@ public sealed class CheckInOccupancyHandler(
         OccupancyValidation.EnsureOpenForArrival(room);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var checkInDate = request.CheckInDate ?? DateOnly.FromDateTime(now);
+        var checkInDate = request.CheckInDate ?? VietnamTime.DateOf(now);
 
         // BR-20: check-in needs an Active rental contract of the room in force on the check-in day (FE-22); roommates
         // live under that contract. A contract that starts later does not let anyone move in early.

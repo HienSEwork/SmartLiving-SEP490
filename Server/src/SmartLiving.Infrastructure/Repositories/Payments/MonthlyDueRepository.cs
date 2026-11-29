@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 
@@ -107,7 +108,7 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
             {
                 return endDate;
             }
-            var end = DateOnly.FromDateTime(at);
+            var end = VietnamTime.DateOf(at);
             if (leftOn is { } left && left < end) end = left;
             return end < endDate ? end : endDate;
         }

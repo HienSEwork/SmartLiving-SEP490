@@ -5,6 +5,7 @@ import { AuthError } from "../../domain/auth";
 import { errorMessage } from "../AuthProvider";
 import { Alert, AuthShell, SubmitButton, TextField } from "../components";
 import { hasErrors, validateConfirmation, validatePassword, type FieldErrors } from "../validators";
+import { t } from "../../../../shared/i18n/language";
 
 interface LocationState {
   email?: string;
@@ -27,7 +28,7 @@ export function ResetPasswordPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const next = {
-      newPassword: validatePassword(password, "mật khẩu mới"),
+      newPassword: validatePassword(password, t("mật khẩu mới")),
       confirmPassword: validateConfirmation(password, confirm),
     };
     setErrors(next);
@@ -50,20 +51,22 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell title="Đặt mật khẩu mới" subtitle={`Cho tài khoản ${email}`}>
+    <AuthShell eyebrow={t("Đặt mật khẩu mới")} title={t("Đặt mật khẩu mới.")}
+      subtitle={t("Tạo mật khẩu mới cho tài khoản {0}.", email)}
+      footer={<Link to="/login">{t("Trở về đăng nhập")}</Link>}>
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && (
           <Alert>
             {formError.text}{" "}
             {formError.expired && (
               <Link to="/forgot-password" className="font-medium underline">
-                Yêu cầu mã mới
+                {t("Yêu cầu mã mới")}
               </Link>
             )}
           </Alert>
         )}
         <TextField
-          label="Mật khẩu mới"
+          label={t("Mật khẩu mới")}
           name="newPassword"
           type="password"
           autoComplete="new-password"
@@ -75,10 +78,10 @@ export function ResetPasswordPage() {
             if (formError) setFormError(undefined);
           }}
           error={errors.newPassword}
-          hint="Ít nhất 8 ký tự, gồm cả chữ và số."
+          hint={t("Ít nhất 8 ký tự, gồm cả chữ và số.")}
         />
         <TextField
-          label="Xác nhận mật khẩu mới"
+          label={t("Xác nhận mật khẩu mới")}
           name="confirmPassword"
           type="password"
           autoComplete="new-password"
@@ -90,7 +93,7 @@ export function ResetPasswordPage() {
           }}
           error={errors.confirmPassword}
         />
-        <SubmitButton busy={busy}>Đặt lại mật khẩu</SubmitButton>
+        <SubmitButton busy={busy}>{t("Lưu mật khẩu mới")}</SubmitButton>
       </form>
     </AuthShell>
   );

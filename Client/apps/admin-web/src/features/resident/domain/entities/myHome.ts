@@ -21,6 +21,18 @@ export interface MyHome {
   nextDueDate: string | null;
 }
 
+/** An owner's request to link this account with a resident record; the resident must agree before any data is shared. */
+export interface MyAccountLink {
+  residentId: string;
+  status: "Pending" | "Linked";
+  ownerName: string | null;
+  miniHouseName: string | null;
+  roomCode: string | null;
+  fullName: string;
+  maskedIdentityNo: string | null;
+  requestedAt: string | null;
+}
+
 export interface MyPayment {
   id: string;
   amount: number;
@@ -95,7 +107,7 @@ export const DUE_STATUS_STYLE: Record<string, string> = {
   Overdue: "bg-rose-50 text-rose-700",
 };
 
-export const CONTRACT_STATUS_LABEL_TEXT: Record<string, string> = { Draft: t("Chờ kích hoạt"), Active: t("Đang hiệu lực") };
+export const CONTRACT_STATUS_LABEL_TEXT: Record<string, string> = { Draft: t("Chờ kích hoạt"), Active: t("Đang hiệu lực"), Expired: t("Hết hạn") };
 
 export const PAYMENT_STATUS_LABEL: Record<string, string> = {
   Pending: t("Chờ chủ trọ xác nhận"),

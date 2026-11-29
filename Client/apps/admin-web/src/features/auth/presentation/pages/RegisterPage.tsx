@@ -13,6 +13,7 @@ import {
   validatePhone,
   type FieldErrors,
 } from "../validators";
+import { t } from "../../../../shared/i18n/language";
 
 type Field = keyof RegisterInput;
 const EMPTY: RegisterInput = { fullName: "", email: "", phone: "", password: "", confirmPassword: "" };
@@ -30,7 +31,7 @@ export function RegisterPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const next: FieldErrors<Field> = {
-      fullName: required(form.fullName, "họ tên"),
+      fullName: required(form.fullName, t("họ tên")),
       email: validateEmail(form.email),
       phone: validatePhone(form.phone),
       password: validatePassword(form.password),
@@ -59,31 +60,33 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Đăng ký tài khoản chủ trọ"
-      subtitle="Tạo tài khoản chủ trọ. Chúng tôi sẽ gửi mã xác thực tới email của bạn."
+      eyebrow={t("Tạo tài khoản chủ trọ")}
+      title={t("Mở nhà, đón người mới.")}
+      picture="courtyard"
+      subtitle={t("Tạo tài khoản chủ trọ. Mã xác thực sẽ được gửi qua email.")}
       footer={
         <>
-          Đã có tài khoản?{" "}
+          {t("Đã có tài khoản?")}{" "}
           <Link to="/login" className="font-medium text-blue-700 hover:underline">
-            Đăng nhập
+            {t("Đăng nhập")}
           </Link>
         </>
       }
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && <Alert>{formError}</Alert>}
-        <TextField label="Họ và tên" name="fullName" autoComplete="name" value={form.fullName}
+        <TextField label={t("Họ và tên")} name="fullName" autoComplete="name" value={form.fullName}
           onChange={set("fullName")} error={errors.fullName} />
         <TextField label="Email" name="email" type="email" autoComplete="email" value={form.email}
           onChange={set("email")} error={errors.email} />
-        <TextField label="Số điện thoại (không bắt buộc)" name="phone" type="tel" autoComplete="tel" value={form.phone}
+        <TextField label={t("Số điện thoại (không bắt buộc)")} name="phone" type="tel" autoComplete="tel" value={form.phone}
           onChange={set("phone")} error={errors.phone} />
-        <TextField label="Mật khẩu" name="password" type="password" autoComplete="new-password" value={form.password}
+        <TextField label={t("Mật khẩu")} name="password" type="password" autoComplete="new-password" value={form.password}
           onChange={set("password")} error={errors.password}
-          hint="Ít nhất 8 ký tự, gồm cả chữ và số." />
-        <TextField label="Xác nhận mật khẩu" name="confirmPassword" type="password" autoComplete="new-password"
+          hint={t("Ít nhất 8 ký tự, gồm cả chữ và số.")} />
+        <TextField label={t("Xác nhận mật khẩu")} name="confirmPassword" type="password" autoComplete="new-password"
           value={form.confirmPassword} onChange={set("confirmPassword")} error={errors.confirmPassword} />
-        <SubmitButton busy={busy}>Đăng ký</SubmitButton>
+        <SubmitButton busy={busy}>{t("Tạo tài khoản")}</SubmitButton>
       </form>
     </AuthShell>
   );

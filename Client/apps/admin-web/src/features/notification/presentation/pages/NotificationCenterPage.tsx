@@ -23,6 +23,7 @@ import { OPEN_NOTIFICATION_PARAM } from "../NewNotificationToaster";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { formatDateTime } from "../../../../shared/lib/format";
+import { t } from "../../../../shared/i18n/language";
 
 type Tab = "inbox" | "preferences" | "announce";
 type Toast = { kind: "success" | "error"; text: string };
@@ -37,13 +38,10 @@ const TYPE_STYLES: Record<NotificationType, string> = {
 };
 
 function errorText(error: unknown): string {
-  return error instanceof NotificationApiError ? error.message : "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
+  return error instanceof NotificationApiError ? error.message : t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.");
 }
 
 const formatTime = (value: string) => formatDateTime(value);
-
-const tabClass = (active: boolean) =>
-  `flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${active ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`;
 
 /** FE-19 Notification Management: UC-88 view, UC-89 mark read, UC-90 preferences, UC-91 building announcement (owner). */
 export function NotificationCenterPage() {
@@ -57,7 +55,7 @@ export function NotificationCenterPage() {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="sl-account-page sl-notifications">
       {toast && (
         <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
           {toast.kind === "success"
@@ -67,21 +65,21 @@ export function NotificationCenterPage() {
         </div>
       )}
 
-      <header>
-        <h1 className="page-title">Thông báo</h1>
-        <p className="mt-1 text-sm text-slate-500">Hóa đơn, thanh toán, bảo trì, hợp đồng và thông báo tòa nhà.</p>
+      <header className="sl-account-heading">
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{t("Thông báo")}</h1>
+        <p className="mt-1 text-sm text-slate-500">{t("Theo dõi các thay đổi gần đây liên quan đến tài khoản của bạn.")}</p>
       </header>
 
-      <div role="tablist" aria-label="Thông báo" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
-        <button type="button" role="tab" aria-selected={tab === "inbox"} className={tabClass(tab === "inbox")} onClick={() => setTab("inbox")}>
-          <InboxIcon className="h-4 w-4" aria-hidden="true" /> Hộp thư
+      <div role="tablist" aria-label={t("Thông báo")} className="sl-account-tabs">
+        <button type="button" role="tab" aria-selected={tab === "inbox"}  onClick={() => setTab("inbox")}>
+          <InboxIcon className="h-4 w-4" aria-hidden="true" /> {t("Hộp thư")}
         </button>
-        <button type="button" role="tab" aria-selected={tab === "preferences"} className={tabClass(tab === "preferences")} onClick={() => setTab("preferences")}>
-          <Settings2 className="h-4 w-4" aria-hidden="true" /> Cài đặt nhận thông báo
+        <button type="button" role="tab" aria-selected={tab === "preferences"}  onClick={() => setTab("preferences")}>
+          <Settings2 className="h-4 w-4" aria-hidden="true" /> {t("Cài đặt nhận thông báo")}
         </button>
         {user?.role === "OWNER" && (
-          <button type="button" role="tab" aria-selected={tab === "announce"} className={tabClass(tab === "announce")} onClick={() => setTab("announce")}>
-            <Megaphone className="h-4 w-4" aria-hidden="true" /> Đăng thông báo tòa nhà
+          <button type="button" role="tab" aria-selected={tab === "announce"}  onClick={() => setTab("announce")}>
+            <Megaphone className="h-4 w-4" aria-hidden="true" /> {t("Đăng thông báo tòa nhà")}
           </button>
         )}
       </div>
@@ -156,7 +154,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
       const now = new Date().toISOString();
       setItems((current) => current?.map((n) => (n.isRead ? n : { ...n, isRead: true, readAt: now })) ?? null);
       notifyNotificationsChanged();
-      showToast({ kind: "success", text: `Đã đánh dấu ${data.markedCount} thông báo là đã đọc.` });
+      showToast({ kind: "success", text: t("Đã đánh dấu {0} thông báo là đã đọc.", data.markedCount) });
     } catch (error) {
       showToast({ kind: "error", text: errorText(error) });
     }
@@ -173,7 +171,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
       if (selectedId === item.id) setSelectedId(null);
       setAsking(null);
       notifyNotificationsChanged();
-      showToast({ kind: "success", text: "Đã xóa thông báo." });
+      showToast({ kind: "success", text: t("Đã xóa thông báo.") });
     } catch (error) {
       setAsking(null);
       if (error instanceof NotificationApiError && error.status === 404) void load();
@@ -193,7 +191,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
       setCleaning(false);
       await load();
       notifyNotificationsChanged();
-      showToast({ kind: "success", text: data.deletedCount ? `Đã xóa ${data.deletedCount} thông báo cũ.` : "Không có thông báo nào cần xóa." });
+      showToast({ kind: "success", text: data.deletedCount ? t("Đã xóa {0} thông báo cũ.", data.deletedCount) : t("Không có thông báo nào cần xóa.") });
     } catch (error) {
       showToast({ kind: "error", text: errorText(error) });
     }
@@ -219,32 +217,34 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
       <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
         <p className="text-sm text-slate-500">{loadError}</p>
         <button type="button" onClick={() => void load()} className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white">
-          Thử lại
+          {t("Thử lại")}
         </button>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="sl-account-card sl-inbox">
+      <h2>{t("Hộp thông báo")}</h2>
+      <div className="sl-inbox-toolbar">
+        <div className="sl-inbox-filters" aria-label={t("Trạng thái thông báo")}>
+          <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>{t("Tất cả")}</button>
+          <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>{t("Chưa đọc (")}{unreadCount})</button>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <select aria-label={t("Loại thông báo")}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as "ALL" | NotificationType)}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
           >
-            <option value="ALL">Tất cả loại ({items?.length ?? 0})</option>
-            {NOTIFICATION_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABELS[t]}
+            <option value="ALL">{t("Tất cả loại (")}{items?.length ?? 0})</option>
+            {NOTIFICATION_TYPES.map((row2) => (
+              <option key={row2} value={row2}>
+                {TYPE_LABELS[row2]}
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-            <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
-            Chỉ chưa đọc ({unreadCount})
-          </label>
+
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {unreadCount > 0 && (
@@ -253,7 +253,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
               onClick={markAllRead}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
             >
-              ✓ Đánh dấu tất cả đã đọc
+              {t("Đánh dấu tất cả đã đọc")}
             </button>
           )}
           {(items?.some((n) => n.isRead) ?? false) && (
@@ -262,7 +262,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
               onClick={() => setCleaning((v) => !v)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
             >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Dọn thông báo cũ
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {t("Dọn thông báo cũ")}
             </button>
           )}
         </div>
@@ -272,42 +272,42 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <label className="flex flex-wrap items-center gap-2 font-semibold text-slate-700">
-              Xóa
+              {t("Xóa")}
               <select value={cleanDays} onChange={(e) => setCleanDays(Number(e.target.value))}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900">
                 {CLEAN_UP_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
               </select>
-              <span className="text-slate-500">({cleanCount} thông báo)</span>
+              <span className="text-slate-500">({cleanCount} {t("thông báo)")}</span>
             </label>
-            <p className="text-slate-500">Thông báo chưa đọc không bị xóa. Chỉ xóa thông báo, không ảnh hưởng hóa đơn, khoản thu hay yêu cầu liên quan.</p>
+            <p className="text-slate-500">{t("Thông báo chưa đọc không bị xóa. Chỉ xóa thông báo, không ảnh hưởng hóa đơn, khoản thu hay yêu cầu liên quan.")}</p>
           </div>
           <div className="flex shrink-0 gap-2">
-            <button type="button" onClick={() => setCleaning(false)} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50">Hủy</button>
+            <button type="button" onClick={() => setCleaning(false)} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50">{t("Hủy")}</button>
             <button type="button" disabled={cleanCount === 0} onClick={() => void cleanUp()}
               className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50">
-              Xóa {cleanCount} thông báo
+              {t("Xóa")} {cleanCount} {t("thông báo")}
             </button>
           </div>
         </div>
       )}
 
       {items === null ? (
-        <div className="p-8 text-center text-sm text-slate-500">Đang tải thông báo...</div>
+        <div className="p-8 text-center text-sm text-slate-500">{t("Đang tải thông báo...")}</div>
       ) : filtered.length === 0 ? (
         // AC-02 (MSG01): no matching records
         <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-          <p className="text-sm font-semibold text-slate-900">Không có thông báo nào.</p>
+          <p className="text-sm font-semibold text-slate-900">{t("Không có thông báo nào.")}</p>
         </div>
       ) : (
         <>
-        <ul className="space-y-3">
+        <ul className="sl-notification-list">
           {notificationPage.items.map((item) => (
             <li
               key={item.id}
               role="button"
               tabIndex={0}
               onClick={() => openDetail(item)}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(item))}
+              onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(item))}
               className={`flex cursor-pointer items-start justify-between rounded-2xl border p-4 transition-all hover:border-blue-600/50 ${
                 item.isRead ? "border-slate-200 bg-white" : "border-blue-200 bg-blue-50/60 shadow-sm"
               }`}
@@ -319,7 +319,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
-                    {!item.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" aria-label="Chưa đọc" />}
+                    {!item.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" aria-label={t("Chưa đọc")} />}
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{item.content}</p>
                   <span className="mt-2 inline-block text-[11px] text-slate-400">{formatTime(item.createdAt)}</span>
@@ -335,13 +335,13 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
                     }}
                     className="text-[11px] font-bold text-blue-700 hover:underline"
                   >
-                    Đánh dấu đã đọc
+                    {t("Đánh dấu đã đọc")}
                   </button>
                 )}
                 <button
                   type="button"
-                  aria-label="Xóa thông báo"
-                  title="Xóa thông báo"
+                  aria-label={t("Xóa thông báo")}
+                  title={t("Xóa thông báo")}
                   onClick={(e) => {
                     e.stopPropagation();
                     setAsking(item);
@@ -354,7 +354,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
             </li>
           ))}
         </ul>
-        <Pagination state={notificationPage} unit="thông báo" />
+        <Pagination state={notificationPage} unit={t("thông báo")} />
         </>
       )}
 
@@ -362,15 +362,15 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
 
       {asking && (
         <ConfirmDialog
-          title="Xóa thông báo này?"
-          confirmLabel="Xóa"
+          title={t("Xóa thông báo này?")}
+          confirmLabel={t("Xóa")}
           tone="danger"
           busy={removing}
           onClose={() => setAsking(null)}
           onConfirm={() => void remove(asking)}
         >
           <p className="font-semibold text-slate-900">{asking.title}</p>
-          <p>Thông báo đã xóa không khôi phục được. Hóa đơn, khoản thu hay yêu cầu liên quan không bị ảnh hưởng.</p>
+          <p>{t("Thông báo đã xóa không khôi phục được. Hóa đơn, khoản thu hay yêu cầu liên quan không bị ảnh hưởng.")}</p>
         </ConfirmDialog>
       )}
     </div>
@@ -401,7 +401,7 @@ function NotificationDetail({ item, onClose, onDelete }: { item: NotificationIte
           <span className={`rounded-lg px-2 py-1 text-[10px] font-bold ${TYPE_STYLES[item.type] ?? TYPE_STYLES.System}`}>
             {TYPE_LABELS[item.type] ?? item.type}
           </span>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="text-lg leading-none text-slate-400 hover:text-slate-900">
+          <button type="button" onClick={onClose} aria-label={t("Đóng")} className="text-lg leading-none text-slate-400 hover:text-slate-900">
             ×
           </button>
         </div>
@@ -411,7 +411,7 @@ function NotificationDetail({ item, onClose, onDelete }: { item: NotificationIte
         </h3>
         <p className="mt-1 text-[11px] text-slate-400">
           {formatTime(item.createdAt)} ·{" "}
-          {item.isRead ? `Đã đọc${item.readAt ? ` lúc ${formatTime(item.readAt)}` : ""}` : <span className="font-bold text-blue-700">Chưa đọc</span>}
+          {item.isRead ? t("Đã đọc{0}", item.readAt ? t(" lúc {0}", formatTime(item.readAt)) : "") : <span className="font-bold text-blue-700">{t("Chưa đọc")}</span>}
         </p>
 
         <p className="mt-4 max-h-[50vh] overflow-y-auto whitespace-pre-line rounded-2xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-900">
@@ -421,15 +421,15 @@ function NotificationDetail({ item, onClose, onDelete }: { item: NotificationIte
         <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
           <button type="button" onClick={onDelete}
             className="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-50">
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Xóa
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {t("Xóa")}
           </button>
           {link && (
             <Link to={link} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">
-              Mở trang liên quan →
+              {t("Mở trang liên quan →")}
             </Link>
           )}
           <button type="button" onClick={onClose} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700">
-            Đóng
+            {t("Đóng")}
           </button>
         </div>
       </div>
@@ -469,7 +469,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
       const { data, message } = await notificationApi.savePreferences(authFetch, payload);
       setSaved(data);
       setDraft(data);
-      showToast({ kind: "success", text: message ?? "Đã lưu cài đặt." });
+      showToast({ kind: "success", text: message ?? t("Đã lưu cài đặt.") });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -478,21 +478,20 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
   };
 
   if (!saved) {
-    return <div className="p-8 text-center text-sm text-slate-500">{error ?? "Đang tải cài đặt..."}</div>;
+    return <div className="p-8 text-center text-sm text-slate-500">{error ?? t("Đang tải cài đặt...")}</div>;
   }
 
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-xs text-slate-500">
-        Chọn kênh nhận cho từng loại thông báo. Thông báo đẩy chưa gửi tới trình duyệt. Thông báo hệ thống (tài khoản, bảo mật)
-        luôn hiển thị trong ứng dụng.
+        {t("Chọn kênh nhận cho từng loại thông báo. Thông báo đẩy chưa gửi tới trình duyệt. Thông báo hệ thống (tài khoản, bảo mật) luôn hiển thị trong ứng dụng.")}
       </p>
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-            <th className="py-2">Loại thông báo</th>
-            <th className="py-2 text-center">Trong ứng dụng</th>
-            <th className="py-2 text-center">Đẩy (push)</th>
+            <th className="py-2">{t("Loại thông báo")}</th>
+            <th className="py-2 text-center">{t("Trong ứng dụng")}</th>
+            <th className="py-2 text-center">{t("Đẩy (push)")}</th>
             <th className="py-2 text-center">Email</th>
           </tr>
         </thead>
@@ -510,7 +509,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
                       disabled={locked}
                       onChange={() => toggle(p.type, channel)}
                       aria-label={`${TYPE_LABELS[p.type]} - ${channel}`}
-                      title={locked ? "Thông báo hệ thống luôn hiển thị trong ứng dụng" : undefined}
+                      title={locked ? t("Thông báo hệ thống luôn hiển thị trong ứng dụng") : undefined}
                     />
                   </td>
                 );
@@ -527,7 +526,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
           onClick={() => setDraft(saved)}
           className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
         >
-          Hủy thay đổi
+          {t("Hủy thay đổi")}
         </button>
         <button
           type="button"
@@ -535,7 +534,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
           onClick={save}
           className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
         >
-          {saving ? "Đang lưu..." : "Lưu cài đặt"}
+          {saving ? t("Đang lưu...") : t("Lưu cài đặt")}
         </button>
       </div>
     </div>
@@ -588,7 +587,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
       const { message } = await notificationApi.publishAnnouncement(authFetch, form);
       setForm(EMPTY_ANNOUNCEMENT);
       setConfirming(false);
-      showToast({ kind: "success", text: message ?? "Đã đăng thông báo." });
+      showToast({ kind: "success", text: message ?? t("Đã đăng thông báo.") });
     } catch (e) {
       setConfirming(false);
       if (e instanceof NotificationApiError && e.field && e.field in form) setErrors({ [e.field]: e.message });
@@ -605,16 +604,16 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
   return (
     <form onSubmit={submit} noValidate className="max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-xs text-slate-500">
-        Thông báo được gửi tới tất cả cư dân đang ở trong nhà trọ (ví dụ: cúp điện, lịch vệ sinh).
+        {t("Thông báo được gửi tới tất cả cư dân đang ở trong nhà trọ (ví dụ: cúp điện, lịch vệ sinh).")}
       </p>
       <label className="block">
-        <span className="text-xs font-bold text-slate-900">Nhà trọ *</span>
+        <span className="text-xs font-bold text-slate-900">{t("Nhà trọ *")}</span>
         <select
           value={form.miniHouseId}
           onChange={(e) => edit("miniHouseId", e.target.value)}
           className={`mt-1 w-full rounded-lg border p-2.5 text-xs text-slate-900 focus:outline-none ${border("miniHouseId")}`}
         >
-          <option value="">{houses === null ? "Đang tải..." : "— Chọn nhà trọ —"}</option>
+          <option value="">{houses === null ? t("Đang tải...") : t("— Chọn nhà trọ —")}</option>
           {houses?.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}
@@ -625,7 +624,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
       </label>
       <label className="block">
         <span className="text-xs font-bold text-slate-900">
-          Tiêu đề * ({form.title.trim().length}/{titleRule.max}, tối thiểu {titleRule.min})
+          {t("Tiêu đề * (")}{form.title.trim().length}/{titleRule.max}{t(", tối thiểu")} {titleRule.min})
         </span>
         <input
           type="text"
@@ -638,7 +637,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
       </label>
       <label className="block">
         <span className="text-xs font-bold text-slate-900">
-          Nội dung * ({form.content.trim().length}/{contentRule.max}, tối thiểu {contentRule.min})
+          {t("Nội dung * (")}{form.content.trim().length}/{contentRule.max}{t(", tối thiểu")} {contentRule.min})
         </span>
         <textarea
           rows={5}
@@ -660,24 +659,24 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
           }}
           className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
         >
-          Hủy
+          {t("Hủy")}
         </button>
         <button
           type="submit"
           disabled={sending || houses === null}
           className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
         >
-          Đăng thông báo
+          {t("Đăng thông báo")}
         </button>
       </div>
 
       {confirming && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-slate-900">Xác nhận đăng thông báo</h3>
+            <h3 className="text-lg font-bold text-slate-900">{t("Xác nhận đăng thông báo")}</h3>
             <p className="mt-2 text-sm text-slate-500">
-              Thông báo <b className="text-slate-900">“{form.title.trim()}”</b> sẽ được gửi tới tất cả cư dân đang ở tại{" "}
-              <b className="text-slate-900">{houseName}</b>. Thông báo đã gửi không thể thu hồi. Bạn có chắc muốn tiếp tục?
+              {t("Thông báo")} <b className="text-slate-900">“{form.title.trim()}”</b> {t("sẽ được gửi tới tất cả cư dân đang ở tại")}{" "}
+              <b className="text-slate-900">{houseName}</b>{t(". Thông báo đã gửi không thể thu hồi. Bạn có chắc muốn tiếp tục?")}
             </p>
             <div className="mt-5 flex justify-end gap-3">
               <button
@@ -686,7 +685,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
                 onClick={() => setConfirming(false)}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50 disabled:opacity-60"
               >
-                Quay lại
+                {t("Quay lại")}
               </button>
               <button
                 type="button"
@@ -694,7 +693,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
                 onClick={() => void publish()}
                 className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                {sending ? "Đang gửi..." : "Xác nhận gửi"}
+                {sending ? t("Đang gửi...") : t("Xác nhận gửi")}
               </button>
             </div>
           </div>
