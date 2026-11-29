@@ -21,6 +21,8 @@ import {
   type UpdateMiniHousePayload,
 } from "../../data/datasources/minihouseApi";
 import type { MiniHouse } from "../../domain/entities/minihouse";
+import { loadProvinces, type Province } from "../../data/adminUnits";
+import { AddressFields } from "../components/AddressFields";
 import { formatDateTime } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
 
@@ -56,14 +58,19 @@ function ExternalIcon() {
 
 const verificationOf = (house: MiniHouse) => String(house.verificationStatus).toUpperCase();
 
-/** Provinces and cities served: the Mekong Delta and the South. */
-const CITIES = [
-  t("Cần Thơ"), t("Hồ Chí Minh"), t("Vĩnh Long"), "An Giang", t("Kiên Giang"), t("Sóc Trăng"), t("Đồng Tháp"), t("Hậu Giang"),
-  t("Bến Tre"), t("Tiền Giang"), t("Trà Vinh"), t("Bạc Liêu"), t("Cà Mau"), "Long An", t("Bình Dương"), t("Đồng Nai"), t("Bà Rịa - Vũng Tàu"),
-];
+/** Stored with the house, so it is the Vietnamese name in both languages. */
+const DEFAULT_CITY = "Cần Thơ";
 
 export function MiniHouseManagementPage() {
   const { user, getAccessToken } = useAuth();
+
+  const [provinces, setProvinces] = useState<Province[]>([]);
+  useEffect(() => {
+    let current = true;
+    // Without the list the form still shows and saves what was typed before.
+    loadProvinces().then((list) => { if (current) setProvinces(list); }).catch(() => undefined);
+    return () => { current = false; };
+  }, []);
 
   const [miniHouses, setMiniHouses] = useState<MiniHouse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,7 +93,7 @@ export function MiniHouseManagementPage() {
   const [address, setAddress] = useState("");
   const [ward, setWard] = useState("");
   const [district, setDistrict] = useState("");
-  const [city, setCity] = useState(t("Cần Thơ"));
+  const [city, setCity] = useState(DEFAULT_CITY);
   const [latitude, setLatitude] = useState<string>("");
   const [longitude, setLongitude] = useState<string>("");
   const [description, setDescription] = useState("");
@@ -111,6 +118,10 @@ export function MiniHouseManagementPage() {
   // Administrator review of a Mini-House waiting for verification
   const [rejectReason, setRejectReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
+
+  // Houses saved before the merger keep their old province name until the owner updates them.
+  const cityOptions = [...new Set([...provinces.map((p) => p.name), ...miniHouses.map((h) => h.city ?? "").filter(Boolean)])]
+    .sort((a, b) => a.localeCompare(b, "vi"));
 
   async function loadData() {
     setLoading(true);
@@ -151,7 +162,7 @@ export function MiniHouseManagementPage() {
     setAddress("");
     setWard("");
     setDistrict("");
-    setCity(t("Cần Thơ"));
+    setCity(DEFAULT_CITY);
     setLatitude("");
     setLongitude("");
     setDescription("");
@@ -164,7 +175,7 @@ export function MiniHouseManagementPage() {
     setAddress(house.address);
     setWard(house.ward || "");
     setDistrict(house.district || "");
-    setCity(house.city || t("Cần Thơ"));
+    setCity(house.city || DEFAULT_CITY);
     setLatitude(house.latitude ? String(house.latitude) : "");
     setLongitude(house.longitude ? String(house.longitude) : "");
     setDescription(house.description || "");
@@ -511,7 +522,7 @@ export function MiniHouseManagementPage() {
               className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none cursor-pointer"
             >
               <option value="all">{t("Tất cả thành phố")}</option>
-              {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {cityOptions.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
 
@@ -733,38 +744,8 @@ export function MiniHouseManagementPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-900 mb-1">{t("Phường/Xã")}</label>
-                  <input
-                    type="text"
-                    value={ward}
-                    onChange={(e) => setWard(e.target.value)}
-                    placeholder={t("VD: Xuân Khánh")}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-900 mb-1">{t("Quận/Huyện")}</label>
-                  <input
-                    type="text"
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    placeholder={t("VD: Ninh Kiều")}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-900 mb-1">{t("Tỉnh/Thành phố")}</label>
-                  <select
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
-                  >
-                    {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-              </div>
+              <AddressFields provinces={provinces} city={city} ward={ward} district={district}
+                onCity={setCity} onWard={setWard} onDistrict={setDistrict} />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
