@@ -58,7 +58,7 @@ Settings (in `.env.local` or as environment variables; environment variables win
 | Name | Default | Meaning |
 |---|---|---|
 | `GEMINI_API_KEY` | — | API key from https://aistudio.google.com |
-| `GEMINI_MODELS` | `gemini-3.1-flash-lite,gemini-3.5-flash` | Models tried in order; the next one is used when a model is busy (429/503), retired (404) or times out |
+| `GEMINI_MODELS` | `gemini-3.5-flash-lite,gemini-3.5-flash` | Models tried in order; the next one is used when a model is busy (429/503), retired (404) or times out |
 | `GEMINI_TIMEOUT` | `7` | Seconds for the whole diagnosis, shared by every model tried; the Core API waits 8 seconds (Report 3, 4.2.3) |
 
 When Google retires a model, put the new name in `GEMINI_MODELS` (list them with the Gemini API `models` endpoint); no
