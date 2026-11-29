@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
@@ -554,7 +555,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     [Fact]
     public async Task OwnerGeneratesTheDuesOfAPeriodOnceForEveryActiveContract()
     {
-        var period = DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var period = VietnamTime.DateOf(DateTime.UtcNow).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
         var first = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period });
         var second = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period });
@@ -565,7 +566,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         Assert.Equal(["A101", "A102"], created.Select(d => d.GetProperty("roomCode").GetString()).Order());
         var a101 = created.Single(d => d.GetProperty("roomCode").GetString() == "A101");
         Assert.Equal(3_500_000m, a101.GetProperty("totalAmount").GetDecimal());
-        var next = DateTime.UtcNow.AddMonths(1);
+        var next = VietnamTime.DateOf(DateTime.UtcNow).AddMonths(1);
         Assert.Equal(new DateOnly(next.Year, next.Month, 5), DateOnly.Parse(a101.GetProperty("dueDate").GetString()!, CultureInfo.InvariantCulture));
         Assert.Equal(1, await factory.NotificationCountAsync(DatabaseInitializer.DemoIds.Resident, a101.GetProperty("id").GetGuid()));
         // No utility bill is issued in the test data: each room is billed rent only, with a warning.
@@ -581,7 +582,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     public async Task GeneratingAPeriodWithoutActiveContractsIsRefused()
     {
         // The seeded contracts start six months ago, so nine months ago no contract was active.
-        var period = DateTime.UtcNow.AddMonths(-9).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var period = VietnamTime.DateOf(DateTime.UtcNow).AddMonths(-9).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
         var response = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period });
 
@@ -594,7 +595,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     [Fact]
     public async Task APastPeriodIsBilledAsOverdueWithAWarning()
     {
-        var period = DateTime.UtcNow.AddMonths(-2).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var period = VietnamTime.DateOf(DateTime.UtcNow).AddMonths(-2).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
         var response = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period });
 
@@ -622,7 +623,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     [Fact]
     public async Task AFutureMonthCannotBeBilledYet()
     {
-        var next = DateTime.UtcNow.AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var next = VietnamTime.DateOf(DateTime.UtcNow).AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
         var response = await Post("/api/v1/dues/generate", PaymentApiFactory.OwnerEmail, new { period = next });
 
@@ -636,7 +637,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
     [Fact]
     public async Task OnlyOwnersGenerateDuesAndOnlyForTheirOwnMiniHouses()
     {
-        var period = DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var period = VietnamTime.DateOf(DateTime.UtcNow).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Post("/api/v1/dues/generate", PaymentApiFactory.ResidentEmail, new { period })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
@@ -836,7 +837,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
             await WithDbAsync(async db =>
             {
                 var now = DateTime.UtcNow;
-                var today = DateOnly.FromDateTime(now);
+                var today = VietnamTime.DateOf(now);
                 var owner = DatabaseInitializer.DemoIds.Owner;
                 var resident2User = new User(Guid.NewGuid(), Resident2Email, "Second Resident", null, UserRoles.Resident,
                     DatabaseInitializer.DemoPasswordHash, UserStatus.Active, now);
@@ -884,7 +885,7 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>
         await WithDbAsync(async db =>
         {
             var now = DateTime.UtcNow;
-            var due = new MonthlyDue(id, contractId, null, period, 3_500_000m, 500_000m, 0, DateOnly.FromDateTime(now).AddDays(dueInDays), now);
+            var due = new MonthlyDue(id, contractId, null, period, 3_500_000m, 500_000m, 0, VietnamTime.DateOf(now).AddDays(dueInDays), now);
             db.MonthlyDues.Add(due);
             if (paid > 0)
             {

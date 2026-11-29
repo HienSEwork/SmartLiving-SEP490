@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartLiving.Api.Features.Notifications;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -9,10 +10,14 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Residents;
 
-/// <summary>Validated values of <see cref="SaveResidentRequest"/>, trimmed, with the linked account resolved.</summary>
+/// <summary>
+/// Validated values of <see cref="SaveResidentRequest"/>, trimmed, with the sign-in email resolved: either an existing
+/// Resident account (<see cref="AccountId"/>) or an email that has no account yet (<see cref="NewAccountEmail"/>).
+/// </summary>
 public sealed record ResidentInput(
     string FullName, string IdentityNo, string? Phone, string? Email, DateOnly? DateOfBirth, string? Gender,
-    string? HometownAddress, string? EmergencyContactName, string? EmergencyContactPhone, Guid? AccountId);
+    string? HometownAddress, string? EmergencyContactName, string? EmergencyContactPhone, Guid? AccountId,
+    string? NewAccountEmail);
 
 /// <summary>
 /// Shared by the FE-05 use cases: owner scope (BR-05, BR-16), input rules, identity-number uniqueness per owner
@@ -60,7 +65,7 @@ public sealed partial class ResidentService(
         if (phone is not null && !PhonePattern().IsMatch(phone)) throw Invalid("phone", "Số điện thoại không hợp lệ.");
         var email = Clean(request.Email)?.ToLowerInvariant();
         if (email is not null && (email.Length > 254 || !EmailPattern().IsMatch(email))) throw Invalid("email", "Email không hợp lệ.");
-        if (request.DateOfBirth is { } dob && dob > DateOnly.FromDateTime(Now)) throw Invalid("dateOfBirth", "Ngày sinh không được sau hôm nay.");
+        if (request.DateOfBirth is { } dob && dob > VietnamTime.DateOf(Now)) throw Invalid("dateOfBirth", "Ngày sinh không được sau hôm nay.");
         var gender = Clean(request.Gender);
         if (gender is not null && !Genders.Contains(gender)) throw Invalid("gender", "Giới tính không hợp lệ.");
         var hometown = Clean(request.HometownAddress);
@@ -77,23 +82,46 @@ public sealed partial class ResidentService(
         }
 
         Guid? userId = null;
+        string? newAccountEmail = null;
         if (Clean(request.AccountEmail) is { } accountEmail)
         {
-            var account = await users.GetByEmailAsync(User.NormalizeEmail(accountEmail), cancellationToken);
-            if (account is null || account.Role != UserRoles.Resident)
+            var signIn = User.NormalizeEmail(accountEmail);
+            if (signIn.Length > 254 || !EmailPattern().IsMatch(signIn)) throw Invalid("accountEmail", "Email không hợp lệ.");
+            var account = await users.GetByEmailAsync(signIn, cancellationToken);
+            if (account is null)
             {
-                throw Invalid("accountEmail", "Không tìm thấy tài khoản cư dân với email này.");
+                newAccountEmail = signIn;
             }
-            if (await context.Set<Resident>().AnyAsync(r => r.OwnerId == ownerId && (r.UserId == account.Id || r.PendingUserId == account.Id)
-                    && r.Status == ActiveStatus.Active && (!excludeId.HasValue || r.Id != excludeId.Value), cancellationToken))
+            else
             {
-                throw Duplicate("accountEmail", "Tài khoản này đã được liên kết với một cư dân khác của bạn.");
+                if (account.Role != UserRoles.Resident)
+                {
+                    throw Invalid("accountEmail", "Email này đang dùng cho một tài khoản không phải cư dân. Hãy nhập email khác của cư dân.");
+                }
+                if (await context.Set<Resident>().AnyAsync(r => r.OwnerId == ownerId && (r.UserId == account.Id || r.PendingUserId == account.Id)
+                        && r.Status == ActiveStatus.Active && (!excludeId.HasValue || r.Id != excludeId.Value), cancellationToken))
+                {
+                    throw Duplicate("accountEmail", "Tài khoản này đã được liên kết với một cư dân khác của bạn.");
+                }
+                userId = account.Id;
             }
-            userId = account.Id;
         }
 
         return new ResidentInput(fullName, identityNo, phone, email, request.DateOfBirth, gender, hometown,
-            emergencyName, emergencyPhone, userId);
+            emergencyName, emergencyPhone, userId, newAccountEmail);
+    }
+
+    /// <summary>
+    /// One resident, one sign-in: an email without an account (often a typing mistake) never adds a second account that
+    /// would cut the resident off from the one they already use.
+    /// </summary>
+    public static void EnsureNoSecondAccount(Resident? resident, ResidentInput input)
+    {
+        if (resident?.UserId is not null && input.NewAccountEmail is not null)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "RESIDENT_HAS_ACCOUNT",
+                "Cư dân đã có tài khoản đăng nhập, không tạo thêm tài khoản khác. Hãy kiểm tra lại email.", "accountEmail");
+        }
     }
 
     /// <summary>
@@ -180,8 +208,13 @@ public sealed partial class ResidentService(
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql)
         {
+            // The email got an account between the check and the save: saving again asks its holder to accept.
+            if (sql.Message.Contains("IX_Users_Email", StringComparison.OrdinalIgnoreCase))
+            {
+                throw Duplicate("accountEmail", "Email này vừa có tài khoản. Hãy bấm lưu lại để gửi yêu cầu liên kết.");
+            }
             throw Duplicate("identityNo", "Số CCCD/CMND này đã có trong danh sách cư dân của bạn.");
         }
     }

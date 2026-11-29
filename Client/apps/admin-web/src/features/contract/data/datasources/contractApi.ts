@@ -73,8 +73,9 @@ export const contractApi = {
     toItem(await request<ContractDto>(`/contracts/${id}/activate`, token, post(payload))),
   renew: async (token: string, id: string, payload: RenewContractPayload) =>
     toItem(await request<ContractDto>(`/contracts/${id}/renew`, token, post(payload))),
-  terminate: async (token: string, id: string, reason: string) =>
-    toItem(await request<ContractDto>(`/contracts/${id}/terminate`, token, post({ reason }))),
+  terminate: async (token: string, id: string, reason: string,
+    settlement?: { depositRefunded: number; depositDeducted: number; settlementNote?: string }) =>
+    toItem(await request<ContractDto>(`/contracts/${id}/terminate`, token, post({ reason, ...settlement }))),
 
   /** Active rooms of the owner, labelled with their Mini-House. */
   async roomOptions(token: string): Promise<ContractRoomOption[]> {

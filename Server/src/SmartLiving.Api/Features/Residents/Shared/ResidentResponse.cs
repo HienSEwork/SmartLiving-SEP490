@@ -34,7 +34,14 @@ public sealed record ResidentResponse(
     string? ContractStatus,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    string? AccountLinkStatus = null);
+    string? AccountLinkStatus = null,
+    IssuedAccountResponse? IssuedAccount = null);
+
+/// <summary>
+/// The sign-in just created for a resident. Present only in the answer of the request that created it: the temporary
+/// password cannot be read again.
+/// </summary>
+public sealed record IssuedAccountResponse(string Email, string TemporaryPassword, bool EmailSent);
 
 /// <summary>UC-22 detail: the resident, their stays (occupancy history) and their contracts, newest first.</summary>
 public sealed record ResidentDetailResponse(
@@ -49,7 +56,10 @@ public sealed record ResidentStayResponse(
 public sealed record ResidentContractResponse(
     Guid ContractId, string ContractNo, string RoomCode, DateOnly StartDate, DateOnly EndDate, string Status);
 
-/// <summary>UC-21 / UC-23 input. <see cref="AccountEmail"/> links an existing Resident account of the mobile app.</summary>
+/// <summary>
+/// UC-21 / UC-23 input. <see cref="AccountEmail"/> is the resident's sign-in: a new email gets an account created, an
+/// existing Resident account is asked to accept the link.
+/// </summary>
 public sealed record SaveResidentRequest(
     string FullName,
     string IdentityNo,

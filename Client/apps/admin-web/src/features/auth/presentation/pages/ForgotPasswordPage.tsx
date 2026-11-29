@@ -5,6 +5,7 @@ import { AuthError, resendCountdown } from "../../domain/auth";
 import { errorMessage } from "../AuthProvider";
 import { Alert, AuthShell, Modal, OtpField, ResendButton, SubmitButton, TextField } from "../components";
 import { validateEmail, validateOtp } from "../validators";
+import { t } from "../../../../shared/i18n/language";
 
 interface SentCode {
   /** Server message (BR-06 wording): code sent if the email is registered, or the code sent a moment ago is still valid. */
@@ -33,7 +34,7 @@ export function ForgotPasswordPage() {
       // BR-06: the popup opens whether or not the email is registered.
       const { data, message } = await authApi.forgotPassword(email.trim());
       setSent({
-        message: message ?? `Nếu email ${email.trim()} đã đăng ký, mã xác thực đã được gửi tới email đó.`,
+        message: message ?? t("Nếu email {0} đã đăng ký, mã xác thực đã được gửi tới email đó.", email.trim()),
         retryAfterSeconds: data.retryAfterSeconds,
       });
     } catch (err) {
@@ -49,18 +50,20 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Quên mật khẩu"
-      subtitle="Nhập email đã đăng ký. Chúng tôi sẽ gửi mã để đặt lại mật khẩu."
+      eyebrow={t("Quên mật khẩu")}
+      title={t("Tìm lại tài khoản.")}
+      subtitle={t("Nhập email đã đăng ký để nhận mã đặt lại mật khẩu.")}
       footer={
         <Link to="/login" className="font-medium text-blue-700 hover:underline">
-          Quay lại đăng nhập
+          {t("Quay lại đăng nhập")}
         </Link>
       }
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && <Alert>{formError}</Alert>}
         <TextField
-          label="Email"
+          label={t("Email đã đăng ký")}
+          placeholder="ban@example.com"
           name="email"
           type="email"
           autoComplete="email"
@@ -73,7 +76,7 @@ export function ForgotPasswordPage() {
           }}
           error={emailError}
         />
-        <SubmitButton busy={busy}>Gửi mã</SubmitButton>
+        <SubmitButton busy={busy}>{t("Gửi mã xác thực")}</SubmitButton>
       </form>
 
       {sent && (
@@ -121,7 +124,7 @@ function OtpPopup({
   }
 
   return (
-    <Modal title="Nhập mã xác thực" onClose={onClose}>
+    <Modal title={t("Nhập mã xác thực")} onClose={onClose}>
       <form className="space-y-4" onSubmit={verify} noValidate>
         <Alert kind="info">{notice}</Alert>
         <OtpField
@@ -134,19 +137,19 @@ function OtpPopup({
         />
         <div className="flex items-center justify-between">
           <button type="button" onClick={onClose} className="text-sm text-slate-500 hover:underline">
-            Huỷ
+            {t("Huỷ")}
           </button>
           <ResendButton
             initialSeconds={resendCountdown(sent.retryAfterSeconds)}
             onResend={async () => {
               const { data, message } = await authApi.sendOtp(email, "PASSWORD_RESET");
               if (data.retryAfterSeconds === 0) setCode("");
-              setNotice(message ?? `Nếu email ${email} đã đăng ký, mã mới đã được gửi.`);
+              setNotice(message ?? t("Nếu email {0} đã đăng ký, mã mới đã được gửi.", email));
               return data.retryAfterSeconds;
             }}
           />
         </div>
-        <SubmitButton busy={busy}>Xác nhận</SubmitButton>
+        <SubmitButton busy={busy}>{t("Xác nhận")}</SubmitButton>
       </form>
     </Modal>
   );

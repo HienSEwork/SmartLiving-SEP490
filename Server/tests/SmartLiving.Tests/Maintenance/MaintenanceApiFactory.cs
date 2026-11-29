@@ -13,6 +13,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure;
 using SmartLiving.Infrastructure.Persistence;
@@ -108,7 +109,7 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
             var resident = new Resident(Guid.NewGuid(), owner, DatabaseInitializer.DemoIds.Resident, "Demo Resident", "093203000111", "0900000003", ResidentEmail, null, now);
             var resident2 = new Resident(Guid.NewGuid(), owner, resident2User.Id, "Second Resident", "089202000222", "0900000007", Resident2Email, null, now);
             db.Residents.AddRange(resident, resident2);
-            var today = DateOnly.FromDateTime(now);
+            var today = VietnamTime.DateOf(now);
             foreach (var occupancy in new[]
                      {
                          new Occupancy(Guid.NewGuid(), RoomA101, resident.Id, today, true, now),

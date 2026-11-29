@@ -28,6 +28,7 @@ import {
   ExpandableText,
 } from "./ui";
 import { codeLabel } from "../../../../shared/lib/format";
+import { t } from "../../../../shared/i18n/language";
 
 /** UC-47 / UC-61: everything about one request — report, photos, AI diagnosis, assignments, timeline, assessment. */
 export function RequestDetailDrawer({ load, reloadKey = 0, onClose, actions, quoteActions }: {
@@ -62,10 +63,10 @@ export function RequestDetailDrawer({ load, reloadKey = 0, onClose, actions, quo
             <StatusBadge status={detail.status} />
           </span>
         ) : (
-          "Chi tiết yêu cầu"
+          t("Chi tiết yêu cầu")
         )
       }
-      subtitle={detail && `${detail.location.miniHouseName} • Phòng ${detail.location.roomCode} • tạo lúc ${formatDateTime(detail.createdAt)}`}
+      subtitle={detail && t("{0} • Phòng {1} • tạo lúc {2}", detail.location.miniHouseName, detail.location.roomCode, formatDateTime(detail.createdAt))}
       actions={detail && actions ? actions(detail) : undefined}
     >
       <ErrorBanner message={error} />
@@ -87,36 +88,36 @@ function DetailBody({ detail, quoteActions }: { detail: RequestDetail; quoteActi
 
       <InfoGrid
         items={[
-          { label: "Hạng mục", value: categoryLabel(detail.category) },
-          { label: "Mức ưu tiên", value: <PriorityBadge priority={detail.priority} /> },
-          { label: "Cư dân báo", value: detail.resident.fullName },
-          { label: "Thời gian mong muốn", value: formatDateTime(detail.preferredTime) },
-          { label: "Cập nhật lần cuối", value: formatDateTime(detail.updatedAt) },
+          { label: t("Hạng mục"), value: categoryLabel(detail.category) },
+          { label: t("Mức ưu tiên"), value: <PriorityBadge priority={detail.priority} /> },
+          { label: t("Cư dân báo"), value: detail.resident.fullName },
+          { label: t("Thời gian mong muốn"), value: formatDateTime(detail.preferredTime) },
+          { label: t("Cập nhật lần cuối"), value: formatDateTime(detail.updatedAt) },
           // Shown only once they happen, instead of an empty "— / —".
-          ...(detail.completedAt ? [{ label: "Ngày hoàn thành", value: formatDateTime(detail.completedAt) }] : []),
-          ...(detail.closedAt ? [{ label: "Ngày đóng hồ sơ", value: formatDateTime(detail.closedAt) }] : []),
-          ...(detail.cancelReason ? [{ label: "Lý do huỷ", value: detail.cancelReason }] : []),
+          ...(detail.completedAt ? [{ label: t("Ngày hoàn thành"), value: formatDateTime(detail.completedAt) }] : []),
+          ...(detail.closedAt ? [{ label: t("Ngày đóng hồ sơ"), value: formatDateTime(detail.closedAt) }] : []),
+          ...(detail.cancelReason ? [{ label: t("Lý do huỷ"), value: detail.cancelReason }] : []),
         ]}
       />
 
       <section>
-        <SectionTitle>Ảnh báo hỏng</SectionTitle>
+        <SectionTitle>{t("Ảnh báo hỏng")}</SectionTitle>
         <AttachmentList attachments={report} requestId={detail.id} />
       </section>
 
       <section>
-        <SectionTitle>Chẩn đoán AI (tham khảo)</SectionTitle>
+        <SectionTitle>{t("Chẩn đoán AI (tham khảo)")}</SectionTitle>
         <AiDiagnosisCard diagnosis={detail.aiDiagnosis} />
       </section>
 
       <section>
-        <SectionTitle>Phân công hiện tại</SectionTitle>
-        {current ? <AssignmentCard assignment={current} /> : <p className="text-xs italic text-slate-400">Chưa có kỹ thuật viên phụ trách.</p>}
+        <SectionTitle>{t("Phân công hiện tại")}</SectionTitle>
+        {current ? <AssignmentCard assignment={current} /> : <p className="text-xs italic text-slate-500">{t("Chưa có kỹ thuật viên phụ trách.")}</p>}
       </section>
 
       {detail.quotes.length > 0 && (
         <section>
-          <SectionTitle>Báo giá của kỹ thuật viên ({detail.quotes.length})</SectionTitle>
+          <SectionTitle>{t("Báo giá của kỹ thuật viên (")}{detail.quotes.length})</SectionTitle>
           <div className="space-y-2">
             {detail.quotes.map((q) => <QuoteCard key={q.id} quote={q} costLimit={detail.assignments.find((a) => a.id === q.assignmentId)?.costLimit ?? null}>
               {q.status === "Pending" && quoteActions ? quoteActions(q, detail) : null}
@@ -127,15 +128,15 @@ function DetailBody({ detail, quoteActions }: { detail: RequestDetail; quoteActi
 
       {detail.assignments.length > 0 && (
         <section>
-          <SectionTitle>Lịch sử phân công ({detail.assignments.length})</SectionTitle>
+          <SectionTitle>{t("Lịch sử phân công (")}{detail.assignments.length})</SectionTitle>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Kỹ thuật viên</th>
-                  <th className="px-3 py-2">Giao lúc</th>
-                  <th className="px-3 py-2">Phân công</th>
-                  <th className="px-3 py-2">Công việc</th>
+                  <th className="px-3 py-2">{t("Kỹ thuật viên")}</th>
+                  <th className="px-3 py-2">{t("Giao lúc")}</th>
+                  <th className="px-3 py-2">{t("Phân công")}</th>
+                  <th className="px-3 py-2">{t("Công việc")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -155,33 +156,33 @@ function DetailBody({ detail, quoteActions }: { detail: RequestDetail; quoteActi
 
       {detail.assessment && (
         <section>
-          <SectionTitle>Đánh giá chi phí</SectionTitle>
+          <SectionTitle>{t("Đánh giá chi phí")}</SectionTitle>
           <InfoGrid
             items={[
-              { label: "Bên chịu chi phí", value: COST_PARTY_LABEL[detail.assessment.costParty] },
+              { label: t("Bên chịu chi phí"), value: COST_PARTY_LABEL[detail.assessment.costParty] },
               ...(detail.assessment.materialCost != null && detail.assessment.laborCost != null
                 ? [
-                    { label: "Tiền vật tư (đã duyệt)", value: formatMoney(detail.assessment.materialCost) },
-                    { label: "Tiền công thợ", value: formatMoney(detail.assessment.laborCost) },
+                    { label: t("Tiền vật tư (đã duyệt)"), value: formatMoney(detail.assessment.materialCost) },
+                    { label: t("Tiền công thợ"), value: formatMoney(detail.assessment.laborCost) },
                   ]
                 : []),
-              { label: "Tổng chi phí", value: formatMoney(detail.assessment.totalCost) },
-              { label: "Cư dân chịu", value: formatMoney(detail.assessment.residentShare) },
+              { label: t("Tổng chi phí"), value: formatMoney(detail.assessment.totalCost) },
+              { label: t("Cư dân chịu"), value: formatMoney(detail.assessment.residentShare) },
               ...(detail.assessment.shareStatus !== "None"
                 ? [{
-                    label: "Thu phần cư dân chịu",
-                    value: `${SHARE_STATUS_LABEL[detail.assessment.shareStatus]}${detail.assessment.billedAt ? ` (cộng vào khoản thu lúc ${formatDateTime(detail.assessment.billedAt)})` : ""}${detail.assessment.settledAt ? ` • thu lúc ${formatDateTime(detail.assessment.settledAt)}` : ""}${detail.assessment.settlementNote ? ` • ${detail.assessment.settlementNote}` : ""}`,
+                    label: t("Thu phần cư dân chịu"),
+                    value: `${SHARE_STATUS_LABEL[detail.assessment.shareStatus]}${detail.assessment.billedAt ? t(" (cộng vào khoản thu lúc {0})", formatDateTime(detail.assessment.billedAt)) : ""}${detail.assessment.settledAt ? t(" • thu lúc {0}", formatDateTime(detail.assessment.settledAt)) : ""}${detail.assessment.settlementNote ? ` • ${detail.assessment.settlementNote}` : ""}`,
                   }]
                 : []),
-              { label: "Đánh giá lúc", value: formatDateTime(detail.assessment.assessedAt) },
-              ...(detail.assessment.note ? [{ label: "Ghi chú", value: detail.assessment.note }] : []),
+              { label: t("Đánh giá lúc"), value: formatDateTime(detail.assessment.assessedAt) },
+              ...(detail.assessment.note ? [{ label: t("Ghi chú"), value: detail.assessment.note }] : []),
             ]}
           />
         </section>
       )}
 
       <section>
-        <SectionTitle>Dòng thời gian xử lý</SectionTitle>
+        <SectionTitle>{t("Dòng thời gian xử lý")}</SectionTitle>
         <Timeline events={detail.timeline} requestId={detail.id} quotes={detail.quotes} assessment={detail.assessment} />
       </section>
     </>
@@ -205,7 +206,7 @@ export function QuoteCard({ quote, costLimit, children }: { quote: Quote; costLi
     <div className={`rounded-2xl border border-l-4 border-slate-200 bg-white p-4 text-xs shadow-sm ${style.accent}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Tổng báo giá</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("Tổng báo giá")}</div>
           <div className="text-lg font-bold tabular-nums text-slate-900">{formatMoney(quote.totalCost)}</div>
         </div>
         <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${style.pill}`}>
@@ -218,22 +219,22 @@ export function QuoteCard({ quote, costLimit, children }: { quote: Quote; costLi
         <div className="bg-slate-400" style={{ width: `${quote.totalCost > 0 ? 100 - materialPart : 0}%` }} />
       </div>
       <div className="mt-1.5 flex flex-wrap justify-between gap-2 text-[11px] text-slate-600">
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-brand-500" />Vật tư <b className="tabular-nums text-slate-900">{formatMoney(quote.materialCost)}</b></span>
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-400" />Tiền công <b className="tabular-nums text-slate-900">{formatMoney(quote.laborCost)}</b></span>
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-brand-500" />{t("Vật tư")} <b className="tabular-nums text-slate-900">{formatMoney(quote.materialCost)}</b></span>
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-400" />{t("Tiền công")} <b className="tabular-nums text-slate-900">{formatMoney(quote.laborCost)}</b></span>
       </div>
 
       {quote.note && <p className="mt-3 whitespace-pre-line border-l-4 border-slate-200 pl-3 italic text-slate-700">{quote.note}</p>}
       {over && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 font-semibold text-amber-800">
-          Vượt hạn mức {formatMoney(costLimit)} ({formatMoney(quote.totalCost - (costLimit ?? 0))})
+          {t("Vượt hạn mức")} {formatMoney(costLimit)} ({formatMoney(quote.totalCost - (costLimit ?? 0))})
         </p>
       )}
 
       <div className="mt-3 space-y-0.5 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
-        <div>Gửi bởi <b className="text-slate-900">{quote.submittedByName}</b> • {formatDateTime(quote.submittedAt)}</div>
+        <div>{t("Gửi bởi")} <b className="text-slate-900">{quote.submittedByName}</b> • {formatDateTime(quote.submittedAt)}</div>
         {decided && (
           <div>
-            {quote.status === "Rejected" ? "Từ chối bởi" : "Duyệt bởi"} <b className="text-slate-900">{quote.decidedByName}</b> • {formatDateTime(quote.decidedAt)}
+            {quote.status === "Rejected" ? t("Từ chối bởi") : t("Duyệt bởi")} <b className="text-slate-900">{quote.decidedByName}</b> • {formatDateTime(quote.decidedAt)}
             {quote.decisionNote && <> — “{quote.decisionNote}”</>}
           </div>
         )}
@@ -257,22 +258,22 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
       <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
         {(assignment.quoteRequired || assignment.costLimit != null) && (
           <div className="col-span-2 rounded-xl bg-amber-50 px-3 py-2 text-amber-800">
-            {assignment.quoteRequired ? "Yêu cầu báo giá được duyệt trước khi sửa" : "Không bắt buộc báo giá"}
-            {assignment.costLimit != null && <> • Hạn mức <b>{formatMoney(assignment.costLimit)}</b></>}
+            {assignment.quoteRequired ? t("Yêu cầu báo giá được duyệt trước khi sửa") : t("Không bắt buộc báo giá")}
+            {assignment.costLimit != null && <> {t("• Hạn mức")} <b>{formatMoney(assignment.costLimit)}</b></>}
           </div>
         )}
-        <div><span className="text-slate-500">Giao lúc: </span><b>{formatDateTime(assignment.assignedAt)}</b></div>
-        <div><span className="text-slate-500">Lịch hẹn: </span><b>{formatDateTime(assignment.scheduledAt)}</b></div>
-        {assignment.note && <div className="col-span-2"><span className="text-slate-500">Ghi chú giao việc: </span>{assignment.note}</div>}
+        <div><span className="text-slate-500">{t("Giao lúc:")} </span><b>{formatDateTime(assignment.assignedAt)}</b></div>
+        <div><span className="text-slate-500">{t("Lịch hẹn:")} </span><b>{formatDateTime(assignment.scheduledAt)}</b></div>
+        {assignment.note && <div className="col-span-2"><span className="text-slate-500">{t("Ghi chú giao việc:")} </span>{assignment.note}</div>}
       </div>
       {finished && (
         <div className={`mt-3 rounded-xl p-3 ${assignment.taskProgress === "Failed" ? "bg-rose-50" : "bg-brand-50"}`}>
-          <div className="font-bold text-slate-900">Kết quả: {assignment.result}</div>
-          {assignment.failureReason && <div className="mt-0.5 text-rose-700">Lý do: {assignment.failureReason}</div>}
+          <div className="font-bold text-slate-900">{t("Kết quả:")} {assignment.result}</div>
+          {assignment.failureReason && <div className="mt-0.5 text-rose-700">{t("Lý do:")} {assignment.failureReason}</div>}
           <div className="mt-1 text-[11px] text-slate-500">
-            Hoàn thành {formatDateTime(assignment.completedAt)}
-            {assignment.materialCost != null && <> • Vật tư thợ ghi nhận {formatMoney(assignment.materialCost)}</>}
-            {assignment.laborCost != null && <> • Nhân công thợ ghi nhận {formatMoney(assignment.laborCost)}</>}
+            {t("Hoàn thành")} {formatDateTime(assignment.completedAt)}
+            {assignment.materialCost != null && <> {t("• Vật tư thợ ghi nhận")} {formatMoney(assignment.materialCost)}</>}
+            {assignment.laborCost != null && <> {t("• Nhân công thợ ghi nhận")} {formatMoney(assignment.laborCost)}</>}
           </div>
         </div>
       )}

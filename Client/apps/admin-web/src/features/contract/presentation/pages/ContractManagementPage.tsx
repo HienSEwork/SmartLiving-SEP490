@@ -1,3 +1,4 @@
+import { WorkspaceHeading, DetailList } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, FilePlus2, Search } from "lucide-react";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
@@ -5,9 +6,10 @@ import { useAuth } from "../../../auth";
 import { formatVnd } from "../../../minihouse";
 import { fetchContracts } from "../../data/datasources/contractApi";
 import { CONTRACT_STATUS_LABEL, daysLeft, EXPIRY_WINDOW_DAYS, type ContractStatus, type RentalContractItem } from "../../domain/entities/contract";
-import { ContractDetail, ContractStatusBadge, CreateContractDialog, field, formatDate } from "../components/ContractDialogs";
+import { ContractDetail, ContractStatusBadge, CreateContractDialog, formatDate } from "../components/ContractDialogs";
+import { t } from "../../../../shared/i18n/language";
 
-const STATUS_FILTERS: ContractStatus[] = ["DRAFT", "ACTIVE", "RENEWED", "TERMINATED"];
+const STATUS_FILTERS: ContractStatus[] = ["DRAFT", "ACTIVE", "RENEWED", "TERMINATED", "EXPIRED"];
 const API_STATUS: Record<ContractStatus, string> = { DRAFT: "Draft", ACTIVE: "Active", RENEWED: "Renewed", TERMINATED: "Terminated", EXPIRED: "Expired" };
 
 /** FE-22 Rental contracts of the owner's Mini-Houses (UC-102 … UC-106). */
@@ -18,10 +20,21 @@ export function ContractManagementPage() {
   const [error, setError] = useState<string>();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ContractStatus | "">("");
+  const [view, setView] = useState<"contracts" | "deposits">("contracts");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const page = usePagination(contracts, 20);
+  const rows = useMemo(() => view === "deposits" ? contracts.filter((contract) => contract.depositAmount > 0) : contracts, [contracts, view]);
+  const page = usePagination(rows, 20);
+  const selected = page.items.find((contract) => contract.id === selectedId) ?? page.items[0];
+
+  function selectContract(id: string) {
+    setSelectedId(id);
+    if (window.matchMedia("(max-width:850px)").matches) {
+      requestAnimationFrame(() => document.getElementById("contract-preview-heading")?.focus());
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,39 +71,31 @@ export function ContractManagementPage() {
     };
   }, [contracts]);
 
-  function changed(_: RentalContractItem, message: string) {
+  function changed(contract: RentalContractItem, message: string) {
+    setSelectedId(contract.id);
     setOpenId(null);
     setToast(message);
     load();
   }
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="page-title">Hợp đồng thuê</h1>
-          <p className="mt-1 text-sm text-slate-500">Lập hợp đồng, nhận cọc, gia hạn và chấm dứt hợp đồng của các phòng.</p>
-        </div>
-        <button type="button" onClick={() => setCreating(true)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-          <FilePlus2 className="h-4 w-4" aria-hidden="true" /> Lập hợp đồng
-        </button>
-      </header>
+    <div className="record-desk">
+      <WorkspaceHeading title={t("Hợp đồng thuê")} description={t("Quản lý hợp đồng thuê, tiền cọc và thời hạn của từng phòng.")}
+        actions={<button type="button" onClick={() => setCreating(true)} className="record-action record-primary">
+          <FilePlus2 size={16} aria-hidden="true" /> {t("Lập hợp đồng")}
+        </button>} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Đang hiệu lực" value={`${stats.active} hợp đồng`} />
-        <Stat label={`Hết hạn trong ${EXPIRY_WINDOW_DAYS} ngày`} value={`${stats.expiring} hợp đồng`} tone={stats.expiring ? "amber" : undefined} />
-        <Stat label="Nháp chờ nhận cọc" value={`${stats.drafts} hợp đồng`} />
-        <Stat label="Tiền cọc đang giữ" value={formatVnd(stats.deposits)} />
+      <div className="record-filter" aria-label={t("Nội dung hợp đồng")}>
+        <button type="button" className="record-tab" aria-pressed={view === "contracts"} onClick={() => setView("contracts")}>{t("Danh sách hợp đồng")}</button>
+        <button type="button" className="record-tab" aria-pressed={view === "deposits"} onClick={() => setView("deposits")}>{t("Tiền cọc")}</button>
       </div>
-
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
-        <label className="relative flex-1">
-          <span className="sr-only">Tìm hợp đồng</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Số hợp đồng, mã phòng hoặc tên cư dân" className={`${field} mt-0 pl-9`} />
+      <div className="record-filter">
+        <label className="record-search">
+          <span className="sr-only">{t("Tìm hợp đồng")}</span><Search size={16} aria-hidden="true" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Số hợp đồng, phòng hoặc cư dân")} />
         </label>
-        <select value={status} onChange={(e) => setStatus(e.target.value as ContractStatus | "")} aria-label="Lọc theo trạng thái" className={`${field} mt-0 sm:w-52`}>
-          <option value="">Mọi trạng thái</option>
+        <select value={status} onChange={(e) => setStatus(e.target.value as ContractStatus | "")} aria-label={t("Lọc theo trạng thái")}>
+          <option value="">{t("Mọi trạng thái")}</option>
           {STATUS_FILTERS.map((s) => <option key={s} value={s}>{CONTRACT_STATUS_LABEL[s]}</option>)}
         </select>
       </div>
@@ -98,63 +103,61 @@ export function ContractManagementPage() {
       {error && (
         <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
-          <button type="button" onClick={load} className="font-semibold hover:underline">Thử lại</button>
+          <button type="button" onClick={load} className="font-semibold hover:underline">{t("Thử lại")}</button>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        {loading && contracts.length === 0 ? (
-          <div className="space-y-2 p-4">{[1, 2, 3, 4].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
-        ) : contracts.length === 0 ? (
-          <div className="px-6 py-14 text-center text-sm text-slate-500">
-            {search || status ? "Không có hợp đồng phù hợp với điều kiện tìm kiếm." : "Chưa có hợp đồng nào. Lập hợp đồng đầu tiên cho một phòng."}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Số hợp đồng</th>
-                  <th className="px-4 py-3">Phòng</th>
-                  <th className="px-4 py-3">Người đứng tên</th>
-                  <th className="px-4 py-3">Thời hạn</th>
-                  <th className="px-4 py-3 text-right">Tiền thuê</th>
-                  <th className="px-4 py-3">Trạng thái</th>
+      <div className="record-split">
+        <section className="record-card" aria-busy={loading}>
+          <header className="record-card-heading"><h2>{view === "deposits" ? t("Tiền cọc theo hợp đồng") : t("Hợp đồng thuê")}</h2>
+            <span>{rows.length} {t("mục")}</span></header>
+          {loading && contracts.length === 0 ? <p className="record-empty">{t("Đang tải hợp đồng…")}</p> : rows.length === 0 ? (
+            <p className="record-empty">{view === "deposits" ? t("Không có hợp đồng có tiền cọc trong danh sách này.")
+              : search || status ? t("Không có hợp đồng phù hợp với điều kiện tìm kiếm.") : t("Chưa có hợp đồng. Lập hợp đồng đầu tiên cho một phòng.")}</p>
+          ) : (
+            <table className="record-table">
+              <thead><tr><th>{t("Hợp đồng / phòng")}</th><th className="record-desktop">{t("Hết hạn")}</th>
+                <th>{view === "deposits" ? t("Tiền cọc") : t("Tiền thuê")}</th><th className="record-desktop">{t("Trạng thái")}</th></tr></thead>
+              <tbody>{page.items.map((c) => (
+                <tr key={c.id} data-selected={selected?.id === c.id} onClick={() => selectContract(c.id)}>
+                  <td><button type="button" aria-pressed={selected?.id === c.id}>{c.contractNo}</button>
+                    <small>{c.roomCode} · {c.residentName}</small></td>
+                  <td className="record-desktop">{formatDate(c.endDate)}</td>
+                  <td>{formatVnd(view === "deposits" ? c.depositAmount : c.monthlyRent)}</td>
+                  <td className="record-desktop"><ContractStatusBadge contract={c} /></td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {page.items.map((c) => (
-                  <tr key={c.id} onClick={() => setOpenId(c.id)} className="cursor-pointer hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <button type="button" onClick={() => setOpenId(c.id)} className="font-semibold text-blue-700 hover:underline">{c.contractNo}</button>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{c.roomCode}</p>
-                      <p className="text-xs text-slate-500">{c.miniHouseName}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="text-slate-900">{c.residentName}</p>
-                      {c.residentPhone && <p className="text-xs text-slate-500">{c.residentPhone}</p>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(c.startDate)} – {formatDate(c.endDate)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-slate-900">{formatVnd(c.monthlyRent)}</td>
-                    <td className="px-4 py-3"><ContractStatusBadge contract={c} /></td>
-                  </tr>
-                ))}
-              </tbody>
+              ))}</tbody>
             </table>
-          </div>
+          )}
+          <Pagination state={page} unit={t("hợp đồng")} className="record-pages" />
+        </section>
+        {selected && (
+          <aside className="record-card record-panel">
+            <h2 id="contract-preview-heading" tabIndex={-1}>{selected.contractNo}</h2>
+            <p className="record-muted mt-1">{t("Hợp đồng thuê phòng")} {selected.roomCode} · {selected.miniHouseName}</p>
+            <DetailList rows={[
+              [t("Người đứng tên"), selected.residentName], [t("Số điện thoại"), selected.residentPhone ?? "—"],
+              [t("Tiền cọc"), formatVnd(selected.depositAmount)], [t("Tiền thuê mỗi tháng"), formatVnd(selected.monthlyRent)],
+              [t("Thời hạn"), formatDate(selected.startDate) + " – " + formatDate(selected.endDate)],
+              [t("Trạng thái"), <ContractStatusBadge contract={selected} />],
+            ]} />
+            <footer><button type="button" className="record-action record-primary" onClick={() => setOpenId(selected.id)}>{t("Xem hợp đồng")}</button></footer>
+          </aside>
         )}
       </div>
-      <Pagination state={page} unit="hợp đồng" />
+      {!loading && !error && <div className="record-summary">
+        <span>{t("Đang hiệu lực")} <b>{stats.active}</b></span><span>{t("Hết hạn trong")} {EXPIRY_WINDOW_DAYS} {t("ngày")} <b>{stats.expiring}</b></span>
+        <span>{t("Nháp chờ nhận cọc")} <b>{stats.drafts}</b></span><span>{t("Tiền cọc đang giữ")} <b>{formatVnd(stats.deposits)}</b></span>
+      </div>}
 
       {creating && (
         <CreateContractDialog
           onClose={() => setCreating(false)}
           onCreated={(c) => {
             setCreating(false);
-            setToast(`Đã lập hợp đồng nháp ${c.contractNo}.`);
+            setToast(t("Đã lập hợp đồng nháp {0}.", c.contractNo));
             load();
+            setSelectedId(c.id);
             setOpenId(c.id);
           }}
         />
@@ -166,15 +169,6 @@ export function ContractManagementPage() {
           <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" /> {toast}
         </div>
       )}
-    </div>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "amber" }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className={`mt-1.5 text-xl font-bold ${tone === "amber" ? "text-amber-700" : "text-slate-900"}`}>{value}</p>
     </div>
   );
 }

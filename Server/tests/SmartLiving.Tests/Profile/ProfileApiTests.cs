@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure;
 using SmartLiving.Infrastructure.Persistence;
@@ -194,7 +195,7 @@ public sealed class ProfileApiTests : IClassFixture<AuthApiFactory>, IDisposable
     public async Task UserMustBeAtLeastSixteen()
     {
         var (_, token) = await NewUser(UserRoles.Resident);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = VietnamTime.DateOf(DateTime.UtcNow);
 
         var tooYoung = await _client.Put("/api/v1/profile", new { displayName = "Name", dateOfBirth = today.AddYears(-16).AddDays(1) }, token);
         var sixteen = await _client.Put("/api/v1/profile", new { displayName = "Name", dateOfBirth = today.AddYears(-16).AddDays(-1) }, token);

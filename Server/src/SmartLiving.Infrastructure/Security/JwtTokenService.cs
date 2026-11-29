@@ -36,28 +36,37 @@ public interface ITokenService
 }
 
 /// <summary>
-/// Issues short-lived access tokens. Claims: sub, jti, iat, email, name, role. <c>iat</c> lets every token issued before
-/// a sign-out-everywhere (password change or reset, account lock, role change, token theft) be refused.
+/// Issues short-lived access tokens. Claims: sub, jti, iat, email, name, role, and <see cref="PasswordChangeClaim"/>
+/// while the account still has a temporary password. <c>iat</c> lets every token issued before a sign-out-everywhere
+/// (password change or reset, account lock, role change, token theft) be refused.
 /// </summary>
 public sealed class JwtTokenService(JwtOptions options, TimeProvider clock) : ITokenService
 {
+    /// <summary>Present on a token of an account whose temporary password has not been replaced yet.</summary>
+    public const string PasswordChangeClaim = "pwd_change";
+
     public AccessToken CreateAccessToken(User user)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var expires = now.AddMinutes(options.AccessTokenMinutes);
         var tokenId = Guid.NewGuid().ToString("N");
+        List<Claim> claims =
+        [
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Jti, tokenId),
+            new(JwtRegisteredClaimNames.Iat, EpochTime.GetIntDate(now).ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+            new(JwtRegisteredClaimNames.Email, user.Email),
+            new("name", user.DisplayName),
+            new("role", user.Role),
+        ];
+        if (user.MustChangePassword)
+        {
+            claims.Add(new Claim(PasswordChangeClaim, "true"));
+        }
         var token = new JwtSecurityToken(
             issuer: options.Issuer,
             audience: options.Audience,
-            claims:
-            [
-                new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-                new Claim(JwtRegisteredClaimNames.Jti, tokenId),
-                new Claim(JwtRegisteredClaimNames.Iat, EpochTime.GetIntDate(now).ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
-                new Claim(JwtRegisteredClaimNames.Email, user.Email),
-                new Claim("name", user.DisplayName),
-                new Claim("role", user.Role),
-            ],
+            claims: claims,
             notBefore: now,
             expires: expires,
             signingCredentials: new SigningCredentials(options.SigningKey(), JwtOptions.Algorithm));

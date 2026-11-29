@@ -13,6 +13,8 @@ export interface AuthUser {
   phone: string | null;
   role: Role;
   status: AccountStatus;
+  /** Still on the temporary password an owner handed over: only the password can be changed. */
+  mustChangePassword?: boolean;
 }
 
 /**

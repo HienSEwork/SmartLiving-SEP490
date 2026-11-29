@@ -70,6 +70,16 @@ public sealed class Resident
         return accountId is not null;
     }
 
+    /// <summary>
+    /// UC-21: the account was just created for this resident, so there is no earlier holder to ask; it is linked at once.
+    /// </summary>
+    public void LinkCreatedAccount(Guid accountId, DateTime now)
+    {
+        UserId = accountId;
+        PendingUserId = null; LinkRequestedAt = null;
+        UpdatedAt = now;
+    }
+
     /// <summary>The account holder agreed: the account now sees this tenancy and the owner its identity documents.</summary>
     public void AcceptAccountLink(DateTime now)
     {

@@ -14,6 +14,8 @@ export interface MeterReadingItem {
 export interface ElectricityInput {
   roomId: string; periodMonth: string; previousIndex: number; currentIndex: number;
   note?: string; photoUrl?: string;
+  /** The meter was replaced in this period: previousIndex is the first index of the new meter and note is required. */
+  meterReplaced?: boolean;
 }
 export interface TransferInput {
   destinationOccupancyId: string; sourcePreviousIndex: number; sourceClosingIndex: number;
