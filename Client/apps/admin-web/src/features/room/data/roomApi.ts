@@ -25,7 +25,8 @@ export function createRoomApi(authFetch: AuthFetch) {
   }
   return {
     houses: (signal?: AbortSignal) => request<RoomHouse[]>("/houses", "GET", undefined, signal),
-    list: (houseId: string, signal?: AbortSignal) => request<Room[]>(`?miniHouseId=${encodeURIComponent(houseId)}`, "GET", undefined, signal),
+    list: (houseId?: string, signal?: AbortSignal) =>
+      request<Room[]>(houseId ? `?miniHouseId=${encodeURIComponent(houseId)}` : "", "GET", undefined, signal),
     detail: (id: string) => request<Room>(`/${encodeURIComponent(id)}`),
     create: (miniHouseId: string, input: RoomInput) => request<Room>("", "POST", { ...input, miniHouseId }),
     update: (id: string, input: RoomInput, status: RoomStatus) => request<Room>(`/${encodeURIComponent(id)}`, "PUT", { ...input, status }),

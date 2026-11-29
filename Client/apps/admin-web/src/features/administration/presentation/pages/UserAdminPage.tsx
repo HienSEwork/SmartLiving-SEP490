@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useState } from "react";
 import { BadgeCheck, ScrollText, Users } from "lucide-react";
 import { useAuth } from "../../../auth";
@@ -44,14 +45,9 @@ export function UserAdminPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Quản trị hệ thống</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Quản lý tài khoản và vai trò, duyệt hồ sơ nhà trọ và trạm dịch vụ, tra cứu nhật ký thao tác nhạy cảm.
-        </p>
-      </header>
+      <WorkspaceHeading title="Quản trị hệ thống" description="Quản lý tài khoản, duyệt hồ sơ và theo dõi nhật ký thao tác trên hệ thống." />
 
-      <div role="tablist" aria-label="Quản trị hệ thống" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+      <div role="tablist" aria-label="Quản trị hệ thống" className="flex flex-wrap gap-2">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -59,8 +55,8 @@ export function UserAdminPage() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${
-              tab === id ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-800"
+            className={`inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+              tab === id ? "bg-blue-100 text-blue-800" : "text-slate-600 hover:bg-slate-100"
             }`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />

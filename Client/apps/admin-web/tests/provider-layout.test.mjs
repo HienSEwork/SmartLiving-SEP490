@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { build } from "esbuild";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -38,11 +38,25 @@ const result = await build({
       import {renderToString} from "react-dom/server";
       import {MemoryRouter} from "react-router-dom";
       import {App} from "./src/app/App";
+      import {AccountMenuForTest} from "./src/app/Topbar";
       import {navForRole} from "./src/app/navigation";
       import {setTestRole} from "layout-test-session";
       export function render(role, path) {
         setTestRole(role);
         return renderToString(React.createElement(MemoryRouter, {initialEntries: [path]}, React.createElement(App)));
+      }
+      // SSR replays a render-phase state update, allowing the actual toggle and menu to run without a DOM.
+      function OpenAccountMenu() {
+        const menu = AccountMenuForTest();
+        const toggle = React.Children.toArray(menu.props.children).find(child =>
+          React.isValidElement(child) && child.type === "button" && child.props["aria-haspopup"] === "menu");
+        if (!toggle) throw new Error("Missing account menu toggle");
+        if (!toggle.props["aria-expanded"]) toggle.props.onClick();
+        return menu;
+      }
+      export function openAccountMenu(role) {
+        setTestRole(role);
+        return renderToString(React.createElement(MemoryRouter, {}, React.createElement(OpenAccountMenu)));
       }
       export {navForRole};
       export {discoveryApi} from "./src/features/discovery/data/discoveryApi";
@@ -61,6 +75,11 @@ const result = await build({
   plugins: [{
     name: "fixture-session",
     setup(builder) {
+      // Expose the private component only inside the temporary test bundle.
+      builder.onLoad({ filter: /[\\/]app[\\/]Topbar\.tsx$/ }, async args => ({
+        contents: (await readFile(args.path, "utf8")) + "\nexport { AccountMenu as AccountMenuForTest };",
+        loader: "tsx", resolveDir: dirname(args.path),
+      }));
       builder.onResolve({ filter: /(?:^layout-test-session$|(?:^|\/)AuthProvider$)/ }, () => ({ path: "session", namespace: "fixture" }));
       builder.onResolve({ filter: /\/widgets\/DiscoveryMap$/ }, () => ({ path: "map", namespace: "fixture" }));
       // Map effects need a browser. Render the real picker controls in SSR without initializing Leaflet.
@@ -71,56 +90,87 @@ const result = await build({
 });
 const bundlePath = join(temporary, "layout.cjs");
 await writeFile(bundlePath, result.outputFiles[0].contents);
-const { render, navForRole, discoveryApi, createBusinessProfileApi, renderLocation, placeProviderPin, providerPoint, changeProviderAddress } = createRequire(import.meta.url)(bundlePath);
+const { render, openAccountMenu, navForRole, discoveryApi, createBusinessProfileApi, renderLocation, placeProviderPin, providerPoint, changeProviderAddress } = createRequire(import.meta.url)(bundlePath);
+
+function portalSidebar(html) {
+  const nav = html.match(/<nav\b[^>]*aria-label="Điều hướng chính"[^>]*>([\s\S]*?)<\/nav>/);
+  assert.ok(nav, "Expected the shared navigation landmark");
+  return nav[1];
+}
+
+function assertActivePage(role, path, heading) {
+  const html = render(role, path);
+  const sidebar = portalSidebar(html);
+  assert.equal((html.match(/<main\b/g) ?? []).length, 1, "Expected one portal workspace");
+  assert.match(html, new RegExp(`<h1[^>]*>${heading}</h1>`));
+  const activeLinks = [...sidebar.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)];
+  assert.equal(activeLinks.length, 1, "Expected exactly one active sidebar entry");
+  assert.ok(activeLinks[0][0].includes(`href="${path}"`));
+  assert.ok(!sidebar.includes("Đăng xuất"), "The account menu owns the logout action");
+  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*aria-haspopup="menu"[^>]*aria-label="Tài khoản"/);
+  return sidebar;
+}
 
 for (const [role, path, heading] of [
-  ["ADMIN", "/providers", "Hồ sơ nhà cung cấp"],
-  ["ADMIN", "/local-services", "Quản lý và xét duyệt dịch vụ"],
-  ["PROVIDER", "/providers", "Hồ sơ doanh nghiệp của tôi"],
-  ["PROVIDER", "/local-services", "Dịch vụ của tôi"],
+  ["ADMIN", "/providers", "Trạm dịch vụ"],
+  ["ADMIN", "/local-services", "Dịch vụ địa phương"],
+  ["PROVIDER", "/provider-profile", "Hồ sơ trạm dịch vụ"],
+  ["PROVIDER", "/local-services", "Dịch vụ của trạm"],
 ]) {
   test(`${role} ${path} retains the shared sidebar and active menu`, () => {
-    const html = render(role, path);
-    assert.match(html, /aria-label="Main Navigation"/);
-    assert.ok(html.includes(heading));
-    assert.equal((html.match(/<main\b/g) ?? []).length, 1, "No standalone nested page shell");
-    assert.ok(new RegExp(`<a[^>]*aria-current="page"[^>]*href="${path}"`).test(html));
-    assert.equal((html.match(/>Log out<\/button>/g) ?? []).length, 1);
-    assert.ok(!html.includes(">Đăng xuất</button>"), "Logout belongs to Sidebar");
+    assertActivePage(role, path, heading);
   });
 }
 
-test("provider navigation exposes only profile and services", () => {
+test("provider navigation separates account actions from its two workspaces", () => {
   const links = navForRole("PROVIDER").flatMap(group => group.items);
-  assert.deepEqual(links.map(item => [item.to, item.label]), [
-    ["/providers", "Hồ sơ doanh nghiệp"], ["/local-services", "Dịch vụ của tôi"],
+  const sidebar = portalSidebar(render("PROVIDER", "/provider-profile"));
+  assert.deepEqual(links.filter(item => !item.accountMenu).map(item => [item.to, item.label]), [
+    ["/provider-profile", "Hồ sơ trạm"], ["/local-services", "Dịch vụ địa phương"],
   ]);
-  assert.ok(!render("PROVIDER", "/rooms").includes("Quản lý phòng"));
+  const accountLinks = links.filter(item => item.accountMenu).map(item => item.to);
+  assert.deepEqual(accountLinks, ["/profile", "/account/password", "/notifications"]);
+  for (const path of accountLinks) assert.ok(!sidebar.includes(`href="${path}"`));
+  for (const role of ["PROVIDER", "ADMIN", "OWNER", "RESIDENT", "TECHNICIAN"]) {
+    const account = openAccountMenu(role);
+    assert.match(account, /aria-expanded="true"/);
+    const menu = account.slice(account.indexOf('role="menu"'));
+    assert.ok(menu.startsWith('role="menu"'));
+    for (const path of accountLinks) {
+      assert.match(menu, new RegExp(`<a(?=[^>]*role="menuitem")(?=[^>]*href="${path}")[^>]*>`));
+    }
+    assert.equal((menu.match(/<button[^>]*>Đăng xuất<\/button>/g) ?? []).length, 1);
+  }
+  const denied = render("PROVIDER", "/rooms");
+  assert.ok(!denied.includes('href="/rooms"'));
+  assert.ok(!denied.includes("Quản lý phòng"));
+  // Provider /providers is a legacy redirect. It never renders the admin station-management page.
+  assert.ok(!/<h1[^>]*>Trạm dịch vụ<\/h1>/.test(render("PROVIDER", "/providers")));
 });
 
-test("owner keeps the existing local-service catalogue in the portal", () => {
-  for (const path of ["/providers", "/local-services"]) {
-    const html = render("OWNER", path);
-    assert.match(html, /aria-label="Main Navigation"/);
-    assert.ok(html.includes("Dịch vụ Thiết yếu &amp; Đối tác Địa phương"));
-    assert.ok(!html.includes("Quản lý và xét duyệt dịch vụ"));
+test("owner can invite providers and confirm sponsored services; the admin catalogue is protected", () => {
+  assertActivePage("OWNER", "/provider-invitations", "Mã mời trạm dịch vụ");
+  assertActivePage("OWNER", "/sponsored-services", "Xác nhận dịch vụ");
+  assertActivePage("ADMIN", "/provider-invitations", "Mã mời trạm dịch vụ");
+  for (const [role, path] of [
+    ["OWNER", "/providers"], ["OWNER", "/local-services"], ["ADMIN", "/sponsored-services"],
+  ]) {
+    const html = render(role, path);
+    assert.ok(!portalSidebar(html).includes(`href="${path}"`));
+    assert.match(html, /<h1[^>]*>Không tìm thấy trang<\/h1>/);
   }
 });
 
 test("resident discovery retains its sidebar without provider management links", () => {
-  const html = render("RESIDENT", "/discovery");
-  assert.match(html, /aria-label="Main Navigation"/);
-  assert.ok(html.includes("Dịch vụ gần bạn"));
-  assert.ok(!html.includes('href="/providers"'));
-  assert.ok(!html.includes('href="/local-services"'));
+  const sidebar = assertActivePage("RESIDENT", "/discovery", "Dịch vụ gần bạn");
+  for (const path of ["/providers", "/provider-profile", "/local-services", "/provider-invitations", "/sponsored-services"]) {
+    assert.ok(!sidebar.includes(`href="${path}"`));
+  }
 });
 
 test("anonymous users cannot render protected provider pages", () => {
-  for (const path of ["/providers", "/provider-profile", "/local-services"]) {
-    const html = render(null, path);
-    assert.ok(!html.includes('aria-label="Main Navigation"'));
-    assert.ok(!html.includes("Hồ sơ doanh nghiệp của tôi"));
-    assert.ok(!html.includes("Dịch vụ của tôi"));
+  for (const path of ["/providers", "/provider-profile", "/local-services", "/provider-invitations", "/sponsored-services"]) {
+    assert.equal(render(null, path), "", "The anonymous guard redirects before rendering protected content");
   }
 });
 

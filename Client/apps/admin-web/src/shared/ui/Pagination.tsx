@@ -56,7 +56,7 @@ export function Pagination<T>({ state, unit = "mục", className = "" }: { state
       <span>
         Hiển thị <b className="text-slate-900">{from}–{to}</b> / {total} {unit}
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center gap-1">
         <button type="button" className={`${btn} border border-slate-200 bg-white text-slate-700 hover:border-blue-300`} disabled={page <= 1} onClick={() => go(page - 1)}>
           Trước
         </button>

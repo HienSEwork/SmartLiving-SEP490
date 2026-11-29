@@ -1,3 +1,5 @@
+import { DetailList, WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
+import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, CheckCircle2, FilePlus2, Info, ReceiptText, Search, Tag } from "lucide-react";
@@ -34,7 +36,7 @@ type Toast = { kind: "success" | "error"; text: string };
  */
 export function BillingInvoicesPage() {
   const { authFetch } = useAuth();
-  const [tab, setTab] = useState<Tab>("generate");
+  const [tab, setTab] = useState<Tab>("bills");
   const [toast, setToast] = useState<Toast | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [opened, setOpened] = useState<UtilityBill | null>(null);
@@ -62,13 +64,11 @@ export function BillingInvoicesPage() {
         </div>
       )}
 
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Hóa đơn điện nước</h1>
-        <p className="mt-1 text-sm text-slate-500">Tính tiền điện nước theo chỉ số đã chốt và đơn giá của nhà, tạo hóa đơn cho từng phòng và xem lại lịch sử hóa đơn.</p>
-      </header>
+      <WorkspaceHeading title="Hóa đơn điện nước" description="Đối chiếu hóa đơn theo phòng, kỳ thu và trạng thái thanh toán."
+        actions={<button type="button" className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700" onClick={() => setTab("generate")}>Lập hóa đơn</button>} />
 
       <div role="tablist" aria-label="Hóa đơn điện nước" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
-        {([["generate", "Tạo hóa đơn", FilePlus2], ["bills", "Danh sách hóa đơn", ReceiptText], ["rates", "Đơn giá điện nước", Tag]] as const).map(([id, label, Icon]) => (
+        {([["bills", "Danh sách hóa đơn", ReceiptText], ["generate", "Tạo hóa đơn", FilePlus2], ["rates", "Đơn giá điện nước", Tag]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${tab === id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
             <Icon className="h-4 w-4" aria-hidden="true" /> {label}
@@ -313,21 +313,31 @@ function BillsTab({ authFetch, reloadKey, onOpen, onError }: {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [bills, setBills] = useState<UtilityBill[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string>();
 
   useEffect(() => {
+    let current = true;
     setBills(null);
     utilityBillApi.list(authFetch, { periodMonth: period || undefined, status: status || undefined })
-      .then(setBills)
-      .catch((e) => { setBills([]); onError(errorText(e)); });
+      .then(result => { if (current) setBills(result); })
+      .catch((e) => { if (current) { setBills([]); onError(errorText(e)); } });
+    return () => { current = false; };
   }, [authFetch, period, status, reloadKey, onError]);
 
   const months = Array.from({ length: RATE_RULES.monthsBack + 1 }, (_, i) => shiftPeriod(currentPeriod(), -i));
   const visible = (bills ?? []).filter((b) => !search.trim()
     || `${b.invoiceNo} ${b.roomCode} ${b.residentName ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const total = visible.reduce((sum, b) => sum + b.totalAmount, 0);
+  const page = usePagination(visible, 10);
+  const selected = page.items.find(bill => bill.id === selectedId) ?? page.items[0];
+  const amountFor = (state: UtilityBill["status"]) => formatMoney(visible.reduce((sum, bill) => sum + (bill.status === state ? bill.totalAmount : 0), 0));
 
   return (
     <div className="space-y-4">
+      <section aria-label="Tổng hợp theo bộ lọc" className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Tổng tiền hóa đơn còn hiệu lực" value={bills ? formatMoney(visible.reduce((sum, bill) => bill.status === "Void" ? sum : sum + bill.totalAmount, 0)) : "—"} tone="blue" />
+        <Stat label="Đã thanh toán" value={bills ? amountFor("Paid") : "—"} tone="green" />
+        <Stat label="Chờ thanh toán" value={bills ? amountFor("Issued") : "—"} tone="amber" />
+      </section>
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-end">
         <label className="text-sm font-medium text-slate-700">
           Kỳ
@@ -357,42 +367,37 @@ function BillsTab({ authFetch, reloadKey, onOpen, onError }: {
       ) : visible.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center text-sm text-slate-500">{MSG01}</div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Số hóa đơn</th>
-                  <th className="px-4 py-3">Kỳ</th>
-                  <th className="px-4 py-3">Phòng</th>
-                  <th className="px-4 py-3">Cư dân</th>
-                  <th className="px-4 py-3 text-right">Tổng tiền</th>
-                  <th className="px-4 py-3">Hạn</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visible.map((b) => (
-                  <tr key={b.id} onClick={() => onOpen(b)} className="cursor-pointer hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900">{b.invoiceNo}</td>
-                    <td className="px-4 py-3">{formatPeriod(b.periodMonth)}</td>
-                    <td className="px-4 py-3"><p className="font-semibold text-slate-900">{b.roomCode}</p><p className="text-xs text-slate-500">{b.miniHouseName}</p></td>
-                    <td className="px-4 py-3 text-slate-600">{b.residentName ?? "—"}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{formatMoney(b.totalAmount)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(b.dueDate)}</td>
-                    <td className="px-4 py-3"><Badge className={BILL_STATUS_STYLE[b.status]}>{BILL_STATUS_LABELS[b.status]}</Badge></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-500">
-            {visible.length} hóa đơn · tổng <b className="text-slate-900">{formatMoney(total)}</b>
-          </div>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)]">
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white">
+            <h2 className="border-b border-slate-200 px-4 py-3 text-lg font-semibold">Danh sách hóa đơn</h2>
+            <ul className="divide-y divide-slate-100">{page.items.map(bill => (
+              <li key={bill.id}>
+                <button type="button" aria-pressed={selected?.id === bill.id} onClick={() => setSelectedId(bill.id)}
+                  className={`flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left ${selected?.id === bill.id ? "bg-sky-50" : "hover:bg-slate-50"}`}>
+                  <span className="min-w-0"><strong className="block break-all text-sm">{bill.invoiceNo}</strong><small className="text-slate-600">Phòng {bill.roomCode} · {formatPeriod(bill.periodMonth)}</small></span>
+                  <span className="flex flex-wrap items-center gap-2"><b className="text-sm tabular-nums">{formatMoney(bill.totalAmount)}</b><Badge className={BILL_STATUS_STYLE[bill.status]}>{BILL_STATUS_LABELS[bill.status]}</Badge></span>
+                </button>
+                {bill.id === selected?.id && <div className="px-4 pb-3 xl:hidden"><BillPreview bill={bill} onOpen={onOpen} /></div>}
+              </li>
+            ))}</ul>
+            <Pagination state={page} unit="hóa đơn" className="mx-3" />
+          </section>
+          {selected && <aside className="hidden rounded-2xl border border-slate-200 bg-white p-5 xl:block"><BillPreview bill={selected} onOpen={onOpen} /></aside>}
         </div>
       )}
     </div>
   );
+}
+
+function BillPreview({ bill, onOpen }: { bill: UtilityBill; onOpen: (bill: UtilityBill) => void }) {
+  return <div className="space-y-4 pt-2">
+    <div className="flex items-center gap-3"><ReceiptText aria-hidden="true" className="h-8 w-8 rounded-lg bg-sky-100 p-1.5 text-blue-700" /><h3 className="text-lg font-semibold">Chi tiết hóa đơn</h3></div>
+    <DetailList rows={[
+      ["Số hóa đơn", bill.invoiceNo], ["Phòng", `${bill.roomCode} · ${bill.miniHouseName}`], ["Cư dân", bill.residentName ?? "—"],
+      ["Kỳ hóa đơn", formatPeriod(bill.periodMonth)], ["Hạn thanh toán", formatDate(bill.dueDate)], ["Tổng tiền", formatMoney(bill.totalAmount)],
+    ]} />
+    <button type="button" className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700" onClick={() => onOpen(bill)}>Mở hóa đơn</button>
+  </div>;
 }
 
 function BillDialog({ bill, onClose, onVoid }: { bill: UtilityBill; onClose: () => void; onVoid: (reason: string) => Promise<void> }) {

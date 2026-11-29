@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Camera, CheckCircle2, ClipboardList, Sparkles, Trash2, TrendingUp, Wrench, X } from "lucide-react";
@@ -122,14 +123,9 @@ export function AiDiagnosisPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Trợ lý AI</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {isOwner
-            ? "Chẩn đoán thiết bị của cư dân và cảnh báo tiêu thụ điện, nước bất thường trong nhà trọ của bạn."
-            : "Chụp ảnh thiết bị đang gặp sự cố để AI gợi ý cách xử lý, và theo dõi cảnh báo điện, nước bất thường của phòng."}
-        </p>
-      </header>
+      <WorkspaceHeading title="Trợ lý AI" description={isOwner
+        ? "Tra cứu chẩn đoán thiết bị và cảnh báo tiêu thụ điện nước của từng phòng."
+        : "Gửi ảnh sự cố để tham khảo gợi ý xử lý ban đầu."} />
 
       <div role="tablist" aria-label="Trợ lý AI" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
         {TABS.map(({ id, label, icon: Icon }) => (
@@ -161,7 +157,7 @@ export function AiDiagnosisPage() {
       {!isOwner && (
         <div className="grid gap-6 lg:grid-cols-5">
           <DiagnoseForm
-            className="lg:col-span-2"
+            className="lg:col-span-3"
             onDone={(d, text, message, chosen) => {
               update(d);
               setNote(text);
@@ -171,13 +167,14 @@ export function AiDiagnosisPage() {
             }}
             onError={(text) => setNotice({ kind: "error", text })}
           />
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             {current ? (
               <Result d={current} onEscalate={() => setEscalating(current)} />
             ) : (
-              <div className={`${card} flex h-full min-h-48 flex-col items-center justify-center text-center text-sm text-slate-500`}>
+              <div className="flex h-full min-h-48 flex-col justify-center rounded-2xl border border-sky-200 bg-sky-50 p-6 text-sm text-slate-600">
                 <Sparkles className="mb-2 h-6 w-6 text-blue-600" aria-hidden="true" />
-                Kết quả chẩn đoán và hướng dẫn xử lý sẽ hiện ở đây.
+                <h2 className="mb-2 text-lg font-semibold text-slate-900">Gợi ý tham khảo</h2>
+                Sau khi bạn gửi ảnh thiết bị, kết quả chẩn đoán và hướng dẫn xử lý sẽ xuất hiện ở đây.
               </div>
             )}
           </div>
@@ -302,7 +299,7 @@ function DiagnoseForm({ className, onDone, onError }: {
 
 function Result({ d, room, onEscalate, onClose }: { d: Diagnosis; room?: string; onEscalate?: () => void; onClose?: () => void }) {
   return (
-    <section className={`${card} space-y-4`} aria-label="Kết quả chẩn đoán">
+    <section className="space-y-4 rounded-2xl border border-sky-200 bg-sky-50 p-5" aria-label="Kết quả chẩn đoán">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase text-slate-500">{d.equipmentType ?? "Thiết bị"}{room ? ` · Phòng ${room}` : ""} · {when(d.createdAt)}</p>

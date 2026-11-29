@@ -1,3 +1,4 @@
+import { WorkspaceHeading, DetailList } from "../../../../shared/ui/WorkspaceUi";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
@@ -9,7 +10,7 @@ import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 const todayPeriod = () => new Date().toLocaleDateString("sv-SE").slice(0, 7);
 const kindLabels = { Periodic: "Chốt định kỳ", Starting: "Nhận phòng", Closing: "Bàn giao phòng cũ" };
 const control = "w-full rounded-xl border border-slate-300 bg-white p-2.5 text-sm";
-const button = "rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const button = "rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50";
 export function UtilityMeterPage() {
   const { authFetch } = useAuth();
   const api = useMemo(() => createUtilityApi(authFetch), [authFetch]);
@@ -24,6 +25,7 @@ export function UtilityMeterPage() {
   const [house, setHouse] = useState("");
   const [roomFilter, setRoomFilter] = useState("");
   const [history, setHistory] = useState(false);
+  const [selectedReadingId, setSelectedReadingId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -55,6 +57,7 @@ export function UtilityMeterPage() {
   const visible = readings.filter(r => r.utilityType === type && (history || r.periodMonth === period)
     && (!roomFilter || r.roomId === roomFilter) && visibleRooms.some(room => room.id === r.roomId));
   const page = usePagination(visible, 15);
+  const selected = page.items.find(reading => reading.id === selectedReadingId) ?? page.items[0];
   const roomName = (id: string) => {
     const room = rooms.find(r => r.id === id);
     return room ? `${houses.find(h => h.id === room.miniHouseId)?.name ?? ""} · ${room.roomCode}` : "Phòng không còn hoạt động";
@@ -92,11 +95,10 @@ export function UtilityMeterPage() {
     finally { setBusy(false); }
   }
   return <div className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Chỉ số điện nước</h1><p className="text-sm text-slate-500">Ghi chỉ số, theo dõi tiêu thụ và bàn giao công tơ điện, đồng hồ nước theo phòng.</p></div>
-      <div className="flex flex-wrap gap-2"><Link className="rounded-xl border p-2 text-sm" to="/billing">Đơn giá & hóa đơn</Link><button className={button} disabled={loading || !!error} onClick={() => open("transfer")}>Ghi bàn giao</button><button className={button} disabled={loading || !!error} onClick={() => open("record")}>Ghi chỉ số mới</button></div></header>
+    <WorkspaceHeading title="Chỉ số điện nước" description="Ghi chỉ số từng phòng và kiểm tra mức tiêu thụ trước khi lập hóa đơn." actions={<div className="flex flex-wrap gap-2"><Link className="rounded-xl border p-2 text-sm" to="/billing">Đơn giá & hóa đơn</Link><button className={button} disabled={loading || !!error} onClick={() => open("transfer")}>Ghi bàn giao</button><button className={button} disabled={loading || !!error} onClick={() => open("record")}>Ghi chỉ số mới</button></div>} />
     <div role="tablist" aria-label="Loại chỉ số" className="flex gap-1 rounded-2xl border bg-white p-1.5">
       {(["Electricity", "Water"] as const).map(t => <button key={t} type="button" role="tab" aria-selected={type === t} onClick={() => { setType(t); setNotice(""); }}
-        className={`rounded-xl px-4 py-2 text-sm font-semibold ${type === t ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Chỉ số {UTILITY_TEXT[t].name}</button>)}
+        className={`rounded-xl px-4 py-2 text-sm font-semibold ${type === t ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Chỉ số {UTILITY_TEXT[t].name}</button>)}
     </div>
     {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error} <button className="underline" onClick={() => void reload()}>Tải lại</button></div>}
     {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-800">{notice}</p>}
@@ -107,19 +109,31 @@ export function UtilityMeterPage() {
       <label className="p-2"><input type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} /> Xem lịch sử tất cả kỳ</label>
     </section>
     {loading ? <p role="status">Đang tải dữ liệu...</p> : <>
-      <div className="rounded-2xl bg-emerald-50 p-4 text-emerald-900">Tổng {text.name} tiêu thụ {history ? "các kỳ đang xem" : period}: <strong>{visible.reduce((sum, r) => sum + r.consumption, 0).toLocaleString("vi-VN")} {text.unit}</strong></div>
-      <section className="overflow-x-auto rounded-2xl border bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr>{["Phòng", "Kỳ", "Loại", "Số cũ → mới", "Tiêu thụ", "Trạng thái", "Thao tác"].map(x => <th className="p-3" key={x}>{x}</th>)}</tr></thead>
-        <tbody>{page.items.map(r => <tr key={r.id} className="border-t"><td className="p-3">{roomName(r.roomId)}</td><td className="p-3">{r.periodMonth}</td><td className="p-3">{kindLabels[r.readingKind]}</td><td className="p-3">{r.previousIndex} → {r.currentIndex}</td><td className="p-3">{r.consumption.toLocaleString("vi-VN")} {text.unit}</td><td className="p-3">{r.isBilled ? "Đã lập hóa đơn · Khóa sửa" : "Chưa lập hóa đơn"}</td><td className="p-3"><button className="text-emerald-700 underline disabled:text-slate-400" disabled={r.isBilled} onClick={() => open("record", r)}>Sửa</button></td></tr>)}</tbody></table>
+      <div className="rounded-xl bg-sky-50 px-4 py-3 text-sm text-blue-900">Tổng {text.name} tiêu thụ {history ? "các kỳ đang xem" : period}: <strong>{visible.reduce((sum, r) => sum + r.consumption, 0).toLocaleString("vi-VN")} {text.unit}</strong></div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(245px,1fr)]">
+      <section className="overflow-hidden rounded-2xl border bg-white"><h2 className="border-b px-4 py-3 text-lg font-semibold">Sổ {text.name} theo phòng</h2><div className="overflow-x-auto"><table className="w-full min-w-[580px] text-left text-sm"><thead className="bg-slate-50"><tr>{["Phòng", "Kỳ", "Loại", "Số cũ → mới", "Tiêu thụ", "Trạng thái", "Thao tác"].map(x => <th className="p-3" key={x}>{x}</th>)}</tr></thead>
+        <tbody>{page.items.map(r => <tr key={r.id} className="border-t"><td className="p-3"><button type="button" aria-pressed={selected?.id === r.id} className="text-left font-semibold text-blue-700 hover:underline" onClick={() => setSelectedReadingId(r.id)}>{roomName(r.roomId)}</button></td><td className="p-3">{r.periodMonth}</td><td className="p-3">{kindLabels[r.readingKind]}</td><td className="p-3">{r.previousIndex} → {r.currentIndex}</td><td className="p-3">{r.consumption.toLocaleString("vi-VN")} {text.unit}</td><td className="p-3">{r.isBilled ? "Đã lập hóa đơn · Khóa sửa" : "Chưa lập hóa đơn"}</td><td className="p-3"><button className="text-brand-700 underline disabled:text-slate-400" disabled={r.isBilled} onClick={() => open("record", r)}>Sửa</button></td></tr>)}</tbody></table></div>
         {!visible.length && <p className="p-6 text-center text-slate-500">Chưa có chỉ số {text.name} theo bộ lọc này.</p>}<Pagination state={page} unit="chỉ số" />
       </section>
+      {selected && <aside className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+        <p className="text-xs font-semibold text-blue-700">Kỳ {selected.periodMonth}</p>
+        <h2 className="mt-2 text-lg font-semibold">{roomName(selected.roomId)}</h2>
+        <DetailList rows={[
+          ["Loại chỉ số", kindLabels[selected.readingKind]], ["Số cũ", `${selected.previousIndex.toLocaleString("vi-VN")} ${text.unit}`],
+          ["Số mới", `${selected.currentIndex.toLocaleString("vi-VN")} ${text.unit}`],
+          ["Mức sử dụng", `${selected.consumption.toLocaleString("vi-VN")} ${text.unit}`],
+          ["Trạng thái", selected.isBilled ? "Đã lập hóa đơn" : "Chưa lập hóa đơn"],
+        ]} />
+        {!selected.isBilled && <button type="button" className={button} onClick={() => open("record", selected)}>Sửa chỉ số</button>}
+      </aside>}</div>
       <section className="rounded-2xl border bg-white p-4"><h2 className="font-bold">Tiền điện nước kỳ {period}</h2><p className="mb-3 text-sm text-slate-500">Theo chỉ số tiêu thụ và đơn giá áp dụng trong kỳ.</p>
         {charges.filter(c => (!house || c.miniHouseId === house) && (!roomFilter || c.roomId === roomFilter)).map(c => <div key={c.roomId} className="border-t py-2 text-sm">
           <span>{roomName(c.roomId)} · {CHARGE_STATUS_LABELS[c.status]}</span>
           {c.status === "Ready" && <span> · {c.totalAmount.toLocaleString("vi-VN")} đ</span>}
-          {c.status === "Billed" && <Link className="ml-2 text-emerald-700 underline" to="/billing">Xem hóa đơn</Link>}
+          {c.status === "Billed" && <Link className="ml-2 text-brand-700 underline" to="/billing">Xem hóa đơn</Link>}
           {c.reason && <p className="text-slate-500">{c.reason}</p>}
         </div>)}
-        <Link className="text-emerald-700 underline" to="/billing">Quản lý hóa đơn →</Link>
+        <Link className="text-brand-700 underline" to="/billing">Quản lý hóa đơn →</Link>
       </section>
     </>}
     {mode && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="reading-title" className="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl"><h2 id="reading-title" className="text-xl font-bold">{mode === "transfer" ? `Ghi chỉ số ${text.name} bàn giao chuyển phòng` : editing ? `Sửa chỉ số ${text.name}` : `Ghi chỉ số ${text.name} mới`}</h2>

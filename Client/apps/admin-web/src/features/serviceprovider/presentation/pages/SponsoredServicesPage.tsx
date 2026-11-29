@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../../auth";
 import { createLocalServiceApi } from "../../data/localServiceApi";
@@ -35,7 +36,8 @@ export function SponsoredServicesPage() {
   const [message, setMessage] = useState("");
   const [declineId, setDeclineId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const [showAll, setShowAll] = useState(false);
+  const [view, setView] = useState<"waiting" | "handled" | "all">("waiting");
+  const [selectedId, setSelectedId] = useState<string>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,32 +62,41 @@ export function SponsoredServicesPage() {
   }
 
   const waiting = items.filter(i => i.service.publishStatus === "AwaitingSponsor");
-  const visible = showAll ? items : waiting;
+  const visible = view === "all" ? items : view === "handled" ? items.filter(item => item.service.publishStatus !== "AwaitingSponsor") : waiting;
   const page = usePagination(visible, 10);
 
+  const selected = page.items.find(item => item.service.id === selectedId) ?? page.items[0];
+  const s = selected?.service;
   return <div className="space-y-6">
-    <header>
-      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Xác nhận dịch vụ</h1>
-      <p className="mt-1 text-sm text-slate-500">Dịch vụ của các trạm do bạn giới thiệu cần bạn xác nhận trước khi quản trị viên duyệt. Chỉ xác nhận khi thông tin, giá và địa điểm đúng với thực tế.</p>
-    </header>
+    <WorkspaceHeading title="Xác nhận dịch vụ" description="Kiểm tra thông tin, giá và địa điểm của dịch vụ trước khi chuyển quản trị viên xét duyệt." />
+    <div className="flex flex-wrap gap-2" aria-label="Trạng thái xác nhận">
+      {([["waiting","Chờ xác nhận"], ["handled","Đã xử lý"], ["all","Tất cả"]] as const).map(([value,label]) =>
+        <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`rounded-lg px-3.5 py-2.5 text-sm font-semibold ${view === value ? "bg-blue-100 text-blue-800" : "text-slate-600 hover:bg-slate-100"}`}>{label}{value === "waiting" && ` (${waiting.length})`}</button>)}
+    </div>
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
-    <section className={card}>
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+    <section className={`${card} min-w-0`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-slate-900">{showAll ? "Tất cả dịch vụ của trạm bạn giới thiệu" : `Chờ bạn xác nhận (${waiting.length})`}</h2>
-        <div className="flex gap-3">
-          <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={showAll} onChange={event => setShowAll(event.target.checked)} />Xem cả dịch vụ đã xử lý</label>
-          <button type="button" disabled={loading} onClick={() => setReload(value => value + 1)} className="text-sm font-semibold text-blue-700 hover:underline disabled:opacity-50">Làm mới</button>
-        </div>
+        <h2 className="text-lg font-semibold text-slate-900">Dịch vụ của trạm được giới thiệu</h2>
+        <button type="button" disabled={loading} onClick={() => setReload(value => value + 1)} className="min-h-10 text-sm font-semibold text-blue-700 hover:underline">Làm mới</button>
       </div>
-      {loading ? <div className="mt-4 space-y-3">{[1, 2].map(i => <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />)}</div>
-        : visible.length === 0 ? <p className="mt-4 text-sm text-slate-500">{showAll ? "Các trạm bạn giới thiệu chưa có dịch vụ nào." : "Không có dịch vụ nào đang chờ bạn xác nhận."}</p>
-        : <div className="mt-4 space-y-3">{page.items.map(item => {
-          const s = item.service;
-          return <article key={s.id} className="rounded-xl border border-slate-200 p-4">
+      {loading ? <p className="py-4 text-sm text-slate-500">Đang tải dịch vụ…</p>
+        : visible.length === 0 ? <p className="py-4 text-sm text-slate-500">{view === "waiting" ? "Không có dịch vụ nào đang chờ bạn xác nhận." : "Không có dịch vụ phù hợp."}</p>
+        : <><div className="mt-4 divide-y divide-slate-200 border-y border-slate-200">{page.items.map(item => <button type="button" key={item.service.id} aria-pressed={selected?.service.id === item.service.id}
+          aria-controls="sponsored-detail" onClick={() => {
+            setSelectedId(item.service.id); setDeclineId(null); setReason("");
+            if (window.matchMedia("(max-width: 1279px)").matches) document.getElementById("sponsored-detail")?.focus();
+          }} className={`flex w-full flex-wrap items-center gap-3 px-3 py-3 text-left ${selected?.service.id === item.service.id ? "bg-blue-50" : "hover:bg-slate-50"}`}>
+          <span className="min-w-0 basis-36 grow"><strong className="block text-sm text-slate-900">{item.service.name}</strong><span className="text-xs text-slate-500">{item.providerName}</span></span>
+          <span className="text-xs text-slate-600">{price(item.service.priceFrom,item.service.priceTo,item.service.priceNote)}</span>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${LABEL[item.service.publishStatus][1]}`}>{LABEL[item.service.publishStatus][0]}</span>
+        </button>)}</div><Pagination state={page} unit="dịch vụ" /></>}
+    </section>
+    {selected && s && <article id="sponsored-detail" tabIndex={-1} className={`${card} min-w-0`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><h3 className="text-base font-semibold text-slate-900">{s.name}</h3>
-                <p className="mt-1 text-sm text-slate-600">Trạm: <span className="font-medium text-slate-900">{item.providerName}</span> · {item.providerAddress}</p></div>
+                <p className="mt-1 text-sm text-slate-600">Trạm: <span className="font-medium text-slate-900">{selected.providerName}</span> · {selected.providerAddress}</p></div>
               <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${LABEL[s.publishStatus][1]}`}>{LABEL[s.publishStatus][0]}</span>
             </div>
             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
@@ -98,16 +109,15 @@ export function SponsoredServicesPage() {
               {s.rejectReason && <div className="sm:col-span-2"><dt className="text-xs text-slate-500">Lý do từ chối</dt><dd className="text-rose-700">{s.rejectReason}</dd></div>}
             </dl>
             {s.publishStatus === "AwaitingSponsor" && <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" disabled={!!busy} onClick={() => void decide(item, true)} className={primary}>{busy === s.id ? "Đang xử lý…" : "Xác nhận"}</button>
+              <button type="button" disabled={!!busy} onClick={() => void decide(selected, true)} className={primary}>{busy === s.id ? "Đang xử lý…" : "Xác nhận"}</button>
               <button type="button" disabled={!!busy} onClick={() => { setDeclineId(s.id); setReason(""); setError(""); }} className={secondary}>Từ chối</button>
             </div>}
-            {declineId === s.id && <form onSubmit={event => { event.preventDefault(); void decide(item, false); }} className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+            {declineId === s.id && <form onSubmit={event => { event.preventDefault(); void decide(selected, false); }} className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
               <label className="block text-sm font-medium text-slate-700">Lý do từ chối (trạm sẽ nhận được)<textarea required maxLength={300} rows={2} value={reason} onChange={event => setReason(event.target.value)} className={inputClass} /></label>
               <div className="mt-2 flex gap-2"><button type="submit" disabled={!!busy || !reason.trim()} className={primary}>Gửi từ chối</button>
                 <button type="button" disabled={!!busy} onClick={() => setDeclineId(null)} className={secondary}>Hủy</button></div>
             </form>}
-          </article>;
-        })}<Pagination state={page} unit="dịch vụ" /></div>}
-    </section>
+    </article>}
+    </div>
   </div>;
 }

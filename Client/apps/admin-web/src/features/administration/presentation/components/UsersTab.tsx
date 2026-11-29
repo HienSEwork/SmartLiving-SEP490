@@ -1,3 +1,4 @@
+import { DetailList } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useState } from "react";
 import { Lock, LockOpen, Search, UserCog } from "lucide-react";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
@@ -20,6 +21,8 @@ export function UsersTab({ onDone }: { onDone: (message: string) => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const page = usePagination(users, 20);
+  const [selectedId, setSelectedId] = useState<string>();
+  const selected = page.items.find(user => user.id === selectedId) ?? page.items[0];
 
   const [action, setAction] = useState<Action | null>(null);
   const [reason, setReason] = useState("");
@@ -104,31 +107,33 @@ export function UsersTab({ onDone }: { onDone: (message: string) => void }) {
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <h2 className="px-4 py-4 text-lg font-bold text-slate-900">Danh sách người dùng</h2>
         {loading && users.length === 0 ? (
           <div className="space-y-2 p-4">{[1, 2, 3, 4].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
         ) : users.length === 0 ? (
           <EmptyState />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[480px] text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Người dùng</th>
                   <th className="px-4 py-3">Vai trò</th>
                   <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3">Đăng nhập gần nhất</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {page.items.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50/60">
+                  <tr key={u.id} className={selected?.id === u.id ? "bg-blue-50" : "hover:bg-slate-50"}>
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">
+                      <button type="button" className="min-h-9 font-semibold text-blue-700 hover:underline" aria-pressed={selected?.id === u.id}
+                        onClick={() => { setSelectedId(u.id); document.getElementById("admin-user-detail")?.focus(); }}>
                         {u.displayName}
                         {u.id === me?.id && <span className="ml-2 text-xs font-medium text-slate-400">(bạn)</span>}
-                      </p>
+                      </button>
                       <p className="text-xs text-slate-500">{u.email}</p>
                     </td>
                     <td className="px-4 py-3"><RoleBadge role={u.role} /></td>
@@ -138,31 +143,35 @@ export function UsersTab({ onDone }: { onDone: (message: string) => void }) {
                         <p className="mt-1 max-w-[16rem] truncate text-xs text-slate-500" title={u.lockReason}>Lý do: {u.lockReason}</p>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{formatDateTime(u.lastLoginAt)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1.5">
-                        <button type="button" onClick={() => open("role", u)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                          <UserCog className="h-3.5 w-3.5" aria-hidden="true" /> Đổi vai trò
-                        </button>
-                        {u.status === "LOCKED" ? (
-                          <button type="button" onClick={() => open("unlock", u)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
-                            <LockOpen className="h-3.5 w-3.5" aria-hidden="true" /> Mở khoá
-                          </button>
-                        ) : (
-                          <button type="button" onClick={() => open("lock", u)} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">
-                            <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Khoá
-                          </button>
-                        )}
-                      </div>
-                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+        <Pagination state={page} unit="người dùng" />
+      </section>
+      {selected && <section id="admin-user-detail" tabIndex={-1} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Hồ sơ tài khoản</p>
+        <h2 className="mt-2 break-words text-xl font-bold text-slate-900">{selected.displayName}</h2>
+        <DetailList rows={[["Vai trò",ROLE_LABEL[selected.role]],["Trạng thái",STATUS_LABEL[selected.status]],["Email",selected.email],["Điện thoại", selected.phone || "Chưa bổ sung"],
+          ["Ngày tạo",formatDateTime(selected.createdAt)],["Đăng nhập gần nhất",formatDateTime(selected.lastLoginAt)],...(selected.lockReason ? [["Lý do khoá",selected.lockReason] as const] : [])]} />
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => open("role", selected)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                          <UserCog className="h-3.5 w-3.5" aria-hidden="true" /> Đổi vai trò
+                        </button>
+                        {selected.status === "LOCKED" ? (
+                          <button type="button" onClick={() => open("unlock", selected)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                            <LockOpen className="h-3.5 w-3.5" aria-hidden="true" /> Mở khoá
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => open("lock", selected)} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">
+                            <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Khoá
+                          </button>
+                        )}
+                      </div>
+      </section>}
       </div>
-      <Pagination state={page} unit="người dùng" />
 
       {action?.kind === "lock" && (
         <ConfirmDialog

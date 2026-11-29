@@ -1,3 +1,5 @@
+import { AccountSummary } from "../../../../shared/ui/AccountSummary";
+import { Modal } from "../../../auth/presentation/components";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, KeyRound, Pencil } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -55,7 +57,8 @@ function formatDate(value: string | null): string {
 
 /** FE-02 Profile Management: UC-07 view, UC-08 update, UC-09 avatar, UC-10 identity documents (residents). */
 export function UserProfilePage() {
-  const { authFetch } = useAuth();
+  const { authFetch, user } = useAuth();
+  const [view, setView] = useState<"profile" | "identity">("profile");
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
@@ -204,7 +207,7 @@ export function UserProfilePage() {
     .join("");
 
   return (
-    <div className="space-y-6">
+    <div className="sl-account-page">
       {toast && (
         <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
           {toast.kind === "success"
@@ -214,87 +217,53 @@ export function UserProfilePage() {
         </div>
       )}
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Hồ sơ cá nhân</h1>
-          <p className="mt-1 text-sm text-slate-500">Thông tin tài khoản, ảnh đại diện và thông tin liên hệ của bạn.</p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            to="/account/password"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <KeyRound className="h-4 w-4" aria-hidden="true" /> Đổi mật khẩu
-          </Link>
-          <button
-            type="button"
-            onClick={openEdit}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" /> Chỉnh sửa hồ sơ
-          </button>
-        </div>
+      <header className="sl-account-heading">
+        <h1>Hồ sơ của tôi</h1>
+        <p>Cập nhật thông tin cá nhân và kiểm tra hồ sơ tài khoản.</p>
       </header>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Avatar card (UC-09) */}
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm lg:col-span-4">
-          <div className="relative mx-auto h-28 w-28">
-            {avatarSrc ? (
-              <img
-                src={avatarSrc}
-                alt={profile.displayName}
-                className="h-28 w-28 rounded-2xl border-4 border-blue-50 object-cover shadow-md"
-              />
-            ) : (
-              <div className="flex h-28 w-28 items-center justify-center rounded-2xl border-4 border-blue-50 bg-blue-50 text-3xl font-bold text-blue-700 shadow-md">
-                {initials || "?"}
+      {profile.role === "RESIDENT" && (
+        <div className="sl-account-tabs" aria-label="Nội dung hồ sơ">
+          <button type="button" aria-pressed={view === "profile"} onClick={() => setView("profile")}>Thông tin cá nhân</button>
+          <button type="button" aria-pressed={view === "identity"} onClick={() => setView("identity")}>Giấy tờ tùy thân</button>
+        </div>
+      )}
+      {profile.role === "RESIDENT" && view === "identity" ? <IdentityDocumentsCard showToast={showToast} /> : (
+        <div className="sl-account-columns">
+          <section className="sl-account-card">
+            <div className="sl-account-avatar-line">
+              <div className="sl-account-avatar">
+                {avatarSrc ? <img src={avatarSrc} alt={profile.displayName} /> : <span>{initials || "?"}</span>}
               </div>
-            )}
-          </div>
-
-          <input ref={avatarInput} type="file" accept={AVATAR_RULE.types.join(",")} className="hidden" onChange={changeAvatar} />
-          <button
-            type="button"
-            disabled={uploadingAvatar}
-            onClick={() => avatarInput.current?.click()}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50 disabled:opacity-60"
-          >
-            {uploadingAvatar ? "Đang tải lên..." : "Đổi ảnh đại diện"}
-          </button>
-          <p className="text-[11px] text-slate-400">{AVATAR_RULE.label}</p>
-
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">{profile.displayName}</h2>
-            <p className="mt-0.5 text-xs text-slate-500">{profile.email}</p>
-            <span className="mt-2 inline-block rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
-              Vai trò: {profile.role}
-            </span>
-          </div>
+              <div>
+                <h2>{profile.displayName}</h2>
+                <input ref={avatarInput} type="file" accept={AVATAR_RULE.types.join(",")} className="hidden" onChange={changeAvatar} />
+                <button type="button" className="sl-account-link" onClick={() => avatarInput.current?.click()} disabled={uploadingAvatar}>
+                  {uploadingAvatar ? "Đang tải ảnh…" : "Đổi ảnh đại diện"}
+                </button>
+                <small>{AVATAR_RULE.label}</small>
+              </div>
+            </div>
+            <dl className="sl-account-details">
+              <Info label="Họ và tên" value={profile.displayName} />
+              <Info label="Địa chỉ email" value={profile.email} />
+              <Info label="Số điện thoại" value={profile.phone ?? "—"} />
+              <Info label="Ngày sinh" value={formatDate(profile.dateOfBirth)} />
+              <Info label="Giới tính" value={profile.gender ? GENDER_LABELS[profile.gender] : "—"} />
+              <Info label="Địa chỉ thường trú" value={profile.address ?? "—"} />
+            </dl>
+            <div className="sl-account-actions">
+              <button type="button" className="sl-account-action" onClick={openEdit}><Pencil size={16} aria-hidden="true" /> Chỉnh sửa hồ sơ</button>
+              <Link className="sl-account-link" to="/account/password"><KeyRound size={16} aria-hidden="true" /> Đổi mật khẩu</Link>
+            </div>
+          </section>
+          {user && <AccountSummary title="Thông tin truy cập" name="SmartLiving" role={user.role} email={profile.email}
+            status={user.status} note="Thông tin cá nhân được dùng để liên hệ và xác nhận các hoạt động trong nhà trọ." />}
         </div>
-
-        {/* Personal information (UC-07) */}
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-8">
-          <h3 className="border-b border-slate-200 pb-4 text-base font-bold text-slate-900">Thông tin cá nhân</h3>
-          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Info label="Tên hiển thị" value={profile.displayName} />
-            <Info label="Email" value={profile.email} />
-            <Info label="Số điện thoại" value={profile.phone ?? "—"} />
-            <Info label="Ngày sinh" value={formatDate(profile.dateOfBirth)} />
-            <Info label="Giới tính" value={profile.gender ? GENDER_LABELS[profile.gender] : "—"} />
-            <Info label="Địa chỉ thường trú (theo CCCD)" value={profile.address ?? "—"} />
-          </dl>
-        </div>
-      </div>
-
-      {profile.role === "RESIDENT" && <IdentityDocumentsCard showToast={showToast} />}
+      )}
 
       {/* Edit Profile Modal (UC-08) */}
       {editOpen && form && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-slate-900">Chỉnh sửa thông tin cá nhân</h3>
+        <Modal title="Chỉnh sửa thông tin cá nhân" onClose={closeEdit}>
 
             <form onSubmit={saveProfile} noValidate className="mt-4 space-y-3">
               <Field label="Tên hiển thị *" error={fieldErrors.displayName}>
@@ -371,8 +340,7 @@ export function UserProfilePage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );
@@ -380,9 +348,9 @@ export function UserProfilePage() {
 
 function Info({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-      <dt className="text-[11px] font-bold uppercase text-slate-500">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium text-slate-900">{value}</dd>
+    <div className="sl-account-readout">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }

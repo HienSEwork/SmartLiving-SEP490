@@ -30,55 +30,71 @@ function mapStatus(raw: string): OccupancyStatus {
   return "ACTIVE";
 }
 
-export async function fetchOccupancies(filters?: {
+type OccupancyFilters = {
   miniHouseId?: string;
   roomId?: string;
   residentId?: string;
   status?: string;
   search?: string;
-}): Promise<OccupancyRecord[]> {
+};
+
+type AuthFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+type OccupancyListRow = Pick<OccupancyRecord, "id" | "roomId" | "miniHouseId" | "residentId" | "checkInDate" | "isRepresentative"> & {
+  roomCode: string | null;
+  miniHouseName: string | null;
+  residentName: string | null;
+  residentPhone: string | null;
+  residentIdentityNo: string | null;
+  checkOutDate: string | null;
+  tempResidenceNote: string | null;
+  status: string;
+};
+
+/** Authenticated list used by the owner overview, where a failed request is distinct from an empty list. */
+export async function listOccupancies(authFetch: AuthFetch, filters?: OccupancyFilters): Promise<OccupancyRecord[]> {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters ?? {})) {
+    if (value) params.set(name, value);
+  }
+  const query = params.toString();
+  const response = await authFetch(`${GATEWAY_API_URL}/occupancies${query ? `?${query}` : ""}`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${response.status}`);
+  const envelope = await response.json();
+  if (envelope?.success === false || !Array.isArray(envelope?.data)) {
+    throw new Error(envelope?.message || "Không thể tải danh sách lưu trú.");
+  }
+  return envelope.data.map((row: OccupancyListRow) => ({
+    ...row,
+    roomCode: row.roomCode ?? "",
+    miniHouseName: row.miniHouseName ?? "",
+    residentName: row.residentName ?? "",
+    residentPhone: row.residentPhone ?? "",
+    residentIdentityNo: row.residentIdentityNo ?? undefined,
+    checkOutDate: row.checkOutDate ?? undefined,
+    tempResidenceNote: row.tempResidenceNote ?? undefined,
+    isRepresentative: !!row.isRepresentative,
+    status: mapStatus(row.status),
+  }));
+}
+
+export async function fetchOccupancies(filters?: OccupancyFilters): Promise<OccupancyRecord[]> {
   try {
-    const params = new URLSearchParams();
-    if (filters?.miniHouseId) params.append("miniHouseId", filters.miniHouseId);
-    if (filters?.roomId) params.append("roomId", filters.roomId);
-    if (filters?.residentId) params.append("residentId", filters.residentId);
-    if (filters?.status) params.append("status", filters.status);
-    if (filters?.search) params.append("search", filters.search);
-
-    const qs = params.toString();
-    const url = `${GATEWAY_API_URL}/occupancies${qs ? `?${qs}` : ""}`;
-
-    const res = await fetch(url, {
-      method: "GET",
-      headers: getAuthHeaders(),
-      credentials: "omit",
-    });
-
-    if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
-    const data = await res.json();
-
-    if (Array.isArray(data?.data)) {
-      return data.data.map((o: any) => ({
-        id: o.id,
-        roomId: o.roomId,
-        roomCode: o.roomCode || (o.roomId ? `Phòng ${o.roomId.slice(-3)}` : "P.101"),
-        miniHouseId: o.miniHouseId,
-        miniHouseName: o.miniHouseName || "Nhà trọ Ninh Kiều",
-        residentId: o.residentId,
-        residentName: o.residentName || "Cư dân SmartLiving",
-        residentPhone: o.residentPhone || "0900000000",
-        residentIdentityNo: o.residentIdentityNo,
-        checkInDate: o.checkInDate,
-        checkOutDate: o.checkOutDate,
-        isRepresentative: !!o.isRepresentative,
-        tempResidenceNote: o.tempResidenceNote,
-        status: mapStatus(o.status),
-      }));
-    }
+    const rows = await listOccupancies((url) => fetch(url, { headers: getAuthHeaders(), credentials: "omit" }), filters);
+    // Preserve the fallback labels used by the existing occupancy-management page.
+    return rows.map((row) => ({
+      ...row,
+      roomCode: row.roomCode || (row.roomId ? `Phòng ${row.roomId.slice(-3)}` : "P.101"),
+      miniHouseName: row.miniHouseName || "Nhà trọ Ninh Kiều",
+      residentName: row.residentName || "Cư dân SmartLiving",
+      residentPhone: row.residentPhone || "0900000000",
+    }));
   } catch (err) {
     console.warn("fetchOccupancies fallback due to:", err);
+    return [];
   }
-  return [];
 }
 
 export async function assignOccupancy(payload: AssignOccupancyPayload): Promise<OccupancyRecord> {

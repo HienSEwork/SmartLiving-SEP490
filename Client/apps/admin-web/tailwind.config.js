@@ -1,14 +1,27 @@
+const brand = {
+  50: "#ecf4ff", 100: "#dcecff", 200: "#bedbfa", 300: "#97c5ef",
+  400: "#65a4df", 500: "#377cc4", 600: "#185cc0", 700: "#154fa4",
+  800: "#19467d", 900: "#153a64", 950: "#102940",
+};
+
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  content: { relative: true, files: ["./index.html", "./src/**/*.{ts,tsx}"] },
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-        serif: ['"Playfair Display"', 'Georgia', 'serif'],
-        script: ['"Dancing Script"', 'cursive'],
+        sans: ['"Montserrat"', 'system-ui', 'sans-serif'],
+        serif: ['"Palatino Linotype"', 'Georgia', 'serif'],
       },
       colors: {
+        brand,
+        blue: brand,
+        navy: { 900: "#172c40", 950: "#102438" },
+        slate: {
+          50: "#f5f8fb", 100: "#eaf0f5", 200: "#dfe7ee", 300: "#bfccd9",
+          400: "#7b8d9f", 500: "#52657a", 600: "#455b70", 700: "#32495e",
+          800: "#273d52", 900: "#172c40", 950: "#102438",
+        },
         emerald: {
           900: "#0d4e3f",
           800: "#126B57", // Primary deep emerald
@@ -44,8 +57,8 @@ export default {
         glass: "0 8px 32px 0 rgba(31, 38, 135, 0.07)",
       },
       borderRadius: {
-        '2xl': '18px',
-        '3xl': '24px',
+        '2xl': '14px',
+        '3xl': '18px',
       },
     },
   },

@@ -54,24 +54,21 @@ export function VerifyEmailPage() {
       setErrors({ email: emailError });
       throw new Error(emailError);
     }
-    try {
-      const { data, message } = await authApi.sendOtp(email.trim(), "EMAIL_VERIFICATION");
-      if (data.retryAfterSeconds === 0) setCode("");
-      setNotice({
-        kind: data.retryAfterSeconds > 0 ? "info" : "success",
-        text: message ?? `Nếu email ${email.trim()} đã đăng ký, mã OTP đã được gửi tới email đó.`, // MSG08, BR-06
-      });
-      return data.retryAfterSeconds;
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error) });
-      throw error;
-    }
+    const { data, message } = await authApi.sendOtp(email.trim(), "EMAIL_VERIFICATION");
+    if (data.retryAfterSeconds === 0) setCode("");
+    setNotice({
+      kind: data.retryAfterSeconds > 0 ? "info" : "success",
+      text: message ?? `Nếu email ${email.trim()} đã đăng ký, mã OTP đã được gửi tới email đó.`, // MSG08, BR-06
+    });
+    return data.retryAfterSeconds;
   }
 
   return (
     <AuthShell
-      title="Xác thực email"
-      subtitle="Nhập mã xác thực đã gửi tới email để kích hoạt tài khoản."
+      eyebrow="Xác thực email"
+      title="Xác thực địa chỉ email."
+      picture="courtyard"
+      subtitle="Nhập mã gồm 6 chữ số để kích hoạt tài khoản của bạn."
       footer={
         <Link to="/login" className="font-medium text-blue-700 hover:underline">
           Quay lại đăng nhập
@@ -81,7 +78,7 @@ export function VerifyEmailPage() {
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
         {knownEmail && !isEditingEmail ? (
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+          <div className="sl-access-known-email flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
             <span>
               Mã đã gửi tới <b className="text-slate-900">{email}</b>
             </span>
@@ -118,7 +115,7 @@ export function VerifyEmailPage() {
         <div className="text-right">
           <ResendButton onResend={resend} initialSeconds={resendCountdown(state.retryAfterSeconds)} />
         </div>
-        <SubmitButton busy={busy}>Xác thực tài khoản</SubmitButton>
+        <SubmitButton busy={busy}>Xác thực email</SubmitButton>
       </form>
     </AuthShell>
   );

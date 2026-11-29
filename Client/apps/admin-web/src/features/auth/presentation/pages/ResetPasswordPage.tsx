@@ -50,7 +50,9 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthShell title="Đặt mật khẩu mới" subtitle={`Cho tài khoản ${email}`}>
+    <AuthShell eyebrow="Đặt mật khẩu mới" title="Đặt mật khẩu mới."
+      subtitle={`Tạo mật khẩu mới cho tài khoản ${email}.`}
+      footer={<Link to="/login">Trở về đăng nhập</Link>}>
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && (
           <Alert>
@@ -90,7 +92,7 @@ export function ResetPasswordPage() {
           }}
           error={errors.confirmPassword}
         />
-        <SubmitButton busy={busy}>Đặt lại mật khẩu</SubmitButton>
+        <SubmitButton busy={busy}>Lưu mật khẩu mới</SubmitButton>
       </form>
     </AuthShell>
   );

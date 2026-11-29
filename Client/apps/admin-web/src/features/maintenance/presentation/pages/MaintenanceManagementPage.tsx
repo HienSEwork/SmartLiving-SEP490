@@ -1,3 +1,4 @@
+import { MaintenanceBoard } from "../components/MaintenanceBoard";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
@@ -36,7 +37,7 @@ import {
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
-type Tab = "board" | "quotes" | "assess" | "charges" | "all";
+type Tab = "progress" | "board" | "quotes" | "assess" | "charges" | "all";
 const ACTIVE: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
 
 /** FE-10 (owner view of requests) and FE-11 Maintenance Assignment Management (UC-50, UC-52 … UC-54). */
@@ -45,7 +46,7 @@ export function MaintenanceManagementPage() {
   const { user } = useAuth();
   const isOwner = user?.role === "OWNER";
 
-  const [tab, setTab] = useState<Tab>("board");
+  const [tab, setTab] = useState<Tab>("progress");
   const [requests, setRequests] = useState<RequestSummary[] | null>(null);
   const [board, setBoard] = useState<RequestSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,27 +156,27 @@ export function MaintenanceManagementPage() {
     <div className="space-y-6">
       <PageBanner
         eyebrow="Vận hành & kỹ thuật"
-        title="Điều phối bảo trì"
-        description="Tiếp nhận yêu cầu sửa chữa từ cư dân, phân công kỹ thuật viên phù hợp và theo dõi tiến độ xử lý."
+        title="Yêu cầu bảo trì"
+        description="Theo dõi tiến độ sửa chữa và phân công kỹ thuật viên theo nhà trọ."
         actions={
           <>
-            <Link to="/maintenance/history" className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
-              <Icon path={ICONS.history} className="h-4 w-4 text-[#126B57]" /> Lịch sử bảo trì
+            <Link to="/maintenance/history" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-50">
+              <Icon path={ICONS.history} className="h-4 w-4 text-brand-700" /> Lịch sử bảo trì
             </Link>
-            <Link to="/technicians" className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
-              <Icon path={ICONS.users} className="h-4 w-4 text-[#126B57]" /> Kỹ thuật viên
+            <Link to="/technicians" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-50">
+              <Icon path={ICONS.users} className="h-4 w-4 text-brand-700" /> Kỹ thuật viên
             </Link>
           </>
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {tab !== "progress" && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard label="Chờ phân công" value={counts.pending} hint="Yêu cầu chưa có kỹ thuật viên" tone="blue" icon={ICONS.inbox} />
         <KpiCard label="Chờ duyệt báo giá" value={quoteQueue?.length ?? 0} hint="Thợ chờ bạn duyệt giá để sửa" tone="rose" icon={ICONS.money} />
         <KpiCard label="Đang xử lý" value={counts.active} hint="Đã giao, đã nhận hoặc đang sửa" tone="amber" icon={ICONS.clock} />
         <KpiCard label="Chờ đánh giá chi phí" value={counts.completed} hint="Đã sửa xong, chưa đóng hồ sơ" tone="purple" icon={ICONS.money} />
         <KpiCard label="Đã đóng" value={counts.closed} hint="Đã đánh giá chi phí" tone="emerald" icon={ICONS.check} />
-      </div>
+      </div>}
 
       <ErrorBanner message={error} onClose={() => setError(null)} />
 
@@ -185,6 +186,7 @@ export function MaintenanceManagementPage() {
             value={tab}
             onChange={setTab}
             items={[
+              { value: "progress", label: "Tiến độ" },
               { value: "board", label: "Bảng chờ phân công", count: board?.length },
               { value: "quotes", label: "Chờ duyệt báo giá", count: quoteQueue?.length },
               { value: "assess", label: "Chờ đánh giá chi phí", count: assessQueue?.length },
@@ -197,39 +199,39 @@ export function MaintenanceManagementPage() {
           </Button>
         </div>
 
-        {tab === "board" ? (
+        {tab === "board" || tab === "progress" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="text-[11px] font-bold text-[#60758A]">Nhà trọ
+            <label className="text-[11px] font-bold text-slate-500">Nhà trọ
               <select className={inputClass} value={miniHouseId} onChange={(e) => setMiniHouseId(e.target.value)}>
                 <option value="">Tất cả nhà trọ</option>
                 {miniHouses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Mức ưu tiên
+            <label className="text-[11px] font-bold text-slate-500">Mức ưu tiên
               <select className={inputClass} value={boardPriority} onChange={(e) => setBoardPriority(e.target.value as Priority | "")}>
                 <option value="">Tất cả</option>
                 {(["Urgent", "High", "Medium", "Low"] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Sắp xếp theo
+            {tab === "board" && <><label className="text-[11px] font-bold text-slate-500">Sắp xếp theo
               <select className={inputClass} value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                 <option value="priority">Mức ưu tiên</option>
                 <option value="createdAt">Thời gian tạo</option>
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Thứ tự
+            <label className="text-[11px] font-bold text-slate-500">Thứ tự
               <select className={inputClass} value={sortDirection} onChange={(e) => setSortDirection(e.target.value)}>
                 <option value="asc">{sortBy === "priority" ? "Khẩn cấp trước" : "Cũ nhất trước"}</option>
                 <option value="desc">{sortBy === "priority" ? "Thấp trước" : "Mới nhất trước"}</option>
               </select>
-            </label>
+            </label></>}
           </div>
         ) : tab === "quotes" ? (
-          <p className="text-[11px] text-[#60758A]">Kỹ thuật viên chỉ được sửa sau khi bạn duyệt báo giá. Bấm vào yêu cầu để xem và duyệt hoặc từ chối; báo giá gửi sớm nhất ở trên cùng.</p>
+          <p className="text-[11px] text-slate-500">Kỹ thuật viên chỉ được sửa sau khi bạn duyệt báo giá. Bấm vào yêu cầu để xem và duyệt hoặc từ chối; báo giá gửi sớm nhất ở trên cùng.</p>
         ) : tab === "assess" ? (
-          <p className="text-[11px] text-[#60758A]">Kỹ thuật viên đã báo hoàn thành. Bấm vào yêu cầu để đánh giá chi phí và đóng hồ sơ; việc xong sớm nhất ở trên cùng.</p>
+          <p className="text-[11px] text-slate-500">Kỹ thuật viên đã báo hoàn thành. Bấm vào yêu cầu để đánh giá chi phí và đóng hồ sơ; việc xong sớm nhất ở trên cùng.</p>
         ) : tab === "charges" ? (
-          <p className="text-[11px] text-[#60758A]">Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Khoản này tự cộng vào khoản thu tháng mới tiếp theo của cư dân. Nếu đã thu trực tiếp, bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.</p>
+          <p className="text-[11px] text-slate-500">Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Khoản này tự cộng vào khoản thu tháng mới tiếp theo của cư dân. Nếu đã thu trực tiếp, bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.</p>
         ) : (
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Tabs<RequestStatus | "ALL">
@@ -249,7 +251,12 @@ export function MaintenanceManagementPage() {
         )}
       </Card>
 
-      <Card className="overflow-hidden">
+      {tab === "progress" ? (
+        requests === null ? (error ? null : <Loading />) : <MaintenanceBoard
+          requests={requests.filter(request => (!miniHouseId || request.miniHouseId === miniHouseId)
+            && (!boardPriority || request.priority === boardPriority))}
+          onOpen={setDetailId} />
+      ) : <Card className="overflow-hidden">
         {rows === null ? (
           <Loading />
         ) : rows.length === 0 ? (
@@ -262,7 +269,7 @@ export function MaintenanceManagementPage() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-3.5">Mã & vị trí</th>
                   <th className="px-4 py-3.5">Nội dung sự cố</th>
                   <th className="px-4 py-3.5">Ưu tiên</th>
@@ -272,31 +279,31 @@ export function MaintenanceManagementPage() {
                   <th className="px-4 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E1E9E6]">
+              <tbody className="divide-y divide-slate-200">
                 {rowPage.items.map((r) => (
-                  <tr key={r.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(r.id)}>
+                  <tr key={r.id} className="cursor-pointer transition-colors hover:bg-slate-50/60" onClick={() => setDetailId(r.id)}>
                     <td className="px-4 py-3">
-                      <div className="font-mono font-bold text-[#102A43]">{r.requestNo}</div>
-                      <div className="font-semibold text-[#126B57]">Phòng {r.roomCode}</div>
-                      <div className="text-[10px] text-[#60758A]">{r.miniHouseName}</div>
+                      <div className="font-mono font-bold text-slate-900">{r.requestNo}</div>
+                      <div className="font-semibold text-brand-700">Phòng {r.roomCode}</div>
+                      <div className="text-[10px] text-slate-500">{r.miniHouseName}</div>
                     </td>
                     <td className="max-w-xs px-4 py-3">
-                      <div className="font-bold text-[#102A43]">{r.title}</div>
-                      <div className="text-[11px] text-[#60758A]">{categoryLabel(r.category)} • {r.residentName}</div>
-                      <div className={`mt-0.5 text-[10px] font-semibold ${r.reportImageCount > 0 ? "text-[#126B57]" : "text-[#8C9BA8]"}`}>
+                      <div className="font-bold text-slate-900">{r.title}</div>
+                      <div className="text-[11px] text-slate-500">{categoryLabel(r.category)} • {r.residentName}</div>
+                      <div className={`mt-0.5 text-[10px] font-semibold ${r.reportImageCount > 0 ? "text-brand-700" : "text-slate-500"}`}>
                         {r.reportImageCount > 0 ? `${r.reportImageCount} ảnh đính kèm • bấm để xem` : "Không có ảnh"}
                       </div>
                     </td>
                     <td className="px-4 py-3"><PriorityBadge priority={r.priority} /></td>
                     <td className="px-4 py-3">
-                      {r.technicianName ? <span className="font-semibold text-[#102A43]">{r.technicianName}</span> : <span className="italic text-[#8C9BA8]">Chưa phân công</span>}
+                      {r.technicianName ? <span className="font-semibold text-slate-900">{r.technicianName}</span> : <span className="italic text-slate-500">Chưa phân công</span>}
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={r.status} />
                       {r.hasPendingQuote && <div className="mt-1 text-[10px] font-bold text-rose-600">Báo giá chờ duyệt</div>}
                       {r.residentShareDue != null && <div className="mt-1 text-[10px] font-bold text-amber-700">Chờ thu {formatMoney(r.residentShareDue)}</div>}
                     </td>
-                    <td className="px-4 py-3 text-[11px] text-[#60758A]">
+                    <td className="px-4 py-3 text-[11px] text-slate-500">
                       <div>{formatDateTime(r.createdAt)}</div>
                       <div>{formatDateTime(r.updatedAt)}</div>
                     </td>
@@ -314,7 +321,7 @@ export function MaintenanceManagementPage() {
           <Pagination state={rowPage} unit="yêu cầu" />
           </>
         )}
-      </Card>
+      </Card>}
 
       {detailId && (
         <RequestDetailDrawer
@@ -466,7 +473,7 @@ export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess,
       {shareDue && onSettle && <Button size="sm" onClick={() => onSettle("Collected")}>Đã thu tiền cư dân</Button>}
       {shareDue && onSettle && <Button size="sm" variant="secondary" onClick={() => onSettle("Waived")}>Miễn cho cư dân</Button>}
       {!shareDue && !["Pending", "Completed"].includes(detail.status) && !open && (
-        <span className="text-[11px] italic text-[#8C9BA8]">Yêu cầu đang ở trạng thái “{STATUS_LABEL[detail.status]}”, không có thao tác khả dụng.</span>
+        <span className="text-[11px] italic text-slate-500">Yêu cầu đang ở trạng thái “{STATUS_LABEL[detail.status]}”, không có thao tác khả dụng.</span>
       )}
     </>
   );

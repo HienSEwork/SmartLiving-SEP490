@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { LayoutGrid, List, Plus } from "lucide-react";
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
+import { RoomFloorPlan } from "../widgets/RoomFloorPlan";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createRoomApi } from "../../data/roomApi";
@@ -8,9 +11,9 @@ const money = (value: number) => new Intl.NumberFormat("vi-VN", { style: "curren
 const date = (value: string) => new Date(value.endsWith("Z") ? value : `${value}Z`).toLocaleString("vi-VN");
 const checkInDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeZone: "UTC" });
 const message = (error: unknown) => error instanceof Error ? error.message : "Không thể kết nối máy chủ. Vui lòng thử lại.";
-const inputClass = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none";
+const inputClass = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none";
 const buttonClass = "rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
-const primaryClass = "rounded-xl bg-[#126B57] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0E5A49] disabled:opacity-50";
+const primaryClass = "rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50";
 const badge: Record<RoomStatus, string> = {
   Vacant: "bg-emerald-50 text-emerald-800", Occupied: "bg-blue-50 text-blue-800",
   Maintenance: "bg-amber-50 text-amber-800", Inactive: "bg-slate-100 text-slate-700",
@@ -34,6 +37,7 @@ export function RoomManagementPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [view, setView] = useState<"plan" | "list">("plan");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [floor, setFloor] = useState("all");
@@ -58,7 +62,7 @@ export function RoomManagementPage() {
     }).catch((e) => { if (!controller.signal.aborted) setError(message(e)); })
       .finally(() => { if (!controller.signal.aborted) setLoadingHouses(false); });
     return () => controller.abort();
-  }, [api, allowed, user?.id]);
+  }, [api, allowed, user?.id, linkedHouseId]);
 
   useEffect(() => {
     if (!allowed || !houseId) { setRooms([]); return; }
@@ -162,58 +166,62 @@ export function RoomManagementPage() {
   if (!allowed) return <section className="rounded-2xl bg-white p-8"><h1 className="text-xl font-bold">Phòng trọ</h1>
     <p className="mt-3">Chức năng này dành cho tài khoản chủ trọ hoặc quản trị viên.</p><Link to="/" className="mt-4 inline-block text-emerald-700">Về trang chủ</Link></section>;
 
-  return <div className="space-y-5 text-[#123B35]">
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E1E9E6] bg-white p-6">
-      <div><p className="text-xs text-slate-500">Nhà trọ & phòng / Phòng trọ</p><h1 className="mt-1 text-2xl font-bold">Phòng trọ{houseName ? ` · ${houseName}` : ""}</h1>
-        <p className="mt-2 text-sm text-slate-600">Thông tin phòng, giá thuê và sức chứa theo từng nhà trọ.</p></div>
-      <button className={primaryClass} disabled={!houseId || loadingHouses || loading || opening} onClick={() => openForm("create")}>+ Thêm phòng</button>
-    </header>
+  return <div className="space-y-5 text-slate-900">
+    <WorkspaceHeading title="Phòng trọ" description="Xem tình trạng từng tầng và kiểm tra chi tiết phòng."
+      actions={<button type="button" className={primaryClass} disabled={!houseId || loadingHouses || loading || opening} onClick={() => openForm("create")}>
+        <Plus className="mr-1 inline" size={16} aria-hidden="true" /> Thêm phòng
+      </button>} />
     {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
     {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}
       <button className="ml-3 underline" onClick={() => { if (houseId) setReload((value) => value + 1); else window.location.reload(); }}>Thử lại</button></div>}
-    <section className="rounded-2xl border border-[#E1E9E6] bg-white p-5">
-      <label className="block max-w-lg text-sm font-semibold">Nhà trọ
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="block min-w-0 text-sm font-semibold">Nhà trọ
         <select className={inputClass} value={houseId} disabled={loadingHouses || busy} onChange={(e) => {
           openGeneration.current++; setOpening(false); setHouseId(e.target.value); setModal(null); setNotice(""); setFloor("all");
         }}><option value="" disabled>{loadingHouses ? "Đang tải nhà trọ…" : "Chọn nhà trọ"}</option>
           {houses.map((house) => <option key={house.id} value={house.id}>{house.name}</option>)}</select>
       </label>
       {!loadingHouses && !error && houses.length === 0 && <p className="mt-4 text-sm text-slate-600">Bạn chưa có nhà trọ để quản lý phòng.</p>}
-    </section>
-    {houseId && <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
-        ["Tổng phòng", rooms.length], ["Phòng trống", rooms.filter((r) => r.status === "Vacant").length],
-        ["Đang ở", rooms.filter((r) => r.status === "Occupied").length], ["Bảo trì", rooms.filter((r) => r.status === "Maintenance").length],
-      ].map(([label, value]) => <div key={label} className="rounded-2xl border border-[#E1E9E6] bg-white p-5"><p className="text-sm text-slate-500">{label}</p>
-        <p className="mt-2 text-2xl font-bold">{loading || error ? "—" : value}</p></div>)}</div>
-      <section className="overflow-hidden rounded-2xl border border-[#E1E9E6] bg-white">
-        <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+      {houseId && <>
           <label className="text-sm">Mã phòng<input className={inputClass} placeholder="Tìm mã phòng…" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
           <label className="text-sm">Trạng thái<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">Tất cả trạng thái</option>{(["Vacant", "Occupied", "Maintenance"] as RoomStatus[]).map((value) => <option key={value} value={value}>{roomStatusLabels[value]}</option>)}</select></label>
+            <option value="all">Tất cả trạng thái</option>{(Object.keys(roomStatusLabels) as RoomStatus[]).map((value) => <option key={value} value={value}>{roomStatusLabels[value]} ({rooms.filter(room => room.status === value).length})</option>)}</select></label>
           <label className="text-sm">Tầng<select className={inputClass} value={floor} onChange={(e) => setFloor(e.target.value)}><option value="all">Tất cả tầng</option>
             {floors.map((value) => <option key={String(value)} value={String(value)}>{value === null ? "Chưa ghi tầng" : value === 0 ? "Tầng trệt" : `Tầng ${value}`}</option>)}</select></label>
           <button className={buttonClass} disabled={loading || opening} onClick={() => setReload((value) => value + 1)}>Làm mới</button>
-        </div>
+      </>}
+    </div>
+    {houseId && <>
+      <div aria-label="Cách xem phòng" className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 text-sm">
+        {([["plan","Sơ đồ tầng",LayoutGrid],["list","Danh sách",List]] as const).map(([id,label,Icon]) =>
+          <button key={id} type="button" onClick={() => setView(id)} aria-pressed={view === id} className={`inline-flex items-center gap-2 rounded-lg px-3 py-2.5 font-semibold ${view === id ? "bg-blue-50 text-blue-700" : "text-slate-600"}`}>
+            <Icon size={16} aria-hidden="true"/>{label}
+          </button>)}
+        <span className="ml-auto text-xs text-slate-500">{loading || error ? "—" : filtered.length} phòng</span>
+      </div>
+      {view === "plan" && !loading && !error && (
+        <RoomFloorPlan rooms={filtered} houseName={houseName} busy={opening} onDetail={id => void openRoom("detail",id)} />
+      )}
+      {view === "list" && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm"><caption className="sr-only">Danh sách phòng của {houseName}</caption>
-          <thead className="bg-[#F4F8F6] text-slate-600"><tr>{["Mã phòng", "Tầng", "Diện tích", "Giá thuê/tháng", "Sức chứa", "Trạng thái", "Thao tác"].map((heading) => <th key={heading} scope="col" className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-slate-600"><tr>{["Mã phòng", "Tầng", "Diện tích", "Giá thuê/tháng", "Sức chứa", "Trạng thái", "Thao tác"].map((heading) => <th key={heading} scope="col" className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead>
           <tbody>{!loading && !error && visible.map((room) => <tr key={room.id} className="border-t border-slate-100 hover:bg-slate-50">
-            <td className="px-4 py-4"><button disabled={opening} className="font-bold text-emerald-800 hover:underline" onClick={() => openRoom("detail", room.id)}>{room.roomCode}</button></td>
+            <td className="px-4 py-4"><button disabled={opening} className="font-bold text-blue-700 hover:underline" onClick={() => openRoom("detail", room.id)}>{room.roomCode}</button></td>
             <td className="px-4 py-4">{room.floor === 0 ? "Trệt" : room.floor ?? "—"}</td><td className="px-4 py-4">{room.area === null ? "—" : `${room.area} m²`}</td>
             <td className="px-4 py-4">{money(room.monthlyPrice)}</td><td className="px-4 py-4">{room.capacity} người</td>
             <td className="px-4 py-4"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge[room.status]}`}>{roomStatusLabels[room.status]}</span></td>
-            <td className="px-4 py-4"><div className="flex gap-3"><button disabled={opening} onClick={() => openRoom("detail", room.id)} aria-label={`Xem phòng ${room.roomCode}`} className="text-emerald-800 hover:underline">Xem</button>
+            <td className="px-4 py-4"><div className="flex gap-3"><button disabled={opening} onClick={() => openRoom("detail", room.id)} aria-label={`Xem phòng ${room.roomCode}`} className="text-blue-700 hover:underline">Xem</button>
               <button disabled={opening} onClick={() => openRoom("edit", room.id)} aria-label={`Sửa phòng ${room.roomCode}`} className="text-blue-700 hover:underline">Sửa</button>
               <button disabled={opening} onClick={() => openRoom("delete", room.id)} aria-label={`Xóa phòng ${room.roomCode}`} className="text-red-700 hover:underline">Xóa</button></div></td>
           </tr>)}</tbody></table></div>
-        {loading ? <p role="status" className="p-10 text-center text-slate-500">Đang tải phòng…</p> : !error && filtered.length === 0 ?
-          <p className="p-10 text-center text-slate-500">{rooms.length === 0 ? "Nhà này chưa có phòng. Chọn Thêm phòng để bắt đầu." : "Không có phòng phù hợp bộ lọc."}</p> : null}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4 text-sm text-slate-600">
           <span>{filtered.length} phòng · Trang {currentPage}/{pages}</span><div className="flex gap-2">
             <button className={buttonClass} disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</button>
             <button className={buttonClass} disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Sau</button></div>
         </div>
-      </section>
+      </section>}
+        {loading ? <p role="status" className="p-10 text-center text-slate-500">Đang tải phòng…</p> : !error && filtered.length === 0 ?
+          <p className="p-10 text-center text-slate-500">{rooms.length === 0 ? "Nhà này chưa có phòng. Chọn Thêm phòng để bắt đầu." : "Không có phòng phù hợp bộ lọc."}</p> : null}
     </>}
     {opening && <p role="status" className="text-sm text-slate-600">Đang tải chi tiết phòng…</p>}
     {modal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={(e) => { if (e.target === e.currentTarget && !busy) setModal(null); }}>

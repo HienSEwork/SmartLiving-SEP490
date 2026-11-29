@@ -1,0 +1,136 @@
+/* Public account entrances use the approved architectural print and the landing typography. */
+.sl-access {
+  min-height: 100vh;
+  color: #172c40;
+  background: #f4f8f7;
+  font-family: Montserrat, Arial, sans-serif;
+}
+.sl-access-page { max-width: 1600px; margin: 0 auto; }
+.sl-access-header {
+  min-height: 96px;
+  margin: 0 4.2%;
+  border-bottom: 1px solid #d8e2e3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.sl-access-brand { display: inline-flex; align-items: center; gap: 10px; color: #142d45; font-size: 24px; font-weight: 750; letter-spacing: -.065em; text-decoration: none; }
+.sl-access-brand img { width: 43px; height: 43px; object-fit: contain; }
+.sl-access-home, .sl-access-footer a { color: #165abb; font-size: .875rem; font-weight: 650; text-underline-offset: .22em; }
+.sl-access a:hover { text-decoration: underline; }
+.sl-access-brand:hover { text-decoration: none !important; }
+.sl-access-skip { position: fixed; top: -100px; left: 10px; z-index: 20; padding: 10px; background: white; color: #165abb; }
+.sl-access-skip:focus { top: 10px; }
+.sl-access-grid { display: grid; grid-template-columns: minmax(0, 1.21fr) minmax(0, 1fr); gap: 6vw; padding: clamp(48px, 5.4vw, 84px) 8.33% 48px 4.5%; align-items: start; }
+.sl-access-kicker { color: #205bb0; margin: 0; font-size: .72rem; line-height: 1.55; font-weight: 750; text-transform: uppercase; letter-spacing: .14em; }
+.sl-access-story { display: flex; flex-direction: column; align-items: start; }
+.sl-access-story-title { margin: 20px 0 0; font-family: "Palatino Linotype", Palatino, Georgia, serif; font-weight: 400; font-size: clamp(43px,4vw,62px); line-height: 1.08; letter-spacing: -.045em; color: #172c40; }
+.sl-access-story-title em { color: #1750a0; font-weight: 400; }
+.sl-access-plate { display: block; width: 110%; max-width: none; margin: clamp(32px,5.7vw,84px) 0 0 -7.4%; height: auto; aspect-ratio: 1.32; object-fit: contain; }
+.sl-access-credit { display: grid; gap: 6px; margin-top: 22px; }
+.sl-access-credit strong { font-size: 14px; }
+.sl-access-credit span { color: #536579; font-size: 12px; }
+.sl-access-form { min-width: 0; width: 100%; max-width: 610px; outline: none; }
+.sl-access-form h1, .sl-auth-modal h2 { color: #172c40; font-weight: 650; margin: 18px 0 0; font-size: clamp(29px,2.65vw,43px); line-height: 1.16; letter-spacing: -.048em; }
+.sl-access-subtitle { margin: 15px 0 0; font-size: .91rem; line-height: 1.65; color: #536579; }
+.sl-access-contents { margin-top: clamp(25px,2.7vw,42px); }
+.sl-access-contents form, .sl-account-password form { display: grid; gap: 18px; }
+.sl-access-contents form > *, .sl-account-password form > * { margin-block: 0; min-width: 0; }
+.sl-access-contents label > span:first-child, .sl-account-password label > span:first-child { font-size: .855rem; font-weight: 650; color: #23374a; }
+.sl-access-contents input:not([type=checkbox]), .sl-account-password input, .sl-auth-modal input:not([name=code]) {
+  min-height: 46px; width: 100%; border-radius: 8px; background-color: #fff; font-size: .92rem; border-color: #b9c8d5;
+}
+.sl-access-contents input[aria-invalid=true], .sl-account-password input[aria-invalid=true] { border-color: #be3448; }
+.sl-access-contents button[type=submit], .sl-auth-modal button[type=submit], .sl-account-password button[type=submit] {
+  border: 0; border-radius: 8px; min-height: 46px; background: #185abd; font-weight: 650; color: white; box-shadow: none; font-size: .925rem;
+}
+.sl-access-contents button[type=submit]:hover, .sl-auth-modal button[type=submit]:hover, .sl-account-password button[type=submit]:hover { background: #104897; }
+.sl-access-contents button:disabled, .sl-account-password button:disabled, .sl-auth-modal button:disabled { cursor: not-allowed; }
+.sl-access-footer { margin-top: 22px; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 9px 16px; color: #536579; font-size: .875rem; }
+.sl-access-known-email { overflow-wrap: anywhere; margin-bottom: 16px; color: #334d67; font-size: .9rem; font-weight: 600; }
+.sl-access :is(button,a,input,select):focus-visible, .sl-auth-modal :is(button,a,input):focus-visible, .sl-account-page :is(button,a,input,select):focus-visible {
+  outline: 2px solid #1668c4; outline-offset: 3px;
+}
+.sl-otp { display: grid; gap: 7px; }
+.sl-otp-label { font-size: .87rem; font-weight: 650; color: #23374a; }
+.sl-otp-track { display: block; position: relative; width: min(100%, 385px); }
+.sl-otp-track input { position: absolute; inset: 0; height: 100%; width: 100%; opacity: 0; z-index: 1; cursor: text; }
+.sl-otp-boxes { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 7px; }
+.sl-otp-boxes > span { display: grid; place-items: center; height: 52px; min-width: 0; border: 1px solid #aec0d0; background: #fff; border-radius: 8px; color: #172c40; font: 600 1.4rem/1 Montserrat, Arial, sans-serif; }
+.sl-otp-track:focus-within [data-current] { outline: 2px solid #185abd; outline-offset: 1px; }
+.sl-otp-track input[aria-invalid=true] + .sl-otp-boxes > span { border-color: #be3448; }
+.sl-otp-error, .sl-otp-hint { font-size: .765rem; line-height: 1.5; }
+.sl-otp-error { color: #ad2439; }
+.sl-otp-hint { color: #526479; }
+.sl-auth-modal { position: fixed; inset: 0; margin: auto; padding: clamp(18px,4vw,30px); width: min(440px,calc(100% - 28px)); max-height: calc(100dvh - 28px); overflow-y: auto; border-radius: 14px; border: 1px solid #d3e0ed; background: white; color: #172c40; box-shadow: 0 24px 70px #122f512e; font-family: Montserrat, Arial, sans-serif; }
+.sl-auth-modal::backdrop { background: rgb(17 35 57 / .42); }
+.sl-auth-modal h2 { font-size: 1.45rem; margin: 0; }
+@media (max-width:900px) {
+  .sl-access-header { min-height: 74px; margin-inline: clamp(18px,5vw,46px); }
+  .sl-access-brand { font-size: 21px; }
+  .sl-access-brand img { width: 36px; height: 36px; }
+  .sl-access-story { display: none; }
+  .sl-access-grid { display: block; padding: clamp(34px,7vw,62px) max(20px,6vw) 60px; }
+  .sl-access-form { max-width: 550px; margin-inline: auto; }
+  .sl-access-form h1 { font-size: clamp(30px,5vw,40px); }
+  .sl-access-contents input:not([type=checkbox]), .sl-auth-modal input:not([name=code]) { font-size: 1rem; }
+}
+@media (max-width:420px) {
+  .sl-access-header { min-height: 66px; }
+  .sl-access-brand { font-size: 19px; gap: 7px; }
+  .sl-access-brand img { width: 32px; height: 32px; }
+  .sl-access-footer { flex-direction: column; }
+}
+/* Profile, password and inbox share the authenticated account layout. */
+.sl-account-page { min-width: 0; max-width: 1390px; color: #192c41; font-family: Montserrat, Arial, sans-serif; }
+.sl-account-heading { margin: 0 0 26px; }
+.sl-account-heading h1 { margin: 0; color: #17293e; font-size: clamp(26px,2.15vw,35px); font-weight: 650; line-height: 1.2; letter-spacing: -.045em; }
+.sl-account-heading p { margin: 8px 0 0; color: #526378; font-size: .9rem; line-height: 1.65; }
+.sl-account-columns { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(240px,1fr); gap: clamp(14px,1.6vw,25px); align-items: start; }
+.sl-account-card { min-width: 0; border-radius: 14px; border: 1px solid #d6e1ec; background: #fff; padding: clamp(17px,1.65vw,27px); }
+.sl-account-card h2 { margin: 0; color: #182b40; font-size: 1.08rem; font-weight: 650; line-height: 1.45; letter-spacing: -.025em; }
+.sl-account-summary-name { font-size: 1.1rem; line-height: 1.5; margin: 20px 0 16px; font-weight: 620; overflow-wrap: anywhere; }
+.sl-account-summary dl { margin: 0; }
+.sl-account-summary dl > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding-block: 12px; border-top: 1px solid #e1e8ef; font-size: .85rem; }
+.sl-account-summary dt { color: #57697b; }
+.sl-account-summary dd { margin: 0; overflow-wrap: anywhere; color: #23394e; font-weight: 550; }
+.sl-account-note { color: #52667b; font-size: .8rem; line-height: 1.65; margin-top: 18px; }
+.sl-account-tabs, .sl-inbox-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.sl-account-tabs { margin: 0 0 20px; }
+.sl-account-tabs button, .sl-inbox-filters button { display: inline-flex; gap: 7px; align-items: center; min-height: 39px; border-radius: 8px; padding: 7px 14px; color: #4c6279; background: transparent; font-size: .83rem; font-weight: 600; }
+.sl-account-tabs button[aria-pressed=true], .sl-account-tabs button[aria-selected=true], .sl-inbox-filters button[aria-pressed=true] { color: #104d9f; background: #e2effe; }
+.sl-account-tabs button:hover, .sl-inbox-filters button:hover { color: #134c94; background: #eef5fc; }
+.sl-account-avatar-line { display: flex; gap: 14px; align-items: center; padding-bottom: 21px; border-bottom: 1px solid #e1e8ef; }
+.sl-account-avatar-line small { display: block; color: #57697b; font-size: .7rem; }
+.sl-account-avatar { display: grid; place-items: center; width: 60px; height: 60px; flex: none; border-radius: 50%; overflow: hidden; background: #ddebff; color: #235baa; font-size: 1.18rem; font-weight: 650; }
+.sl-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.sl-account-details { display: grid; margin-top: 20px; row-gap: 15px; }
+.sl-account-readout dt { color: #44596c; font-size: .79rem; font-weight: 600; }
+.sl-account-readout dd { margin: 6px 0 0; padding: 10px 13px; border: 1px solid #d6e1ea; border-radius: 7px; background: #fafcfe; color: #25384a; font-size: .87rem; overflow-wrap: anywhere; }
+.sl-account-actions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 23px; }
+.sl-account-link, .sl-account-action { display: inline-flex; align-items: center; gap: 7px; font-size: .84rem; font-weight: 650; }
+.sl-account-link { color: #1759b0; min-height: 34px; }
+.sl-account-link:hover { text-decoration: underline; }
+.sl-account-action { background: #185abd; color: white; padding: 11px 16px; border-radius: 8px; }
+.sl-account-action:hover { background: #104897; }
+.sl-account-password form { margin-top: 22px; }
+.sl-account-password button[type=submit] { width: auto; padding-inline: 18px; }
+.sl-inbox > * + * { margin-top: 18px; }
+.sl-inbox-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px 14px; }
+.sl-inbox-toolbar select { max-width: 100%; }
+.sl-notification-list { margin-bottom: 0; padding: 0; list-style: none; }
+.sl-notification-list > li { margin: 0; gap: 12px; border-radius: 0; box-shadow: none; border-width: 1px 0 0; padding: 16px 7px; }
+.sl-notification-list h3, .sl-notification-list p { overflow-wrap: anywhere; }
+@media(max-width:1050px) {
+  .sl-account-columns { grid-template-columns: 1fr; }
+}
+@media(max-width:620px) {
+  .sl-account-heading { margin-bottom: 18px; }
+  .sl-notification-list > li { flex-direction: column; }
+  .sl-notification-list > li > div:last-child { margin-left: 0; }
+  .sl-inbox-toolbar { justify-content: flex-start; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .sl-access *, .sl-auth-modal * { transition: none !important; }
+}

@@ -44,9 +44,6 @@ function formatTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 }
 
-const tabClass = (active: boolean) =>
-  `flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${active ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`;
-
 /** FE-19 Notification Management: UC-88 view, UC-89 mark read, UC-90 preferences, UC-91 building announcement (owner). */
 export function NotificationCenterPage() {
   const { user } = useAuth();
@@ -59,7 +56,7 @@ export function NotificationCenterPage() {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="sl-account-page sl-notifications">
       {toast && (
         <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
           {toast.kind === "success"
@@ -69,20 +66,20 @@ export function NotificationCenterPage() {
         </div>
       )}
 
-      <header>
+      <header className="sl-account-heading">
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Thông báo</h1>
-        <p className="mt-1 text-sm text-slate-500">Hóa đơn, thanh toán, bảo trì, hợp đồng và thông báo tòa nhà.</p>
+        <p className="mt-1 text-sm text-slate-500">Theo dõi các thay đổi gần đây liên quan đến tài khoản của bạn.</p>
       </header>
 
-      <div role="tablist" aria-label="Thông báo" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
-        <button type="button" role="tab" aria-selected={tab === "inbox"} className={tabClass(tab === "inbox")} onClick={() => setTab("inbox")}>
+      <div role="tablist" aria-label="Thông báo" className="sl-account-tabs">
+        <button type="button" role="tab" aria-selected={tab === "inbox"}  onClick={() => setTab("inbox")}>
           <InboxIcon className="h-4 w-4" aria-hidden="true" /> Hộp thư
         </button>
-        <button type="button" role="tab" aria-selected={tab === "preferences"} className={tabClass(tab === "preferences")} onClick={() => setTab("preferences")}>
+        <button type="button" role="tab" aria-selected={tab === "preferences"}  onClick={() => setTab("preferences")}>
           <Settings2 className="h-4 w-4" aria-hidden="true" /> Cài đặt nhận thông báo
         </button>
         {user?.role === "OWNER" && (
-          <button type="button" role="tab" aria-selected={tab === "announce"} className={tabClass(tab === "announce")} onClick={() => setTab("announce")}>
+          <button type="button" role="tab" aria-selected={tab === "announce"}  onClick={() => setTab("announce")}>
             <Megaphone className="h-4 w-4" aria-hidden="true" /> Đăng thông báo tòa nhà
           </button>
         )}
@@ -228,10 +225,15 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="sl-account-card sl-inbox">
+      <h2>Hộp thông báo</h2>
+      <div className="sl-inbox-toolbar">
+        <div className="sl-inbox-filters" aria-label="Trạng thái thông báo">
+          <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Tất cả</button>
+          <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>Chưa đọc ({unreadCount})</button>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <select aria-label="Loại thông báo"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as "ALL" | NotificationType)}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
@@ -243,10 +245,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-            <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
-            Chỉ chưa đọc ({unreadCount})
-          </label>
+
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {unreadCount > 0 && (
@@ -255,7 +254,7 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
               onClick={markAllRead}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50"
             >
-              ✓ Đánh dấu tất cả đã đọc
+              Đánh dấu tất cả đã đọc
             </button>
           )}
           {(items?.some((n) => n.isRead) ?? false) && (
@@ -302,14 +301,14 @@ function Inbox({ showToast }: { showToast: (toast: Toast) => void }) {
         </div>
       ) : (
         <>
-        <ul className="space-y-3">
+        <ul className="sl-notification-list">
           {notificationPage.items.map((item) => (
             <li
               key={item.id}
               role="button"
               tabIndex={0}
               onClick={() => openDetail(item)}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(item))}
+              onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openDetail(item))}
               className={`flex cursor-pointer items-start justify-between rounded-2xl border p-4 transition-all hover:border-blue-600/50 ${
                 item.isRead ? "border-slate-200 bg-white" : "border-blue-200 bg-blue-50/60 shadow-sm"
               }`}

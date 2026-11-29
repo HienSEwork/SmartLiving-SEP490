@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
@@ -414,21 +415,11 @@ export function MiniHouseManagementPage() {
       {/* ━━━━━━━━━━━━━━━━━━━━
           PAGE HEADER & BREADCRUMBS
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-card">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A]">
-            Danh sách nhà trọ
-          </h1>
-          <p className="mt-1.5 text-xs text-[#64748B]">
-            Thông tin nhà trọ, giấy tờ pháp lý và trạng thái xét duyệt.
-          </p>
-        </div>
-
-        {isOwner && (
-          <button
+      <WorkspaceHeading title="Nhà trọ" description="Thông tin nhà trọ, số phòng và tình trạng xác minh hồ sơ." actions={isOwner && (
+        <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-6 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#1D4ED8] active:scale-95 shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-95 shrink-0"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
               <line x1="12" y1="5" x2="12" y2="19" />
@@ -436,8 +427,7 @@ export function MiniHouseManagementPage() {
             </svg>
             <span>Thêm nhà trọ</span>
           </button>
-        )}
-      </div>
+      )} />
 
       {/* ━━━━━━━━━━━━━━━━━━━━
           ALERTS
@@ -465,29 +455,29 @@ export function MiniHouseManagementPage() {
           METRIC KPI TILES
           ━━━━━━━━━━━━━━━━━━━━ */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Số nhà trọ</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#0F172A]">{totalBuildings} nhà trọ</div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Số nhà trọ</span>
+          <div className="mt-2 text-2xl font-extrabold text-slate-900">{totalBuildings} nhà trọ</div>
           <span className="text-[11px] text-emerald-600 font-semibold">{activeBuildings} đang hoạt động</span>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Tổng số phòng</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#0F172A]">{totalRooms} phòng</div>
-          <span className="text-[11px] text-[#64748B]">Tổng số phòng lưu trú</span>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tổng số phòng</span>
+          <div className="mt-2 text-2xl font-extrabold text-slate-900">{totalRooms} phòng</div>
+          <span className="text-[11px] text-slate-500">Tổng số phòng lưu trú</span>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Phòng đang thuê</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#2563EB]">{totalOccupied} phòng</div>
-          <span className="text-[11px] text-[#64748B]">{totalRooms - totalOccupied} phòng trống</span>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Phòng đang thuê</span>
+          <div className="mt-2 text-2xl font-extrabold text-brand-600">{totalOccupied} phòng</div>
+          <span className="text-[11px] text-slate-500">{totalRooms - totalOccupied} phòng trống</span>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Tỷ lệ lấp đầy</span>
-          <div className="mt-2 text-2xl font-extrabold text-[#2563EB]">{occupancyRate}%</div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tỷ lệ lấp đầy</span>
+          <div className="mt-2 text-2xl font-extrabold text-brand-600">{occupancyRate}%</div>
           <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-            <div className="h-full bg-[#2563EB] rounded-full transition-all" style={{ width: `${occupancyRate}%` }} />
+            <div className="h-full bg-brand-600 rounded-full transition-all" style={{ width: `${occupancyRate}%` }} />
           </div>
         </div>
       </div>
@@ -495,9 +485,9 @@ export function MiniHouseManagementPage() {
       {/* ━━━━━━━━━━━━━━━━━━━━
           SEARCH & FILTER TOOLBAR
           ━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex items-center gap-2.5 w-full sm:w-80 rounded-xl border border-slate-200 px-3.5 py-2">
-          <svg className="h-4 w-4 text-[#2563EB]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <svg className="h-4 w-4 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
@@ -506,17 +496,17 @@ export function MiniHouseManagementPage() {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Tìm theo tên, địa chỉ…"
-            className="w-full border-0 bg-transparent p-0 text-xs font-semibold text-[#0F172A] placeholder-slate-400 focus:outline-none"
+            className="w-full border-0 bg-transparent p-0 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:outline-none"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-[#64748B]">Thành phố:</label>
+            <label className="text-xs font-bold text-slate-500">Thành phố:</label>
             <select
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] focus:outline-none cursor-pointer"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none cursor-pointer"
             >
               <option value="all">Tất cả thành phố</option>
               {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -524,11 +514,11 @@ export function MiniHouseManagementPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="text-xs font-bold text-[#64748B]">Trạng thái:</label>
+            <label className="text-xs font-bold text-slate-500">Trạng thái:</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] focus:outline-none cursor-pointer"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none cursor-pointer"
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="Active">Đang hoạt động</option>
@@ -545,15 +535,15 @@ export function MiniHouseManagementPage() {
           PROPERTY CARDS LIST
           ━━━━━━━━━━━━━━━━━━━━ */}
       {loading ? (
-        <div className="p-12 text-center text-xs text-[#94A3B8] animate-pulse">Đang tải danh sách nhà trọ…</div>
+        <div className="p-12 text-center text-xs text-slate-400 animate-pulse">Đang tải danh sách nhà trọ…</div>
       ) : miniHouses.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <p className="text-sm font-bold text-[#0F172A]">Không có nhà trọ nào phù hợp bộ lọc</p>
+          <p className="text-sm font-bold text-slate-900">Không có nhà trọ nào phù hợp bộ lọc</p>
           <p className="mt-1 text-xs text-slate-500">Hãy đổi điều kiện tìm kiếm hoặc thêm nhà trọ mới.</p>
         </div>
       ) : (
         <div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {housePage.items.map((house) => {
             const occPct = house.roomCount > 0 ? Math.round((house.occupiedRooms / house.roomCount) * 100) : 0;
             const isInactive = house.status === "Inactive";
@@ -562,16 +552,16 @@ export function MiniHouseManagementPage() {
             return (
               <div
                 key={house.id}
-                className={`flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-soft transition-all hover:border-[#2563EB]/30 hover:shadow-card ${
+                className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft transition-all hover:border-brand-600/30 hover:shadow-card ${
                   isInactive ? "bg-slate-50 [&_img]:grayscale" : ""
                 }`}
               >
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+                <div className="relative aspect-[2/1] w-full overflow-hidden bg-sky-50">
                   <img
-                    src={house.image || "/assets/editorial-villa.jpg"}
+                    src={house.image || "/loi-ve/dashboard-art/rooms.svg"}
                     alt={house.name}
                     loading="lazy"
-                    className="h-full w-full object-cover"
+                    className={house.image ? "h-full w-full object-cover" : "h-full w-full object-contain p-4"}
                   />
                   {/* One row: status badges wrap on the left, the city stays on the right without overlapping them. */}
                   <div className="absolute inset-x-2.5 top-2.5 flex items-start justify-between gap-2">
@@ -601,16 +591,16 @@ export function MiniHouseManagementPage() {
                       </span>
                     )}
                   </div>
-                  <span className="shrink-0 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#2563EB] shadow-sm">
+                  <span className="shrink-0 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 shadow-sm">
                     {house.city || "Việt Nam"}
                   </span>
                   </div>
                 </div>
 
                 <div className="flex flex-1 flex-col p-4">
-                  <h3 className="truncate text-[15px] font-bold text-[#0F172A]" title={house.name}>{house.name}</h3>
-                  <p className="mt-1 flex items-center gap-1 text-[11px] text-[#64748B]" title={[house.address, house.ward, house.district, house.city].filter(Boolean).join(", ")}>
-                    <svg className="h-3 w-3 shrink-0 text-[#2563EB]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <h3 className="break-words text-lg font-semibold text-slate-900" title={house.name}>{house.name}</h3>
+                  <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-500" title={[house.address, house.ward, house.district, house.city].filter(Boolean).join(", ")}>
+                    <svg className="h-3 w-3 shrink-0 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                       <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
                       <circle cx="12" cy="10" r="3" />
                     </svg>
@@ -626,9 +616,9 @@ export function MiniHouseManagementPage() {
 
                   {/* Occupancy */}
                   <div className="mt-3">
-                    <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#0F172A]">
+                    <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-900">
                       <span>Đang thuê {house.occupiedRooms}/{house.roomCount} phòng</span>
-                      <span className="text-[#2563EB]">{occPct}%</span>
+                      <span className="text-brand-600">{occPct}%</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
@@ -643,7 +633,7 @@ export function MiniHouseManagementPage() {
                     {isOwner && (
                       <Link
                         to={`/rooms?miniHouseId=${house.id}`}
-                        className="block rounded-lg bg-[#2563EB] px-3 py-2 text-center text-xs font-bold text-white hover:bg-[#1D4ED8]"
+                        className="block rounded-lg bg-brand-600 px-3 py-2 text-center text-xs font-bold text-white hover:bg-brand-700"
                       >
                         Xem phòng trọ
                       </Link>
@@ -653,7 +643,7 @@ export function MiniHouseManagementPage() {
                           type="button"
                           onClick={() => openDocsModal(house)}
                           title="Tài liệu pháp lý & gửi duyệt"
-                          className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-[#2563EB] hover:bg-blue-100"
+                          className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-brand-600 hover:bg-blue-100"
                         >
                           Hồ sơ
                         </button>
@@ -703,10 +693,10 @@ export function MiniHouseManagementPage() {
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
           <div className="relative w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl animate-in fade-in zoom-in-95">
-            <h3 className="text-xl font-bold text-[#0F172A]">
+            <h3 className="text-xl font-bold text-slate-900">
               {editingHouse ? "Sửa thông tin nhà trọ" : "Thêm nhà trọ mới"}
             </h3>
-            <p className="text-xs text-[#64748B] mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               {editingHouse
                 ? "Cập nhật thông tin, địa chỉ và toạ độ của nhà trọ."
                 : "Nhập thông tin nhà trọ để bắt đầu thêm phòng và xếp cư dân."}
@@ -714,7 +704,7 @@ export function MiniHouseManagementPage() {
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-[#0F172A] mb-1">
+                <label className="block text-xs font-bold text-slate-900 mb-1">
                   Building Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -723,12 +713,12 @@ export function MiniHouseManagementPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="VD: Nhà trọ Hoa Sen"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#0F172A] mb-1">
+                <label className="block text-xs font-bold text-slate-900 mb-1">
                   Street Address <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -737,37 +727,37 @@ export function MiniHouseManagementPage() {
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="VD: 56 Nguyễn Thị Minh Khai"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Phường/Xã</label>
+                  <label className="block text-xs font-bold text-slate-900 mb-1">Phường/Xã</label>
                   <input
                     type="text"
                     value={ward}
                     onChange={(e) => setWard(e.target.value)}
                     placeholder="VD: Xuân Khánh"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Quận/Huyện</label>
+                  <label className="block text-xs font-bold text-slate-900 mb-1">Quận/Huyện</label>
                   <input
                     type="text"
                     value={district}
                     onChange={(e) => setDistrict(e.target.value)}
                     placeholder="VD: Ninh Kiều"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Tỉnh/Thành phố</label>
+                  <label className="block text-xs font-bold text-slate-900 mb-1">Tỉnh/Thành phố</label>
                   <select
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                   >
                     {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
@@ -776,37 +766,37 @@ export function MiniHouseManagementPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Vĩ độ</label>
+                  <label className="block text-xs font-bold text-slate-900 mb-1">Vĩ độ</label>
                   <input
                     type="number"
                     step="0.000001"
                     value={latitude}
                     onChange={(e) => setLatitude(e.target.value)}
                     placeholder="VD: 10.0299"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A] mb-1">Kinh độ</label>
+                  <label className="block text-xs font-bold text-slate-900 mb-1">Kinh độ</label>
                   <input
                     type="number"
                     step="0.000001"
                     value={longitude}
                     onChange={(e) => setLongitude(e.target.value)}
                     placeholder="VD: 105.7706"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#0F172A] mb-1">Mô tả</label>
+                <label className="block text-xs font-bold text-slate-900 mb-1">Mô tả</label>
                 <textarea
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Tiện ích nổi bật, an ninh, chỗ để xe, điện mặt trời…"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
                 />
               </div>
 
@@ -822,7 +812,7 @@ export function MiniHouseManagementPage() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-full bg-[#2563EB] px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1D4ED8] transition-all disabled:opacity-50"
+                  className="rounded-full bg-brand-600 px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-700 transition-all disabled:opacity-50"
                 >
                   {busy ? "Đang lưu…" : editingHouse ? "Cập nhật nhà trọ" : "Lưu nhà trọ"}
                 </button>
@@ -841,7 +831,7 @@ export function MiniHouseManagementPage() {
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xl font-bold text-[#0F172A]">{docsModalHouse.name}</h3>
+                  <h3 className="text-xl font-bold text-slate-900">{docsModalHouse.name}</h3>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white ${
                       docsModalHouse.verificationStatus === "Verified" || docsModalHouse.verificationStatus === "VERIFIED"
@@ -856,7 +846,7 @@ export function MiniHouseManagementPage() {
                     {VERIFICATION_LABEL[verificationOf(docsModalHouse)] ?? docsModalHouse.verificationStatus}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#64748B]">
+                <p className="mt-1 text-xs text-slate-500">
                   Tài liệu pháp lý, giấy tờ sở hữu & quy trình phê duyệt nhà trọ.
                 </p>
                 {verificationOf(docsModalHouse) === "REJECTED" && docsModalHouse.rejectReason && (
@@ -906,7 +896,7 @@ export function MiniHouseManagementPage() {
                       className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-[#2563EB] border border-slate-200">
+                        <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-brand-600 border border-slate-200">
                           {DOCUMENT_KIND_LABEL[doc.kind] ?? doc.kind}
                         </span>
                         {isLinkedDocument(doc) ? (
@@ -914,7 +904,7 @@ export function MiniHouseManagementPage() {
                             href={doc.fileUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="font-semibold text-slate-800 hover:text-[#2563EB] hover:underline flex items-center gap-1"
+                            className="font-semibold text-slate-800 hover:text-brand-600 hover:underline flex items-center gap-1"
                           >
                             <span className="truncate max-w-[240px] sm:max-w-xs">{doc.fileUrl}</span>
                             <ExternalIcon />
@@ -924,7 +914,7 @@ export function MiniHouseManagementPage() {
                             type="button"
                             onClick={() => handleOpenDoc(doc)}
                             title="Mở tệp (chỉ chủ trọ và quản trị viên xem được)"
-                            className="font-semibold text-slate-800 hover:text-[#2563EB] hover:underline flex items-center gap-1 text-left"
+                            className="font-semibold text-slate-800 hover:text-brand-600 hover:underline flex items-center gap-1 text-left"
                           >
                             <span className="truncate max-w-[240px] sm:max-w-xs">
                               Tệp đã tải lên ({fileTypeLabel(doc.fileUrl)}) · {new Date(doc.uploadedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}
@@ -951,7 +941,7 @@ export function MiniHouseManagementPage() {
             {/* Upload form (hidden while the file is under review) */}
             {verificationOf(docsModalHouse) !== "PENDING" && (
             <form onSubmit={handleUploadDoc} className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
-              <h4 className="text-xs font-bold text-[#0F172A]">Tải lên tài liệu mới</h4>
+              <h4 className="text-xs font-bold text-slate-900">Tải lên tài liệu mới</h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Loại tài liệu</label>
@@ -1013,7 +1003,7 @@ export function MiniHouseManagementPage() {
 
             {isAdmin && verificationOf(docsModalHouse) === "PENDING" && (
               <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
-                <h4 className="text-xs font-bold text-[#0F172A]">Xét duyệt hồ sơ</h4>
+                <h4 className="text-xs font-bold text-slate-900">Xét duyệt hồ sơ</h4>
                 <p className="mt-1 text-xs text-slate-600">Kiểm tra các tài liệu ở trên rồi duyệt hoặc từ chối. Chủ trọ sẽ nhận được thông báo.</p>
                 {rejecting && (
                   <textarea
@@ -1075,7 +1065,7 @@ export function MiniHouseManagementPage() {
                   type="button"
                   disabled={uploadBusy || docsList.length === 0}
                   onClick={handleSubmitVerification}
-                  className="rounded-full bg-[#2563EB] px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#1D4ED8] transition-all disabled:opacity-50 shrink-0"
+                  className="rounded-full bg-brand-600 px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700 transition-all disabled:opacity-50 shrink-0"
                 >
                   Gửi yêu cầu phê duyệt
                 </button>

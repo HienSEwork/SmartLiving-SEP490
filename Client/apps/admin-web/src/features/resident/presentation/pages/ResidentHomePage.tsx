@@ -1,3 +1,4 @@
+import { WorkspaceHeading, DetailList } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Droplets, FileText, Home, Receipt, Wallet, Zap } from "lucide-react";
@@ -23,7 +24,7 @@ import {
 export type ResidentHomeTab = "overview" | "bills" | "payments" | "utilities";
 
 const TABS: { id: ResidentHomeTab; label: string; icon: typeof Home }[] = [
-  { id: "overview", label: "Tổng quan", icon: Home },
+  { id: "overview", label: "Phòng ở", icon: Home },
   { id: "bills", label: "Hoá đơn cần thanh toán", icon: Receipt },
   { id: "payments", label: "Lịch sử thanh toán", icon: Wallet },
   { id: "utilities", label: "Điện nước", icon: Zap },
@@ -72,12 +73,7 @@ export function ResidentHomePage({ initialTab = "overview" }: { initialTab?: Res
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{home?.fullName ? `Xin chào, ${home.fullName}` : "Phòng của tôi"}</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {home?.roomCode ? `Phòng ${home.roomCode} · ${home.miniHouseName}` : "Phòng ở, hoá đơn, thanh toán và điện nước của bạn."}
-        </p>
-      </header>
+      <WorkspaceHeading title={tab === "utilities" ? "Điện nước của tôi" : "Phòng của tôi"} description={tab === "utilities" ? "Theo dõi các kỳ ghi chỉ số và hóa đơn điện nước của phòng." : home?.fullName ? `Xin chào, ${home.fullName}.` : "Phòng ở, hợp đồng và các khoản thanh toán của bạn."} />
 
       <div role="tablist" aria-label="Phòng của tôi" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
         {TABS.map(({ id, label, icon: Icon }) => (
@@ -102,7 +98,7 @@ export function ResidentHomePage({ initialTab = "overview" }: { initialTab?: Res
         <div className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100" />)}</div>
       ) : (
         <>
-          {tab === "overview" && home && <Overview home={home} onOpen={setTab} />}
+          {tab === "overview" && home && <Overview home={home} dues={toPay} onOpen={setTab} />}
           {tab === "bills" && <Bills dues={toPay} />}
           {tab === "payments" && <PaymentHistory payments={payments} />}
           {tab === "utilities" && <Utilities data={utilities} />}
@@ -114,60 +110,47 @@ export function ResidentHomePage({ initialTab = "overview" }: { initialTab?: Res
 
 const card = "rounded-2xl border border-slate-200 bg-white p-5";
 
-function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "danger" }) {
-  return (
-    <div className={card}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-2 text-2xl font-extrabold tabular-nums [overflow-wrap:anywhere] ${tone === "danger" ? "text-rose-700" : "text-slate-900"}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-    </div>
-  );
-}
-
 function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center text-sm text-slate-500">{children}</div>;
 }
 
-function Overview({ home, onOpen }: { home: MyHome; onOpen: (tab: ResidentHomeTab) => void }) {
+function Overview({ home, dues, onOpen }: { home: MyHome; dues: MyDue[]; onOpen: (tab: ResidentHomeTab) => void }) {
   if (!home.roomCode) {
     return <Empty>Bạn chưa được xếp phòng. Chủ trọ sẽ thêm bạn vào phòng khi làm thủ tục thuê.</Empty>;
   }
   return (
     <div className="space-y-6">
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Chỉ số chính">
-        <Stat label="Còn phải trả" value={formatVnd(home.unpaidAmount)} tone={home.overdueCount ? "danger" : undefined}
-          hint={home.unpaidCount ? `${home.unpaidCount} khoản${home.overdueCount ? ` · ${home.overdueCount} quá hạn` : ""}` : "Bạn đã thanh toán đủ"} />
-        <Stat label="Hạn gần nhất" value={date(home.nextDueDate)} hint={home.nextDueDate ? "Khoản chưa thanh toán sớm nhất" : "Không có khoản nào đến hạn"} />
-        <Stat label="Tiền phòng" value={home.monthlyRent === null ? "—" : formatVnd(home.monthlyRent)} hint="Mỗi tháng" />
-        <Stat label="Tiền cọc" value={home.depositAmount === null ? "—" : formatVnd(home.depositAmount)} hint="Theo hợp đồng" />
+      <section className="relative isolate overflow-hidden rounded-2xl border border-sky-200 bg-sky-50 p-5 sm:p-7" aria-label="Phòng đang ở">
+        <img src="/loi-ve/dashboard-art/rooms.svg" alt="" className="pointer-events-none absolute -bottom-3 right-1 -z-10 h-36 w-40 opacity-25 sm:right-8 sm:h-full sm:w-1/3 sm:opacity-80" />
+        <div className="max-w-full sm:max-w-[62%]">
+          <p className="text-xs font-semibold text-blue-700">{home.miniHouseName}</p>
+          <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Phòng {home.roomCode}</h2>
+          <p className="mt-1 text-sm text-slate-600">{home.miniHouseAddress}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-slate-700">
+            <span className="rounded-full border border-sky-200 bg-white px-3 py-1 font-semibold text-blue-700">{home.stayStatus === "Active" ? "Đang ở" : "Chờ nhận phòng"}</span>
+            <span>Ngày vào ở · {date(home.checkInDate)}</span>
+            {home.isRepresentative && <span>Đại diện phòng</span>}
+          </div>
+        </div>
       </section>
-
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <section className={card}>
-          <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Home className="h-4 w-4 text-blue-600" aria-hidden="true" /> Phòng đang ở</h2>
-          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-            <Info label="Phòng" value={home.roomCode} />
-            <Info label="Nhà trọ" value={home.miniHouseName} />
-            <Info label="Địa chỉ" value={home.miniHouseAddress} />
-            <Info label="Ngày vào ở" value={date(home.checkInDate)} />
-            <Info label="Tình trạng" value={home.stayStatus === "Active" ? "Đang ở" : "Chờ nhận phòng"} />
-            <Info label="Người đại diện phòng" value={home.isRepresentative ? "Bạn là người đại diện" : "Không"} />
-          </dl>
+          <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold"><FileText className="h-5 w-5 text-blue-600" aria-hidden="true" />Hợp đồng thuê</h2>
+          {home.contractNo ? <DetailList rows={[
+            ["Số hợp đồng", home.contractNo], ["Trạng thái", CONTRACT_STATUS_LABEL_TEXT[home.contractStatus ?? ""] ?? home.contractStatus],
+            ["Tiền phòng mỗi tháng", home.monthlyRent === null ? "—" : formatVnd(home.monthlyRent)],
+            ["Tiền cọc", home.depositAmount === null ? "—" : formatVnd(home.depositAmount)], ["Hết hạn", date(home.contractEndDate)],
+          ]} /> : <p className="text-sm text-slate-500">Chưa có hợp đồng thuê đang hiệu lực.</p>}
         </section>
         <section className={card}>
-          <h2 className="flex items-center gap-2 font-semibold text-slate-900"><FileText className="h-4 w-4 text-blue-600" aria-hidden="true" /> Hợp đồng thuê</h2>
-          {home.contractNo ? (
-            <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-              <Info label="Số hợp đồng" value={home.contractNo} />
-              <Info label="Trạng thái" value={CONTRACT_STATUS_LABEL_TEXT[home.contractStatus ?? ""] ?? home.contractStatus} />
-              <Info label="Hết hạn" value={date(home.contractEndDate)} />
-            </dl>
-          ) : (
-            <p className="mt-4 text-sm text-slate-500">Chưa có hợp đồng thuê đang hiệu lực.</p>
-          )}
+          <h2 className="text-lg font-semibold">Khoản cần thanh toán</h2>
+          <p className="my-3 text-3xl font-bold tabular-nums text-blue-700">{formatVnd(home.unpaidAmount)}</p>
+          <p className="mb-3 text-sm text-slate-600">{home.unpaidCount ? `${home.unpaidCount} khoản chưa thanh toán${home.overdueCount ? ` · ${home.overdueCount} quá hạn` : ""}` : "Bạn đã thanh toán đủ."}</p>
+          {dues.length > 0 && <DetailList rows={dues.slice(0, 3).map(due => [
+            `${periodText(due.periodMonth)} · ${due.roomCode} · ${due.contractNo}`, <span>{formatVnd(due.remainingAmount)}<small className="block text-slate-500">Hạn {date(due.dueDate)}</small></span>
+          ] as const)} />}
         </section>
       </div>
-
       <div className="flex flex-wrap gap-3 text-sm">
         <button type="button" onClick={() => onOpen("bills")} className="rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white hover:bg-blue-700">Xem hoá đơn cần thanh toán</button>
         <button type="button" onClick={() => onOpen("utilities")} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-50">Điện nước tháng này</button>
@@ -253,11 +236,23 @@ function PaymentHistory({ payments }: { payments: (MyDue["payments"][number] & {
 }
 
 function Utilities({ data }: { data: MyUtilities }) {
-  const periods = useMemo(() => [...new Set(data.readings.map((r) => r.periodMonth))], [data.readings]);
+  const periods = useMemo(() => [...new Set(data.readings.map((r) => r.periodMonth))].sort((a,b) => b.localeCompare(a)), [data.readings]);
   const readingPage = usePagination(periods, 6);
   if (data.readings.length === 0 && data.invoices.length === 0) return <Empty>Chưa có chỉ số điện nước cho phòng của bạn.</Empty>;
+  const latest = periods[0];
+  const readings = data.readings.filter(row => row.periodMonth === latest);
   return (
     <div className="space-y-6">
+      {latest && <div className="grid gap-4 sm:grid-cols-2">
+        {(["Electricity", "Water"] as const).map(type => {
+          const current = readings.filter(row => row.utilityType === type);
+          const total = current.reduce((value, row) => value + row.consumption, 0);
+          return <section key={type} className={`rounded-2xl border p-5 ${type === "Water" ? "border-emerald-200 bg-emerald-50" : "border-sky-200 bg-sky-50"}`}>
+            <h2 className="text-sm font-semibold">{UTILITY_LABEL[type]} · {periodText(latest)}</h2>
+            <p className="mt-3 text-2xl font-bold">{current.length ? `${total.toLocaleString("vi-VN")} ${UTILITY_UNIT[type]}` : "Chưa ghi"}</p>
+          </section>;
+        })}
+      </div>}
       <section className={card}>
         <h2 className="font-semibold text-slate-900">Chỉ số điện nước theo kỳ</h2>
         <ul className="mt-4 space-y-3">

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Menu, PanelTop, Search } from "lucide-react";
 import { LogoutButton, useAuth } from "../features/auth";
 import { useUnreadNotificationCount } from "../features/notification";
 import { profileApi } from "../features/profile";
@@ -10,36 +12,39 @@ import { PORTAL_NAME, ROLE_LABEL } from "./Sidebar";
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const [accountSlot, setAccountSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width:1024px)");
+    const position = () => setAccountSlot(desktop.matches ? document.getElementById("portal-account-slot") : null);
+    position();
+    desktop.addEventListener("change", position);
+    return () => desktop.removeEventListener("change", position);
+  }, [user?.role]);
   const unread = useUnreadNotificationCount();
   const current = findNav(pathname);
   const pageTitle = pathname === "/dashboard" ? "Tổng quan" : current?.item.label ?? "SmartLiving";
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
-      <button type="button" onClick={onOpenMenu} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Mở menu">
-        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-          <path d="M4 7h16M4 12h16M4 17h16" />
-        </svg>
+    <header className={pathname === "/dashboard" ? "sl-topbar sl-owner-overview" : "sl-topbar"}>
+      <button type="button" onClick={onOpenMenu} className="sl-topbar-icon lg:hidden" aria-controls="portal-navigation" aria-haspopup="dialog" aria-label="Mở menu">
+        <Menu size={20} aria-hidden="true" />
       </button>
-
-      <nav aria-label="Breadcrumb" className="min-w-0">
-        <ol className="flex items-center gap-1.5 text-xs text-slate-500">
-          <li><Link to={homeForRole(user?.role)} className="hover:text-blue-700">{PORTAL_NAME[user?.role ?? ""] ?? "Cổng chủ trọ"}</Link></li>
-          {current && (
-            <>
-              <li aria-hidden="true">/</li>
-              <li className="truncate">{current.group.title}</li>
-            </>
-          )}
-        </ol>
-        <p className="truncate text-sm font-bold text-slate-900">{pageTitle}</p>
+      {pathname === "/dashboard" && <Link to="/dashboard" className="sl-overview-brand">SmartLiving <span>Cổng chủ trọ</span></Link>}
+      <nav aria-label="Đường dẫn trang" className="sl-breadcrumb">
+        <Link to={homeForRole(user?.role)} title={PORTAL_NAME[user?.role ?? ""] ?? "Cổng chủ trọ"}>
+          <PanelTop size={16} aria-hidden="true" /><span>{PORTAL_NAME[user?.role ?? ""] ?? "Cổng chủ trọ"}</span>
+        </Link>
+        {current && <><span className="sl-crumb-separator" aria-hidden="true">/</span>
+          <span className="sl-crumb-group">{current.group.title}</span></>}
+        <span className="sl-crumb-separator" aria-hidden="true">/</span>
+        <span className="sl-crumb-title" aria-current="page">{pageTitle}</span>
       </nav>
-
-      <div className="ml-auto flex items-center gap-2">
+      <div className="sl-topbar-controls">
         <QuickJump role={user?.role} />
+        {pathname === "/dashboard" && user?.role === "OWNER" && <div id="owner-house-slot" />}
         <Link
           to="/notifications"
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          className="sl-topbar-icon relative"
           aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}
         >
           <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -51,7 +56,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
             </span>
           )}
         </Link>
-        <AccountMenu />
+        {accountSlot ? createPortal(<AccountMenu />, accountSlot) : <AccountMenu />}
       </div>
     </header>
   );
@@ -88,11 +93,8 @@ function QuickJump({ role }: { role: Parameters<typeof navForRole>[0] }) {
 
   return (
     <div className="relative hidden md:block">
-      <label className="flex w-64 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 focus-within:border-blue-500 focus-within:bg-white lg:w-72">
-        <svg className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="M21 21l-4.3-4.3" />
-        </svg>
+      <label className="sl-topbar-search">
+        <Search size={16} className="shrink-0" aria-hidden="true" />
         <span className="sr-only">Tìm chức năng</span>
         <input
           ref={inputRef}
@@ -114,7 +116,7 @@ function QuickJump({ role }: { role: Parameters<typeof navForRole>[0] }) {
           {matches.length ? (
             matches.map((m) => (
               <li key={m.to}>
-                <button type="button" onMouseDown={() => go(m.to)} className="block w-full px-3 py-2 text-left hover:bg-slate-50">
+                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => go(m.to)} className="block w-full px-3 py-2 text-left hover:bg-slate-50">
                   <span className="block text-sm font-semibold text-slate-900">{m.label}</span>
                   <span className="block truncate text-xs text-slate-500">{m.group} · {m.summary}</span>
                 </button>
@@ -162,7 +164,7 @@ function Avatar({ url, initials, size }: { url: string | null; initials: string;
   return url ? (
     <img src={url} alt="" className={`${size} shrink-0 rounded-full object-cover ring-2 ring-white`} />
   ) : (
-    <span className={`${size} flex shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white`}>{initials}</span>
+    <span className={`${size} flex shrink-0 items-center justify-center sl-avatar-initials rounded-full text-xs font-bold`}>{initials}</span>
   );
 }
 
@@ -204,10 +206,10 @@ function AccountMenu() {
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Tài khoản"
-        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-slate-100"
+        className="sl-profile-toggle"
       >
         <Avatar url={avatar} initials={initials} size="h-8 w-8" />
-        <span className="hidden text-left leading-tight sm:block">
+        <span className="sl-profile-meta hidden text-left leading-tight sm:block">
           <span className="block max-w-[140px] truncate text-xs font-bold text-slate-900">{user?.displayName}</span>
           <span className="block text-[11px] text-slate-500">{ROLE_LABEL[user?.role ?? ""] ?? user?.role}</span>
         </span>

@@ -1,6 +1,7 @@
+import { WorkspaceHeading, DetailList } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, BellRing, CheckCircle2, FilePlus2, Landmark, Receipt, Wallet } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   DUE_STATUS_LABELS,
@@ -48,7 +49,7 @@ import { paymentApi, PaymentApiError, type AuthFetch } from "../../data/datasour
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
-export type Tab = "dues" | "history" | "accounts";
+export type Tab = "dues" | "history" | "accounts" | "pending";
 type Toast = { kind: "success" | "error"; text: string };
 
 const DUE_STATUS_STYLE: Record<DueStatus, string> = {
@@ -75,12 +76,19 @@ function errorText(error: unknown): string {
  * FE-23 Monthly Payment Management: UC-107 dues (+ generating a period), UC-108 record, UC-109 confirm/reject,
  * overdue and reminders, UC-110 history; residents report their own payments for the owner to confirm.
  */
-export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: Tab } = {}) {
+export function PaymentConfirmationPage({ initialTab }: { initialTab?: Tab } = {}) {
   const { authFetch, user } = useAuth();
   const isOwner = user?.role === "OWNER";
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const entryTab = initialTab ?? (isOwner ? "pending" : "history");
+  const [tab, setTab] = useState<Tab>(entryTab);
   // The resident menu opens this page on "dues" or "history"; switching between the two items keeps the component.
-  useEffect(() => setTab(initialTab), [initialTab]);
+  useEffect(() => setTab(entryTab), [entryTab]);
+  const chooseTab = (next: Tab) => {
+    if (!isOwner && pathname !== "/payments") navigate(next === "dues" ? "/my-bills" : "/my-payments");
+    setTab(next);
+  };
   const [toast, setToast] = useState<Toast | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [generating, setGenerating] = useState(false);
@@ -89,11 +97,13 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedDue = searchParams.get("due");
   const [openDueId, setOpenDueId] = useState<string | null>(null);
+  const [focusedPayment, setFocusedPayment] = useState<string | null>(null);
   useEffect(() => {
     if (linkedDue) setOpenDueId(linkedDue);
   }, [linkedDue]);
   const closeDue = useCallback(() => {
     setOpenDueId(null);
+    setFocusedPayment(null);
     if (linkedDue) setSearchParams({}, { replace: true });
   }, [linkedDue, setSearchParams]);
 
@@ -108,7 +118,7 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
   };
 
   return (
-    <div className="space-y-6">
+    <div className="record-desk">
       {toast && (
         <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
           {toast.kind === "success"
@@ -118,40 +128,20 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
         </div>
       )}
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-            {isOwner ? "Khoản phải thu & thanh toán" : "Khoản phải trả của tôi"}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {isOwner
-              ? "Tiền thuê và điện nước theo kỳ của các phòng bạn quản lý; tạo khoản thu, xác nhận và theo dõi thanh toán."
-              : "Chọn một khoản để thanh toán bằng chuyển khoản hoặc tiền mặt, trả toàn bộ hoặc trả một phần."}
-          </p>
-        </div>
-        {isOwner && (
-          <button type="button" onClick={() => setGenerating(true)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-            <FilePlus2 className="h-4 w-4" aria-hidden="true" /> Tạo khoản thu kỳ mới
-          </button>
-        )}
-      </header>
+      <WorkspaceHeading
+        title={isOwner || pathname === "/payments" ? "Thanh toán" : tab === "history" ? "Lịch sử thanh toán" : "Hóa đơn cần thanh toán"}
+        description={isOwner ? "Đối chiếu giao dịch cư dân đã báo và ghi nhận khoản tiền thực nhận."
+          : tab === "dues" ? "Kiểm tra các khoản cần đóng cho phòng của bạn." : "Theo dõi các giao dịch đã báo và trạng thái xác nhận của chủ trọ."}
+        actions={isOwner && <button type="button" onClick={() => setGenerating(true)} className="record-action record-primary">
+          <FilePlus2 size={16} aria-hidden="true" /> Tạo khoản thu kỳ mới</button>} />
 
-      <div role="tablist" aria-label="Thanh toán" className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5">
-        {((isOwner ? ["dues", "history", "accounts"] : ["dues", "history"]) as Tab[]).map((t) => {
-          const Icon = t === "dues" ? Receipt : t === "history" ? Wallet : Landmark;
-          return (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${tab === t ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {t === "dues" ? (isOwner ? "Khoản phải thu" : "Khoản phải trả") : t === "history" ? "Lịch sử thanh toán" : "Tài khoản nhận tiền"}
-            </button>
-          );
+      <div role="tablist" aria-label="Thanh toán" className="flex flex-wrap gap-1">
+        {((isOwner ? ["pending", "history", "dues", "accounts"] : ["dues", "history"]) as Tab[]).map((t) => {
+          const Icon = t === "accounts" ? Landmark : t === "history" ? Wallet : Receipt;
+          const label = t === "pending" ? "Chờ xác nhận" : t === "history" ? (isOwner ? "Lịch sử giao dịch" : "Lịch sử thanh toán")
+            : t === "accounts" ? "Tài khoản nhận tiền" : (isOwner ? "Khoản phải thu" : "Khoản phải trả");
+          return <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => chooseTab(t)}
+            className="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold"><Icon size={16} aria-hidden="true" />{label}</button>;
         })}
       </div>
 
@@ -164,8 +154,9 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
           onChanged={changed}
           onError={(text) => showToast({ kind: "error", text })}
         />
-      ) : tab === "history" ? (
-        <HistoryTab authFetch={authFetch} isOwner={isOwner} reloadKey={reloadKey} onOpen={setOpenDueId} />
+      ) : tab === "history" || tab === "pending" ? (
+        <HistoryTab key={tab} pendingOnly={tab === "pending"} authFetch={authFetch} isOwner={isOwner} reloadKey={reloadKey}
+          onOpen={(payment) => { setFocusedPayment(payment.id); setOpenDueId(payment.monthlyDueId); }} />
       ) : (
         <AccountsTab authFetch={authFetch} onSaved={(text) => showToast({ kind: "success", text })} onError={(text) => showToast({ kind: "error", text })} />
       )}
@@ -174,6 +165,7 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
         <DueDrawer
           authFetch={authFetch}
           dueId={openDueId}
+          focusedPayment={focusedPayment}
           isOwner={isOwner}
           reloadKey={reloadKey}
           onClose={closeDue}
@@ -246,6 +238,8 @@ function DuesTab({
   );
   const hidden = (dues?.length ?? 0) - visible.length;
   const duePage = usePagination(visible, 20);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = duePage.items.find((item) => item.id === selectedId) ?? duePage.items[0];
 
   const totals = useMemo(() => {
     const list = dues ?? [];
@@ -260,13 +254,6 @@ function DuesTab({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={isOwner ? "Tổng phải thu" : "Tổng phải trả"} value={formatMoney(totals.total)} />
-        <Kpi label={isOwner ? "Đã thu" : "Đã trả"} value={formatMoney(totals.paid)} tone="green" />
-        <Kpi label="Còn nợ" value={formatMoney(totals.outstanding)} tone={totals.outstanding > 0 ? "amber" : undefined} />
-        <Kpi label="Khoản quá hạn" value={String(totals.overdue)} tone={totals.overdue > 0 ? "red" : undefined} />
-      </div>
-
       {isOwner && totals.overdue > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
           <span>
@@ -305,7 +292,7 @@ function DuesTab({
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="record-filter">
         <label className="text-xs font-bold text-slate-900">
           Kỳ
           <MonthPicker allowEmpty value={filter.period} onChange={(period) => setFilter({ ...filter, period })} />
@@ -322,7 +309,7 @@ function DuesTab({
         </label>
         {isOwner && houses.length > 1 && (
           <label className="text-xs font-bold text-slate-900">
-            Mini-House
+            Nhà trọ
             <select value={filter.miniHouseId} onChange={(e) => setFilter({ ...filter, miniHouseId: e.target.value })} className={`mt-1 ${inputClass}`}>
               <option value="">Tất cả</option>
               {houses.map((h) => (
@@ -352,57 +339,80 @@ function DuesTab({
       ) : (
         <>
         {hidden > 0 && <HiddenNote count={hidden} onShow={() => setFilter({ ...filter, status: "" })} />}
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Kỳ</th>
-                <th className="px-4 py-3">Phòng</th>
-                {isOwner && <th className="px-4 py-3">Cư dân</th>}
-                <th className="px-4 py-3 text-right">Tổng</th>
-                <th className="px-4 py-3 text-right">Đã trả</th>
-                <th className="px-4 py-3 text-right">Còn nợ</th>
-                <th className="px-4 py-3">Hạn</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                {!isOwner && <th className="px-4 py-3" />}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {duePage.items.map((d) => (
-                <tr key={d.id} onClick={() => onOpen(d.id)} className="cursor-pointer hover:bg-slate-50">
-                  <td className="px-4 py-3 font-bold text-slate-900">{formatPeriod(d.periodMonth)}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{d.roomCode}</div>
-                    <div className="text-[11px] text-slate-400">{d.miniHouseName}</div>
-                  </td>
-                  {isOwner && <td className="px-4 py-3 text-slate-900">{d.residentName}</td>}
-                  <td className="px-4 py-3 text-right font-semibold text-slate-900">{formatMoney(d.totalAmount)}</td>
-                  <td className="px-4 py-3 text-right text-emerald-700">{formatMoney(d.paidAmount)}</td>
-                  <td className="px-4 py-3 text-right font-bold text-slate-900">
-                    {formatMoney(d.outstandingAmount)}
-                    {d.pendingAmount > 0 && <div className="text-[10px] font-semibold text-amber-700">Chờ xác nhận {formatMoney(d.pendingAmount)}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-slate-500">{formatDate(d.dueDate)}</td>
-                  <td className="px-4 py-3">
-                    <Badge className={DUE_STATUS_STYLE[d.status]}>{DUE_STATUS_LABELS[d.status]}</Badge>
-                    {d.daysOverdue > 0 && <div className="mt-1 text-[10px] font-bold text-red-700">Quá hạn {d.daysOverdue} ngày</div>}
-                  </td>
-                  {!isOwner && (
-                    <td className="px-4 py-3 text-right">
-                      {d.payableAmount > 0 && d.status !== "Cancelled" && (
-                        <span className="rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white">Thanh toán</span>
-                      )}
-                    </td>
-                  )}
+        <div className="record-split">
+          <section className="record-card">
+            <header className="record-card-heading"><h2>{filter.status === "open" ? "Khoản chưa thanh toán" : "Các khoản theo kỳ"}</h2>
+              <span>{visible.length} mục</span></header>
+            <table className="record-table">
+              <thead><tr><th>Nội dung / phòng</th><th className="record-desktop">Đến hạn</th><th>Còn phải trả</th></tr></thead>
+              <tbody>{duePage.items.map((d) => (
+                <tr key={d.id} data-selected={d.id === selected?.id} onClick={() => { setSelectedId(d.id); focusPreviewOnPhone("due-preview"); }}>
+                  <td><button type="button" aria-pressed={d.id === selected?.id}>{dueLabel(d)} · {formatPeriod(d.periodMonth)}</button>
+                    <small>{d.roomCode} · {isOwner ? d.residentName : d.miniHouseName}</small></td>
+                  <td className="record-desktop">{formatDate(d.dueDate)}</td>
+                  <td>{formatMoney(d.outstandingAmount)}<small>{DUE_STATUS_LABELS[d.status]}</small></td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              ))}</tbody>
+            </table>
+            <Pagination state={duePage} unit="khoản" className="record-pages" />
+          </section>
+          {selected && <DuePreviewPanel due={selected} isOwner={isOwner} authFetch={authFetch} onOpen={onOpen} />}
         </div>
-        <Pagination state={duePage} unit="khoản" />
+        <div className="record-summary">
+          <span>{isOwner ? "Tổng phải thu" : "Tổng phải trả"} <b>{formatMoney(totals.total)}</b></span>
+          <span>{isOwner ? "Đã thu" : "Đã trả"} <b>{formatMoney(totals.paid)}</b></span>
+          <span>Còn nợ <b>{formatMoney(totals.outstanding)}</b></span><span>Khoản quá hạn <b>{totals.overdue}</b></span>
+        </div>
         </>
       )}
     </div>
+  );
+}
+
+function focusPreviewOnPhone(id: string) {
+  if (window.matchMedia("(max-width:850px)").matches) {
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
+  }
+}
+
+function dueLabel(due: Due) {
+  if (!due.rentAmount && due.utilityAmount && !due.otherAmount) return "Điện nước";
+  if (due.rentAmount && !due.utilityAmount && !due.otherAmount) return "Tiền phòng";
+  return "Khoản theo kỳ";
+}
+
+function DuePreviewPanel({ due, isOwner, authFetch, onOpen }: {
+  due: Due; isOwner: boolean; authFetch: AuthFetch; onOpen: (id: string) => void;
+}) {
+  const [detail, setDetail] = useState<DueDetail | null>(null);
+  useEffect(() => {
+    if (!due.utilityAmount) return;
+    let current = true;
+    paymentApi.getDue(authFetch, due.id).then(({ data }) => { if (current) setDetail(data); }).catch(() => { if (current) setDetail(null); });
+    return () => { current = false; };
+  }, [authFetch, due.id, due.utilityAmount]);
+  const lines = due.utilityAmount && detail?.due?.id === due.id ? detail.utilityLines ?? [] : [];
+  const payable = due.payableAmount > 0 && due.status !== "Cancelled";
+  return (
+    <aside className="record-card record-panel">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-blue-700">{dueLabel(due)}</p>
+      <h2 tabIndex={-1} id="due-preview">Phòng {due.roomCode}</h2>
+      <p className="record-muted mt-1">{due.miniHouseName} · Kỳ {formatPeriod(due.periodMonth)}</p>
+      <DetailList rows={[
+        ["Cư dân", due.residentName], ["Hợp đồng", due.contractNo], ["Hạn thanh toán", formatDate(due.dueDate)],
+        ["Thành tiền", formatMoney(due.totalAmount)], ["Đã trả", formatMoney(due.paidAmount)],
+        ...(due.pendingAmount ? [["Chờ xác nhận", formatMoney(due.pendingAmount)] as const] : []),
+        ["Còn phải trả", formatMoney(due.outstandingAmount)],
+      ]} />
+      {lines.length > 0 && <div className="mb-4 space-y-2">{lines.map((line, i) => (
+        <p key={i} className="text-xs leading-relaxed text-slate-600"><strong>{line.description}</strong><br />
+          {formatNumber(line.quantity)} {line.utilityType === "Electricity" ? "kWh" : line.utilityType === "Water" ? "m³" : ""} × {formatMoney(line.unitPrice)} = {formatMoney(line.amount)}
+        </p>))}</div>}
+      <Badge className={DUE_STATUS_STYLE[due.status]}>{DUE_STATUS_LABELS[due.status]}</Badge>
+      <footer><button type="button" className="record-action record-primary" onClick={() => onOpen(due.id)}>
+        {!isOwner && payable ? "Báo đã thanh toán" : "Xem chi tiết khoản thu"}
+      </button></footer>
+    </aside>
   );
 }
 
@@ -417,10 +427,12 @@ function HiddenNote({ count, onShow }: { count: number; onShow: () => void }) {
 
 // ------------------------------------------------------------------ UC-110 history
 
-function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: AuthFetch; isOwner: boolean; reloadKey: number; onOpen: (id: string) => void }) {
-  const [filter, setFilter] = useState<PaymentFilter>({ period: "", status: "", miniHouseId: "" });
+function HistoryTab({ authFetch, isOwner, pendingOnly, reloadKey, onOpen }: { authFetch: AuthFetch; isOwner: boolean; pendingOnly: boolean; reloadKey: number; onOpen: (payment: PaymentRecord) => void }) {
+  const [filter, setFilter] = useState<PaymentFilter>({ period: "", status: pendingOnly ? "Pending" : "", miniHouseId: "" });
   const [payments, setPayments] = useState<PaymentRecord[] | null>(null);
   const paymentPage = usePagination(payments ?? [], 20);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = paymentPage.items.find((item) => item.id === selectedId) ?? paymentPage.items[0];
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -439,12 +451,12 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="record-filter">
         <label className="text-xs font-bold text-slate-900">
           Kỳ
           <MonthPicker allowEmpty value={filter.period} onChange={(period) => setFilter({ ...filter, period })} />
         </label>
-        <label className="text-xs font-bold text-slate-900">
+        {!pendingOnly && <label className="text-xs font-bold text-slate-900">
           Trạng thái
           <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as PaymentStatus | "" })} className={`mt-1 ${inputClass}`}>
             <option value="">Tất cả</option>
@@ -452,7 +464,7 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
               <option key={s} value={s}>{PAYMENT_STATUS_LABELS[s]}</option>
             ))}
           </select>
-        </label>
+        </label>}
       </div>
 
       {error ? (
@@ -462,39 +474,41 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
       ) : payments.length === 0 ? (
         <p className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-900">{MSG01}</p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Thời điểm</th>
-                <th className="px-4 py-3">Kỳ / Phòng</th>
-                {isOwner && <th className="px-4 py-3">Cư dân</th>}
-                <th className="px-4 py-3 text-right">Số tiền</th>
-                <th className="px-4 py-3">Hình thức</th>
-                <th className="px-4 py-3">Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {paymentPage.items.map((p) => (
-                <tr key={p.id} onClick={() => onOpen(p.monthlyDueId)} className="cursor-pointer hover:bg-slate-50">
-                  <td className="px-4 py-3 text-slate-900">{formatDateTime(p.paidAt)}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{formatPeriod(p.periodMonth)} · {p.roomCode}</div>
-                    <div className="text-[11px] text-slate-400">{p.miniHouseName}</div>
-                  </td>
-                  {isOwner && <td className="px-4 py-3 text-slate-900">{p.residentName}</td>}
-                  <td className="px-4 py-3 text-right font-bold text-slate-900">{formatMoney(p.amount)}</td>
-                  <td className="px-4 py-3 text-slate-500">
-                    {METHOD_LABELS[p.method] ?? p.method}
-                    {p.referenceCode && <div className="font-mono text-[10px]">{p.referenceCode}</div>}
-                    <div className="text-[10px]">{p.reportedByResident ? "Cư dân báo" : "Chủ nhà ghi nhận"}</div>
-                  </td>
-                  <td className="px-4 py-3"><Badge className={PAYMENT_STATUS_STYLE[p.status]}>{PAYMENT_STATUS_LABELS[p.status]}</Badge></td>
+        <div className="record-split">
+          <section className="record-card">
+            <header className="record-card-heading"><h2>{pendingOnly ? "Giao dịch chờ xác nhận" : "Lịch sử giao dịch"}</h2>
+              <span>{payments.length} mục</span></header>
+            <table className="record-table">
+              <thead><tr><th>Giao dịch / phòng</th><th className="record-desktop">Ngày báo</th><th>Số tiền</th><th className="record-desktop">Trạng thái</th></tr></thead>
+              <tbody>{paymentPage.items.map((p) => (
+                <tr key={p.id} data-selected={selected?.id === p.id} onClick={() => { setSelectedId(p.id); focusPreviewOnPhone("payment-preview"); }}>
+                  <td><button type="button" aria-pressed={selected?.id === p.id}>{p.referenceCode || p.receiptNo || METHOD_LABELS[p.method]}</button>
+                    <small>{p.roomCode} · {isOwner ? p.residentName : formatPeriod(p.periodMonth)}</small></td>
+                  <td className="record-desktop">{formatDate(p.paidAt)}</td><td>{formatMoney(p.amount)}</td>
+                  <td className="record-desktop"><Badge className={PAYMENT_STATUS_STYLE[p.status]}>{PAYMENT_STATUS_LABELS[p.status]}</Badge></td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <Pagination state={paymentPage} unit="giao dịch" className="px-4" />
+              ))}</tbody>
+            </table>
+            <Pagination state={paymentPage} unit="giao dịch" className="record-pages" />
+          </section>
+          {selected && <aside className="record-card record-panel">
+            <h2 id="payment-preview" tabIndex={-1}>{selected.referenceCode || selected.receiptNo || "Chi tiết giao dịch"}</h2>
+            <p className="record-muted mt-1">{METHOD_LABELS[selected.method]} · Kỳ {formatPeriod(selected.periodMonth)}</p>
+            <DetailList rows={[["Cư dân", selected.residentName], ["Phòng", selected.roomCode + " · " + selected.miniHouseName],
+              ["Số tiền", formatMoney(selected.amount)]]} />
+            <ol className="record-events">
+              <li><time>{formatDateTime(selected.paidAt)}</time><strong>{selected.reportedByResident ? "Cư dân báo thanh toán" : "Chủ trọ ghi nhận"}</strong></li>
+              <li>{selected.confirmedAt && <time>{formatDateTime(selected.confirmedAt)}</time>}
+                <strong>{PAYMENT_STATUS_LABELS[selected.status]}</strong>
+                {selected.status === "Pending" && <p>{isOwner ? "Đối chiếu số tiền trước khi xác nhận." : "Chủ trọ sẽ đối chiếu khoản thanh toán của bạn."}</p>}
+                {selected.rejectReason && <p>{selected.rejectReason}</p>}
+                {selected.confirmedByName && <p>{selected.confirmedByName}</p>}
+              </li>
+            </ol>
+            <footer><button type="button" className="record-action record-primary" onClick={() => onOpen(selected)}>
+              {isOwner && selected.status === "Pending" ? "Đối chiếu giao dịch" : "Xem chi tiết giao dịch"}
+            </button></footer>
+          </aside>}
         </div>
       )}
     </div>
@@ -506,6 +520,7 @@ function HistoryTab({ authFetch, isOwner, reloadKey, onOpen }: { authFetch: Auth
 function DueDrawer({
   authFetch,
   dueId,
+  focusedPayment,
   isOwner,
   reloadKey,
   onClose,
@@ -514,6 +529,7 @@ function DueDrawer({
 }: {
   authFetch: AuthFetch;
   dueId: string;
+  focusedPayment: string | null;
   isOwner: boolean;
   reloadKey: number;
   onClose: () => void;
@@ -582,10 +598,13 @@ function DueDrawer({
   };
 
   const due = detail?.due;
+  useEffect(() => {
+    if (due?.id && focusedPayment) document.getElementById("ledger-transaction-" + focusedPayment)?.focus();
+  }, [due?.id, focusedPayment]);
   const open = due && due.status !== "Cancelled" && due.outstandingAmount > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label="Chi tiết khoản thanh toán">
       <div className="h-full w-full max-w-xl overflow-y-auto bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <h3 className="text-lg font-bold text-slate-900">{due ? `Kỳ ${formatPeriod(due.periodMonth)} · Phòng ${due.roomCode}` : "Chi tiết khoản phải trả"}</h3>
@@ -667,7 +686,8 @@ function DueDrawer({
               ) : (
                 <ul className="space-y-2">
                   {detail!.payments.map((p) => (
-                    <li key={p.id} className="rounded-lg border border-slate-200 p-3 text-xs">
+                    <li key={p.id} id={"ledger-transaction-" + p.id} tabIndex={-1}
+                      className={"rounded-lg border p-3 text-xs " + (p.id === focusedPayment ? "border-blue-300 bg-blue-50/50" : "border-slate-200")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-slate-900">{formatMoney(p.amount)}</span>
                         <Badge className={PAYMENT_STATUS_STYLE[p.status]}>{PAYMENT_STATUS_LABELS[p.status]}</Badge>
@@ -1556,16 +1576,6 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
 }
 
 // ------------------------------------------------------------------ small UI pieces
-
-function Kpi({ label, value, tone }: { label: string; value: string; tone?: "green" | "amber" | "red" }) {
-  const color = tone === "green" ? "text-emerald-700" : tone === "amber" ? "text-amber-700" : tone === "red" ? "text-rose-700" : "text-slate-900";
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className={`mt-1.5 text-xl font-bold ${color}`}>{value}</p>
-    </div>
-  );
-}
 
 function Choice({ checked, onSelect, title, hint, disabled = false }: { checked: boolean; onSelect: () => void; title: string; hint: string; disabled?: boolean }) {
   return (

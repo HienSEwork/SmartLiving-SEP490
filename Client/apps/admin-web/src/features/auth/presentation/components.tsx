@@ -1,72 +1,7 @@
-import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
-import { BrandMark, Wordmark } from "../../../shared/ui/PublicChrome";
+export { PublicFormLayout as AuthShell } from "../../../shared/ui/PublicFormLayout";
 import { OTP_LENGTH, OTP_RESEND_SECONDS, resendCountdown } from "../domain/auth";
-
-const HIGHLIGHTS = [
-  "Quản lý toà nhà, phòng và cư dân tập trung",
-  "Hoá đơn điện nước, thanh toán minh bạch",
-  "Yêu cầu bảo trì và theo dõi tiến độ 24/7",
-];
-
-/** Split screen used by every public auth screen: brand panel on large screens, form card on the right. */
-export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
-  return (
-    <main className="grid min-h-screen bg-slate-50 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <aside className="relative hidden overflow-hidden bg-[#0B1B3F] lg:block">
-        <img src="/assets/editorial-villa.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-900/90 via-[#0B1B3F]/80 to-blue-700/60" />
-        <div className="relative flex h-full flex-col justify-between p-10 xl:p-14">
-          <Link to="/" className="flex items-center gap-2.5 text-white">
-            <BrandMark className="h-11 w-11" />
-            <Wordmark tone="dark" className="text-xl" />
-          </Link>
-          <div>
-            <h2 className="max-w-md text-3xl font-extrabold leading-tight text-white xl:text-4xl">
-              Nền tảng quản lý nhà trọ thông minh
-            </h2>
-            <ul className="mt-6 space-y-3">
-              {HIGHLIGHTS.map((text) => (
-                <li key={text} className="flex items-center gap-3 text-sm text-blue-100">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-white">
-                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} aria-hidden="true">
-                      <path d="M5 12.5l4.5 4.5L19 7.5" />
-                    </svg>
-                  </span>
-                  {text}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="text-xs text-blue-200/80">Phần mềm quản lý nhà trọ cho chủ trọ</p>
-        </div>
-      </aside>
-
-      <div className="flex flex-col px-4 py-8 sm:px-8">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 lg:invisible">
-            <BrandMark className="h-9 w-9" />
-            <Wordmark className="text-base" />
-          </Link>
-          <Link to="/" className="text-sm font-medium text-slate-500 hover:text-blue-700">
-            ← Về trang chủ
-          </Link>
-        </div>
-        <div className="flex flex-1 items-center justify-center py-8">
-          <div className="w-full max-w-md">
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-              {subtitle && <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>}
-              <div className="mt-6">{children}</div>
-            </section>
-            {footer && <div className="mt-5 text-center text-sm text-slate-600">{footer}</div>}
-          </div>
-        </div>
-      </div>
-    </main>
-  );
-}
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
@@ -80,7 +15,8 @@ export function TextField({ label, error, hint, id, type, showPasswordToggle, ..
   const isPassword = type === "password";
   const shouldToggle = isPassword && (showPasswordToggle ?? true);
   const actualType = shouldToggle ? (show ? "text" : "password") : type;
-  const fieldId = id ?? input.name;
+  const generatedId = useId();
+  const fieldId = id ?? input.name ?? generatedId;
 
   return (
     <label htmlFor={fieldId} className="block">
@@ -91,7 +27,7 @@ export function TextField({ label, error, hint, id, type, showPasswordToggle, ..
           type={actualType}
           {...input}
           aria-invalid={!!error}
-          aria-describedby={error ? `${fieldId}-error` : undefined}
+          aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined}
           className={`block w-full rounded-xl border px-3.5 py-2.5 text-slate-900 outline-none transition focus:ring-2 ${
             shouldToggle ? "pr-10" : ""
           } ${
@@ -101,7 +37,7 @@ export function TextField({ label, error, hint, id, type, showPasswordToggle, ..
         {shouldToggle && (
           <button
             type="button"
-            tabIndex={-1}
+            aria-pressed={show}
             onClick={() => setShow((v) => !v)}
             aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
             className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 focus:outline-none"
@@ -124,7 +60,7 @@ export function TextField({ label, error, hint, id, type, showPasswordToggle, ..
           {error}
         </span>
       ) : (
-        hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>
+        hint && <span id={`${fieldId}-hint`} className="mt-1 block text-xs text-slate-500">{hint}</span>
       )}
     </label>
   );
@@ -155,21 +91,38 @@ export function Alert({ kind = "error", children }: { kind?: "error" | "success"
   );
 }
 
-/** Six-digit OTP input (digits only). */
+/** One native field keeps paste, mobile autofill and screen-reader announcements intact. */
 export function OtpField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
+  const id = useId();
+  const [cursor, setCursor] = useState(0);
+  const digits = (text: string) => text.replace(/\D/g, "").slice(0, OTP_LENGTH);
   return (
-    <TextField
-      label="Mã xác thực"
-      name="code"
-      inputMode="numeric"
-      autoComplete="one-time-code"
-      maxLength={OTP_LENGTH}
-      placeholder="••••••"
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
-      error={error}
-      hint={`Nhập mã ${OTP_LENGTH} chữ số đã gửi tới email. Mã có hiệu lực trong 5 phút.`}
-    />
+    <label className="sl-otp" htmlFor={id}>
+      <span className="sl-otp-label">Mã xác thực</span>
+      <span className="sl-otp-track">
+        <input id={id} name="code" type="text" inputMode="numeric" autoComplete="one-time-code"
+          maxLength={OTP_LENGTH} value={value} aria-invalid={Boolean(error)}
+          aria-describedby={id + "-help"}
+          onChange={(event) => onChange(digits(event.currentTarget.value))}
+          onSelect={(event) => setCursor(event.currentTarget.selectionStart ?? 0)}
+          onPaste={(event) => {
+            event.preventDefault();
+            const input = event.currentTarget;
+            const start = input.selectionStart ?? 0, end = input.selectionEnd ?? start;
+            const pasted = digits(event.clipboardData.getData("text"));
+            const result = digits(value.slice(0, start) + pasted + value.slice(end));
+            onChange(result);
+            requestAnimationFrame(() => input.setSelectionRange(Math.min(start + pasted.length, result.length), Math.min(start + pasted.length, result.length)));
+          }} />
+        <span className="sl-otp-boxes" aria-hidden="true">
+          {Array.from({ length: OTP_LENGTH }, (_, index) => <span key={index}
+            data-current={index === Math.min(cursor, OTP_LENGTH - 1) || undefined}>{value[index]}</span>)}
+        </span>
+      </span>
+      <span className={error ? "sl-otp-error" : "sl-otp-hint"} id={id + "-help"}>
+        {error || "Mã gồm 6 chữ số và có hiệu lực trong 5 phút."}
+      </span>
+    </label>
   );
 }
 
@@ -187,6 +140,8 @@ export function ResendButton({
   const [seconds, setSeconds] = useState(initialSeconds);
   const [busy, setBusy] = useState(false);
 
+  const [error, setError] = useState<string>();
+
   useEffect(() => {
     if (seconds <= 0) return;
     const timer = window.setTimeout(() => setSeconds((s) => s - 1), 1000);
@@ -194,14 +149,18 @@ export function ResendButton({
   }, [seconds]);
 
   return (
+    <>
     <button
       type="button"
       disabled={seconds > 0 || busy}
       className="text-sm font-medium text-blue-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
       onClick={async () => {
+        setError(undefined);
         setBusy(true);
         try {
           setSeconds(resendCountdown(await onResend()));
+        } catch (failure) {
+          setError(failure instanceof Error ? failure.message : "Chưa gửi được mã. Vui lòng thử lại.");
         } finally {
           setBusy(false);
         }
@@ -209,32 +168,30 @@ export function ResendButton({
     >
       {seconds > 0 ? `Gửi lại mã sau ${seconds}s` : "Gửi lại mã"}
     </button>
+    {error && <span role="alert" className="block text-sm text-red-700">{error}</span>}
+    </>
   );
 }
 
 /** Popup / dialog (screen-flow notation DLG-xx). */
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  // Rendered into <body>: a parent with backdrop-filter or transform (the sticky top bar) would otherwise become the
-  // containing block of this fixed overlay and clip the dialog to the bar.
+    const node = dialog.current;
+    if (!node) return;
+    node.showModal();
+    return () => node.close();
+  }, []);
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4" onMouseDown={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-        <div className="mt-4">{children}</div>
-      </div>
-    </div>,
-    document.body,
+    <dialog ref={dialog} className="sl-auth-modal" aria-label={title}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+      }}>
+      <h2>{title}</h2>
+      <div className="mt-4">{children}</div>
+    </dialog>, document.body
   );
 }

@@ -106,11 +106,11 @@ export function DiscoveryMap(props: Props) {
     }
   }, [props.services, props.selectedId]);
 
-  return <section className="relative isolate overflow-hidden rounded-2xl border border-[#E1E9E6] bg-[#EAF2ED]" aria-label="Bản đồ dịch vụ">
+  return <section className="relative isolate overflow-hidden rounded-2xl border border-slate-200 bg-slate-100" aria-label="Bản đồ dịch vụ">
     <div ref={element} className="h-[430px] w-full lg:h-[640px]" aria-label="Bản đồ đường phố, bấm để chọn vị trí tìm kiếm" />
     <div className="pointer-events-none absolute inset-x-12 top-4 z-[500] flex justify-center">
-      {searchHere ? <button type="button" className="pointer-events-auto rounded-full border border-[#D5E5DD] bg-white px-5 py-3 text-sm font-bold text-[#146C5C] shadow-lg" onClick={() => { props.onPick(searchHere); setSearchHere(null); }}>Tìm quanh khu vực này</button>
-        : <p className="rounded-full bg-white/95 px-4 py-2 text-center text-xs text-[#123B35] shadow">{props.center ? "Bấm bản đồ để đổi vị trí · Kéo để khám phá" : "Chọn một điểm trên bản đồ để bắt đầu"}</p>}
+      {searchHere ? <button type="button" className="pointer-events-auto rounded-full border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-brand-700 shadow-lg" onClick={() => { props.onPick(searchHere); setSearchHere(null); }}>Tìm quanh khu vực này</button>
+        : <p className="rounded-full bg-white/95 px-4 py-2 text-center text-xs text-slate-900 shadow">{props.center ? "Bấm bản đồ để đổi vị trí · Kéo để khám phá" : "Chọn một điểm trên bản đồ để bắt đầu"}</p>}
     </div>
     {tileError && <div role="status" className="absolute inset-x-3 bottom-10 z-[500] rounded-xl border border-amber-200 bg-white p-3 text-sm text-amber-900">
       Chưa tải được một phần bản đồ. Danh sách dịch vụ vẫn sử dụng được.

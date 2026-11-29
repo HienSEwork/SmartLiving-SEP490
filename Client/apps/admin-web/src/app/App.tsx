@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import {
   AuthProvider,
@@ -74,6 +74,27 @@ function ProviderHome() {
   return user?.role === "PROVIDER" ? <Navigate to="/provider-profile" replace /> : <LandingPage />;
 }
 
+function navigateTabList(event: KeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!(event.target instanceof HTMLButtonElement) || event.target.getAttribute("role") !== "tab") return;
+  const list = event.target.closest('[role="tablist"]');
+  if (!list) return;
+  const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('button[role="tab"]:not(:disabled)'));
+  const index = tabs.indexOf(event.target);
+  if (index < 0) return;
+  let next: number;
+  switch (event.key) {
+    case "ArrowRight": next = (index + 1) % tabs.length; break;
+    case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+    case "Home": next = 0; break;
+    case "End": next = tabs.length - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  tabs[next].focus();
+  tabs[next].click();
+}
+
 function PortalLayout() {
   const { user } = useAuth();
   // Only the screens of the user's role get a route, so a hidden item cannot be opened by typing its URL.
@@ -81,11 +102,11 @@ function PortalLayout() {
   const manages = !!user && MANAGEMENT_ROLES.includes(user.role);
   const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <div className="workspace min-h-screen text-slate-900 antialiased">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
-      <div className="lg:pl-[260px]">
+      <div className="sl-portal-body">
         <Topbar onOpenMenu={() => setMenuOpen(true)} />
-        <main className="mx-auto max-w-[1440px] p-4 pb-12 sm:p-6">
+        <main className="workspace-content mx-auto max-w-[1440px]" onKeyDown={navigateTabList}>
           {manages ? <ManagementRoutes groups={groups} role={user?.role} /> : <SelfServiceRoutes role={user?.role} />}
         </main>
       </div>
@@ -165,8 +186,9 @@ function ManagementRoutes({ groups, role }: { groups: ReturnType<typeof navForRo
 function NotFound() {
   const { user } = useAuth();
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-8">
-      <h2 className="text-2xl font-semibold text-slate-900">Không tìm thấy trang</h2>
+    <section className="workspace-missing">
+      <span className="text-sm font-semibold tracking-wider text-brand-700">404</span>
+      <h1>Không tìm thấy trang</h1>
       <p className="mt-2 text-slate-500">Trang không tồn tại hoặc vai trò của bạn không được truy cập.</p>
       <Link to={homeForRole(user?.role)} className="mt-4 inline-block font-semibold text-blue-700 hover:underline">
         Về trang chính

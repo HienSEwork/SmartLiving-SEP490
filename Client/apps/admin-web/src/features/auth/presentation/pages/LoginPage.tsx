@@ -91,13 +91,14 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Đăng nhập"
-      subtitle="Cổng quản lý dành cho chủ trọ và quản trị viên"
+      eyebrow="Đăng nhập"
+      title="Chào bạn trở lại."
+      subtitle="Đăng nhập để tiếp tục đến không gian SmartLiving của bạn."
       footer={
         <>
-          Chưa có tài khoản chủ trọ?{" "}
+          <Link to="/forgot-password">Quên mật khẩu?</Link>
           <Link to="/register" className="font-medium text-blue-700 hover:underline">
-            Đăng ký ngay
+            Tạo tài khoản chủ trọ
           </Link>
         </>
       }
@@ -109,6 +110,7 @@ export function LoginPage() {
           label="Email"
           name="email"
           type="email"
+          placeholder="ban@example.com"
           autoComplete="email"
           autoFocus={!state.email}
           value={email}
@@ -133,11 +135,6 @@ export function LoginPage() {
           }}
           error={errors.password}
         />
-        <div className="flex items-center justify-between text-sm">
-          <Link to="/forgot-password" className="ml-auto font-medium text-blue-700 hover:underline">
-            Quên mật khẩu?
-          </Link>
-        </div>
         <SubmitButton busy={busy}>Đăng nhập</SubmitButton>
       </form>
       {SHOW_DEMO_ACCOUNTS && (

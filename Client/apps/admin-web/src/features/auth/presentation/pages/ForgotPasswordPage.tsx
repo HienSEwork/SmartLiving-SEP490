@@ -49,8 +49,9 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Quên mật khẩu"
-      subtitle="Nhập email đã đăng ký. Chúng tôi sẽ gửi mã để đặt lại mật khẩu."
+      eyebrow="Quên mật khẩu"
+      title="Tìm lại tài khoản."
+      subtitle="Nhập email đã đăng ký để nhận mã đặt lại mật khẩu."
       footer={
         <Link to="/login" className="font-medium text-blue-700 hover:underline">
           Quay lại đăng nhập
@@ -60,7 +61,8 @@ export function ForgotPasswordPage() {
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {formError && <Alert>{formError}</Alert>}
         <TextField
-          label="Email"
+          label="Email đã đăng ký"
+          placeholder="ban@example.com"
           name="email"
           type="email"
           autoComplete="email"
@@ -73,7 +75,7 @@ export function ForgotPasswordPage() {
           }}
           error={emailError}
         />
-        <SubmitButton busy={busy}>Gửi mã</SubmitButton>
+        <SubmitButton busy={busy}>Gửi mã xác thực</SubmitButton>
       </form>
 
       {sent && (

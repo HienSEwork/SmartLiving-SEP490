@@ -59,8 +59,10 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Đăng ký tài khoản chủ trọ"
-      subtitle="Tạo tài khoản chủ trọ. Chúng tôi sẽ gửi mã xác thực tới email của bạn."
+      eyebrow="Tạo tài khoản chủ trọ"
+      title="Mở nhà, đón người mới."
+      picture="courtyard"
+      subtitle="Tạo tài khoản chủ trọ. Mã xác thực sẽ được gửi qua email."
       footer={
         <>
           Đã có tài khoản?{" "}
@@ -83,7 +85,7 @@ export function RegisterPage() {
           hint="Ít nhất 8 ký tự, gồm cả chữ và số." />
         <TextField label="Xác nhận mật khẩu" name="confirmPassword" type="password" autoComplete="new-password"
           value={form.confirmPassword} onChange={set("confirmPassword")} error={errors.confirmPassword} />
-        <SubmitButton busy={busy}>Đăng ký</SubmitButton>
+        <SubmitButton busy={busy}>Tạo tài khoản</SubmitButton>
       </form>
     </AuthShell>
   );

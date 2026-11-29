@@ -1,3 +1,4 @@
+import { DetailList, WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../../../auth";
 import { createBusinessProfileApi } from "../../data/businessProfileApi";
@@ -27,6 +28,8 @@ export function ProviderInvitationsPage() {
   const [items, setItems] = useState<ProviderInvitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -48,7 +51,7 @@ export function ProviderInvitationsPage() {
     setBusy(true); setError(""); setCreated(null);
     try {
       const invitation = await api.createInvitation(note.trim() || null);
-      setCreated(invitation); setNote(""); setReload(value => value + 1);
+      setCreated(invitation); setSelectedId(invitation.id); setCreating(false); setNote(""); setReload(value => value + 1);
     } catch (e) { setError(e instanceof Error ? e.message : "Không tạo được mã mời."); }
     finally { setBusy(false); }
   }
@@ -59,50 +62,58 @@ export function ProviderInvitationsPage() {
   }
 
   const page = usePagination(items, 10);
+  const selected = page.items.find(item => item.id === selectedId) ?? page.items[0];
   const recent = items.filter(i => Date.now() - new Date(i.createdAt).getTime() < 30 * 24 * 3600 * 1000).length;
 
   return <div className="space-y-6">
-    <header>
-      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Mã mời trạm dịch vụ</h1>
-      <p className="mt-1 text-sm text-slate-500">Trạm dịch vụ mới (giặt ủi, sửa chữa, tạp hoá…) cần một mã mời để tạo hồ sơ. Chỉ gửi mã cho cơ sở bạn biết rõ: bạn là người giới thiệu và chịu trách nhiệm cho trạm đó.</p>
-    </header>
-    <section className={card}>
+    <WorkspaceHeading title="Mã mời trạm dịch vụ" description="Tạo và theo dõi mã mời cho các cơ sở cung cấp dịch vụ quanh nhà trọ." actions={
+      <button type="button" className={primary} aria-expanded={creating} aria-controls="invitation-create" onClick={() => setCreating(value => !value)}>{creating ? "Đóng biểu mẫu" : "Tạo mã mời"}</button>
+    } />
+    {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+    {creating && <section className={card} id="invitation-create">
       <h2 className="text-base font-semibold text-slate-900">Tạo mã mới</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
-        <li>Mỗi mã chỉ dùng được một lần và hết hạn sau 14 ngày.</li>
+        <li>Chỉ gửi mã cho cơ sở bạn biết rõ. Mỗi mã chỉ dùng một lần và hết hạn sau 14 ngày.</li>
         {!isAdmin && <li>Mỗi chủ trọ được tạo tối đa 5 mã trong 30 ngày (bạn đã tạo {recent} mã).</li>}
         {!isAdmin && <li>Nếu một trạm bạn giới thiệu bị đình chỉ, bạn sẽ tạm thời không tạo được mã mới trong 90 ngày.</li>}
       </ul>
       <form onSubmit={create} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="flex-1 text-sm font-medium text-slate-700" htmlFor="invitation-note">Ghi chú (không bắt buộc)
           <input id="invitation-note" maxLength={150} value={note} disabled={busy} onChange={event => setNote(event.target.value)}
-            placeholder="Ví dụ: Tiệm giặt Hồng Phát, đầu hẻm 51" className={inputClass} />
+            autoFocus placeholder="Ví dụ: Tiệm giặt Hồng Phát, đầu hẻm 51" className={inputClass} />
         </label>
-        <button type="submit" disabled={busy} className={primary}>{busy ? "Đang tạo…" : "Tạo mã mời"}</button>
+        <button type="submit" disabled={busy} className={primary}>{busy ? "Đang tạo…" : "Tạo mã"}</button>
       </form>
-      {error && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+    </section>}
       {created && <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
         <div><p className="text-sm text-emerald-800">Mã mời mới, hết hạn {date(created.expiresAt)}:</p>
           <p className="mt-1 font-mono text-2xl font-bold tracking-[0.3em] text-emerald-900">{created.code}</p></div>
         <button type="button" onClick={() => void copy(created.code)} className={secondary}>{copied === created.code ? "Đã sao chép" : "Sao chép mã"}</button>
       </div>}
-    </section>
-    <section className={card}>
-      <div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-900">Mã đã tạo</h2>
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+    <section className={`${card} min-w-0`}>
+      <div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-900">Mã đã cấp</h2>
         <button type="button" disabled={loading} onClick={() => setReload(value => value + 1)} className="text-sm font-semibold text-blue-700 hover:underline disabled:opacity-50">Làm mới</button></div>
       {loading ? <div className="mt-4 space-y-2">{[1, 2, 3].map(i => <div key={i} className="h-12 animate-pulse rounded-xl bg-slate-100" />)}</div>
         : items.length === 0 ? <p className="mt-4 text-sm text-slate-500">Bạn chưa tạo mã mời nào.</p>
-        : <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2 pr-3">Mã</th><th className="py-2 pr-3">Ghi chú</th><th className="py-2 pr-3">Trạng thái</th><th className="py-2 pr-3">Hết hạn</th><th className="py-2">Trạm đã dùng</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">{page.items.map(item => <tr key={item.id}>
-            <td className="py-3 pr-3"><span className="font-mono font-semibold tracking-widest text-slate-900">{item.code}</span>
-              {item.status === "Pending" && <button type="button" onClick={() => void copy(item.code)} className={`${secondary} ml-2`}>{copied === item.code ? "Đã chép" : "Chép"}</button>}</td>
-            <td className="py-3 pr-3 text-slate-600">{item.note ?? "—"}</td>
-            <td className="py-3 pr-3"><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS[item.status][1]}`}>{STATUS[item.status][0]}</span></td>
-            <td className="py-3 pr-3 text-slate-600">{date(item.expiresAt)}</td>
-            <td className="py-3 text-slate-900">{item.usedByBusinessName ? `${item.usedByBusinessName}${item.usedAt ? ` (${date(item.usedAt)})` : ""}` : "—"}</td>
-          </tr>)}</tbody>
-        </table><Pagination state={page} unit="mã mời" /></div>}
+        : <><div className="mt-4 divide-y divide-slate-200 border-y border-slate-200">
+          {page.items.map(item => <button type="button" key={item.id} aria-controls="invitation-detail" onClick={() => {
+            setSelectedId(item.id);
+            if (window.matchMedia("(max-width: 1279px)").matches) document.getElementById("invitation-detail")?.focus();
+          }} aria-pressed={item.id === selected?.id}
+            className={`grid w-full gap-1.5 px-3 py-3 text-left sm:grid-cols-[1fr_1fr_auto] sm:items-center ${selected?.id === item.id ? "bg-blue-50" : "hover:bg-slate-50"}`}>
+            <span><strong className="block font-mono text-sm tracking-wider">{item.code}</strong><span className="text-xs text-slate-500">{item.note || item.usedByBusinessName || "Không có ghi chú"}</span></span>
+            <span className="text-xs text-slate-600">Hết hạn {date(item.expiresAt)}</span>
+            <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS[item.status][1]}`}>{STATUS[item.status][0]}</span>
+          </button>)}
+        </div><Pagination state={page} unit="mã mời" /></>}
     </section>
+    {selected && <section id="invitation-detail" tabIndex={-1} className={`${card} min-w-0`} aria-label="Chi tiết mã mời">
+      <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">Mã mời trạm dịch vụ</p>
+      <h2 className="mt-2 break-all font-mono text-2xl font-bold tracking-wider">{selected.code}</h2>
+      <DetailList rows={[["Tình trạng", STATUS[selected.status][0]], ["Ghi chú", selected.note || "Chưa ghi chú"], ["Ngày cấp", date(selected.createdAt)], ["Hiệu lực đến", date(selected.expiresAt)], ["Trạm đã dùng", selected.usedByBusinessName || "Chưa có"], ...(selected.usedAt ? [["Ngày sử dụng", date(selected.usedAt)] as const] : [])]} />
+      {selected.status === "Pending" && <button type="button" onClick={() => void copy(selected.code)} className={primary}>{copied === selected.code ? "Đã sao chép" : "Sao chép mã"}</button>}
+    </section>}
+    </div>
   </div>;
 }

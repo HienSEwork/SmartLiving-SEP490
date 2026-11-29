@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -40,6 +41,7 @@ export function IdentityReviewsPage() {
   // `?doc=<id>` (from the notification) highlights that card.
   const [searchParams] = useSearchParams();
   const highlighted = searchParams.get("doc");
+  const [selectedId, setSelectedId] = useState<string | null>(highlighted);
 
   const showToast = useCallback((next: Toast) => {
     setToast(next);
@@ -78,6 +80,7 @@ export function IdentityReviewsPage() {
 
   const pending = (reviews ?? []).filter((r) => r.status === "Uploaded");
   const visible = showAll ? reviews ?? [] : pending;
+  const selected = visible.find(review => review.id === selectedId) ?? visible[0];
 
   return (
     <div className="space-y-6">
@@ -90,12 +93,7 @@ export function IdentityReviewsPage() {
         </div>
       )}
 
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Xác minh CCCD</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Khi cư dân tải căn cước công dân từ lần thứ 2 trở đi, bạn kiểm tra ảnh mới so với CCCD đang dùng rồi xác minh hoặc từ chối.
-        </p>
-      </header>
+      <WorkspaceHeading title="Xác minh CCCD" description="Đối chiếu giấy tờ cư dân vừa gửi với giấy tờ đang dùng trước khi xác minh." />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-semibold text-slate-900">
@@ -117,61 +115,68 @@ export function IdentityReviewsPage() {
       ) : visible.length === 0 ? (
         <p className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-900">Không tìm thấy dữ liệu phù hợp.</p>
       ) : (
-        <ul className="space-y-3">
-          {visible.map((r) => (
-            <li
-              key={r.id}
-              className={`rounded-2xl border bg-white p-4 ${r.id === highlighted ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-200"}`}
-            >
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <h2 className="border-b border-slate-200 px-4 py-3 text-lg font-semibold">Hồ sơ cư dân</h2>
+            <ul className="divide-y divide-slate-100">{visible.map(review => <li key={review.id}>
+              <button type="button" aria-pressed={selected?.id === review.id} onClick={() => {
+                setSelectedId(review.id);
+                if (window.matchMedia("(max-width: 1023px)").matches) requestAnimationFrame(() => document.getElementById("identity-review-detail")?.focus());
+              }} className={`flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left ${selected?.id === review.id ? "bg-sky-50" : "hover:bg-slate-50"}`}>
+                <span><strong className="block text-sm">{review.residentName}</strong><small className="text-slate-600">{formatDateTime(review.uploadedAt)}</small></span>
+                <span className={`rounded-full px-2 py-1 text-xs font-semibold ${STATUS[review.status].style}`}>{STATUS[review.status].label}</span>
+              </button>
+            </li>)}</ul>
+          </section>
+          {selected && <section id="identity-review-detail" tabIndex={-1} aria-label="Đối chiếu giấy tờ" className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-bold text-slate-900">{r.residentName}</p>
+                  <p className="text-sm font-bold text-slate-900">{selected.residentName}</p>
                   <p className="text-[11px] text-slate-400">
-                    {r.residentPhone ?? "Chưa có số điện thoại"} · Tải lên lúc {formatDateTime(r.uploadedAt)}
+                    {selected.residentPhone ?? "Chưa có số điện thoại"} · Tải lên lúc {formatDateTime(selected.uploadedAt)}
                   </p>
                 </div>
-                <span className={`rounded-lg px-2 py-1 text-[10px] font-bold ${STATUS[r.status].style}`}>{STATUS[r.status].label}</span>
+                <span className={`rounded-lg px-2 py-1 text-[10px] font-bold ${STATUS[selected.status].style}`}>{STATUS[selected.status].label}</span>
               </div>
 
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <button type="button" onClick={() => void open(r.id)} className="rounded-lg border border-blue-600 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">
+                <button type="button" onClick={() => void open(selected.id)} className="rounded-lg border border-blue-600 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">
                   Xem CCCD mới
                 </button>
-                {r.previousDocumentId ? (
-                  <button type="button" onClick={() => void open(r.previousDocumentId!)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">
-                    Xem CCCD đang dùng ({formatDateTime(r.previousUploadedAt)})
+                {selected.previousDocumentId ? (
+                  <button type="button" onClick={() => void open(selected.previousDocumentId!)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">
+                    Xem CCCD đang dùng ({formatDateTime(selected.previousUploadedAt)})
                   </button>
                 ) : (
                   <span className="rounded-lg bg-slate-50 px-3 py-2 text-center text-[11px] text-slate-400">Không còn CCCD cũ để so sánh</span>
                 )}
               </div>
 
-              {r.status === "Rejected" && r.rejectReason && <p className="mt-2 text-xs text-red-700">Lý do từ chối: {r.rejectReason}</p>}
-              {r.status !== "Uploaded" && <p className="mt-2 text-[11px] text-slate-400">Đã xử lý lúc {formatDateTime(r.reviewedAt)}</p>}
+              {selected.status === "Rejected" && selected.rejectReason && <p className="mt-2 text-xs text-red-700">Lý do từ chối: {selected.rejectReason}</p>}
+              {selected.status !== "Uploaded" && <p className="mt-2 text-[11px] text-slate-400">Đã xử lý lúc {formatDateTime(selected.reviewedAt)}</p>}
 
-              {r.status === "Uploaded" && (
+              {selected.status === "Uploaded" && (
                 <div className="mt-3 flex justify-end gap-2">
                   <button
                     type="button"
-                    disabled={busy === r.id}
-                    onClick={() => setRejecting(r)}
+                    disabled={busy === selected.id}
+                    onClick={() => setRejecting(selected)}
                     className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
                   >
                     Từ chối
                   </button>
                   <button
                     type="button"
-                    disabled={busy === r.id}
-                    onClick={() => void decide(r, () => profileApi.verifyIdentityDocument(authFetch, r.id), `Đã xác minh CCCD của ${r.residentName}.`)}
+                    disabled={busy === selected.id}
+                    onClick={() => void decide(selected, () => profileApi.verifyIdentityDocument(authFetch, selected.id), `Đã xác minh CCCD của ${selected.residentName}.`)}
                     className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
                   >
                     Xác minh
                   </button>
                 </div>
               )}
-            </li>
-          ))}
-        </ul>
+          </section>}
+        </div>
       )}
 
       {rejecting && (
