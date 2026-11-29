@@ -367,6 +367,41 @@ public sealed class ContractApiTests(OccupancyApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task ARoomWithPeopleIsContractedToOneOfThem()
+    {
+        var token = await Login();
+        var room = await Room();
+        var living = await Resident();
+        var outsider = await Resident();
+        // Drafted while the room was still empty: allowed, anyone may be about to move in.
+        var early = await NewContract(token, room, outsider);
+        await Db(async db =>
+        {
+            db.Set<Occupancy>().Add(new Occupancy(Guid.NewGuid(), room, living, new DateOnly(2026, 10, 1), true, null, null,
+                OccupancyStatus.Assigned, DateTime.UtcNow));
+            return await db.SaveChangesAsync();
+        });
+
+        using var forOutsider = await Create(token, room, outsider);
+        Assert.Equal(HttpStatusCode.Conflict, forOutsider.StatusCode);
+        Assert.Equal("HOLDER_NOT_IN_ROOM", await Code(forOutsider));
+        using var activateEarly = await Activate(token, early);
+        Assert.Equal("HOLDER_NOT_IN_ROOM", await Code(activateEarly));
+
+        var theirs = await NewContract(token, room, living, activate: true);
+        // The holder leaves for good: the contract can be ended but not renewed in their name.
+        await Db(async db =>
+        {
+            var resident = await db.Set<Resident>().FindAsync(living);
+            resident!.Deactivate(DateTime.UtcNow);
+            return await db.SaveChangesAsync();
+        });
+        using var renewed = await Renew(token, theirs);
+        Assert.Equal(HttpStatusCode.Conflict, renewed.StatusCode);
+        Assert.Equal("RESIDENT_INACTIVE", await Code(renewed));
+    }
+
+    [Fact]
     public async Task AnonymousRequestRequiresLogin() =>
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.Get("/api/v1/contracts")).StatusCode);
 }

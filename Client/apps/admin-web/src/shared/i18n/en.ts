@@ -2797,4 +2797,10 @@ export const EN: Readonly<Record<string, string>> = {
   "Tìm kiếm": "Search",
   "Chờ đánh giá": "To assess",
   "Đã sửa xong, chờ đánh giá chi phí": "Repaired, waiting for the cost assessment",
+  "đang ở phòng {0}": "lives in room {0}",
+  "Phòng đang có người ở: chỉ chọn được người ở phòng này.": "People live in this room: only they can hold the contract.",
+  "Phòng chưa có người ở: chọn người sẽ chuyển vào.": "Nobody lives in this room: choose the person who will move in.",
+  "Phòng còn {0} người đang ở: {1}. Chấm dứt xong họ không còn hợp đồng, hãy lập hợp đồng mới cho một người trong số họ.": "{0} more living in the room: {1}. After ending this contract they have none, so create a new one for one of them.",
+  "{0} đang đứng tên hợp đồng {1} còn hiệu lực. Làm xong bước này, hãy chấm dứt hợp đồng đó ở trang Hợp đồng thuê.": "{0} holds the active contract {1}. After this step, end that contract on the Rental contracts page.",
+  "Phòng còn {0} người ở lại: lập hợp đồng mới cho một người trong số họ, nếu không họ ở mà không có hợp đồng.": "{0} staying in the room: create a new contract for one of them, or they live there without a contract.",
 };
