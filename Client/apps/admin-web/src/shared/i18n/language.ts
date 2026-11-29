@@ -6,13 +6,16 @@
 
 import { EN } from "./en";
 
-export type Language = "vi" | "en";
+/** Languages the web offers. Adding one means a dictionary like en.ts, an entry here and one in LanguageSwitcher. */
+export const LANGUAGES = ["vi", "en"] as const;
+export type Language = (typeof LANGUAGES)[number];
 
 const STORAGE_KEY = "smartliving.language";
 
 function readLanguage(): Language {
   try {
-    return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "vi";
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return (LANGUAGES as readonly string[]).includes(saved ?? "") ? (saved as Language) : "vi";
   } catch {
     return "vi";
   }

@@ -2813,5 +2813,10 @@ export const EN: Readonly<Record<string, string>> = {
   "Đăng nhập bằng tài khoản trạm và gửi thông tin cơ sở để quản trị viên xét duyệt.": "Sign in with the station account and send your business details for review.",
   "Đăng ký trạm dịch vụ": "Register a service station",
   "Đăng ký tài khoản với vai trò Trạm dịch vụ. Chuẩn bị tên cơ sở, số điện thoại, địa chỉ và vị trí để hoàn thiện hồ sơ sau khi đăng nhập; quản trị viên duyệt hồ sơ trước khi cư dân thấy.": "Sign up as a Service station. Have your business name, phone, address and location ready to complete the profile after signing in; an administrator reviews it before residents see it.",
-
+  "đang ở phòng {0}": "lives in room {0}",
+  "Phòng đang có người ở: chỉ chọn được người ở phòng này.": "People live in this room: only they can hold the contract.",
+  "Phòng chưa có người ở: chọn người sẽ chuyển vào.": "Nobody lives in this room: choose the person who will move in.",
+  "Phòng còn {0} người đang ở: {1}. Chấm dứt xong họ không còn hợp đồng, hãy lập hợp đồng mới cho một người trong số họ.": "{0} more living in the room: {1}. After ending this contract they have none, so create a new one for one of them.",
+  "{0} đang đứng tên hợp đồng {1} còn hiệu lực. Làm xong bước này, hãy chấm dứt hợp đồng đó ở trang Hợp đồng thuê.": "{0} holds the active contract {1}. After this step, end that contract on the Rental contracts page.",
+  "Phòng còn {0} người ở lại: lập hợp đồng mới cho một người trong số họ, nếu không họ ở mà không có hợp đồng.": "{0} staying in the room: create a new contract for one of them, or they live there without a contract.",
 };

@@ -14,7 +14,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <App />
-      {/* Vietnamese / English flags; move <LanguageSwitcher /> into the top bar and public header when they are redesigned. */}
+      {/* Language dropdown; on desktop the portal shows it in the top bar instead. */}
       <FloatingLanguageSwitcher />
     </BrowserRouter>
   </StrictMode>,
