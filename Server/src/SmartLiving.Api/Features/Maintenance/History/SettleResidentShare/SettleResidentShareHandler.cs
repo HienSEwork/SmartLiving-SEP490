@@ -45,7 +45,7 @@ public sealed class SettleResidentShareHandler(
 
         var entity = await workflow.GetRequestAsync(id, cancellationToken);
         assessment.SettleShare(collected, note, actor.UserId, workflow.Now);
-        var amount = string.Create(CultureInfo.InvariantCulture, $"{assessment.ResidentShare:#,0} đ");
+        var amount = string.Create(MaintenanceRules.Vietnamese, $"{assessment.ResidentShare:#,0} đ");
         var summary = collected ? $"Đã thu {amount} cư dân chịu" : $"Miễn {amount} cư dân chịu";
         await workflow.AddEventAsync(entity, null,
             collected ? MaintenanceEventAction.ShareCollected : MaintenanceEventAction.ShareWaived, entity.Status,

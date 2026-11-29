@@ -34,6 +34,7 @@ import {
   useMaintenanceApi,
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { DateInput } from "../../../../shared/ui/DateInput";
 
 type Mode = "all" | "room";
 
@@ -154,10 +155,10 @@ export function MaintenanceHistoryPage() {
               </select>
             </label>
             <label className="text-[11px] font-bold text-slate-500">Tạo từ ngày
-              <input type="date" className={inputClass} value={filter.from ?? ""} onChange={(e) => set({ from: e.target.value || undefined })} />
+              <DateInput className={inputClass} textSize="text-xs" value={filter.from ?? ""} onChange={(v) => set({ from: v || undefined })} />
             </label>
             <label className="text-[11px] font-bold text-slate-500">Đến ngày
-              <input type="date" className={inputClass} value={filter.to ?? ""} onChange={(e) => set({ to: e.target.value || undefined })} />
+              <DateInput className={inputClass} textSize="text-xs" value={filter.to ?? ""} onChange={(v) => set({ to: v || undefined })} />
             </label>
           </div>
         ) : (
@@ -214,13 +215,13 @@ export function MaintenanceHistoryPage() {
               <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((i) => (
                   <tr key={i.id} className="cursor-pointer transition-colors hover:bg-slate-50/60" onClick={() => setDetailId(i.id)}>
-                    <td className="px-4 py-3 font-mono font-bold text-slate-900">{i.requestNo}</td>
+                    <td className="px-4 py-3 whitespace-nowrap font-mono font-bold text-slate-900">{i.requestNo}</td>
                     <td className="px-4 py-3">
                       <div className="font-semibold text-brand-700">Phòng {i.roomCode}</div>
                       <div className="text-[10px] text-slate-500">{i.miniHouseName}</div>
                     </td>
                     <td className="max-w-xs px-4 py-3">
-                      <div className="font-bold text-slate-900">{i.title}</div>
+                      <div className="line-clamp-2 font-bold text-slate-900" title={i.title}>{i.title}</div>
                       <div className="line-clamp-2 text-[11px] text-slate-500">{categoryLabel(i.category)} — {i.description}</div>
                     </td>
                     <td className="px-4 py-3">{i.technicianName ?? <span className="italic text-slate-400">—</span>}</td>

@@ -1,3 +1,4 @@
+using SmartLiving.Domain.Entities;
 using SmartLiving.Api.Common;
 using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Exceptions;
@@ -15,6 +16,16 @@ internal static class MaintenanceRules
     public static string Msg02(string label) => $"The {label} field is required.";
     public const string Msg03 = "Invalid input. Please check again.";
     public const string Msg04 = "This record already exists.";
+
+    /// <summary>Amounts in event notes and notices are written the Vietnamese way: 150.000 đ.</summary>
+    public static readonly System.Globalization.CultureInfo Vietnamese = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
+    public static string CostPartyText(string costParty) => costParty switch
+    {
+        CostParty.Owner => "Chủ nhà chịu",
+        CostParty.Resident => "Cư dân chịu",
+        _ => "Chia sẻ chi phí",
+    };
 
     public const int MaxImages = 5;
     public const long MaxImageBytes = 5 * 1024 * 1024;

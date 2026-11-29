@@ -696,7 +696,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             .Where(n => n.GetProperty("referenceId").ValueKind == JsonValueKind.String && Id(n, "referenceId") == id)
             .ToList();
         var cost = Assert.Single(notices, n => Str(n, "title") == "Chi phí sửa chữa bạn chịu");
-        Assert.Contains("300,000 đ", Str(cost, "content"));
+        Assert.Contains("300.000 đ", Str(cost, "content"));
         Assert.DoesNotContain("kỳ thanh toán", Str(cost, "content"));
     }
 

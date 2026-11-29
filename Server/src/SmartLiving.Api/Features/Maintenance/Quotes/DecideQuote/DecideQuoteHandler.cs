@@ -51,7 +51,7 @@ public sealed class DecideQuoteHandler(
         var technician = await technicianRepository.GetByIdAsync(assignment.TechnicianId, cancellationToken);
 
         quote.Decide(approved, note, actor.UserId, workflow.Now);
-        var total = string.Create(CultureInfo.InvariantCulture, $"{quote.TotalCost:#,0} đ");
+        var total = string.Create(MaintenanceRules.Vietnamese, $"{quote.TotalCost:#,0} đ");
         await workflow.AddEventAsync(entity, assignment.Id,
             approved ? MaintenanceEventAction.QuoteApproved : MaintenanceEventAction.QuoteRejected, entity.Status,
             note is null ? $"Báo giá {total}" : $"Báo giá {total}. {note}", actor.UserId, cancellationToken);

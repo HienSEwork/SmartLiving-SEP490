@@ -82,6 +82,8 @@ export interface AuditLogFilters {
   from?: string;
   /** yyyy-mm-dd, inclusive */
   to?: string;
+  /** leave out TOKEN_REFRESH rows unless that action is chosen */
+  hideSessionRefresh?: boolean;
   page: number;
   pageSize: number;
 }

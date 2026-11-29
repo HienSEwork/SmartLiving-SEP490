@@ -173,7 +173,7 @@ export function MaintenanceManagementPage() {
         <KpiCard label="Chờ phân công" value={counts.pending} hint="Yêu cầu chưa có kỹ thuật viên" tone="blue" icon={ICONS.inbox} />
         <KpiCard label="Chờ duyệt báo giá" value={quoteQueue?.length ?? 0} hint="Thợ chờ bạn duyệt giá để sửa" tone="rose" icon={ICONS.money} />
         <KpiCard label="Đang xử lý" value={counts.active} hint="Đã giao, đã nhận hoặc đang sửa" tone="amber" icon={ICONS.clock} />
-        <KpiCard label="Chờ đánh giá chi phí" value={counts.completed} hint="Đã sửa xong, chưa đóng hồ sơ" tone="purple" icon={ICONS.money} />
+        <KpiCard label="Chờ đánh giá" value={counts.completed} hint="Đã sửa xong, chờ đánh giá chi phí" tone="purple" icon={ICONS.money} />
         <KpiCard label="Đã đóng" value={counts.closed} hint="Đã đánh giá chi phí" tone="emerald" icon={ICONS.check} />
       </div>
 
@@ -231,20 +231,19 @@ export function MaintenanceManagementPage() {
         ) : tab === "charges" ? (
           <p className="text-[11px] text-slate-500">Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Khoản này tự cộng vào khoản thu tháng mới tiếp theo của cư dân. Nếu đã thu trực tiếp, bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.</p>
         ) : (
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <Tabs<RequestStatus | "ALL">
-              value={status}
-              onChange={setStatus}
-              items={[
-                { value: "ALL", label: "Tất cả" },
-                ...(["Pending", "Assigned", "Accepted", "InProgress", "Completed", "Closed", "Cancelled"] as RequestStatus[]).map((s) => ({
-                  value: s,
-                  label: STATUS_LABEL[s],
-                  count: requests?.filter((r) => r.status === s).length,
-                })),
-              ]}
-            />
-            <input className={`${inputClass} mt-0 lg:w-72`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm theo mã, phòng, tiêu đề, cư dân, kỹ thuật viên" />
+          // One status dropdown instead of eight pills, which wrapped onto three lines.
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[16rem_minmax(0,1fr)]">
+            <label className="text-[11px] font-bold text-slate-500">Trạng thái
+              <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as RequestStatus | "ALL")}>
+                <option value="ALL">Tất cả ({requests?.length ?? 0})</option>
+                {(["Pending", "Assigned", "Accepted", "InProgress", "Completed", "Closed", "Cancelled"] as RequestStatus[]).map((s) => (
+                  <option key={s} value={s}>{STATUS_LABEL[s]} ({requests?.filter((r) => r.status === s).length ?? 0})</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-[11px] font-bold text-slate-500">Tìm kiếm
+            <input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm theo mã, phòng, tiêu đề, cư dân, kỹ thuật viên" />
+            </label>
           </div>
         )}
       </Card>
@@ -263,25 +262,25 @@ export function MaintenanceManagementPage() {
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="px-4 py-3.5">Mã & vị trí</th>
-                  <th className="px-4 py-3.5">Nội dung sự cố</th>
-                  <th className="px-4 py-3.5">Ưu tiên</th>
-                  <th className="px-4 py-3.5">Kỹ thuật viên</th>
-                  <th className="px-4 py-3.5">Trạng thái</th>
-                  <th className="px-4 py-3.5">Ngày tạo / cập nhật</th>
-                  <th className="px-4 py-3.5 text-right">Thao tác</th>
+                  <th className="whitespace-nowrap px-4 py-3.5">Mã & vị trí</th>
+                  <th className="whitespace-nowrap px-4 py-3.5">Nội dung sự cố</th>
+                  <th className="whitespace-nowrap px-4 py-3.5">Ưu tiên</th>
+                  <th className="whitespace-nowrap px-4 py-3.5">Kỹ thuật viên</th>
+                  <th className="whitespace-nowrap px-4 py-3.5">Trạng thái</th>
+                  <th className="whitespace-nowrap px-4 py-3.5">Ngày tạo / cập nhật</th>
+                  <th className="whitespace-nowrap px-4 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {rowPage.items.map((r) => (
                   <tr key={r.id} className="cursor-pointer transition-colors hover:bg-slate-50/60" onClick={() => setDetailId(r.id)}>
                     <td className="px-4 py-3">
-                      <div className="font-mono font-bold text-slate-900">{r.requestNo}</div>
+                      <div className="whitespace-nowrap font-mono font-bold text-slate-900">{r.requestNo}</div>
                       <div className="font-semibold text-brand-700">Phòng {r.roomCode}</div>
                       <div className="text-[10px] text-slate-500">{r.miniHouseName}</div>
                     </td>
                     <td className="max-w-xs px-4 py-3">
-                      <div className="font-bold text-slate-900">{r.title}</div>
+                      <div className="line-clamp-2 font-bold text-slate-900" title={r.title}>{r.title}</div>
                       <div className="text-[11px] text-slate-500">{categoryLabel(r.category)} • {r.residentName}</div>
                       <div className={`mt-0.5 text-[10px] font-semibold ${r.reportImageCount > 0 ? "text-brand-700" : "text-slate-400"}`}>
                         {r.reportImageCount > 0 ? `${r.reportImageCount} ảnh đính kèm • bấm để xem` : "Không có ảnh"}

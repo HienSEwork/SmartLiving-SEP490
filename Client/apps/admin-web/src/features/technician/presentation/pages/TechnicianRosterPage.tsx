@@ -155,8 +155,7 @@ export function TechnicianRosterPage() {
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <AvailabilityPill availability={t.availability} />
-                    <StatusPill status={t.status} />
+                    <StatePill status={t.status} availability={t.availability} />
                   </div>
                 </div>
                 <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs">
@@ -187,7 +186,7 @@ export function TechnicianRosterPage() {
                     <button
                       type="button"
                       onClick={() => setStatusTarget(t)}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold ${t.status === "Active" ? "border border-rose-200 bg-white text-rose-700 hover:bg-rose-50" : "bg-brand-600 text-white hover:bg-brand-700"}`}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold ${t.status === "Active" ? "border border-slate-300 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700" : "bg-brand-600 text-white hover:bg-brand-700"}`}
                     >
                       {t.status === "Active" ? "Ngưng hoạt động" : "Kích hoạt lại"}
                     </button>
@@ -371,12 +370,12 @@ function AvailabilityPill({ availability }: { availability: TechnicianAvailabili
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${style}`}>{AVAILABILITY_LABEL[availability]}</span>;
 }
 
-function StatusPill({ status }: { status: TechnicianStatus }) {
-  return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-      {STATUS_LABEL[status]}
-    </span>
-  );
+/** One pill per card: a stopped technician reads "Ngưng hoạt động"; an active one shows whether they are free. */
+function StatePill({ status, availability }: { status: TechnicianStatus; availability: TechnicianAvailability }) {
+  if (status !== "Active") {
+    return <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500">{STATUS_LABEL[status]}</span>;
+  }
+  return <AvailabilityPill availability={availability} />;
 }
 
 function Alert({ message, onClose }: { message: string; onClose?: () => void }) {
@@ -550,7 +549,7 @@ function DetailDrawer({ load, reloadKey, onClose }: { load: () => Promise<Techni
           {!detail && !error && <p className="text-sm text-slate-500">Đang tải...</p>}
           {t && detail && (
             <>
-              <div className="flex flex-wrap gap-2"><AvailabilityPill availability={t.availability} /><StatusPill status={t.status} /></div>
+              <div className="flex flex-wrap gap-2"><StatePill status={t.status} availability={t.availability} /></div>
               <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
                 <div><dt className="text-[11px] text-slate-500">Tài khoản đăng nhập</dt><dd className="font-semibold">{t.userId ? "Đã liên kết" : "Chưa liên kết"}</dd></div>
                 <div><dt className="text-[11px] text-slate-500">Việc đang mở</dt><dd className="font-semibold">{t.openTaskCount}</dd></div>

@@ -194,6 +194,30 @@ public sealed class AdministrationApiTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task AuditLogCanHideSessionRenewalsUnlessThatActionIsChosen()
+    {
+        var admin = await Admin();
+        var (id, email) = await AdminTestHelpers.NewUser(factory.Services, UserRoles.Owner);
+        var (_, refresh) = await AdminTestHelpers.Login(_client, email);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/auth/refresh", new { refreshToken = refresh })).StatusCode);
+
+        string[] Actions(System.Text.Json.JsonElement page) =>
+            page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("action").GetString()!).ToArray();
+
+        var all = await AdminTestHelpers.Data(await _client.Get($"/api/v1/admin/audit-logs?search={id}", admin));
+        Assert.Contains("TOKEN_REFRESH", Actions(all));
+
+        var hidden = await AdminTestHelpers.Data(await _client.Get($"/api/v1/admin/audit-logs?search={id}&hideSessionRefresh=true", admin));
+        Assert.DoesNotContain("TOKEN_REFRESH", Actions(hidden));
+        Assert.Equal(all.GetProperty("total").GetInt32() - 1, hidden.GetProperty("total").GetInt32());
+
+        // Choosing the action explicitly still shows it.
+        var chosen = await AdminTestHelpers.Data(await _client.Get(
+            $"/api/v1/admin/audit-logs?search={id}&action=TOKEN_REFRESH&hideSessionRefresh=true", admin));
+        Assert.Equal(["TOKEN_REFRESH"], Actions(chosen));
+    }
+
+    [Fact]
     public async Task AuditLogIsFilteredPagedAndValidated()
     {
         var admin = await Admin();

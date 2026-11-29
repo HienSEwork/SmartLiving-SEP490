@@ -519,7 +519,7 @@ export function describeError(error: unknown): string {
   if (!(error instanceof MaintenanceApiError)) return t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.");
   // The server checks the file content, so the generic MSG03 text would hide why the photo was refused.
   if (error.code === "MSG03" && error.field === "images") {
-    return t("Ảnh đính kèm không hợp lệ: chỉ nhận ảnh thật định dạng JPG, PNG hoặc WebP (hệ thống kiểm tra theo nội dung tệp, đổi đuôi tệp không có tác dụng), mỗi ảnh tối đa 5 MB và tối đa 5 ảnh.");
+    return t("Ảnh đính kèm không hợp lệ: chỉ nhận ảnh JPG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB và tối đa 5 ảnh.");
   }
   const base = CODE_MESSAGE[error.code] ?? error.message;
   const field = error.field ? FIELD_LABEL[error.field] ?? error.field : null;
