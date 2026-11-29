@@ -4,14 +4,15 @@ import { WEB_PORTAL_ROLES } from "../domain/auth";
 import { useAuth } from "./AuthProvider";
 import { portalHome } from "../../../shared/ui/PublicChrome";
 import { AuthShell } from "./components";
+import { t } from "../../../shared/i18n/language";
 
-/** Guards portal routes: anonymous users go to Login; roles served by the mobile app see a notice. */
+/** Guards portal routes: anonymous users go to Login; unknown roles see a notice. */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { status, user, logout } = useAuth();
   const location = useLocation();
 
   if (status === "loading") {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Đang tải…</div>;
+    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">{t("Đang tải…")}</div>;
   }
   if (status === "anonymous" || !user) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
@@ -19,19 +20,18 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (!WEB_PORTAL_ROLES.includes(user.role)) {
     return (
       <AuthShell
-        title="Vui lòng dùng ứng dụng SmartLiving trên điện thoại"
-        subtitle="Cổng web dành cho chủ trọ, quản trị viên, cư dân, kỹ thuật viên và trạm dịch vụ."
+        title={t("Tài khoản chưa dùng được")}
+        subtitle={t("Cổng web dành cho chủ trọ, quản trị viên, cư dân, kỹ thuật viên và trạm dịch vụ.")}
       >
         <p className="text-sm text-slate-600">
-          Bạn đang đăng nhập bằng <b>{user.email}</b>. Tài khoản này chưa dùng được trên cổng web, vui lòng
-          dùng ứng dụng SmartLiving trên điện thoại.
+          {t("Bạn đang đăng nhập bằng")} <b>{user.email}</b>{t(". Tài khoản này chưa dùng được trên cổng web, vui lòng liên hệ quản trị viên.")}
         </p>
         <button
           type="button"
           onClick={() => void logout()}
           className="mt-6 w-full rounded-lg border border-slate-300 px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-50"
         >
-          Đăng xuất
+          {t("Đăng xuất")}
         </button>
       </AuthShell>
     );

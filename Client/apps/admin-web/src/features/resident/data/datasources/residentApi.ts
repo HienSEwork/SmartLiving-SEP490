@@ -1,9 +1,10 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import type { CreateResidentPayload, ResidentDetail, ResidentItem, ResidentRoomOption, SaveResidentPayload } from "../../domain/entities/resident";
+import { t } from "../../../../shared/i18n/language";
 
 // FE-05 calls through the API Gateway with the owner's token. Errors carry the Core API message and field.
 
-const OFFLINE = "Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."; // MSG15
+const OFFLINE = t("Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."); // MSG15
 
 /** Error of the Core API; `field` names the invalid input when there is one. */
 export class ResidentApiError extends Error {

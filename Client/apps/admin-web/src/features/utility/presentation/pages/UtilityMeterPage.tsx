@@ -5,11 +5,12 @@ import { CHARGE_STATUS_LABELS, utilityBillApi, type RoomCharge } from "../../../
 import { createUtilityApi } from "../../data/datasources/utilityApi";
 import { UTILITY_TEXT, validateElectricity, type MeterReadingItem, type ReadingHouse, type ReadingRoom, type TransferStay, type UtilityKind } from "../../domain/entities/utility";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { formatMoney, formatPeriod } from "../../../../shared/lib/format";
 
 const todayPeriod = () => new Date().toLocaleDateString("sv-SE").slice(0, 7);
 const kindLabels = { Periodic: "Chốt định kỳ", Starting: "Nhận phòng", Closing: "Bàn giao phòng cũ" };
 const control = "w-full rounded-xl border border-slate-300 bg-white p-2.5 text-sm";
-const button = "rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+const button = "rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50";
 export function UtilityMeterPage() {
   const { authFetch } = useAuth();
   const api = useMemo(() => createUtilityApi(authFetch), [authFetch]);
@@ -92,11 +93,11 @@ export function UtilityMeterPage() {
     finally { setBusy(false); }
   }
   return <div className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Chỉ số điện nước</h1><p className="text-sm text-slate-500">Ghi chỉ số, theo dõi tiêu thụ và bàn giao công tơ điện, đồng hồ nước theo phòng.</p></div>
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="page-title">Chỉ số điện nước</h1><p className="text-sm text-slate-500">Ghi chỉ số, theo dõi tiêu thụ và bàn giao công tơ điện, đồng hồ nước theo phòng.</p></div>
       <div className="flex flex-wrap gap-2"><Link className="rounded-xl border p-2 text-sm" to="/billing">Đơn giá & hóa đơn</Link><button className={button} disabled={loading || !!error} onClick={() => open("transfer")}>Ghi bàn giao</button><button className={button} disabled={loading || !!error} onClick={() => open("record")}>Ghi chỉ số mới</button></div></header>
     <div role="tablist" aria-label="Loại chỉ số" className="flex gap-1 rounded-2xl border bg-white p-1.5">
       {(["Electricity", "Water"] as const).map(t => <button key={t} type="button" role="tab" aria-selected={type === t} onClick={() => { setType(t); setNotice(""); }}
-        className={`rounded-xl px-4 py-2 text-sm font-semibold ${type === t ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Chỉ số {UTILITY_TEXT[t].name}</button>)}
+        className={`rounded-xl px-4 py-2 text-sm font-semibold ${type === t ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Chỉ số {UTILITY_TEXT[t].name}</button>)}
     </div>
     {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error} <button className="underline" onClick={() => void reload()}>Tải lại</button></div>}
     {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-800">{notice}</p>}
@@ -107,23 +108,23 @@ export function UtilityMeterPage() {
       <label className="p-2"><input type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} /> Xem lịch sử tất cả kỳ</label>
     </section>
     {loading ? <p role="status">Đang tải dữ liệu...</p> : <>
-      <div className="rounded-2xl bg-emerald-50 p-4 text-emerald-900">Tổng {text.name} tiêu thụ {history ? "các kỳ đang xem" : period}: <strong>{visible.reduce((sum, r) => sum + r.consumption, 0).toLocaleString("vi-VN")} {text.unit}</strong></div>
+      <div className="rounded-2xl bg-brand-50 p-4 text-brand-900">Tổng {text.name} tiêu thụ {history ? "các kỳ đang xem" : formatPeriod(period)}: <strong>{visible.reduce((sum, r) => sum + r.consumption, 0).toLocaleString("vi-VN")} {text.unit}</strong></div>
       <section className="overflow-x-auto rounded-2xl border bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr>{["Phòng", "Kỳ", "Loại", "Số cũ → mới", "Tiêu thụ", "Trạng thái", "Thao tác"].map(x => <th className="p-3" key={x}>{x}</th>)}</tr></thead>
-        <tbody>{page.items.map(r => <tr key={r.id} className="border-t"><td className="p-3">{roomName(r.roomId)}</td><td className="p-3">{r.periodMonth}</td><td className="p-3">{kindLabels[r.readingKind]}</td><td className="p-3">{r.previousIndex} → {r.currentIndex}</td><td className="p-3">{r.consumption.toLocaleString("vi-VN")} {text.unit}</td><td className="p-3">{r.isBilled ? "Đã lập hóa đơn · Khóa sửa" : "Chưa lập hóa đơn"}</td><td className="p-3"><button className="text-emerald-700 underline disabled:text-slate-400" disabled={r.isBilled} onClick={() => open("record", r)}>Sửa</button></td></tr>)}</tbody></table>
+        <tbody>{page.items.map(r => <tr key={r.id} className="border-t"><td className="p-3">{roomName(r.roomId)}</td><td className="p-3">{formatPeriod(r.periodMonth)}</td><td className="p-3">{kindLabels[r.readingKind]}</td><td className="p-3">{r.previousIndex} → {r.currentIndex}</td><td className="p-3">{r.consumption.toLocaleString("vi-VN")} {text.unit}</td><td className="p-3">{r.isBilled ? "Đã lập hóa đơn · Khóa sửa" : "Chưa lập hóa đơn"}</td><td className="p-3"><button className="text-brand-700 underline disabled:text-slate-400" disabled={r.isBilled} onClick={() => open("record", r)}>Sửa</button></td></tr>)}</tbody></table>
         {!visible.length && <p className="p-6 text-center text-slate-500">Chưa có chỉ số {text.name} theo bộ lọc này.</p>}<Pagination state={page} unit="chỉ số" />
       </section>
-      <section className="rounded-2xl border bg-white p-4"><h2 className="font-bold">Tiền điện nước kỳ {period}</h2><p className="mb-3 text-sm text-slate-500">Theo chỉ số tiêu thụ và đơn giá áp dụng trong kỳ.</p>
+      <section className="rounded-2xl border bg-white p-4"><h2 className="font-bold">Tiền điện nước kỳ {formatPeriod(period)}</h2><p className="mb-3 text-sm text-slate-500">Theo chỉ số tiêu thụ và đơn giá áp dụng trong kỳ.</p>
         {charges.filter(c => (!house || c.miniHouseId === house) && (!roomFilter || c.roomId === roomFilter)).map(c => <div key={c.roomId} className="border-t py-2 text-sm">
           <span>{roomName(c.roomId)} · {CHARGE_STATUS_LABELS[c.status]}</span>
-          {c.status === "Ready" && <span> · {c.totalAmount.toLocaleString("vi-VN")} đ</span>}
-          {c.status === "Billed" && <Link className="ml-2 text-emerald-700 underline" to="/billing">Xem hóa đơn</Link>}
+          {c.status === "Ready" && <span> · {formatMoney(c.totalAmount)}</span>}
+          {c.status === "Billed" && <Link className="ml-2 text-brand-700 underline" to="/billing">Xem hóa đơn</Link>}
           {c.reason && <p className="text-slate-500">{c.reason}</p>}
         </div>)}
-        <Link className="text-emerald-700 underline" to="/billing">Quản lý hóa đơn →</Link>
+        <Link className="text-brand-700 underline" to="/billing">Quản lý hóa đơn →</Link>
       </section>
     </>}
     {mode && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="reading-title" className="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl"><h2 id="reading-title" className="text-xl font-bold">{mode === "transfer" ? `Ghi chỉ số ${text.name} bàn giao chuyển phòng` : editing ? `Sửa chỉ số ${text.name}` : `Ghi chỉ số ${text.name} mới`}</h2>
-      <p className="my-2 text-sm text-slate-500">Kỳ {editing?.periodMonth ?? period}. Chỉ số đã lập hóa đơn không được sửa.</p>
+      <p className="my-2 text-sm text-slate-500">Kỳ {formatPeriod(editing?.periodMonth ?? period)}. Chỉ số đã lập hóa đơn không được sửa.</p>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       <form onSubmit={save} className="space-y-3">
         {mode === "transfer" ? <><label className="block">Lượt chuyển phòng đã ghi nhận ở mục lưu trú<select required className={control} value={stayId} onChange={e => { const target = stays.find(s => s.id === e.target.value); const source = stays.find(s => s.id === target?.transferredFromId); setStayId(e.target.value); setPrevious(source ? baseline(source.roomId)?.toString() ?? "" : ""); }}><option value="">Chọn lượt chuyển phòng</option>{transferStays.map(s => <option key={s.id} value={s.id}>{s.residentName}: {stays.find(o => o.id === s.transferredFromId)?.roomCode ?? "Phòng cũ"} → {s.roomCode} · {s.checkInDate}</option>)}</select></label>

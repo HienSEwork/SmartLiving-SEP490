@@ -1,5 +1,7 @@
 // Resident portal: types of /api/v1/me/home, /me/dues and /me/utilities.
 
+import { t } from "../../../../shared/i18n/language";
+
 export interface MyHome {
   fullName: string;
   roomCode: string | null;
@@ -80,10 +82,10 @@ export interface MyUtilities {
 }
 
 export const DUE_STATUS_LABEL: Record<string, string> = {
-  Unpaid: "Chưa thanh toán",
-  PartiallyPaid: "Đã trả một phần",
-  Paid: "Đã thanh toán",
-  Overdue: "Quá hạn",
+  Unpaid: t("Chưa thanh toán"),
+  PartiallyPaid: t("Đã trả một phần"),
+  Paid: t("Đã thanh toán"),
+  Overdue: t("Quá hạn"),
 };
 
 export const DUE_STATUS_STYLE: Record<string, string> = {
@@ -93,23 +95,23 @@ export const DUE_STATUS_STYLE: Record<string, string> = {
   Overdue: "bg-rose-50 text-rose-700",
 };
 
-export const CONTRACT_STATUS_LABEL_TEXT: Record<string, string> = { Draft: "Chờ kích hoạt", Active: "Đang hiệu lực" };
+export const CONTRACT_STATUS_LABEL_TEXT: Record<string, string> = { Draft: t("Chờ kích hoạt"), Active: t("Đang hiệu lực") };
 
 export const PAYMENT_STATUS_LABEL: Record<string, string> = {
-  Pending: "Chờ chủ trọ xác nhận",
-  Confirmed: "Đã xác nhận",
-  Rejected: "Bị từ chối",
+  Pending: t("Chờ chủ trọ xác nhận"),
+  Confirmed: t("Đã xác nhận"),
+  Rejected: t("Bị từ chối"),
 };
 
-export const PAYMENT_METHOD_LABEL: Record<string, string> = { Cash: "Tiền mặt", BankTransfer: "Chuyển khoản" };
+export const PAYMENT_METHOD_LABEL: Record<string, string> = { Cash: t("Tiền mặt"), BankTransfer: t("Chuyển khoản") };
 
-export const UTILITY_LABEL: Record<string, string> = { Electricity: "Điện", Water: "Nước" };
+export const UTILITY_LABEL: Record<string, string> = { Electricity: t("Điện"), Water: t("Nước") };
 export const UTILITY_UNIT: Record<string, string> = { Electricity: "kWh", Water: "m³" };
 
-export const INVOICE_STATUS_LABEL: Record<string, string> = { Issued: "Chờ thanh toán", Paid: "Đã thanh toán" };
+export const INVOICE_STATUS_LABEL: Record<string, string> = { Issued: t("Chờ thanh toán"), Paid: t("Đã thanh toán") };
 
 /** "2026-10" -> "Tháng 10/2026" */
 export const periodText = (period: string) => {
   const [year, month] = period.split("-");
-  return `Tháng ${Number(month)}/${year}`;
+  return t("Tháng {0}/{1}", Number(month), year);
 };

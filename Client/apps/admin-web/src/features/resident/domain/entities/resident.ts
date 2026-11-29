@@ -1,28 +1,30 @@
 // FE-05 Resident Management: types of /api/v1/residents (UC-21 … UC-24).
 
+import { t } from "../../../../shared/i18n/language";
+
 export type ResidentStatus = "Active" | "Inactive";
 export type ResidentGender = "Male" | "Female" | "Other";
 
 export const RESIDENT_STATUS_LABEL: Record<ResidentStatus, string> = {
-  Active: "Đang hoạt động",
-  Inactive: "Ngưng hoạt động",
+  Active: t("Đang hoạt động"),
+  Inactive: t("Ngưng hoạt động"),
 };
 
-export const GENDER_LABEL: Record<ResidentGender, string> = { Male: "Nam", Female: "Nữ", Other: "Khác" };
+export const GENDER_LABEL: Record<ResidentGender, string> = { Male: "Nam", Female: t("Nữ"), Other: t("Khác") };
 
 export const OCCUPANCY_STATUS_LABEL: Record<string, string> = {
-  Assigned: "Đã xếp phòng",
-  Active: "Đang ở",
-  CheckedOut: "Đã trả phòng",
-  Transferred: "Đã chuyển phòng",
+  Assigned: t("Đã xếp phòng"),
+  Active: t("Đang ở"),
+  CheckedOut: t("Đã trả phòng"),
+  Transferred: t("Đã chuyển phòng"),
 };
 
 export const CONTRACT_STATUS_LABEL: Record<string, string> = {
-  Draft: "Hợp đồng nháp",
-  Active: "Hợp đồng hiệu lực",
-  Renewed: "Đã gia hạn",
-  Terminated: "Đã chấm dứt",
-  Expired: "Hết hạn",
+  Draft: t("Hợp đồng nháp"),
+  Active: t("Hợp đồng hiệu lực"),
+  Renewed: t("Đã gia hạn"),
+  Terminated: t("Đã chấm dứt"),
+  Expired: t("Hết hạn"),
 };
 
 export interface ResidentItem {

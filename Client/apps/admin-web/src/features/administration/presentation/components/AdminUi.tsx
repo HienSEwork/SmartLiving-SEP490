@@ -1,11 +1,12 @@
 import { useEffect, type ReactNode } from "react";
 import { CheckCircle2, Inbox, TriangleAlert, X } from "lucide-react";
 import { ROLE_LABEL, STATUS_LABEL, type UserRole, type UserStatus } from "../../domain/user-admin";
+import { formatDateTime as formatApiDateTime } from "../../../../shared/lib/format";
+import { t } from "../../../../shared/i18n/language";
 
 // Small building blocks shared by the three FE-20 tabs.
 
-export const formatDateTime = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : "Chưa có";
+export const formatDateTime = (iso: string | null) => formatApiDateTime(iso, t("Chưa có"));
 
 const ROLE_TONE: Record<UserRole, string> = {
   ADMIN: "bg-violet-50 text-violet-700 ring-violet-200",
@@ -30,7 +31,7 @@ export function StatusBadge({ status }: { status: UserStatus }) {
 }
 
 /** MSG01: nothing matches the current filters. */
-export function EmptyState({ children = "Không có dữ liệu phù hợp với điều kiện tìm kiếm." }: { children?: ReactNode }) {
+export function EmptyState({ children = t("Không có dữ liệu phù hợp với điều kiện tìm kiếm.") }: { children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-14 text-center text-sm text-slate-500">
       <Inbox className="h-8 w-8 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
@@ -48,7 +49,7 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
       </span>
       {onRetry && (
         <button type="button" onClick={onRetry} className="shrink-0 font-semibold underline-offset-2 hover:underline">
-          Thử lại
+          {t("Thử lại")}
         </button>
       )}
     </div>
@@ -101,7 +102,7 @@ export function ConfirmDialog({
       <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+          <button type="button" onClick={onClose} disabled={busy} aria-label={t("Đóng")} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -109,7 +110,7 @@ export function ConfirmDialog({
         {error && <div className="mt-4"><ErrorBanner message={error} /></div>}
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            Huỷ
+            {t("Huỷ")}
           </button>
           <button
             type="button"
@@ -119,7 +120,7 @@ export function ConfirmDialog({
               tone === "danger" ? "bg-rose-600 hover:bg-rose-700" : "bg-blue-600 hover:bg-blue-700"
             }`}
           >
-            {busy ? "Đang xử lý…" : confirmLabel}
+            {busy ? t("Đang xử lý…") : confirmLabel}
           </button>
         </div>
       </div>

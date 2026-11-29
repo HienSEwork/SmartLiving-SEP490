@@ -144,7 +144,7 @@ export function ResidentMaintenancePage() {
           ]}
         />
         {tab === "charges" && queues.charges.length > 0 && (
-          <span className="text-xs text-[#60758A]">Tổng cần trả chủ nhà: <b className="text-amber-700">{formatMoney(owed)}</b></span>
+          <span className="text-xs text-slate-500">Tổng cần trả chủ nhà: <b className="text-amber-700">{formatMoney(owed)}</b></span>
         )}
       </Card>
 
@@ -161,22 +161,22 @@ export function ResidentMaintenancePage() {
                 key={r.id}
                 type="button"
                 onClick={() => setDetailId(r.id)}
-                className="rounded-3xl border border-[#E1E9E6] bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover"
+                className="rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="font-mono text-[11px] font-bold text-[#60758A]">{r.requestNo} • Phòng {r.roomCode}</div>
-                    <div className="mt-1 text-sm font-bold text-[#102A43]">{r.title}</div>
-                    <div className="mt-0.5 text-[11px] text-[#60758A]">{categoryLabel(r.category)}</div>
+                    <div className="font-mono text-[11px] font-bold text-slate-500">{r.requestNo} • Phòng {r.roomCode}</div>
+                    <div className="mt-1 text-sm font-bold text-slate-900">{r.title}</div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">{categoryLabel(r.category)}</div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <StatusBadge status={r.status} />
                     {r.residentShareDue != null && <span className="text-[10px] font-bold text-amber-700">Cần trả {formatMoney(r.residentShareDue)}</span>}
                   </div>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-[#60758A]">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
                   <span className="flex items-center gap-2"><PriorityBadge priority={r.priority} /> Gửi lúc {formatDateTime(r.createdAt)}</span>
-                  <span>{r.technicianName ? <>Kỹ thuật viên: <b className="text-[#102A43]">{r.technicianName}</b></> : "Chưa có kỹ thuật viên"}</span>
+                  <span>{r.technicianName ? <>Kỹ thuật viên: <b className="text-slate-900">{r.technicianName}</b></> : "Chưa có kỹ thuật viên"}</span>
                 </div>
               </button>
             ))}
@@ -195,7 +195,7 @@ export function ResidentMaintenancePage() {
           ) : (
             <>
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Mã</th>
                   <th className="px-4 py-3">Sự cố</th>
@@ -205,13 +205,13 @@ export function ResidentMaintenancePage() {
                   <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E1E9E6]">
+              <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((h) => (
-                  <tr key={h.id} className="cursor-pointer hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(h.id)}>
+                  <tr key={h.id} className="cursor-pointer hover:bg-slate-50/60" onClick={() => setDetailId(h.id)}>
                     <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
-                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode}</div></td>
+                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">Phòng {h.roomCode}</div></td>
                     <td className="px-4 py-3">{h.technicianName ?? "—"}</td>
-                    <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-[#60758A]">{h.result}</div>}</td>
+                    <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-slate-500">{h.result}</div>}</td>
                     <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
                     <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="secondary" onClick={() => setDetailId(h.id)}>Chi tiết</Button></td>
                   </tr>
@@ -236,7 +236,7 @@ export function ResidentMaintenancePage() {
                 {d.canCancel && <Button size="sm" variant="danger" onClick={() => setCancelTarget(d)}>Huỷ yêu cầu</Button>}
               </>
             ) : (
-              <span className="text-[11px] italic text-[#8C9BA8]">Yêu cầu đã được tiếp nhận xử lý nên không thể chỉnh sửa hoặc huỷ.</span>
+              <span className="text-[11px] italic text-slate-400">Yêu cầu đã được tiếp nhận xử lý nên không thể chỉnh sửa hoặc huỷ.</span>
             )
           }
         />
@@ -327,9 +327,9 @@ function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>;
     <Card className="overflow-hidden">
       <ErrorBanner message={error} onClose={() => setError(null)} />
       {rooms !== null && rooms.length > 1 && (
-        <div className="border-b border-[#E1E9E6] p-4">
+        <div className="border-b border-slate-200 p-4">
           <select
-            className="rounded-xl border border-[#D5E5DD] bg-white p-2 text-xs text-[#102A43] focus:border-[#18B878] focus:outline-none"
+            className="rounded-xl border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-brand-500 focus:outline-none"
             value={roomId}
             onChange={(e) => setRoomId(e.target.value)}
           >
@@ -345,7 +345,7 @@ function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>;
         <EmptyState title={MSG01} hint="Phòng này chưa có sự cố nào được ghi nhận." />
       ) : (
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+          <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             <tr>
               <th className="px-4 py-3">Ngày báo</th>
               <th className="px-4 py-3">Sự cố</th>
@@ -354,22 +354,22 @@ function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>;
               <th className="px-4 py-3 text-right">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E1E9E6]">
+          <tbody className="divide-y divide-slate-200">
             {(items ?? []).map((h) => (
-              <tr key={h.id} className={ownRequestIds.has(h.id) ? "cursor-pointer hover:bg-[#F4F8F6]/60" : undefined} onClick={ownRequestIds.has(h.id) ? () => onOpen(h.id) : undefined}>
-                <td className="px-4 py-3 text-[#60758A]">{formatDateTime(h.createdAt)}</td>
-                <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">{categoryLabel(h.category)}</div></td>
+              <tr key={h.id} className={ownRequestIds.has(h.id) ? "cursor-pointer hover:bg-slate-50/60" : undefined} onClick={ownRequestIds.has(h.id) ? () => onOpen(h.id) : undefined}>
+                <td className="px-4 py-3 text-slate-500">{formatDateTime(h.createdAt)}</td>
+                <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">{categoryLabel(h.category)}</div></td>
                 <td className="px-4 py-3">
                   {h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}
                   {(h.result || h.failureReason) && (
-                    <div className="mt-1 text-[11px] text-[#60758A]">{h.result}{h.failureReason && ` — ${h.failureReason}`}</div>
+                    <div className="mt-1 text-[11px] text-slate-500">{h.result}{h.failureReason && ` — ${h.failureReason}`}</div>
                   )}
                 </td>
                 <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
                 <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                   {ownRequestIds.has(h.id)
                     ? <Button size="sm" variant="secondary" onClick={() => onOpen(h.id)}>Chi tiết</Button>
-                    : <span className="text-[10px] italic text-[#8C9BA8]">Người thuê trước báo</span>}
+                    : <span className="text-[10px] italic text-slate-400">Người thuê trước báo</span>}
                 </td>
               </tr>
             ))}

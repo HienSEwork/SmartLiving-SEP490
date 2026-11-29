@@ -1,5 +1,6 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
 import { DiscoveryError, type DiscoveryService, type NearbySearchParams, type DiscoveryCategory, type DiscoveryAddress } from "../domain/discovery";
+import { t } from "../../../shared/i18n/language";
 
 export function discoveryApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
   async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -7,7 +8,7 @@ export function discoveryApi(authFetch: (input: string, init?: RequestInit) => P
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload?.success) {
       const field = payload?.field ?? (payload?.errors ? Object.keys(payload.errors)[0] : undefined);
-      throw new DiscoveryError(payload?.message ?? payload?.errors?.[field]?.[0] ?? "Không thể tải dịch vụ. Vui lòng thử lại.", response.status, field);
+      throw new DiscoveryError(payload?.message ?? payload?.errors?.[field]?.[0] ?? t("Không thể tải dịch vụ. Vui lòng thử lại."), response.status, field);
     }
     return payload.data as T;
   }

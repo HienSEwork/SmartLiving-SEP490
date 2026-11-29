@@ -1,5 +1,6 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import type { MiniHouse, PropertyListingItem } from "../../domain/entities/minihouse";
+import { t } from "../../../../shared/i18n/language";
 
 // Showcase listings for the public catalogue until FE-04 rooms are published with photos and prices. Real
 // Mini-Houses from the API replace the name and address of these templates (see fetchPropertyListings).
@@ -7,10 +8,10 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
   {
     id: "p1",
     type: "Apartment",
-    title: "Căn hộ mini Quận 7",
-    miniHouseName: "Nhà trọ Bình Minh Quận 7",
-    address: "12 Nguyễn Thị Thập, Tân Phú",
-    district: "Quận 7",
+    title: t("Căn hộ mini Quận 7"),
+    miniHouseName: t("Nhà trọ Bình Minh Quận 7"),
+    address: t("12 Nguyễn Thị Thập, Tân Phú"),
+    district: t("Quận 7"),
     city: "TP.HCM",
     beds: 1,
     baths: 1,
@@ -23,18 +24,18 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     featured: true,
     rating: 4.8,
     reviewsCount: 32,
-    amenities: ["Wifi", "Máy lạnh", "Nội thất", "Thang máy", "Tủ lạnh", "An ninh 24/7"],
+    amenities: ["Wifi", t("Máy lạnh"), t("Nội thất"), t("Thang máy"), t("Tủ lạnh"), "An ninh 24/7"],
     description:
-      "Căn hộ mini mới xây, đầy đủ nội thất, ban công thoáng mát. Gần Lotte Mart và Đại học Tôn Đức Thắng, di chuyển thuận tiện sang Quận 1. Khu vực an ninh, có bảo vệ và camera 24/7.",
-    host: { name: "Công ty TNHH Nhà Tốt", verified: true, rating: 4.8, reviewsCount: 126 },
+      t("Căn hộ mini mới xây, đầy đủ nội thất, ban công thoáng mát. Gần Lotte Mart và Đại học Tôn Đức Thắng, di chuyển thuận tiện sang Quận 1. Khu vực an ninh, có bảo vệ và camera 24/7."),
+    host: { name: t("Công ty TNHH Nhà Tốt"), verified: true, rating: 4.8, reviewsCount: 126 },
   },
   {
     id: "p2",
     type: "Mini-house",
-    title: "Nhà trọ gần ĐH Bách Khoa",
-    miniHouseName: "Nhà trọ Bách Khoa",
-    address: "268 Lý Thường Kiệt, Phường 14",
-    district: "Quận 10",
+    title: t("Nhà trọ gần ĐH Bách Khoa"),
+    miniHouseName: t("Nhà trọ Bách Khoa"),
+    address: t("268 Lý Thường Kiệt, Phường 14"),
+    district: t("Quận 10"),
     city: "TP.HCM",
     beds: 1,
     baths: 1,
@@ -47,18 +48,18 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     featured: true,
     rating: 4.6,
     reviewsCount: 18,
-    amenities: ["Wifi", "Máy lạnh", "An ninh 24/7", "Chỗ để xe"],
+    amenities: ["Wifi", t("Máy lạnh"), "An ninh 24/7", t("Chỗ để xe")],
     description:
-      "Phòng trọ sạch sẽ cho sinh viên, cách Đại học Bách Khoa 3 phút đi bộ. Giờ giấc tự do, có khu giặt phơi riêng và chỗ để xe trong nhà.",
-    host: { name: "Chị Nguyễn Thu Hà", verified: true, rating: 4.7, reviewsCount: 41 },
+      t("Phòng trọ sạch sẽ cho sinh viên, cách Đại học Bách Khoa 3 phút đi bộ. Giờ giấc tự do, có khu giặt phơi riêng và chỗ để xe trong nhà."),
+    host: { name: t("Chị Nguyễn Thu Hà"), verified: true, rating: 4.7, reviewsCount: 41 },
   },
   {
     id: "p3",
     type: "Apartment",
-    title: "Căn hộ dịch vụ cao cấp",
-    miniHouseName: "Nhà trọ An Cư",
-    address: "45 Phan Xích Long, Phường 2",
-    district: "Phú Nhuận",
+    title: t("Căn hộ dịch vụ cao cấp"),
+    miniHouseName: t("Nhà trọ An Cư"),
+    address: t("45 Phan Xích Long, Phường 2"),
+    district: t("Phú Nhuận"),
     city: "TP.HCM",
     beds: 1,
     baths: 1,
@@ -71,18 +72,18 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     featured: true,
     rating: 4.9,
     reviewsCount: 41,
-    amenities: ["Wifi", "Máy lạnh", "Thang máy", "Nội thất", "Máy giặt"],
+    amenities: ["Wifi", t("Máy lạnh"), t("Thang máy"), t("Nội thất"), t("Máy giặt")],
     description:
-      "Căn hộ dịch vụ phong cách hiện đại, dọn phòng hằng tuần, có lễ tân và thang máy. Phù hợp cho người đi làm và chuyên gia nước ngoài.",
-    host: { name: "Công ty TNHH Nhà Tốt", verified: true, rating: 4.8, reviewsCount: 126 },
+      t("Căn hộ dịch vụ phong cách hiện đại, dọn phòng hằng tuần, có lễ tân và thang máy. Phù hợp cho người đi làm và chuyên gia nước ngoài."),
+    host: { name: t("Công ty TNHH Nhà Tốt"), verified: true, rating: 4.8, reviewsCount: 126 },
   },
   {
     id: "p4",
     type: "Room",
-    title: "Phòng trọ full nội thất",
-    miniHouseName: "Nhà trọ Bình Thạnh",
-    address: "120 Xô Viết Nghệ Tĩnh, Phường 21",
-    district: "Bình Thạnh",
+    title: t("Phòng trọ full nội thất"),
+    miniHouseName: t("Nhà trọ Bình Thạnh"),
+    address: t("120 Xô Viết Nghệ Tĩnh, Phường 21"),
+    district: t("Bình Thạnh"),
     city: "TP.HCM",
     beds: 1,
     baths: 1,
@@ -95,19 +96,19 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     featured: true,
     rating: 4.7,
     reviewsCount: 26,
-    amenities: ["Wifi", "Máy lạnh", "Nội thất", "Bếp nấu"],
+    amenities: ["Wifi", t("Máy lạnh"), t("Nội thất"), t("Bếp nấu")],
     description:
-      "Phòng có gác, đầy đủ giường, tủ, bàn làm việc và bếp riêng. Gần chợ Thị Nghè, nhiều tuyến xe buýt đi trung tâm.",
-    host: { name: "Anh Trần Minh Quân", verified: false, rating: 4.5, reviewsCount: 12 },
+      t("Phòng có gác, đầy đủ giường, tủ, bàn làm việc và bếp riêng. Gần chợ Thị Nghè, nhiều tuyến xe buýt đi trung tâm."),
+    host: { name: t("Anh Trần Minh Quân"), verified: false, rating: 4.5, reviewsCount: 12 },
   },
   {
     id: "p5",
     type: "Room",
-    title: "Phòng trọ sinh viên Ninh Kiều",
-    miniHouseName: "Nhà trọ Cần Thơ",
-    address: "56 Nguyễn Văn Cừ, An Khánh",
-    district: "Ninh Kiều",
-    city: "Cần Thơ",
+    title: t("Phòng trọ sinh viên Ninh Kiều"),
+    miniHouseName: t("Nhà trọ Cần Thơ"),
+    address: t("56 Nguyễn Văn Cừ, An Khánh"),
+    district: t("Ninh Kiều"),
+    city: t("Cần Thơ"),
     beds: 1,
     baths: 1,
     area: 18,
@@ -118,17 +119,17 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     status: "AVAILABLE",
     rating: 4.5,
     reviewsCount: 15,
-    amenities: ["Wifi", "Chỗ để xe", "An ninh 24/7"],
-    description: "Phòng trọ giá tốt gần Đại học FPT và Đại học Cần Thơ, điện nước giá nhà nước, có camera an ninh.",
-    host: { name: "Cô Lê Thị Mai", verified: true, rating: 4.6, reviewsCount: 23 },
+    amenities: ["Wifi", t("Chỗ để xe"), "An ninh 24/7"],
+    description: t("Phòng trọ giá tốt gần Đại học FPT và Đại học Cần Thơ, điện nước giá nhà nước, có camera an ninh."),
+    host: { name: t("Cô Lê Thị Mai"), verified: true, rating: 4.6, reviewsCount: 23 },
   },
   {
     id: "p6",
     type: "Apartment",
-    title: "Căn hộ studio Long Xuyên",
-    miniHouseName: "Nhà trọ Trần Hưng Đạo",
-    address: "210 Trần Hưng Đạo, Mỹ Bình",
-    district: "TP. Long Xuyên",
+    title: t("Căn hộ studio Long Xuyên"),
+    miniHouseName: t("Nhà trọ Trần Hưng Đạo"),
+    address: t("210 Trần Hưng Đạo, Mỹ Bình"),
+    district: t("TP. Long Xuyên"),
     city: "An Giang",
     beds: 1,
     baths: 1,
@@ -140,9 +141,9 @@ const FALLBACK_LISTINGS: PropertyListingItem[] = [
     status: "AVAILABLE",
     rating: 4.8,
     reviewsCount: 20,
-    amenities: ["Wifi", "Máy lạnh", "Nội thất", "Thang máy", "Máy giặt"],
-    description: "Studio nhìn ra sông Hậu, nội thất mới, cách Đại học An Giang 5 phút. Có thang máy và phòng giặt chung.",
-    host: { name: "Công ty TNHH Nhà Tốt", verified: true, rating: 4.8, reviewsCount: 126 },
+    amenities: ["Wifi", t("Máy lạnh"), t("Nội thất"), t("Thang máy"), t("Máy giặt")],
+    description: t("Studio nhìn ra sông Hậu, nội thất mới, cách Đại học An Giang 5 phút. Có thang máy và phòng giặt chung."),
+    host: { name: t("Công ty TNHH Nhà Tốt"), verified: true, rating: 4.8, reviewsCount: 126 },
   },
 ];
 
@@ -241,7 +242,7 @@ export async function fetchMiniHouses(
   const res = await fetch(`${GATEWAY_API_URL}/minihouses${qs}`, { headers });
   const envelope = await res.json();
   if (!res.ok || !envelope.success || !Array.isArray(envelope.data)) {
-    throw new Error(envelope.message || "Không thể tải danh sách toà nhà.");
+    throw new Error(envelope.message || t("Không thể tải danh sách toà nhà."));
   }
   // Only the cover photo is cosmetic; every other field is what the API returned.
   return envelope.data.map((item: MiniHouse, idx: number) => ({
@@ -259,7 +260,7 @@ export async function getMiniHouseById(id: string, accessToken?: string): Promis
   const res = await fetch(`${GATEWAY_API_URL}/minihouses/${id}`, { headers });
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể tải thông tin nhà trọ.");
+    throw new Error(envelope.message || t("Không thể tải thông tin nhà trọ."));
   }
   return envelope.data;
 }
@@ -279,7 +280,7 @@ export async function createMiniHouse(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể tạo nhà trọ.");
+    throw new Error(envelope.message || t("Không thể tạo nhà trọ."));
   }
   return envelope.data;
 }
@@ -300,7 +301,7 @@ export async function updateMiniHouse(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể cập nhật nhà trọ.");
+    throw new Error(envelope.message || t("Không thể cập nhật nhà trọ."));
   }
   return envelope.data;
 }
@@ -315,7 +316,7 @@ export async function deleteMiniHouse(id: string, accessToken: string): Promise<
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể ngừng hoạt động nhà trọ.");
+    throw new Error(envelope.message || t("Không thể ngừng hoạt động nhà trọ."));
   }
   return envelope.data;
 }
@@ -344,7 +345,7 @@ export async function openMiniHouseDocumentFile(miniHouseId: string, documentId:
   });
   if (!res.ok) {
     const envelope = await res.json().catch(() => null);
-    throw new Error(envelope?.message || "Không mở được tài liệu.");
+    throw new Error(envelope?.message || t("Không mở được tài liệu."));
   }
   return URL.createObjectURL(await res.blob());
 }
@@ -362,7 +363,7 @@ export async function fetchMiniHouseDocuments(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể tải hồ sơ pháp lý.");
+    throw new Error(envelope.message || t("Không thể tải hồ sơ pháp lý."));
   }
   return envelope.data;
 }
@@ -400,7 +401,7 @@ export async function uploadMiniHouseDocument(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể tải lên tài liệu.");
+    throw new Error(envelope.message || t("Không thể tải lên tài liệu."));
   }
   return envelope.data;
 }
@@ -419,7 +420,7 @@ export async function deleteMiniHouseDocument(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể xoá tài liệu.");
+    throw new Error(envelope.message || t("Không thể xoá tài liệu."));
   }
 }
 
@@ -437,7 +438,7 @@ export async function submitMiniHouseForVerification(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể gửi duyệt nhà trọ.");
+    throw new Error(envelope.message || t("Không thể gửi duyệt nhà trọ."));
   }
   return envelope.data;
 }
@@ -463,7 +464,7 @@ export async function reviewMiniHouse(
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể xét duyệt nhà trọ.");
+    throw new Error(envelope.message || t("Không thể xét duyệt nhà trọ."));
   }
   return envelope.data;
 }
@@ -480,7 +481,7 @@ export async function activateMiniHouse(miniHouseId: string, accessToken: string
 
   const envelope = await res.json();
   if (!res.ok || !envelope.success) {
-    throw new Error(envelope.message || "Không thể kích hoạt lại nhà trọ.");
+    throw new Error(envelope.message || t("Không thể kích hoạt lại nhà trọ."));
   }
   return envelope.data;
 }

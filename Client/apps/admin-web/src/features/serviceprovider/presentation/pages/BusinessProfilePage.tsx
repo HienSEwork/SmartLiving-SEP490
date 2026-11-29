@@ -21,7 +21,7 @@ function StatusBadge({ status }: { status: BusinessProfile["status"] }) {
 }
 
 function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
-  return <header><h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{title}</h1><p className="mt-1 text-sm text-slate-500">{subtitle}</p></header>;
+  return <header><h1 className="page-title">{title}</h1><p className="mt-1 text-sm text-slate-500">{subtitle}</p></header>;
 }
 
 const empty = { businessName: "", phone: "", address: "", latitude: "", longitude: "", description: "", operatingHours: "" };

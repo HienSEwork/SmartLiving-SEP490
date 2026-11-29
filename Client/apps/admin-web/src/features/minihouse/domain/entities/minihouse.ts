@@ -1,3 +1,5 @@
+import { t } from "../../../../shared/i18n/language";
+
 export type VerificationStatus =
   | "Draft"
   | "Pending"
@@ -36,9 +38,9 @@ export type ListingKind = "Mini-house" | "Room" | "Apartment";
 
 /** Vietnamese label of a listing kind, as shown on the public site. */
 export const LISTING_KIND_LABEL: Record<ListingKind, string> = {
-  "Mini-house": "Nhà trọ",
-  Room: "Phòng trọ",
-  Apartment: "Căn hộ",
+  "Mini-house": t("Nhà trọ"),
+  Room: t("Phòng trọ"),
+  Apartment: t("Căn hộ"),
 };
 
 export interface PropertyListingItem {
@@ -76,4 +78,4 @@ export const formatAmount = (value: number) =>
     ? `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} B`
     : value.toLocaleString("vi-VN");
 
-export const formatVnd = (value: number) => `${formatAmount(value)}đ`;
+export const formatVnd = (value: number) => t("{0} đ", formatAmount(value));

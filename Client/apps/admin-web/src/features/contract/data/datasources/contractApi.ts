@@ -9,10 +9,11 @@ import type {
   RenewContractPayload,
   RentalContractItem,
 } from "../../domain/entities/contract";
+import { t } from "../../../../shared/i18n/language";
 
 // FE-22 calls through the API Gateway with the owner's token. Errors carry the Core API message.
 
-const OFFLINE = "Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."; // MSG15
+const OFFLINE = t("Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."); // MSG15
 
 async function request<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   let res: Response;

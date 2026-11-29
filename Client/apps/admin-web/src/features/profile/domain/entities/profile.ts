@@ -1,5 +1,7 @@
 // FE-02 Profile Management — domain types and client-side validation (the Core API re-checks everything).
 
+import { t } from "../../../../shared/i18n/language";
+
 export type Gender = "Male" | "Female" | "Other";
 export type IdentityDocType = "IdCard" | "Passport" | "StudentCard" | "Other";
 export type IdentityDocStatus = "Uploaded" | "Reviewed" | "Rejected";
@@ -55,31 +57,31 @@ export const IDENTITY_REJECT_REASON = { min: 5, max: 300 } as const;
 /** Status shown to the resident: replacement ID cards wait for, then show, the owner's decision. */
 export function identityStatusLabel(doc: Pick<IdentityDocument, "status" | "requiresReview">): string {
   if (doc.requiresReview) {
-    if (doc.status === "Uploaded") return "Chờ chủ trọ xác minh";
-    if (doc.status === "Reviewed") return "Chủ trọ đã xác minh";
-    return "Bị chủ trọ từ chối";
+    if (doc.status === "Uploaded") return t("Chờ chủ trọ xác minh");
+    if (doc.status === "Reviewed") return t("Chủ trọ đã xác minh");
+    return t("Bị chủ trọ từ chối");
   }
   return DOC_STATUS_LABELS[doc.status] ?? doc.status;
 }
 
-export const GENDER_LABELS: Record<Gender, string> = { Male: "Nam", Female: "Nữ", Other: "Khác" };
+export const GENDER_LABELS: Record<Gender, string> = { Male: "Nam", Female: t("Nữ"), Other: t("Khác") };
 
 export const DOC_TYPE_LABELS: Record<IdentityDocType, string> = {
   IdCard: "CCCD / CMND",
-  Passport: "Hộ chiếu",
-  StudentCard: "Thẻ sinh viên",
-  Other: "Giấy tờ khác",
+  Passport: t("Hộ chiếu"),
+  StudentCard: t("Thẻ sinh viên"),
+  Other: t("Giấy tờ khác"),
 };
 
 export const DOC_STATUS_LABELS: Record<IdentityDocStatus, string> = {
-  Uploaded: "Đã tải lên",
-  Reviewed: "Đã xác minh",
-  Rejected: "Bị từ chối",
+  Uploaded: t("Đã tải lên"),
+  Reviewed: t("Đã xác minh"),
+  Rejected: t("Bị từ chối"),
 };
 
 /** BR-08 limits, mirrored from the Core API. */
-export const AVATAR_RULE = { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 2 * 1024 * 1024, label: "JPEG, PNG hoặc WebP, tối đa 2 MB" };
-export const IDENTITY_DOC_RULE = { types: ["image/jpeg", "image/png", "application/pdf"], maxBytes: 5 * 1024 * 1024, label: "JPEG, PNG hoặc PDF, tối đa 5 MB" };
+export const AVATAR_RULE = { types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 2 * 1024 * 1024, label: t("JPEG, PNG hoặc WebP, tối đa 2 MB") };
+export const IDENTITY_DOC_RULE = { types: ["image/jpeg", "image/png", "application/pdf"], maxBytes: 5 * 1024 * 1024, label: t("JPEG, PNG hoặc PDF, tối đa 5 MB") };
 
 export type FieldErrors = Partial<Record<keyof UpdateProfileInput, string>>;
 
@@ -114,28 +116,28 @@ export function validateProfile(input: UpdateProfileInput, today = new Date()): 
   const { name, address, age } = PROFILE_RULES;
 
   const displayName = collapseSpaces(input.displayName);
-  if (!displayName) errors.displayName = "Vui lòng nhập tên hiển thị.";
+  if (!displayName) errors.displayName = t("Vui lòng nhập tên hiển thị.");
   else if (displayName.length < name.min || displayName.length > name.max)
-    errors.displayName = `Tên hiển thị phải từ ${name.min} đến ${name.max} ký tự.`;
+    errors.displayName = t("Tên hiển thị phải từ {0} đến {1} ký tự.", name.min, name.max);
   else if (!NAME_PATTERN.test(displayName) || !/\p{L}/u.test(displayName))
-    errors.displayName = "Tên chỉ gồm chữ, số, khoảng trắng và các ký tự . , ' ( ) & -";
+    errors.displayName = t("Tên chỉ gồm chữ, số, khoảng trắng và các ký tự . , ' ( ) & -");
 
   const phone = normalizePhone(input.phone);
-  if (phone && !PHONE_PATTERN.test(phone)) errors.phone = "Số điện thoại Việt Nam: 0 hoặc +84 theo sau là 9 chữ số.";
+  if (phone && !PHONE_PATTERN.test(phone)) errors.phone = t("Số điện thoại Việt Nam: 0 hoặc +84 theo sau là 9 chữ số.");
 
   if (input.dateOfBirth) {
     const dob = new Date(`${input.dateOfBirth}T00:00:00`);
     const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    if (Number.isNaN(dob.getTime())) errors.dateOfBirth = "Ngày sinh không hợp lệ.";
-    else if (dob > midnight) errors.dateOfBirth = "Ngày sinh không được ở tương lai.";
+    if (Number.isNaN(dob.getTime())) errors.dateOfBirth = t("Ngày sinh không hợp lệ.");
+    else if (dob > midnight) errors.dateOfBirth = t("Ngày sinh không được ở tương lai.");
     else if (dob > yearsAgo(midnight, age.min) || dob < yearsAgo(midnight, age.max))
-      errors.dateOfBirth = `Tuổi phải từ ${age.min} đến ${age.max}.`;
+      errors.dateOfBirth = t("Tuổi phải từ {0} đến {1}.", age.min, age.max);
   }
 
   const addr = collapseSpaces(input.address);
   if (addr) {
-    if (addr.length < address.min || addr.length > address.max) errors.address = `Địa chỉ thường trú phải từ ${address.min} đến ${address.max} ký tự.`;
-    else if (/[<>]/.test(addr)) errors.address = "Địa chỉ thường trú không được chứa ký tự < hoặc >.";
+    if (addr.length < address.min || addr.length > address.max) errors.address = t("Địa chỉ thường trú phải từ {0} đến {1} ký tự.", address.min, address.max);
+    else if (/[<>]/.test(addr)) errors.address = t("Địa chỉ thường trú không được chứa ký tự < hoặc >.");
   }
   return errors;
 }
@@ -153,8 +155,8 @@ export function isUnchanged(profile: UserProfile, input: UpdateProfileInput): bo
 
 /** Returns an error message, or null when the file satisfies the rule. */
 export function validateFile(file: File | null, rule: { types: string[]; maxBytes: number; label: string }): string | null {
-  if (!file) return "Vui lòng chọn một tệp.";
-  if (file.size === 0) return "Tệp đang trống.";
-  if (!rule.types.includes(file.type) || file.size > rule.maxBytes) return `Tệp phải là ${rule.label}.`;
+  if (!file) return t("Vui lòng chọn một tệp.");
+  if (file.size === 0) return t("Tệp đang trống.");
+  if (!rule.types.includes(file.type) || file.size > rule.maxBytes) return t("Tệp phải là {0}.", rule.label);
   return null;
 }

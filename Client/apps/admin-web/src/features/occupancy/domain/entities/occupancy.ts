@@ -45,6 +45,16 @@ export interface CheckOutPayload {
   note?: string;
 }
 
+/** A room the owner can move a resident into (UC-30). */
+export interface RoomOption {
+  id: string;
+  roomCode: string;
+  miniHouseId: string;
+  miniHouseName: string;
+  status: string;
+  capacity: number;
+}
+
 export interface TransferPayload {
   newRoomId: string;
   transferDate?: string;

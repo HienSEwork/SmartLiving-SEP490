@@ -1,6 +1,7 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import type { AnomalyAlert, AnomalyFilter, Diagnosis, DiagnoseInput, EscalateInput } from "../../domain/entities/ai";
 import { categoryOf } from "../../domain/entities/ai";
+import { t } from "../../../../shared/i18n/language";
 
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -17,8 +18,8 @@ export class AiApiError extends Error {
 }
 
 const OPEN = ["Pending", "Assigned", "Accepted", "InProgress"];
-const MSG15 ="Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
-const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+const MSG15 =t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.");
+const OFFLINE = t("Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.");
 
 async function call<T>(authFetch: AuthFetch, path: string, init?: RequestInit): Promise<{ data: T; message: string | null }> {
   let response: Response;
@@ -31,8 +32,8 @@ async function call<T>(authFetch: AuthFetch, path: string, init?: RequestInit): 
     | { data: T; message: string | null; code?: string; field?: string | null; errors?: unknown }
     | null;
   if (!response.ok) {
-    if (payload?.errors) throw new AiApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
-    const message = response.status === 403 && !payload?.message ? "Bạn không có quyền thực hiện thao tác này." : payload?.message ?? MSG15;
+    if (payload?.errors) throw new AiApiError(response.status, "MSG03", t("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại."));
+    const message = response.status === 403 && !payload?.message ? t("Bạn không có quyền thực hiện thao tác này.") : payload?.message ?? MSG15;
     throw new AiApiError(response.status, payload?.code ?? `HTTP_${response.status}`, message, payload?.field ?? null);
   }
   return { data: payload?.data as T, message: payload?.message ?? null };

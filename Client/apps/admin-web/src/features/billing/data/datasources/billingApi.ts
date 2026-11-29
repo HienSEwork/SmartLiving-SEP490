@@ -1,6 +1,7 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import type { InvoiceItem, InvoiceStatus } from "../../domain/entities/billing";
 import type { AuthFetch } from "./utilityBillApi";
+import { t } from "../../../../shared/i18n/language";
 
 /** One line of a utility bill as returned by GET /invoices (FE-09 InvoiceLineResponse). */
 interface InvoiceLineDto {
@@ -31,7 +32,7 @@ interface InvoiceDto {
  */
 export async function fetchInvoices(authFetch: AuthFetch): Promise<InvoiceItem[]> {
   const res = await authFetch(`${GATEWAY_API_URL}/invoices`, { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error(`Máy chủ trả về lỗi HTTP ${res.status}`);
+  if (!res.ok) throw new Error(t("Máy chủ trả về lỗi HTTP {0}", res.status));
   const body = (await res.json()) as { data?: InvoiceDto[] };
   const today = new Date().toISOString().slice(0, 10);
   return (body.data ?? []).filter((inv) => inv.status !== "Void").map((inv) => toInvoiceItem(inv, today));

@@ -1,6 +1,8 @@
 // FE-10 … FE-13 Maintenance — domain types mirroring the Core API DTOs (docs/api/maintenance.md) and the labels
 // shown in the portal. Enum values are the exact strings the API returns.
 
+import { t } from "../../../../shared/i18n/language";
+
 export type RequestStatus =
   | "Pending" | "Assigned" | "Accepted" | "InProgress" | "Completed" | "Closed" | "Rejected" | "Cancelled";
 export type Priority = "Low" | "Medium" | "High" | "Urgent";
@@ -136,11 +138,11 @@ export interface Assessment {
 export type ShareStatus = "None" | "Pending" | "Billed" | "Collected" | "Waived";
 
 export const SHARE_STATUS_LABEL: Record<ShareStatus, string> = {
-  None: "Không có",
-  Pending: "Chờ thu",
-  Billed: "Đã cộng vào khoản thu tháng",
-  Collected: "Đã thu",
-  Waived: "Đã miễn",
+  None: t("Không có"),
+  Pending: t("Chờ thu"),
+  Billed: t("Đã cộng vào khoản thu tháng"),
+  Collected: t("Đã thu"),
+  Waived: t("Đã miễn"),
 };
 
 export interface RequestDetail {
@@ -326,86 +328,86 @@ export interface HistoryFilter {
 
 // ------------------------------------------------------------------ labels
 export const STATUS_LABEL: Record<RequestStatus, string> = {
-  Pending: "Chờ phân công",
-  Assigned: "Đã phân công",
-  Accepted: "Đã nhận việc",
-  InProgress: "Đang sửa chữa",
-  Completed: "Đã hoàn thành",
-  Closed: "Đã đóng",
-  Rejected: "Bị từ chối",
-  Cancelled: "Đã huỷ",
+  Pending: t("Chờ phân công"),
+  Assigned: t("Đã phân công"),
+  Accepted: t("Đã nhận việc"),
+  InProgress: t("Đang sửa chữa"),
+  Completed: t("Đã hoàn thành"),
+  Closed: t("Đã đóng"),
+  Rejected: t("Bị từ chối"),
+  Cancelled: t("Đã huỷ"),
 };
 
 export const PRIORITY_LABEL: Record<Priority, string> = {
-  Urgent: "Khẩn cấp",
+  Urgent: t("Khẩn cấp"),
   High: "Cao",
-  Medium: "Trung bình",
-  Low: "Thấp",
+  Medium: t("Trung bình"),
+  Low: t("Thấp"),
 };
 
 export const PROGRESS_LABEL: Record<TaskProgress, string> = {
-  Assigned: "Chờ nhận việc",
-  Accepted: "Đã nhận việc",
-  InProgress: "Đang thực hiện",
-  Completed: "Hoàn thành",
-  Failed: "Không thành công",
-  Cancelled: "Đã huỷ",
+  Assigned: t("Chờ nhận việc"),
+  Accepted: t("Đã nhận việc"),
+  InProgress: t("Đang thực hiện"),
+  Completed: t("Hoàn thành"),
+  Failed: t("Không thành công"),
+  Cancelled: t("Đã huỷ"),
 };
 
 export const ASSIGNMENT_LABEL: Record<AssignmentStatus, string> = {
-  Active: "Đang hiệu lực",
-  Reassigned: "Đã chuyển giao",
-  Cancelled: "Đã huỷ",
-  Completed: "Đã hoàn thành",
+  Active: t("Đang hiệu lực"),
+  Reassigned: t("Đã chuyển giao"),
+  Cancelled: t("Đã huỷ"),
+  Completed: t("Đã hoàn thành"),
 };
 
 export const COST_PARTY_LABEL: Record<CostParty, string> = {
-  Owner: "Chủ nhà chịu",
-  Resident: "Cư dân chịu",
-  Shared: "Chia sẻ chi phí",
+  Owner: t("Chủ nhà chịu"),
+  Resident: t("Cư dân chịu"),
+  Shared: t("Chia sẻ chi phí"),
 };
 
 export const AVAILABILITY_LABEL: Record<Availability, string> = {
-  Available: "Sẵn sàng",
-  Busy: "Đang bận",
-  Off: "Nghỉ",
+  Available: t("Sẵn sàng"),
+  Busy: t("Đang bận"),
+  Off: t("Nghỉ"),
 };
 
 export const EVENT_LABEL: Record<string, string> = {
-  Created: "Cư dân tạo yêu cầu",
-  Updated: "Cư dân cập nhật nội dung",
-  Cancelled: "Yêu cầu bị huỷ",
-  Assigned: "Phân công kỹ thuật viên",
-  Reassigned: "Giao lại cho kỹ thuật viên khác",
-  AssignmentCancelled: "Huỷ phân công",
-  Accepted: "Kỹ thuật viên nhận việc",
-  Progress: "Cập nhật tiến độ",
-  Completed: "Hoàn thành sửa chữa",
-  Failed: "Sửa chữa không thành công",
-  Assessed: "Đánh giá chi phí & đóng hồ sơ",
-  QuoteSubmitted: "Kỹ thuật viên gửi báo giá",
-  QuoteApproved: "Chủ nhà duyệt báo giá",
-  QuoteRejected: "Chủ nhà từ chối báo giá",
-  ShareCollected: "Chủ nhà đã thu phần cư dân chịu",
-  ShareWaived: "Chủ nhà miễn phần cư dân chịu",
+  Created: t("Cư dân tạo yêu cầu"),
+  Updated: t("Cư dân cập nhật nội dung"),
+  Cancelled: t("Yêu cầu bị huỷ"),
+  Assigned: t("Phân công kỹ thuật viên"),
+  Reassigned: t("Giao lại cho kỹ thuật viên khác"),
+  AssignmentCancelled: t("Huỷ phân công"),
+  Accepted: t("Kỹ thuật viên nhận việc"),
+  Progress: t("Cập nhật tiến độ"),
+  Completed: t("Hoàn thành sửa chữa"),
+  Failed: t("Sửa chữa không thành công"),
+  Assessed: t("Đánh giá chi phí & đóng hồ sơ"),
+  QuoteSubmitted: t("Kỹ thuật viên gửi báo giá"),
+  QuoteApproved: t("Chủ nhà duyệt báo giá"),
+  QuoteRejected: t("Chủ nhà từ chối báo giá"),
+  ShareCollected: t("Chủ nhà đã thu phần cư dân chịu"),
+  ShareWaived: t("Chủ nhà miễn phần cư dân chịu"),
 };
 
 export const ROLE_LABEL: Record<string, string> = {
-  RESIDENT: "Cư dân",
-  OWNER: "Chủ nhà",
-  TECHNICIAN: "Kỹ thuật viên",
-  ADMIN: "Quản trị viên",
+  RESIDENT: t("Cư dân"),
+  OWNER: t("Chủ nhà"),
+  TECHNICIAN: t("Kỹ thuật viên"),
+  ADMIN: t("Quản trị viên"),
 };
 
 /** Equipment categories offered in the forms; the API accepts any text up to 50 characters. */
 export const CATEGORIES: { value: string; label: string }[] = [
-  { value: "Electrical", label: "Điện & chiếu sáng" },
-  { value: "Plumbing", label: "Cấp thoát nước" },
-  { value: "AirConditioner", label: "Máy lạnh / điều hoà" },
-  { value: "Appliance", label: "Thiết bị gia dụng" },
-  { value: "Furniture", label: "Nội thất & cửa" },
-  { value: "Internet", label: "Internet & thiết bị mạng" },
-  { value: "Other", label: "Khác" },
+  { value: "Electrical", label: t("Điện & chiếu sáng") },
+  { value: "Plumbing", label: t("Cấp thoát nước") },
+  { value: "AirConditioner", label: t("Máy lạnh / điều hoà") },
+  { value: "Appliance", label: t("Thiết bị gia dụng") },
+  { value: "Furniture", label: t("Nội thất & cửa") },
+  { value: "Internet", label: t("Internet & thiết bị mạng") },
+  { value: "Other", label: t("Khác") },
 ];
 
 export function categoryLabel(value: string): string {
@@ -413,14 +415,14 @@ export function categoryLabel(value: string): string {
 }
 
 export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
-  Pending: "Chờ chủ nhà duyệt",
-  Approved: "Đã duyệt",
-  Rejected: "Bị từ chối",
-  Cancelled: "Đã huỷ (đổi kỹ thuật viên)",
+  Pending: t("Chờ chủ nhà duyệt"),
+  Approved: t("Đã duyệt"),
+  Rejected: t("Bị từ chối"),
+  Cancelled: t("Đã huỷ (đổi kỹ thuật viên)"),
 };
 
 /** MSG01 (Report 3 §5.3): shown when a list or filter has no matching records. */
-export const MSG01 = "Không tìm thấy dữ liệu phù hợp.";
+export const MSG01 = t("Không tìm thấy dữ liệu phù hợp.");
 
 /** Client-side mirror of the server image rules (BR-31 attachments): JPEG / PNG / WebP, 5 MB, at most 5 per request. */
 export const IMAGE_RULES = { maxFiles: 5, maxBytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] } as const;
@@ -455,71 +457,71 @@ export class MaintenanceApiError extends Error {
 
 /** Vietnamese text for the business error codes (docs/api/maintenance.md); the API message is the fallback. */
 const CODE_MESSAGE: Record<string, string> = {
-  MSG02: "Vui lòng nhập đầy đủ thông tin bắt buộc.",
-  MSG03: "Dữ liệu không hợp lệ, vui lòng kiểm tra lại.",
-  MSG04: "Bản ghi này đã tồn tại.",
-  NOT_FOUND: "Không tìm thấy dữ liệu hoặc bạn không có quyền xem.",
-  FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
-  ROOM_NOT_OCCUPIED: "Bạn chỉ có thể báo sự cố cho phòng mình đang ở.",
-  REQUEST_LOCKED: "Yêu cầu đã được phân công nên không thể chỉnh sửa nữa.",
-  INVALID_STATUS: "Thao tác không hợp lệ với trạng thái hiện tại.",
-  TECHNICIAN_INACTIVE: "Kỹ thuật viên đã ngưng hoạt động.",
-  TECHNICIAN_UNAVAILABLE: "Kỹ thuật viên hiện không sẵn sàng nhận việc mới.",
-  TECHNICIAN_NO_ACCOUNT: "Kỹ thuật viên chưa có tài khoản SmartLiving nên không thể nhận việc. Hãy mời họ tạo tài khoản ở trang Kỹ thuật viên.",
-  ASSIGNMENT_COMPLETED: "Công việc đã hoàn thành, không thể giao lại hoặc huỷ.",
-  TASK_NOT_ASSIGNED_TO_YOU: "Công việc này được giao cho kỹ thuật viên khác.",
-  TASK_NOT_ACCEPTED: "Bạn cần nhận việc trước khi cập nhật hoặc hoàn thành.",
-  TASK_CLOSED: "Công việc này đã được chuyển giao hoặc huỷ.",
-  TECHNICIAN_HAS_OPEN_TASKS: "Kỹ thuật viên còn việc chưa hoàn thành. Hãy giao lại hoặc huỷ trước.",
-  TECHNICIAN_ROLE_REQUIRED: "Tài khoản liên kết chưa có vai trò Kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền.",
-  ACCOUNT_LOCKED: "Tài khoản liên kết đang bị khoá.",
-  CONCURRENCY_CONFLICT: "Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại và thử lại.",
-  QUOTE_REQUIRED: "Chủ nhà yêu cầu báo giá được duyệt trước khi sửa. Hãy gửi báo giá trước.",
-  QUOTE_NOT_APPROVED: "Chủ nhà chưa duyệt báo giá của bạn. Hãy chờ quyết định hoặc gửi báo giá mới.",
-  QUOTE_PENDING: "Báo giá trước của bạn đang chờ chủ nhà duyệt. Hãy chờ quyết định.",
-  NETWORK: "Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy.",
-  HTTP_401: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
-  HTTP_403: "Bạn không có quyền thực hiện thao tác này.",
+  MSG02: t("Vui lòng nhập đầy đủ thông tin bắt buộc."),
+  MSG03: t("Dữ liệu không hợp lệ, vui lòng kiểm tra lại."),
+  MSG04: t("Bản ghi này đã tồn tại."),
+  NOT_FOUND: t("Không tìm thấy dữ liệu hoặc bạn không có quyền xem."),
+  FORBIDDEN: t("Bạn không có quyền thực hiện thao tác này."),
+  ROOM_NOT_OCCUPIED: t("Bạn chỉ có thể báo sự cố cho phòng mình đang ở."),
+  REQUEST_LOCKED: t("Yêu cầu đã được phân công nên không thể chỉnh sửa nữa."),
+  INVALID_STATUS: t("Thao tác không hợp lệ với trạng thái hiện tại."),
+  TECHNICIAN_INACTIVE: t("Kỹ thuật viên đã ngưng hoạt động."),
+  TECHNICIAN_UNAVAILABLE: t("Kỹ thuật viên hiện không sẵn sàng nhận việc mới."),
+  TECHNICIAN_NO_ACCOUNT: t("Kỹ thuật viên chưa có tài khoản SmartLiving nên không thể nhận việc. Hãy mời họ tạo tài khoản ở trang Kỹ thuật viên."),
+  ASSIGNMENT_COMPLETED: t("Công việc đã hoàn thành, không thể giao lại hoặc huỷ."),
+  TASK_NOT_ASSIGNED_TO_YOU: t("Công việc này được giao cho kỹ thuật viên khác."),
+  TASK_NOT_ACCEPTED: t("Bạn cần nhận việc trước khi cập nhật hoặc hoàn thành."),
+  TASK_CLOSED: t("Công việc này đã được chuyển giao hoặc huỷ."),
+  TECHNICIAN_HAS_OPEN_TASKS: t("Kỹ thuật viên còn việc chưa hoàn thành. Hãy giao lại hoặc huỷ trước."),
+  TECHNICIAN_ROLE_REQUIRED: t("Tài khoản liên kết chưa có vai trò Kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền."),
+  ACCOUNT_LOCKED: t("Tài khoản liên kết đang bị khoá."),
+  CONCURRENCY_CONFLICT: t("Dữ liệu vừa được người khác thay đổi. Vui lòng tải lại và thử lại."),
+  QUOTE_REQUIRED: t("Chủ nhà yêu cầu báo giá được duyệt trước khi sửa. Hãy gửi báo giá trước."),
+  QUOTE_NOT_APPROVED: t("Chủ nhà chưa duyệt báo giá của bạn. Hãy chờ quyết định hoặc gửi báo giá mới."),
+  QUOTE_PENDING: t("Báo giá trước của bạn đang chờ chủ nhà duyệt. Hãy chờ quyết định."),
+  NETWORK: t("Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy."),
+  HTTP_401: t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
+  HTTP_403: t("Bạn không có quyền thực hiện thao tác này."),
 };
 
 const FIELD_LABEL: Record<string, string> = {
-  roomId: "phòng",
-  category: "hạng mục",
-  title: "tiêu đề",
-  description: "mô tả",
-  priority: "mức ưu tiên",
-  preferredTime: "thời gian mong muốn",
-  images: "hình ảnh",
-  removeAttachmentIds: "ảnh cần xoá",
-  technicianId: "kỹ thuật viên",
-  scheduledAt: "lịch hẹn",
-  note: "ghi chú",
-  reason: "lý do",
-  costLimit: "hạn mức chi phí",
-  decision: "quyết định",
-  outcome: "kết quả",
-  result: "kết quả xử lý",
-  failureReason: "lý do thất bại",
-  materialCost: "tiền vật tư",
-  laborCost: "tiền công thợ",
-  costParty: "bên chịu chi phí",
-  residentShare: "phần cư dân chịu",
-  fullName: "họ tên",
-  phone: "số điện thoại",
-  specialty: "chuyên môn",
-  userEmail: "email tài khoản",
-  availability: "trạng thái sẵn sàng",
-  status: "trạng thái",
-  to: "đến ngày",
+  roomId: t("phòng"),
+  category: t("hạng mục"),
+  title: t("tiêu đề"),
+  description: t("mô tả"),
+  priority: t("mức ưu tiên"),
+  preferredTime: t("thời gian mong muốn"),
+  images: t("hình ảnh"),
+  removeAttachmentIds: t("ảnh cần xoá"),
+  technicianId: t("kỹ thuật viên"),
+  scheduledAt: t("lịch hẹn"),
+  note: t("ghi chú"),
+  reason: t("lý do"),
+  costLimit: t("hạn mức chi phí"),
+  decision: t("quyết định"),
+  outcome: t("kết quả"),
+  result: t("kết quả xử lý"),
+  failureReason: t("lý do thất bại"),
+  materialCost: t("tiền vật tư"),
+  laborCost: t("tiền công thợ"),
+  costParty: t("bên chịu chi phí"),
+  residentShare: t("phần cư dân chịu"),
+  fullName: t("họ tên"),
+  phone: t("số điện thoại"),
+  specialty: t("chuyên môn"),
+  userEmail: t("email tài khoản"),
+  availability: t("trạng thái sẵn sàng"),
+  status: t("trạng thái"),
+  to: t("đến ngày"),
 };
 
 export function describeError(error: unknown): string {
-  if (!(error instanceof MaintenanceApiError)) return "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.";
+  if (!(error instanceof MaintenanceApiError)) return t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.");
   // The server checks the file content, so the generic MSG03 text would hide why the photo was refused.
   if (error.code === "MSG03" && error.field === "images") {
-    return "Ảnh đính kèm không hợp lệ: chỉ nhận ảnh thật định dạng JPG, PNG hoặc WebP (hệ thống kiểm tra theo nội dung tệp, đổi đuôi tệp không có tác dụng), mỗi ảnh tối đa 5 MB và tối đa 5 ảnh.";
+    return t("Ảnh đính kèm không hợp lệ: chỉ nhận ảnh thật định dạng JPG, PNG hoặc WebP (hệ thống kiểm tra theo nội dung tệp, đổi đuôi tệp không có tác dụng), mỗi ảnh tối đa 5 MB và tối đa 5 ảnh.");
   }
   const base = CODE_MESSAGE[error.code] ?? error.message;
   const field = error.field ? FIELD_LABEL[error.field] ?? error.field : null;
-  return field && (error.code === "MSG02" || error.code === "MSG03") ? `${base} (Trường: ${field})` : base;
+  return field && (error.code === "MSG02" || error.code === "MSG03") ? t("{0} (Trường: {1})", base, field) : base;
 }

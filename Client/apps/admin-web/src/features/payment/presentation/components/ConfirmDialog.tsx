@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { AlertTriangle, X } from "lucide-react";
+import { t } from "../../../../shared/i18n/language";
 
 export function ConfirmDialog({
   title,
@@ -36,13 +37,13 @@ export function ConfirmDialog({
             <h2 className="text-lg font-bold text-slate-900">{title}</h2>
             {children && <div className="mt-1.5 space-y-2 text-sm text-slate-600">{children}</div>}
           </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+          <button type="button" onClick={onClose} disabled={busy} aria-label={t("Đóng")} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            Huỷ
+            {t("Huỷ")}
           </button>
           <button
             type="button"
@@ -51,7 +52,7 @@ export function ConfirmDialog({
             disabled={busy}
             className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${danger ? "bg-rose-600 hover:bg-rose-700" : "bg-blue-600 hover:bg-blue-700"}`}
           >
-            {busy ? "Đang xử lý…" : confirmLabel}
+            {busy ? t("Đang xử lý…") : confirmLabel}
           </button>
         </div>
       </div>

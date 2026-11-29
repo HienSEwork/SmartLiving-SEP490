@@ -20,6 +20,7 @@ import {
   type UserProfile,
 } from "../../domain/entities/profile";
 import { profileApi, ProfileApiError } from "../../data/datasources/profileApi";
+import { formatDate } from "../../../../shared/lib/format";
 
 type Toast = { kind: "success" | "error"; text: string };
 
@@ -45,12 +46,6 @@ function isoDateYearsAgo(years: number): string {
   const d = new Date();
   d.setFullYear(d.getFullYear() - years);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("vi-VN");
 }
 
 /** FE-02 Profile Management: UC-07 view, UC-08 update, UC-09 avatar, UC-10 identity documents (residents). */
@@ -216,7 +211,7 @@ export function UserProfilePage() {
 
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Hồ sơ cá nhân</h1>
+          <h1 className="page-title">Hồ sơ cá nhân</h1>
           <p className="mt-1 text-sm text-slate-500">Thông tin tài khoản, ảnh đại diện và thông tin liên hệ của bạn.</p>
         </div>
 

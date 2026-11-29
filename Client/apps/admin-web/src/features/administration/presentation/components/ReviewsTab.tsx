@@ -4,8 +4,9 @@ import { useAuth } from "../../../auth";
 import { isExternalLink, userAdminApi } from "../../data/userAdminApi";
 import { AUDIT_ACTION_LABEL, DOCUMENT_KIND_LABEL, type AuditLogItem, type PendingReview, type ReviewDocument } from "../../domain/user-admin";
 import { ConfirmDialog, EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
+import { t } from "../../../../shared/i18n/language";
 
-const KIND_LABEL = { minihouse: "Nhà trọ", provider: "Trạm dịch vụ" } as const;
+const KIND_LABEL = { minihouse: t("Nhà trọ"), provider: t("Trạm dịch vụ") } as const;
 type Loaded<T> = T | "loading" | { error: string };
 
 /** UC-95 Review Property and Provider Verification: approve or reject what is waiting, oldest first. */
@@ -98,7 +99,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
       setItems(rest);
       onCount(rest.length);
       setDecision(null);
-      onDone(`${approved ? "Đã duyệt" : "Đã từ chối"} ${KIND_LABEL[item.kind].toLowerCase()} "${item.name}".`);
+      onDone(`${approved ? t("Đã duyệt") : t("Đã từ chối")} ${KIND_LABEL[item.kind].toLowerCase()} "${item.name}".`);
     } catch (e) {
       // Another administrator may have decided meanwhile (409) or the file was removed (AC-03): show why and refresh.
       setDecisionError((e as Error).message);
@@ -118,7 +119,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
       {fileError && <ErrorBanner message={fileError} />}
       {items.length === 0 && !error ? (
         <div className="rounded-2xl border border-slate-200 bg-white">
-          <EmptyState>Không có hồ sơ nào đang chờ duyệt.</EmptyState>
+          <EmptyState>{t("Không có hồ sơ nào đang chờ duyệt.")}</EmptyState>
         </div>
       ) : (
         <ul className="space-y-3">
@@ -140,47 +141,47 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                       <p className="text-sm text-slate-500">{item.address}</p>
                       {item.ownerEmail && (
                         <p className="mt-1 text-sm text-slate-600">
-                          Chủ hồ sơ: <span className="font-medium">{item.ownerName}</span> <span className="text-slate-400">({item.ownerEmail})</span>
+                          {t("Chủ hồ sơ:")} <span className="font-medium">{item.ownerName}</span> <span className="text-slate-400">({item.ownerEmail})</span>
                         </p>
                       )}
                       <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                        <span>Gửi duyệt lúc {formatDateTime(item.submittedAt)}</span>
+                        <span>{t("Gửi duyệt lúc")} {formatDateTime(item.submittedAt)}</span>
                         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${late ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500"}`}>
                           <Clock className="h-3 w-3" aria-hidden="true" />
-                          {item.waitingDays === 0 ? "Gửi hôm nay" : `Đã chờ ${item.waitingDays} ngày`}
+                          {item.waitingDays === 0 ? t("Gửi hôm nay") : t("Đã chờ {0} ngày", item.waitingDays)}
                         </span>
-                        {item.kind === "minihouse" && <span>{item.documentCount} tài liệu</span>}
+                        {item.kind === "minihouse" && <span>{item.documentCount} {t("tài liệu")}</span>}
                       </p>
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <button type="button" onClick={() => { setDecision({ item, approved: false }); setReason(""); setDecisionError(undefined); }} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
-                      <X className="h-4 w-4" aria-hidden="true" /> Từ chối
+                      <X className="h-4 w-4" aria-hidden="true" /> {t("Từ chối")}
                     </button>
                     <button type="button" onClick={() => { setDecision({ item, approved: true }); setDecisionError(undefined); }} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-                      <Check className="h-4 w-4" aria-hidden="true" /> Duyệt
+                      <Check className="h-4 w-4" aria-hidden="true" /> {t("Duyệt")}
                     </button>
                   </div>
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-3">
                   {item.kind === "minihouse" && (
-                    <button type="button" onClick={() => toggle(item, openDocs, setOpenDocs, (t) => userAdminApi.listMiniHouseDocuments(t, item.id))} aria-expanded={!!docs} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
+                    <button type="button" onClick={() => toggle(item, openDocs, setOpenDocs, (token) => userAdminApi.listMiniHouseDocuments(token, item.id))} aria-expanded={!!docs} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
                       <ChevronDown className={`h-4 w-4 transition-transform ${docs ? "rotate-180" : ""}`} aria-hidden="true" />
-                      {docs ? "Ẩn tài liệu pháp lý" : "Xem tài liệu pháp lý"}
+                      {docs ? t("Ẩn tài liệu pháp lý") : t("Xem tài liệu pháp lý")}
                     </button>
                   )}
-                  <button type="button" onClick={() => toggle(item, openHistory, setOpenHistory, (t) => userAdminApi.listReviewHistory(t, item.kind, item.id))} aria-expanded={!!history} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:underline">
+                  <button type="button" onClick={() => toggle(item, openHistory, setOpenHistory, (token) => userAdminApi.listReviewHistory(token, item.kind, item.id))} aria-expanded={!!history} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:underline">
                     <History className="h-4 w-4" aria-hidden="true" />
-                    {history ? "Ẩn lịch sử xét duyệt" : "Lịch sử xét duyệt"}
+                    {history ? t("Ẩn lịch sử xét duyệt") : t("Lịch sử xét duyệt")}
                   </button>
                 </div>
 
-                {docs === "loading" && <p className="mt-2 text-sm text-slate-400">Đang tải tài liệu…</p>}
+                {docs === "loading" && <p className="mt-2 text-sm text-slate-400">{t("Đang tải tài liệu…")}</p>}
                 {docs && typeof docs === "object" && "error" in docs && <div className="mt-2"><ErrorBanner message={docs.error} /></div>}
                 {Array.isArray(docs) && (
                   docs.length === 0 ? (
-                    <p className="mt-2 text-sm text-slate-500">Toà nhà chưa có tài liệu nào.</p>
+                    <p className="mt-2 text-sm text-slate-500">{t("Toà nhà chưa có tài liệu nào.")}</p>
                   ) : (
                     <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                       {docs.map((d) => (
@@ -191,7 +192,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                               <span>
                                 <span className="block font-medium text-slate-800">{DOCUMENT_KIND_LABEL[d.kind] ?? d.kind}</span>
                                 <span className="block text-xs text-slate-400">
-                                  {isExternalLink(d.fileUrl) ? "Liên kết ngoài" : "Tệp tải lên"} · {formatDateTime(d.uploadedAt)}
+                                  {isExternalLink(d.fileUrl) ? t("Liên kết ngoài") : t("Tệp tải lên")} · {formatDateTime(d.uploadedAt)}
                                 </span>
                               </span>
                             </span>
@@ -203,17 +204,17 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                   )
                 )}
 
-                {history === "loading" && <p className="mt-2 text-sm text-slate-400">Đang tải lịch sử…</p>}
+                {history === "loading" && <p className="mt-2 text-sm text-slate-400">{t("Đang tải lịch sử…")}</p>}
                 {history && typeof history === "object" && "error" in history && <div className="mt-2"><ErrorBanner message={history.error} /></div>}
                 {Array.isArray(history) && (
                   history.length === 0 ? (
-                    <p className="mt-2 text-sm text-slate-500">Hồ sơ chưa được xét duyệt lần nào.</p>
+                    <p className="mt-2 text-sm text-slate-500">{t("Hồ sơ chưa được xét duyệt lần nào.")}</p>
                   ) : (
                     <ol className="mt-2 space-y-1.5 text-sm">
                       {history.map((h) => (
                         <li key={h.id} className="rounded-lg bg-slate-50 px-3 py-2">
                           <span className="font-medium text-slate-800">{AUDIT_ACTION_LABEL[h.action] ?? h.action}</span>
-                          <span className="text-slate-500"> · {formatDateTime(h.createdAt)} · {h.actorName ?? "Hệ thống"}</span>
+                          <span className="text-slate-500"> · {formatDateTime(h.createdAt)} · {h.actorName ?? t("Hệ thống")}</span>
                           {h.detail && <p className="text-slate-600">{h.detail}</p>}
                         </li>
                       ))}
@@ -228,8 +229,8 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
 
       {decision && (
         <ConfirmDialog
-          title={`${decision.approved ? "Duyệt" : "Từ chối"} ${KIND_LABEL[decision.item.kind].toLowerCase()} "${decision.item.name}"?`}
-          confirmLabel={decision.approved ? "Duyệt hồ sơ" : "Từ chối hồ sơ"}
+          title={`${decision.approved ? t("Duyệt") : t("Từ chối")} ${KIND_LABEL[decision.item.kind].toLowerCase()} "${decision.item.name}"?`}
+          confirmLabel={decision.approved ? t("Duyệt hồ sơ") : t("Từ chối hồ sơ")}
           tone={decision.approved ? "primary" : "danger"}
           busy={busy}
           error={decisionError}
@@ -238,10 +239,10 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
           onClose={() => setDecision(null)}
         >
           {decision.approved ? (
-            <p>Hồ sơ sẽ được xác thực, chủ sở hữu nhận được thông báo và quyết định được ghi vào nhật ký hệ thống.</p>
+            <p>{t("Hồ sơ sẽ được xác thực, chủ sở hữu nhận được thông báo và quyết định được ghi vào nhật ký hệ thống.")}</p>
           ) : (
             <label className="block">
-              <span className="font-medium text-slate-700">Lý do từ chối (gửi cho chủ sở hữu)</span>
+              <span className="font-medium text-slate-700">{t("Lý do từ chối (gửi cho chủ sở hữu)")}</span>
               <textarea value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} rows={3} autoFocus className={`${fieldClass} mt-1`} />
               <span className="mt-1 block text-right text-xs text-slate-400">{reason.length}/300</span>
             </label>

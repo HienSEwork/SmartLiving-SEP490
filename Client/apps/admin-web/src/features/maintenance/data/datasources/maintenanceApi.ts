@@ -21,6 +21,7 @@ import {
   type TaskSummary,
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
+import { t } from "../../../../shared/i18n/language";
 
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -49,7 +50,7 @@ async function send<T>(authFetch: AuthFetch, url: string, init: RequestInit = {}
   try {
     response = await authFetch(url, init);
   } catch {
-    throw new MaintenanceApiError(0, "NETWORK", "Không kết nối được máy chủ SmartLiving.");
+    throw new MaintenanceApiError(0, "NETWORK", t("Không kết nối được máy chủ SmartLiving."));
   }
   const payload = (await response.json().catch(() => null)) as
     | { data?: T; code?: string; message?: string; field?: string | null; errors?: Record<string, string[]> }

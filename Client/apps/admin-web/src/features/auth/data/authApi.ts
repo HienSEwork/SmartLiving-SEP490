@@ -12,6 +12,7 @@ import {
   WEB_REGISTRATION_ROLE,
 } from "../domain/auth";
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
+import { t } from "../../../shared/i18n/language";
 
 export const API_URL: string = GATEWAY_API_URL;
 
@@ -61,7 +62,7 @@ async function call<T>(path: string, method: string, body?: unknown, accessToken
   const payload = (await response.json().catch(() => null)) as Envelope<T> | null;
   if (!response.ok) {
     if (response.status === 429) {
-      throw new AuthError(429, "TOO_MANY_REQUESTS", "Bạn thử quá nhiều lần. Vui lòng đợi một phút rồi thử lại.");
+      throw new AuthError(429, "TOO_MANY_REQUESTS", t("Bạn thử quá nhiều lần. Vui lòng đợi một phút rồi thử lại."));
     }
     throw new AuthError(
       response.status,

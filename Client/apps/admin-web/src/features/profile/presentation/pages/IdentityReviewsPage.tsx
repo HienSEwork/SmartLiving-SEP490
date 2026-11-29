@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { IDENTITY_REJECT_REASON, type IdentityReview } from "../../domain/entities/profile";
 import { profileApi, ProfileApiError } from "../../data/datasources/profileApi";
+import { formatDateTime } from "../../../../shared/lib/format";
 
 type Toast = { kind: "success" | "error"; text: string };
 
@@ -11,12 +12,6 @@ const MSG15 = "Đã có lỗi xảy ra. Vui lòng thử lại sau.";
 
 function errorText(error: unknown): string {
   return error instanceof ProfileApiError ? error.message : MSG15;
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 }
 
 const STATUS: Record<IdentityReview["status"], { label: string; style: string }> = {
@@ -91,7 +86,7 @@ export function IdentityReviewsPage() {
       )}
 
       <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Xác minh CCCD</h1>
+        <h1 className="page-title">Xác minh CCCD</h1>
         <p className="mt-1 text-sm text-slate-500">
           Khi cư dân tải căn cước công dân từ lần thứ 2 trở đi, bạn kiểm tra ảnh mới so với CCCD đang dùng rồi xác minh hoặc từ chối.
         </p>

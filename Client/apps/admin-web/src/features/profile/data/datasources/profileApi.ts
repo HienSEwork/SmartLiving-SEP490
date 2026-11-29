@@ -10,6 +10,7 @@ import {
   type UpdateProfileInput,
   type UserProfile,
 } from "../../domain/entities/profile";
+import { t } from "../../../../shared/i18n/language";
 
 /** `useAuth().authFetch`: adds the bearer token and refreshes it once on 401. */
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -27,8 +28,8 @@ export class ProfileApiError extends Error {
   }
 }
 
-const MSG15 = "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
-const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+const MSG15 = t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.");
+const OFFLINE = t("Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.");
 
 async function send(authFetch: AuthFetch, path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
@@ -39,8 +40,8 @@ async function send(authFetch: AuthFetch, path: string, init?: RequestInit): Pro
   }
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as ErrorPayload | null;
-    if (response.status === 403) throw new ProfileApiError(403, payload?.code ?? "MSG10", "Bạn không có quyền thực hiện thao tác này.");
-    if (response.status === 413) throw new ProfileApiError(413, "PAYLOAD_TOO_LARGE", "Tệp quá lớn.", "file");
+    if (response.status === 403) throw new ProfileApiError(403, payload?.code ?? "MSG10", t("Bạn không có quyền thực hiện thao tác này."));
+    if (response.status === 413) throw new ProfileApiError(413, "PAYLOAD_TOO_LARGE", t("Tệp quá lớn."), "file");
     const invalid = fromModelState(payload);
     if (invalid) throw new ProfileApiError(response.status, "MSG03", invalid.message, invalid.field);
     throw new ProfileApiError(response.status, payload?.code ?? `HTTP_${response.status}`, payload?.message ?? MSG15, payload?.field ?? null);
@@ -55,7 +56,7 @@ function fromModelState(payload: ErrorPayload | null): { message: string; field:
   const key = payload?.errors ? Object.keys(payload.errors)[0] : undefined;
   if (key === undefined) return null;
   const field = key.replace(/^\$\.?/, "").split(".")[0] || null;
-  return { message: "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.", field: field ? field[0].toLowerCase() + field.slice(1) : null };
+  return { message: t("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại."), field: field ? field[0].toLowerCase() + field.slice(1) : null };
 }
 
 async function json<T>(authFetch: AuthFetch, path: string, init?: RequestInit): Promise<{ data: T; message: string | null }> {

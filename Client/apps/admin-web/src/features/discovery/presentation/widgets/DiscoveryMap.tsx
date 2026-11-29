@@ -67,8 +67,8 @@ export function DiscoveryMap(props: Props) {
     layer.clearLayers(); setSearchHere(null);
     if (!props.center) return;
     const point: L.LatLngExpression = [props.center.latitude, props.center.longitude];
-    const circle = L.circle(point, { radius: props.radius, color: "#146C5C", weight: 1.5, fillColor: "#18B878", fillOpacity: 0.08, interactive: false }).addTo(layer);
-    L.circleMarker(point, { radius: 7, color: "white", weight: 3, fillColor: "#2563EB", fillOpacity: 1, interactive: false }).addTo(layer);
+    const circle = L.circle(point, { radius: props.radius, color: "#0B5FD9", weight: 1.5, fillColor: "#0B5FD9", fillOpacity: 0.08, interactive: false }).addTo(layer);
+    L.circleMarker(point, { radius: 7, color: "white", weight: 3, fillColor: "#0D9488", fillOpacity: 1, interactive: false }).addTo(layer);
     if (element.current?.offsetWidth) instance.fitBounds(circle.getBounds(), { padding: [28, 28], maxZoom: 16, animate: false });
   }, [props.center?.latitude, props.center?.longitude, props.radius]);
 
@@ -85,7 +85,7 @@ export function DiscoveryMap(props: Props) {
       const first = group[0], active = group.some(service => service.id === props.selectedId);
       const badge = document.createElement("span");
       badge.textContent = group.length > 1 ? String(group.length) : "●";
-      badge.style.cssText = `display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:3px solid white;border-radius:50% 50% 50% 5px;transform:rotate(-12deg);background:${active ? "#F97316" : "#146C5C"};color:white;font-size:15px;font-weight:700;box-shadow:0 3px 10px #123b3540`;
+      badge.style.cssText = `display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:3px solid white;border-radius:50% 50% 50% 5px;transform:rotate(-12deg);background:${active ? "#F97316" : "#0B5FD9"};color:white;font-size:15px;font-weight:700;box-shadow:0 3px 10px #0b1b3f40`;
       const marker = L.marker([first.latitude, first.longitude], {
         icon: L.divIcon({ html: badge, className: "", iconSize: [36, 36], iconAnchor: [18, 34] }),
         title: group.map(service => service.name).join(", "),
@@ -97,7 +97,7 @@ export function DiscoveryMap(props: Props) {
       for (const service of group) {
         const button = document.createElement("button");
         button.type = "button"; button.textContent = service.name;
-        button.style.cssText = "display:block;width:100%;text-align:left;padding:10px 0;color:#146C5C;text-decoration:underline";
+        button.style.cssText = "display:block;width:100%;text-align:left;padding:10px 0;color:#0B5FD9;text-decoration:underline";
         button.addEventListener("click", () => callbacks.current.onSelect(service.id)); popup.append(button);
       }
       marker.bindPopup(popup);
@@ -106,11 +106,11 @@ export function DiscoveryMap(props: Props) {
     }
   }, [props.services, props.selectedId]);
 
-  return <section className="relative isolate overflow-hidden rounded-2xl border border-[#E1E9E6] bg-[#EAF2ED]" aria-label="Bản đồ dịch vụ">
+  return <section className="relative isolate overflow-hidden rounded-2xl border border-slate-200 bg-slate-100" aria-label="Bản đồ dịch vụ">
     <div ref={element} className="h-[430px] w-full lg:h-[640px]" aria-label="Bản đồ đường phố, bấm để chọn vị trí tìm kiếm" />
     <div className="pointer-events-none absolute inset-x-12 top-4 z-[500] flex justify-center">
-      {searchHere ? <button type="button" className="pointer-events-auto rounded-full border border-[#D5E5DD] bg-white px-5 py-3 text-sm font-bold text-[#146C5C] shadow-lg" onClick={() => { props.onPick(searchHere); setSearchHere(null); }}>Tìm quanh khu vực này</button>
-        : <p className="rounded-full bg-white/95 px-4 py-2 text-center text-xs text-[#123B35] shadow">{props.center ? "Bấm bản đồ để đổi vị trí · Kéo để khám phá" : "Chọn một điểm trên bản đồ để bắt đầu"}</p>}
+      {searchHere ? <button type="button" className="pointer-events-auto rounded-full border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-brand-600 shadow-lg" onClick={() => { props.onPick(searchHere); setSearchHere(null); }}>Tìm quanh khu vực này</button>
+        : <p className="rounded-full bg-white/95 px-4 py-2 text-center text-xs text-slate-900 shadow">{props.center ? "Bấm bản đồ để đổi vị trí · Kéo để khám phá" : "Chọn một điểm trên bản đồ để bắt đầu"}</p>}
     </div>
     {tileError && <div role="status" className="absolute inset-x-3 bottom-10 z-[500] rounded-xl border border-amber-200 bg-white p-3 text-sm text-amber-900">
       Chưa tải được một phần bản đồ. Danh sách dịch vụ vẫn sử dụng được.

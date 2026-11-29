@@ -9,6 +9,7 @@ import {
   type UtilityRate,
   type UtilityType,
 } from "../../domain/entities/utilityBill";
+import { t } from "../../../../shared/i18n/language";
 
 /** `useAuth().authFetch`: adds the bearer token and refreshes it once on 401. */
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -26,7 +27,7 @@ export class BillingApiError extends Error {
   }
 }
 
-const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+const OFFLINE = t("Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.");
 
 type Payload<T> = { data: T; message: string | null; code?: string; field?: string | null; errors?: Record<string, string[]> };
 
@@ -43,8 +44,8 @@ async function call<T>(authFetch: AuthFetch, path: string, method = "GET", body?
   }
   const payload = (await response.json().catch(() => null)) as Payload<T> | null;
   if (!response.ok) {
-    if (response.status === 403) throw new BillingApiError(403, "MSG10", "Bạn không có quyền thực hiện thao tác này.");
-    if (payload?.errors) throw new BillingApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
+    if (response.status === 403) throw new BillingApiError(403, "MSG10", t("Bạn không có quyền thực hiện thao tác này."));
+    if (payload?.errors) throw new BillingApiError(response.status, "MSG03", t("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại."));
     if (response.status >= 500 || !payload?.code) throw new BillingApiError(response.status, "MSG15", MSG15);
     throw new BillingApiError(response.status, payload.code, payload.message ?? MSG15, payload.field ?? null);
   }

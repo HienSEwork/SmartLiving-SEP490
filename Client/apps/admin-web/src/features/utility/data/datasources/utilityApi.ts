@@ -1,5 +1,6 @@
 import { GATEWAY_API_URL } from "../../../../shared/api/gateway";
 import type { ElectricityInput, MeterReadingItem, ReadingHouse, ReadingRoom, TransferInput, TransferStay, UtilityKind } from "../../domain/entities/utility";
+import { t } from "../../../../shared/i18n/language";
 type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 const segment = (type: UtilityKind) => (type === "Water" ? "water" : "electricity");
 export function createUtilityApi(authFetch: AuthFetch) {
@@ -12,11 +13,11 @@ export function createUtilityApi(authFetch: AuthFetch) {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new Error("Không kết nối được. Vui lòng kiểm tra mạng và thử lại.");
+      throw new Error(t("Không kết nối được. Vui lòng kiểm tra mạng và thử lại."));
     }
     const payload = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(payload?.message ?? "Chưa thể xử lý yêu cầu. Vui lòng thử lại sau.");
-    if (!payload || !("data" in payload)) throw new Error("Không tải được dữ liệu. Vui lòng thử lại.");
+    if (!response.ok) throw new Error(payload?.message ?? t("Chưa thể xử lý yêu cầu. Vui lòng thử lại sau."));
+    if (!payload || !("data" in payload)) throw new Error(t("Không tải được dữ liệu. Vui lòng thử lại."));
     return payload.data;
   }
   return {

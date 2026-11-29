@@ -7,6 +7,7 @@ import type {
   NotificationItem,
   NotificationPreference,
 } from "../../domain/entities/notification";
+import { t } from "../../../../shared/i18n/language";
 
 /** `useAuth().authFetch`: adds the bearer token and refreshes it once on 401. */
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -30,8 +31,8 @@ export interface MiniHouseOption {
   name: string;
 }
 
-const MSG15 = "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
-const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+const MSG15 = t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.");
+const OFFLINE = t("Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.");
 
 async function call<T>(authFetch: AuthFetch, path: string, method = "GET", body?: unknown): Promise<{ data: T; message: string | null }> {
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -51,8 +52,8 @@ async function call<T>(authFetch: AuthFetch, path: string, method = "GET", body?
     | null;
   if (!response.ok) {
     // ASP.NET rejects malformed JSON before the API code runs and answers with ProblemDetails ({ errors }).
-    if (payload?.errors) throw new NotificationApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
-    const message = response.status === 403 && !payload?.message ? "Bạn không có quyền thực hiện thao tác này." : payload?.message ?? MSG15;
+    if (payload?.errors) throw new NotificationApiError(response.status, "MSG03", t("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại."));
+    const message = response.status === 403 && !payload?.message ? t("Bạn không có quyền thực hiện thao tác này.") : payload?.message ?? MSG15;
     throw new NotificationApiError(response.status, payload?.code ?? `HTTP_${response.status}`, message, payload?.field ?? null);
   }
   return { data: payload?.data as T, message: payload?.message ?? null };

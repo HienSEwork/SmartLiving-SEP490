@@ -13,10 +13,11 @@ import type {
   UserRole,
 } from "../domain/user-admin";
 import { REVIEW_ENTITY } from "../domain/user-admin";
+import { t } from "../../../shared/i18n/language";
 
 // FE-20 calls through the API Gateway. Errors carry the Core API message so the page can show it as is.
 
-const OFFLINE = "Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."; // MSG15
+const OFFLINE = t("Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau."); // MSG15
 
 async function request<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -122,7 +123,7 @@ export const userAdminApi = {
     }
     if (!res.ok) {
       const envelope = await res.json().catch(() => null);
-      throw new Error(envelope?.message ?? "Không mở được tài liệu.");
+      throw new Error(envelope?.message ?? t("Không mở được tài liệu."));
     }
     return URL.createObjectURL(await res.blob());
   },

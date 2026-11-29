@@ -11,6 +11,7 @@ import {
   type TechnicianQuery,
   type TechnicianStatus,
 } from "../../domain/entities/technician";
+import { t } from "../../../../shared/i18n/language";
 
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -19,7 +20,7 @@ async function send<T>(authFetch: AuthFetch, path: string, init: RequestInit = {
   try {
     response = await authFetch(`${GATEWAY_API_URL}${path}`, init);
   } catch {
-    throw new TechnicianApiError(0, "NETWORK", "Không kết nối được máy chủ SmartLiving.");
+    throw new TechnicianApiError(0, "NETWORK", t("Không kết nối được máy chủ SmartLiving."));
   }
   const payload = (await response.json().catch(() => null)) as
     | { data?: T; code?: string; message?: string; field?: string | null }
