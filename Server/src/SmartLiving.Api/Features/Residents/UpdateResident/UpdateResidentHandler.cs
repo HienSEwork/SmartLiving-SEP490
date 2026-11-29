@@ -14,8 +14,9 @@ public sealed class UpdateResidentHandler(ResidentService residents)
             throw new BusinessException(ErrorKind.Conflict, "RESIDENT_INACTIVE", "Cư dân đã ngưng hoạt động, không thể chỉnh sửa.");
         }
         var input = await residents.ValidateAsync(request, ownerId, id, cancellationToken);
-        resident.UpdateDetails(input.UserId, input.FullName, input.IdentityNo, input.Phone, input.Email, input.DateOfBirth,
+        resident.UpdateDetails(input.FullName, input.IdentityNo, input.Phone, input.Email, input.DateOfBirth,
             input.Gender, input.HometownAddress, input.EmergencyContactName, input.EmergencyContactPhone, residents.Now);
+        await residents.RequestAccountLinkAsync(resident, input.AccountId, null, cancellationToken);
         await residents.SaveAsync(cancellationToken);
         return await residents.ToResponseAsync(resident, cancellationToken);
     }

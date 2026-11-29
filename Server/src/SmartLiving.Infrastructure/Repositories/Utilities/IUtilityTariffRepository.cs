@@ -12,7 +12,7 @@ public interface IUtilityTariffRepository : IGenericRepository<UtilityTariff>
     /// <summary>The tariffs of one Mini-House and utility (tracked), oldest first, to change the price.</summary>
     Task<List<UtilityTariff>> ListTrackedAsync(Guid miniHouseId, string utilityType, CancellationToken cancellationToken);
 
-    /// <summary>Active Mini-Houses of the owner (BR-10), by name.</summary>
+    /// <summary>Active Mini-Houses of the owner (BR-05), by name.</summary>
     Task<IReadOnlyList<TariffHouseRow>> ListOwnerHousesAsync(Guid ownerId, CancellationToken cancellationToken);
 }
 

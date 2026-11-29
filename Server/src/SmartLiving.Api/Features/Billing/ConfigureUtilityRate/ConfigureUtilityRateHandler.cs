@@ -15,7 +15,7 @@ public sealed class ConfigureUtilityRateHandler(IUtilityTariffRepository tariffs
     /// </summary>
     /// <exception cref="BusinessException">
     /// MSG02 / MSG03 for a missing or invalid field (price not a positive whole number of VND or above the limit, month
-    /// out of range or before the latest rate), NOT_FOUND for a Mini-House that is not the owner's active one (BR-10).
+    /// out of range or before the latest rate), NOT_FOUND for a Mini-House that is not the owner's active one (BR-05).
     /// </exception>
     public async Task<IReadOnlyList<UtilityRateResponse>> HandleAsync(Actor actor, ConfigureUtilityRateRequest request,
         CancellationToken cancellationToken)

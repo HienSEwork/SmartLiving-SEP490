@@ -37,6 +37,27 @@ public sealed class SqlMigrationScriptTests
     }
 
     [Fact]
+    public async Task EveryFileTheDemoSeedPointsToIsCopiedIntoStorage()
+    {
+        var referenced = SqlMigrationRunner.LoadScripts(SqlMigrationRunner.SeedKind)
+            .SelectMany(s => System.Text.RegularExpressions.Regex.Matches(s.Sql, "'(private/[^']+)'").Select(m => m.Groups[1].Value))
+            .Distinct()
+            .ToList();
+        var root = Directory.CreateTempSubdirectory("sl-seed-").FullName;
+        try
+        {
+            await DatabaseInitializer.SeedDemoFilesAsync(root, CancellationToken.None);
+
+            Assert.NotEmpty(referenced);
+            Assert.All(referenced, path => Assert.True(File.Exists(Path.Combine(root, path)), path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SeedPasswordHashMatchesDemoPassword()
     {
         var seed = SqlMigrationRunner.LoadScripts(SqlMigrationRunner.SeedKind)[0].Sql;

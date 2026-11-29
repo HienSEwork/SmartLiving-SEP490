@@ -123,6 +123,96 @@ public sealed class ContractApiTests(OccupancyApiFactory factory) : IClassFixtur
         Assert.Equal("Nhận cọc 3.500.000đ ngày 28/09/2026 bằng chuyển khoản. Đã ký hợp đồng", history[1].GetProperty("detail").GetString());
     }
 
+    /// <summary>An Active contract stored directly, so its dates can lie in the past.</summary>
+    private Task<Guid> ActiveContract(Guid roomId, Guid residentId, DateOnly start, DateOnly end) => Db(async db =>
+    {
+        var room = await db.Rooms.AsNoTracking().SingleAsync(r => r.Id == roomId);
+        var contract = new RentalContract(Guid.NewGuid(), $"T-{Guid.NewGuid():N}"[..20], room.MiniHouseId, roomId, residentId,
+            start, end, 3_100_000m, 3_000_000m, 5, DatabaseInitializer.DemoIds.Owner, DateTime.UtcNow, status: ContractStatus.Active);
+        db.Add(contract);
+        await db.SaveChangesAsync();
+        return contract.Id;
+    });
+
+    [Fact]
+    public async Task TerminationRecordsTheDepositSettlement()
+    {
+        var token = await Login();
+        var id = await NewContract(token, await Room(), await Resident(), activate: true);
+
+        using var tooMuch = await _client.Post($"/api/v1/contracts/{id}/terminate",
+            new { reason = "Trả phòng", depositRefunded = 3_000_000m, depositDeducted = 600_000m, settlementNote = "Hư khoá" }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
+        using var noReason = await _client.Post($"/api/v1/contracts/{id}/terminate",
+            new { reason = "Trả phòng", depositRefunded = 3_000_000m, depositDeducted = 500_000m }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+
+        using var ended = await _client.Post($"/api/v1/contracts/{id}/terminate",
+            new { reason = "Trả phòng", depositRefunded = 3_000_000m, depositDeducted = 500_000m, settlementNote = "Thay ổ khoá" }, token);
+        Assert.Equal(HttpStatusCode.OK, ended.StatusCode);
+        var history = await Data(await _client.Get($"/api/v1/contracts/{id}/history", token));
+        Assert.Equal("Trả phòng. Quyết toán cọc: hoàn 3.000.000đ, khấu trừ 500.000đ (Thay ổ khoá)",
+            history.EnumerateArray().Last().GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task TheLastMonthIsStillBilledAfterTheContractEnds()
+    {
+        var token = await Login();
+        var room = await Room();
+        var resident = await Resident();
+        var id = await ActiveContract(room, resident, new DateOnly(2026, 9, 1), new DateOnly(2027, 8, 31));
+        await Db(async db =>
+        {
+            var stay = new Occupancy(Guid.NewGuid(), room, resident, new DateOnly(2026, 9, 1), true, null, null, OccupancyStatus.Active, DateTime.UtcNow);
+            stay.CheckOut(new DateOnly(2026, 10, 20), DateTime.UtcNow);
+            db.Add(stay);
+            return await db.SaveChangesAsync();
+        });
+        Assert.Equal(HttpStatusCode.OK, (await Terminate(token, id)).StatusCode);
+        var contractNo = (await Data(await _client.Get($"/api/v1/contracts/{id}", token))).GetProperty("contractNo").GetString();
+
+        // October was not billed before check-out: it can still be, for the days the contract was in force.
+        var october = await Data(await _client.Get("/api/v1/dues/preview?period=2026-10", token));
+        var last = Assert.Single(october.EnumerateArray(), p => p.GetProperty("contractNo").GetString() == contractNo);
+        Assert.Equal(20, last.GetProperty("rentDays").GetInt32());
+        // Terminated today, but the tenant left on 20/10: November is not charged.
+        var november = await Data(await _client.Get("/api/v1/dues/preview?period=2026-11", token));
+        Assert.DoesNotContain(november.EnumerateArray(), p => p.GetProperty("contractNo").GetString() == contractNo);
+    }
+
+    [Fact]
+    public async Task ContractsPastTheirEndExpireAndOnesEndingSoonAreRemindedOnce()
+    {
+        var token = await Login();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var pastRoom = await Room();
+        var past = await ActiveContract(pastRoom, await Resident(), today.AddYears(-1), today.AddDays(-2));
+        var soon = await ActiveContract(await Room(), await Resident(), today.AddMonths(-6), today.AddDays(10));
+        var later = await ActiveContract(await Room(), await Resident(), today.AddMonths(-1), today.AddMonths(6));
+
+        await RunLifecycle();
+        await RunLifecycle();
+
+        Assert.Equal("Expired", (await Data(await _client.Get($"/api/v1/contracts/{past}", token))).GetProperty("status").GetString());
+        Assert.Contains("CONTRACT_EXPIRED", await HistoryActions(token, past));
+        Assert.Equal("Active", (await Data(await _client.Get($"/api/v1/contracts/{soon}", token))).GetProperty("status").GetString());
+        Assert.Single(await HistoryActions(token, soon), a => a == "CONTRACT_EXPIRY_REMINDED");
+        Assert.Empty(await HistoryActions(token, later));
+
+        // The room is free for a new contract again, and the expired one can still be renewed while the tenant stays.
+        using var renewed = await Renew(token, past, today.AddYears(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(HttpStatusCode.Created, renewed.StatusCode);
+        Assert.Equal(today.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), (await Data(renewed)).GetProperty("startDate").GetString());
+    }
+
+    private async Task RunLifecycle()
+    {
+        using var scope = factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<SmartLiving.Api.Features.Contracts.ContractLifecycleService>()
+            .RunAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task ActivationNotifiesAResidentWithAnAppAccount()
     {

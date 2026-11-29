@@ -19,6 +19,7 @@ public sealed class AssignOccupancyHandler(
         CancellationToken cancellationToken)
     {
         var (room, house) = await access.AuthorizeRoomAsync(request.RoomId, actorId, isAdmin, cancellationToken);
+        OccupancyValidation.EnsureOpenForArrival(room);
 
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == request.ResidentId, cancellationToken)
             ?? throw BusinessException.NotFound("Resident");

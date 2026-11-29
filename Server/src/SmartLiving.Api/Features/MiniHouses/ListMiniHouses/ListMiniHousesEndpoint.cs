@@ -5,7 +5,7 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.MiniHouses;
 
-/// <summary>FE-03 List Mini-Houses: public listing and owner-filtered listing (owner: HienNN).</summary>
+/// <summary>FE-03 List Mini-Houses: an owner sees their own houses, an administrator all of them (BR-05) (owner: HienNN).</summary>
 [ApiController]
 [Tags("MiniHouses")]
 [Route("api/v1/minihouses")]
@@ -13,7 +13,7 @@ namespace SmartLiving.Api.Features.MiniHouses;
 public sealed class ListMiniHousesEndpoint(ListMiniHousesHandler handler) : ControllerBase
 {
     [HttpGet]
-    [AllowAnonymous]
+    [Authorize(Roles = AppRoles.OwnerOrAdmin)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<MiniHouseResponse>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(
         [FromQuery] Guid? ownerId,
@@ -21,22 +21,16 @@ public sealed class ListMiniHousesEndpoint(ListMiniHousesHandler handler) : Cont
         [FromQuery] string? district,
         [FromQuery] string? search,
         [FromQuery] string? status,
-        [FromQuery] bool? myHouses,
         CancellationToken cancellationToken)
     {
-        var actorId = User.Identity?.IsAuthenticated == true ? User.GetUserId() : Guid.Empty;
-        var isAdmin = User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Admin);
-        var isOwner = User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Owner);
-
         var list = await handler.HandleAsync(
             ownerId,
             city,
             district,
             search,
             status,
-            myHouses == true || isOwner,
-            actorId,
-            isAdmin,
+            User.GetUserId(),
+            User.IsInRole(AppRoles.Admin),
             cancellationToken);
 
         return Ok(ApiResponse.Ok(list));

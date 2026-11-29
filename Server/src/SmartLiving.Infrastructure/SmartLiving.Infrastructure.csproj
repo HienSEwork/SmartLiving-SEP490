@@ -22,5 +22,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\DB\migrations\*.sql" LogicalName="SmartLiving.Db.migrations.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\..\DB\seeds\*.sql" LogicalName="SmartLiving.Db.seeds.%(Filename)%(Extension)" />
+    <!-- Placeholder images and PDFs the demo seed data points to; copied into Storage:RootPath when seeding. -->
+    <EmbeddedResource Include="..\..\..\DB\seeds\files\**\*.*" LogicalName="SmartLiving.Db.seedfiles/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

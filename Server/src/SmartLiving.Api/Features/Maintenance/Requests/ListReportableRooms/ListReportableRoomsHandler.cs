@@ -4,7 +4,7 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>Room a resident may report an issue for (UC-45, BR-08).</summary>
+/// <summary>Room a resident may report an issue for (UC-45, BR-31).</summary>
 public sealed record ReportableRoomResponse(
     Guid RoomId, string RoomCode, int? Floor, Guid MiniHouseId, string MiniHouseName, string Address);
 

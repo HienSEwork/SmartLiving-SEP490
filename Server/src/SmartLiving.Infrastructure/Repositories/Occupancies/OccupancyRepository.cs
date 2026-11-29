@@ -34,4 +34,13 @@ public sealed class OccupancyRepository(SmartLivingDbContext context)
             .Where(o => o.ResidentId == residentId)
             .OrderByDescending(o => o.CheckInDate)
             .ToListAsync(cancellationToken);
+
+    public async Task<Occupancy?> FindNextRepresentativeAsync(Guid roomId, Guid leavingOccupancyId, CancellationToken cancellationToken) =>
+        await Set
+            .Where(o => o.RoomId == roomId && o.Id != leavingOccupancyId
+                && (o.Status == OccupancyStatus.Assigned || o.Status == OccupancyStatus.Active))
+            .OrderBy(o => o.Status == OccupancyStatus.Active ? 0 : 1)
+            .ThenBy(o => o.CheckInDate)
+            .ThenBy(o => o.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
 }

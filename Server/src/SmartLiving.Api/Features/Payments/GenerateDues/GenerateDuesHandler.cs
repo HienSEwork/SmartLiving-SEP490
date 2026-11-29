@@ -39,7 +39,7 @@ public sealed class GenerateDuesHandler(
         if (request.MiniHouseId is { } houseId
             && !await dueRepository.IsActiveMiniHouseOfOwnerAsync(actor.UserId, houseId, cancellationToken))
         {
-            throw BusinessException.NotFound("mini-house");     // BR-10: never reveal another owner's house
+            throw BusinessException.NotFound("mini-house");     // BR-05: never reveal another owner's house
         }
 
         var end = start.AddMonths(1).AddDays(-1);

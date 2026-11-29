@@ -32,6 +32,17 @@ public sealed class RoomRepository(SmartLivingDbContext context)
             && (!excludingId.HasValue || r.Id != excludingId), cancellationToken);
 #pragma warning restore CA1311, CA1304, CA1862
 
+#pragma warning disable CA1311, CA1304, CA1862 // compared in SQL, where ToUpper becomes UPPER()
+    public Task<bool> MeterCodeInUseAsync(bool water, string meterCode, Guid? excludingId, CancellationToken cancellationToken)
+    {
+        var code = meterCode.ToUpper();
+        var rooms = Set.Where(r => r.Status != RoomStatus.Inactive && (!excludingId.HasValue || r.Id != excludingId));
+        return water
+            ? rooms.AnyAsync(r => r.WaterMeterCode != null && r.WaterMeterCode.ToUpper() == code, cancellationToken)
+            : rooms.AnyAsync(r => r.ElectricMeterCode != null && r.ElectricMeterCode.ToUpper() == code, cancellationToken);
+    }
+#pragma warning restore CA1311, CA1304, CA1862
+
     public async Task<RoomUsage> GetUsageAsync(Guid roomId, CancellationToken cancellationToken)
     {
         var residents = await Context.Occupancies.CountAsync(o => o.RoomId == roomId

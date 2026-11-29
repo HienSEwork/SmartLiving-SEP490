@@ -22,17 +22,18 @@ public sealed class CreateResidentHandler(ResidentService residents, IResidentRe
         var resident = returning;
         if (resident is null)
         {
-            resident = new Resident(Guid.NewGuid(), ownerId, input.UserId, input.FullName, input.IdentityNo, input.Phone,
+            resident = new Resident(Guid.NewGuid(), ownerId, null, input.FullName, input.IdentityNo, input.Phone,
                 input.Email, input.DateOfBirth, now, input.Gender, input.HometownAddress, input.EmergencyContactName,
                 input.EmergencyContactPhone);
             await repository.AddAsync(resident, cancellationToken);
         }
         else
         {
-            resident.UpdateDetails(input.UserId, input.FullName, input.IdentityNo, input.Phone, input.Email, input.DateOfBirth,
+            resident.UpdateDetails(input.FullName, input.IdentityNo, input.Phone, input.Email, input.DateOfBirth,
                 input.Gender, input.HometownAddress, input.EmergencyContactName, input.EmergencyContactPhone, now);
             resident.Reactivate(now);
         }
+        await residents.RequestAccountLinkAsync(resident, input.AccountId, room, cancellationToken);
 
         await occupancies.AddAsync(new Occupancy(Guid.NewGuid(), room.Id, resident.Id, checkInDate, isRepresentative,
             null, null, OccupancyStatus.Assigned, now), cancellationToken);

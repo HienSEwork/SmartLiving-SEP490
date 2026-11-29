@@ -31,7 +31,7 @@ public sealed class SubmitMaintenanceRequestHandler(
         }
         MaintenanceRules.ValidateImages(images, "images");
 
-        // BR-08: only a room the resident currently occupies.
+        // BR-31: only a room the resident currently occupies.
         var occupancy = await ResolveOccupancyAsync(actor.UserId, request.RoomId, cancellationToken);
         var room = await roomRepository.GetByIdAsync(occupancy.RoomId, cancellationToken)
                    ?? throw BusinessException.NotFound("room");

@@ -9,7 +9,7 @@ public sealed class GetNotificationPreferencesHandler(INotificationPreferenceRep
     {
         var saved = (await preferenceRepository.FindAsync(p => p.UserId == userId, cancellationToken)).ToDictionary(p => p.Type);
         return NotificationRules.Types.Select(type => saved.TryGetValue(type, out var p)
-                ? new NotificationPreferenceResponse(type, p.InApp, p.Push, p.Email)
+                ? new NotificationPreferenceResponse(type, p.InApp || NotificationRules.IsAlwaysInApp(type), p.Push, p.Email)
                 : NotificationRules.Default(type))
             .ToList();
     }

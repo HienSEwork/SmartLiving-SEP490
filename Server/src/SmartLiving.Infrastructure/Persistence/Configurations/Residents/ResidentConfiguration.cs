@@ -25,7 +25,9 @@ public sealed class ResidentConfiguration : IEntityTypeConfiguration<Resident>
         builder.Property(x => x.EmergencyContactPhone).HasMaxLength(20);
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.HasIndex(x => x.UserId);
+        builder.HasIndex(x => x.PendingUserId);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.PendingUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }

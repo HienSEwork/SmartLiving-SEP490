@@ -4,12 +4,11 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.MiniHouses;
 
-public sealed class GetMiniHouseByIdHandler(IMiniHouseRepository miniHouseRepository, IRoomRepository roomRepository, IMapper mapper)
+public sealed class GetMiniHouseByIdHandler(MiniHouseAccessService access, IRoomRepository roomRepository, IMapper mapper)
 {
-    public async Task<MiniHouseResponse> HandleAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<MiniHouseResponse> HandleAsync(Guid id, Guid actorId, bool isAdmin, CancellationToken cancellationToken)
     {
-        var house = await miniHouseRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw BusinessException.NotFound("Mini-House");
+        var house = await access.GetManagedHouseAsync(id, actorId, isAdmin, cancellationToken);
         var counts = await roomRepository.CountByMiniHouseAsync([house.Id], cancellationToken);
         return mapper.ToResponse(house, counts);
     }

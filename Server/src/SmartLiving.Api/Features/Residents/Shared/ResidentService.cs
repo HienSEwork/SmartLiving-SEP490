@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Api.Features.Notifications;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -11,7 +12,7 @@ namespace SmartLiving.Api.Features.Residents;
 /// <summary>Validated values of <see cref="SaveResidentRequest"/>, trimmed, with the linked account resolved.</summary>
 public sealed record ResidentInput(
     string FullName, string IdentityNo, string? Phone, string? Email, DateOnly? DateOfBirth, string? Gender,
-    string? HometownAddress, string? EmergencyContactName, string? EmergencyContactPhone, Guid? UserId);
+    string? HometownAddress, string? EmergencyContactName, string? EmergencyContactPhone, Guid? AccountId);
 
 /// <summary>
 /// Shared by the FE-05 use cases: owner scope (BR-05, BR-16), input rules, identity-number uniqueness per owner
@@ -20,6 +21,7 @@ public sealed record ResidentInput(
 public sealed partial class ResidentService(
     SmartLivingDbContext context,
     IUserRepository users,
+    INotificationService notifications,
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
@@ -47,9 +49,12 @@ public sealed partial class ResidentService(
         if (fullName is null) throw Required("fullName", "họ và tên");
         if (fullName.Length > 150) throw Invalid("fullName", "Họ và tên tối đa 150 ký tự.");
 
-        var identityNo = Clean(request.IdentityNo);
-        if (identityNo is null) throw Required("identityNo", "số CCCD/CMND");
-        if (!IdentityPattern().IsMatch(identityNo)) throw Invalid("identityNo", "Số CCCD gồm 12 chữ số (CMND cũ 9 chữ số).");
+        var identityNo = Clean(request.IdentityNo)?.ToUpperInvariant();
+        if (identityNo is null) throw Required("identityNo", "số CCCD/CMND/hộ chiếu");
+        if (!IdentityPattern().IsMatch(identityNo))
+        {
+            throw Invalid("identityNo", "Số CCCD gồm 12 chữ số (CMND cũ 9 chữ số); hộ chiếu gồm 6–9 chữ và số, có ít nhất một chữ cái.");
+        }
 
         var phone = Clean(request.Phone);
         if (phone is not null && !PhonePattern().IsMatch(phone)) throw Invalid("phone", "Số điện thoại không hợp lệ.");
@@ -79,7 +84,7 @@ public sealed partial class ResidentService(
             {
                 throw Invalid("accountEmail", "Không tìm thấy tài khoản cư dân với email này.");
             }
-            if (await context.Set<Resident>().AnyAsync(r => r.OwnerId == ownerId && r.UserId == account.Id
+            if (await context.Set<Resident>().AnyAsync(r => r.OwnerId == ownerId && (r.UserId == account.Id || r.PendingUserId == account.Id)
                     && r.Status == ActiveStatus.Active && (!excludeId.HasValue || r.Id != excludeId.Value), cancellationToken))
             {
                 throw Duplicate("accountEmail", "Tài khoản này đã được liên kết với một cư dân khác của bạn.");
@@ -90,6 +95,28 @@ public sealed partial class ResidentService(
         return new ResidentInput(fullName, identityNo, phone, email, request.DateOfBirth, gender, hometown,
             emergencyName, emergencyPhone, userId);
     }
+
+    /// <summary>
+    /// BR-05 / BR-09: naming an app account only asks its holder to accept; until then the account sees nothing of this
+    /// tenancy and the owner nothing of the account's identity documents. The holder is told in the app.
+    /// </summary>
+    public async Task RequestAccountLinkAsync(Resident resident, Guid? accountId, Room? room, CancellationToken cancellationToken)
+    {
+        if (!resident.RequestAccountLink(accountId, Now) || accountId is not { } userId)
+        {
+            return;
+        }
+        var ownerName = await context.Set<User>().AsNoTracking().Where(u => u.Id == resident.OwnerId)
+            .Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken);
+        var place = room is null ? string.Empty : $" (phòng {room.RoomCode})";
+        await notifications.EnqueueSystemAsync(userId, "Yêu cầu liên kết tài khoản cư dân",
+            $"Chủ trọ {ownerName} muốn liên kết tài khoản của bạn với hồ sơ cư dân {resident.FullName}{place}. "
+            + "Chủ trọ chỉ xem được giấy tờ của bạn và bạn chỉ thấy phòng, hợp đồng, khoản thu sau khi bạn đồng ý. "
+            + "Nếu không quen chủ trọ này, hãy từ chối.", AccountLinkReference, resident.Id, cancellationToken);
+    }
+
+    /// <summary>Reference type of account-link notifications (the resident record).</summary>
+    public const string AccountLinkReference = "ResidentAccountLink";
 
     /// <summary>The room a new resident moves into: in one of the owner's houses, in use and not full.</summary>
     public async Task<Room> GetRoomForNewResidentAsync(Guid roomId, Guid ownerId, CancellationToken cancellationToken)
@@ -110,6 +137,11 @@ public sealed partial class ResidentService(
         {
             throw new BusinessException(ErrorKind.Conflict, "ROOM_INACTIVE", "Phòng đã ngưng hoạt động, không thể xếp cư dân.", "roomId");
         }
+        if (found.Room.Status == RoomStatus.Maintenance)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "ROOM_UNDER_MAINTENANCE",
+                $"Phòng {found.Room.RoomCode} đang bảo trì, chưa thể xếp người vào ở.", "roomId");
+        }
         if (await CountOccupantsAsync(found.Room.Id, cancellationToken) >= found.Room.Capacity)
         {
             throw new BusinessException(ErrorKind.Conflict, "ROOM_CAPACITY_EXCEEDED",
@@ -121,7 +153,7 @@ public sealed partial class ResidentService(
     /// <summary>A former tenant of this owner, removed earlier, with the same identity number.</summary>
     public async Task<Resident?> FindInactiveAsync(Guid ownerId, string? identityNo, CancellationToken cancellationToken)
     {
-        var identity = Clean(identityNo);
+        var identity = Clean(identityNo)?.ToUpperInvariant();
         return identity is null ? null : await context.Set<Resident>().FirstOrDefaultAsync(r => r.OwnerId == ownerId
             && r.IdentityNo == identity && r.Status == ActiveStatus.Inactive, cancellationToken);
     }
@@ -158,7 +190,7 @@ public sealed partial class ResidentService(
     public async Task<IReadOnlyList<ResidentResponse>> ToResponsesAsync(IReadOnlyList<Resident> residents, CancellationToken cancellationToken)
     {
         var ids = residents.Select(r => r.Id).ToList();
-        var userIds = residents.Where(r => r.UserId.HasValue).Select(r => r.UserId!.Value).ToList();
+        var userIds = residents.Select(r => r.UserId ?? r.PendingUserId).OfType<Guid>().ToList();
 
         var stays = await (
                 from o in context.Set<Occupancy>().AsNoTracking()
@@ -179,10 +211,12 @@ public sealed partial class ResidentService(
         {
             var stay = stays.FirstOrDefault(s => s.ResidentId == r.Id);
             var contract = contracts.OrderBy(c => c.Status == ContractStatus.Active ? 0 : 1).FirstOrDefault(c => c.ResidentId == r.Id);
-            return new ResidentResponse(r.Id, r.UserId, r.UserId is { } uid && emails.TryGetValue(uid, out var mail) ? mail : null,
+            var account = r.UserId ?? r.PendingUserId;
+            return new ResidentResponse(r.Id, r.UserId, account is { } uid && emails.TryGetValue(uid, out var mail) ? mail : null,
                 r.FullName, r.IdentityNo, r.Phone, r.Email, r.DateOfBirth, r.Gender, r.HometownAddress,
                 r.EmergencyContactName, r.EmergencyContactPhone, r.Status, stay?.Id, stay?.RoomCode, stay?.HouseName,
-                stay?.Status, contract?.ContractNo, contract?.Status, r.CreatedAt, r.UpdatedAt);
+                stay?.Status, contract?.ContractNo, contract?.Status, r.CreatedAt, r.UpdatedAt,
+                r.UserId is not null ? AccountLinkStatus.Linked : r.PendingUserId is not null ? AccountLinkStatus.Pending : null);
         }).ToList();
     }
 
@@ -198,7 +232,8 @@ public sealed partial class ResidentService(
 
     private static BusinessException Duplicate(string field, string message) => new(ErrorKind.Conflict, "MSG04", message, field);
 
-    [GeneratedRegex(@"^(\d{9}|\d{12})$")]
+    // CCCD (12 digits), old CMND (9 digits), or a passport number of a foreign tenant (6-9 letters/digits, one letter at least).
+    [GeneratedRegex(@"^(\d{9}|\d{12}|(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,9})$")]
     private static partial Regex IdentityPattern();
 
     [GeneratedRegex(@"^(0|\+84)\d{9,10}$")]

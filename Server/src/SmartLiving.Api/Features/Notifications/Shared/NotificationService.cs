@@ -29,7 +29,7 @@ public sealed class NotificationService(
         }
 
         var preferences = await preferenceRepository.FindAsync(p => p.UserId == userId && p.Type == type, cancellationToken);
-        if (preferences.Count == 0 || preferences[0].InApp)
+        if (NotificationRules.IsAlwaysInApp(type) || preferences.Count == 0 || preferences[0].InApp)
         {
             await notificationRepository.AddAsync(new AppNotification(Guid.NewGuid(), userId, type,
                 NotificationRules.Truncate(title, NotificationRules.MaxTitleLength),

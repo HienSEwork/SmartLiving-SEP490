@@ -5,7 +5,7 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Payments;
 
-/// <summary>FE-23 (owner: AnNCH): the owner sets the bank account of one of their Mini-Houses (BR-10).</summary>
+/// <summary>FE-23 (owner: AnNCH): the owner sets the bank account of one of their Mini-Houses (BR-05).</summary>
 [ApiController]
 [Tags("Payments")]
 [Route("api/v1/payments/accounts")]

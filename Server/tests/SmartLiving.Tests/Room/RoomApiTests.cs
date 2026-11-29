@@ -52,7 +52,7 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
     private Task<HttpResponseMessage> Create(Guid houseId, string token, string code = "A101", decimal price = 3000000, int capacity = 3) =>
         _client.Post("/api/v1/rooms", new { miniHouseId = houseId, roomCode = code, floor = 0, area = 24.5,
-            monthlyPrice = price, capacity, electricMeterCode = "E-101", waterMeterCode = "W-101", description = "Test room" }, token);
+            monthlyPrice = price, capacity, electricMeterCode = $"E-{houseId:N}-{code.Trim()}", waterMeterCode = $"W-{houseId:N}-{code.Trim()}", description = "Test room" }, token);
 
     private async Task<Guid> NewRoom(Guid houseId, string token, string code = "A101")
     {
@@ -63,7 +63,7 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
     private Task<HttpResponseMessage> Update(Guid id, string token, string code = "A102", int capacity = 2, string status = "Maintenance") =>
         _client.Put($"/api/v1/rooms/{id}", new { roomCode = code, floor = 1, area = 30,
-            monthlyPrice = 3500000, capacity, status, description = "Updated", electricMeterCode = "E-102", waterMeterCode = "W-102" }, token);
+            monthlyPrice = 3500000, capacity, status, description = "Updated", electricMeterCode = $"E2-{id:N}", waterMeterCode = $"W2-{id:N}" }, token);
 
     private async Task<HttpResponseMessage> Delete(Guid id, string token)
     {
@@ -81,7 +81,7 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var detail = await Body(await _client.Get($"/api/v1/rooms/{id}", token));
         Assert.Equal("A101", detail.GetProperty("data").GetProperty("roomCode").GetString());
         Assert.Equal("Vacant", detail.GetProperty("data").GetProperty("status").GetString());
-        Assert.Equal("E-101", detail.GetProperty("data").GetProperty("electricMeterCode").GetString());
+        Assert.Equal($"E-{houseId:N}-a101", detail.GetProperty("data").GetProperty("electricMeterCode").GetString());
         Assert.Empty(detail.GetProperty("data").GetProperty("occupants").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await Update(id, token)).StatusCode);
         var updated = (await Body(await _client.Get($"/api/v1/rooms/{id}", token))).GetProperty("data");
@@ -95,6 +95,37 @@ public sealed class RoomApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
         Assert.Equal(RoomStatus.Inactive, (await db.Rooms.FindAsync(id))!.Status);
+    }
+
+    [Fact]
+    public async Task AMeterCodeBelongsToOnlyOneRoomInUse()
+    {
+        var token = await Login();
+        var houseId = await House();
+        var meter = $"M-{Guid.NewGuid():N}";
+        Task<HttpResponseMessage> WithMeter(string code, string? electric, string? water) =>
+            _client.Post("/api/v1/rooms", new { miniHouseId = houseId, roomCode = code, floor = 1, area = 20,
+                monthlyPrice = 3000000, capacity = 2, electricMeterCode = electric, waterMeterCode = water }, token);
+        using var first = await WithMeter("M101", meter, null);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var firstId = (await Body(first)).GetProperty("data").GetProperty("id").GetGuid();
+
+        using var duplicate = await WithMeter("M102", meter.ToLowerInvariant(), null);
+        using var otherUtility = await WithMeter("M103", null, meter);
+        using var duplicateWater = await WithMeter("M104", null, meter);
+
+        // BR-15: the same electricity meter cannot serve two rooms; water meters are a separate set.
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var problem = await Body(duplicate);
+        Assert.Equal("METER_CODE_IN_USE", problem.GetProperty("code").GetString());
+        Assert.Equal("electricMeterCode", problem.GetProperty("field").GetString());
+        Assert.Equal(HttpStatusCode.Created, otherUtility.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateWater.StatusCode);
+
+        // Once the first room is no longer in use, its meter can be linked again.
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(firstId, token)).StatusCode);
+        using var reused = await WithMeter("M105", meter, null);
+        Assert.Equal(HttpStatusCode.Created, reused.StatusCode);
     }
 
     [Fact]

@@ -37,10 +37,10 @@ public sealed class UpdateNotificationPreferencesHandler(
             {
                 throw NotificationRules.Invalid("type", $"Loại {type} bị lặp lại.");
             }
-            if (type == NotificationType.System && !item.InApp)
+            if (NotificationRules.IsAlwaysInApp(type) && !item.InApp)
             {
-                // Account and security messages must always reach the user somewhere.
-                throw NotificationRules.Invalid("inApp", "Thông báo hệ thống luôn hiển thị trong ứng dụng và không thể tắt.");
+                // BR-43: account, security and payment messages must always reach the user in the application.
+                throw NotificationRules.Invalid("inApp", "Thông báo hệ thống và thanh toán luôn hiển thị trong ứng dụng, không thể tắt.");
             }
         }
 

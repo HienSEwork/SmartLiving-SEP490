@@ -15,8 +15,10 @@ public static class ContractAuditAction
     public const string Activated = "CONTRACT_ACTIVATED";
     public const string Renewed = "CONTRACT_RENEWED";
     public const string Terminated = "CONTRACT_TERMINATED";
+    public const string Expired = "CONTRACT_EXPIRED";
+    public const string ExpiryReminded = "CONTRACT_EXPIRY_REMINDED";
 
-    public static readonly IReadOnlyList<string> All = [Created, Activated, Renewed, Terminated];
+    public static readonly IReadOnlyList<string> All = [Created, Activated, Renewed, Terminated, Expired, ExpiryReminded];
 }
 
 /// <summary>A contract loaded inside the owner's scope, with the records shown alongside it.</summary>
@@ -50,7 +52,7 @@ public sealed class ContractService(
         return new ManagedContract(contract, room, house, resident);
     }
 
-    /// <summary>BR-05 / BR-10: the room must be in a Mini-House of the owner.</summary>
+    /// <summary>BR-05: the room must be in a Mini-House of the owner.</summary>
     public async Task<(Room Room, MiniHouse House)> GetManagedRoomAsync(Guid roomId, Guid ownerId, CancellationToken cancellationToken)
     {
         var room = await context.Set<Room>().FirstOrDefaultAsync(r => r.Id == roomId, cancellationToken)

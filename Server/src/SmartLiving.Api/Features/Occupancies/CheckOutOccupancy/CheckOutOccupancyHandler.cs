@@ -41,6 +41,7 @@ public sealed class CheckOutOccupancyHandler(
             OccupancyValidation.ValidateNote(request.Note);
         }
 
+        var wasRepresentative = occupancy.IsRepresentative;
         occupancy.CheckOut(checkOutDate, now);
         if (!string.IsNullOrWhiteSpace(request.Note))
         {
@@ -64,7 +65,8 @@ public sealed class CheckOutOccupancyHandler(
             room.SetStatus(RoomStatus.Vacant, now);
         }
 
-        await access.SaveAsync(cancellationToken);
+        // BR-23: a roommate takes over as representative when the representative leaves.
+        await access.SaveDepartureAsync(occupancy, wasRepresentative, now, cancellationToken);
         return occupancy.ToResponse(room, house, resident);
     }
 }

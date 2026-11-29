@@ -5,7 +5,12 @@ public sealed class Resident
 {
     public Guid Id { get; private set; }
     public Guid OwnerId { get; private set; }
+    /// <summary>The app account that may see this tenancy; set only after the account holder accepted the link.</summary>
     public Guid? UserId { get; private set; }
+
+    /// <summary>An account the owner asked to link, waiting for its holder to accept (BR-05, BR-09).</summary>
+    public Guid? PendingUserId { get; private set; }
+    public DateTime? LinkRequestedAt { get; private set; }
     public string FullName { get; private set; } = string.Empty;
     public string IdentityNo { get; private set; } = string.Empty;
     public string? Phone { get; private set; }
@@ -32,13 +37,52 @@ public sealed class Resident
     }
 
     /// <summary>UC-23: personal details; occupancy and contract links are not touched here.</summary>
-    public void UpdateDetails(Guid? userId, string fullName, string identityNo, string? phone, string? email,
+    public void UpdateDetails(string fullName, string identityNo, string? phone, string? email,
         DateOnly? dateOfBirth, string? gender, string? hometownAddress, string? emergencyContactName,
         string? emergencyContactPhone, DateTime now)
     {
-        UserId = userId; FullName = fullName; IdentityNo = identityNo; Phone = phone; Email = email;
+        FullName = fullName; IdentityNo = identityNo; Phone = phone; Email = email;
         DateOfBirth = dateOfBirth; Gender = gender; HometownAddress = hometownAddress;
         EmergencyContactName = emergencyContactName; EmergencyContactPhone = emergencyContactPhone;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// The owner names the app account of this resident. A new account is only proposed: it gets access after its
+    /// holder accepts (<see cref="AcceptAccountLink"/>). Naming no account removes the link. Returns true when a new
+    /// request was made, so the account holder can be told.
+    /// </summary>
+    public bool RequestAccountLink(Guid? accountId, DateTime now)
+    {
+        if (accountId == UserId && accountId is not null)
+        {
+            PendingUserId = null; LinkRequestedAt = null;
+            return false;
+        }
+        if (accountId == PendingUserId && accountId is not null)
+        {
+            return false;
+        }
+        UserId = null;
+        PendingUserId = accountId;
+        LinkRequestedAt = accountId is null ? null : now;
+        UpdatedAt = now;
+        return accountId is not null;
+    }
+
+    /// <summary>The account holder agreed: the account now sees this tenancy and the owner its identity documents.</summary>
+    public void AcceptAccountLink(DateTime now)
+    {
+        UserId = PendingUserId;
+        PendingUserId = null; LinkRequestedAt = null;
+        UpdatedAt = now;
+    }
+
+    /// <summary>The account holder refused the request, or removed a link they had accepted.</summary>
+    public void RemoveAccountLink(DateTime now)
+    {
+        UserId = null;
+        PendingUserId = null; LinkRequestedAt = null;
         UpdatedAt = now;
     }
 

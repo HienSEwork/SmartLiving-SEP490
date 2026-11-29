@@ -166,6 +166,34 @@ public sealed class AdministrationApiTests(AuthApiFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task AnOwnerWhoStillRunsAMiniHouseKeepsTheOwnerRole()
+    {
+        var admin = await Admin();
+        var (id, _) = await AdminTestHelpers.NewUser(factory.Services, UserRoles.Owner);
+        Guid houseId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            houseId = Guid.NewGuid();
+            db.MiniHouses.Add(new MiniHouse(houseId, id, $"Nhà trọ {houseId:N}", "56 Nguyễn Văn Cừ", null, "Ninh Kiều", "Cần Thơ",
+                null, null, DateTime.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        using var refused = await ChangeRole(id, admin, "RESIDENT");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("ROLE_HAS_LIVE_DATA", await AdminTestHelpers.Code(refused));
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            (await db.MiniHouses.FindAsync(houseId))!.Deactivate(DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.OK, (await ChangeRole(id, admin, "RESIDENT")).StatusCode);
+    }
+
+    [Fact]
     public async Task AuditLogIsFilteredPagedAndValidated()
     {
         var admin = await Admin();

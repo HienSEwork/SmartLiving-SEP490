@@ -30,6 +30,7 @@ public sealed class UpdateRoomHandler(IRoomRepository roomRepository, RoomAccess
         }
         var code = request.RoomCode.Trim().ToUpperInvariant();
         await access.EnsureUniqueCodeAsync(room.MiniHouseId, code, id, cancellationToken);
+        await access.EnsureMetersAvailableAsync(request.ElectricMeterCode, request.WaterMeterCode, id, cancellationToken);
         room.UpdateDetails(code, request.Floor, request.Area, request.MonthlyPrice, request.Capacity,
             RoomValidation.Clean(request.ElectricMeterCode), RoomValidation.Clean(request.WaterMeterCode),
             RoomValidation.Clean(request.Description), request.Status, clock.GetUtcNow().UtcDateTime);

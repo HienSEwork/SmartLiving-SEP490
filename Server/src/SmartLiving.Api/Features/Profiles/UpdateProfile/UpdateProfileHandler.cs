@@ -20,7 +20,7 @@ public sealed class UpdateProfileHandler(
     private static readonly HashSet<char> NameSymbols = [' ', '.', ',', '\'', '(', ')', '&', '-'];
     private static readonly string[] Genders = [Gender.Male, Gender.Female, Gender.Other];
 
-    /// <exception cref="BusinessException">MSG02 / MSG03 when a field is missing or invalid (BR-07).</exception>
+    /// <exception cref="BusinessException">MSG02 / MSG03 when a field is missing or invalid (UC-08).</exception>
     public async Task<ProfileResponse> HandleAsync(Guid userId, UpdateProfileRequest request, CancellationToken cancellationToken)
     {
         if (request is null)
@@ -30,7 +30,7 @@ public sealed class UpdateProfileHandler(
         var now = clock.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(now);
 
-        // BR-07: display name 2-150 characters, letters required; digits and . , ' ( ) & - allowed (business names).
+        // display name 2-150 characters, letters required; digits and . , ' ( ) & - allowed (business names).
         var displayName = ProfileValidation.CollapseSpaces(request.DisplayName);
         if (string.IsNullOrEmpty(displayName))
         {
@@ -46,7 +46,7 @@ public sealed class UpdateProfileHandler(
             throw ProfileValidation.Invalid("displayName", "Display name may only contain letters, digits, spaces and . , ' ( ) & -");
         }
 
-        // BR-07: Vietnamese phone number, 0xxxxxxxxx or +84xxxxxxxxx (spaces, dots and dashes are ignored).
+        // Vietnamese phone number, 0xxxxxxxxx or +84xxxxxxxxx (spaces, dots and dashes are ignored).
         var phone = ProfileValidation.NormalizePhone(request.Phone);
         if (phone is not null && !ProfileValidation.IsValidPhone(phone))
         {

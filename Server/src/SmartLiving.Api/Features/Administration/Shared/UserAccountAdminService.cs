@@ -52,6 +52,31 @@ public sealed class UserAccountAdminService(
     }
 
     /// <summary>
+    /// UC-94: an account still responsible for live data keeps its role, otherwise that data is left with nobody able
+    /// to manage it (an owner's Mini-Houses and tenants, a technician's open work, a resident's tenancy, a listed
+    /// business). The data has to be closed or handed over first.
+    /// </summary>
+    public async Task EnsureNoLiveDataAsync(User user, CancellationToken cancellationToken)
+    {
+        var reason = user.Role switch
+        {
+            UserRoles.Owner when await context.Set<MiniHouse>().AnyAsync(h => h.OwnerId == user.Id && h.Status != ActiveStatus.Inactive, cancellationToken)
+                => "Chủ trọ còn nhà trọ chưa ngưng hoạt động. Hãy ngưng hoặc bàn giao nhà trọ trước khi đổi vai trò.",
+            UserRoles.Technician when await context.Set<Technician>().AnyAsync(t => t.UserId == user.Id && t.Status == ActiveStatus.Active, cancellationToken)
+                => "Kỹ thuật viên còn hồ sơ đang hoạt động ở một nhà trọ. Chủ trọ cần ngưng hồ sơ đó trước.",
+            UserRoles.Resident when await context.Set<Resident>().AnyAsync(r => r.UserId == user.Id && r.Status == ActiveStatus.Active, cancellationToken)
+                => "Cư dân đang thuê phòng. Hãy làm thủ tục trả phòng trước khi đổi vai trò.",
+            UserRoles.Provider when await context.Set<SmartLiving.Domain.Entities.ServiceProvider>().AnyAsync(p => p.UserId == user.Id && p.Status == ProviderStatus.Approved, cancellationToken)
+                => "Nhà cung cấp còn hồ sơ đang hiển thị. Hãy tạm ngưng hồ sơ trước khi đổi vai trò.",
+            _ => null,
+        };
+        if (reason is not null)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "ROLE_HAS_LIVE_DATA", reason, "role");
+        }
+    }
+
+    /// <summary>
     /// Signs the account out everywhere at once: refresh tokens are revoked in the database and the access tokens already
     /// issued are denied, so a locked account or a former role stops working on the next request (UC-93, UC-94, BR-04).
     /// </summary>
