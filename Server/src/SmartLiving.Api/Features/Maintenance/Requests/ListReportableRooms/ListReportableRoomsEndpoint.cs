@@ -5,7 +5,7 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>FE-10 UC-45 Rooms the signed-in resident currently occupies and can report an issue for (BR-08) (owner: PhucNV).</summary>
+/// <summary>FE-10 UC-45 Rooms the signed-in resident currently occupies and can report an issue for (BR-31) (owner: PhucNV).</summary>
 [ApiController]
 [Tags("Maintenance")]
 [Route("api/v1/maintenance/requests")]

@@ -15,6 +15,9 @@ public interface IContractRepository : IGenericRepository<RentalContract>
     /// </summary>
     Task<bool> HasActiveForRoomAsync(Guid roomId, CancellationToken cancellationToken);
 
+    /// <summary>BR-20: the room has an Active contract whose period contains <paramref name="day"/>.</summary>
+    Task<bool> HasActiveCoveringAsync(Guid roomId, DateOnly day, CancellationToken cancellationToken);
+
     /// <summary>BR-12: some room of the Mini-House has an Active contract (signed, even before the resident moves in).</summary>
     Task<bool> HasActiveForMiniHouseAsync(Guid miniHouseId, CancellationToken cancellationToken);
 

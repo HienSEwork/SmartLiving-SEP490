@@ -10,6 +10,7 @@ public sealed class TransferOccupancyHandler(
     SmartLivingDbContext context,
     OccupancyAccessService access,
     IOccupancyRepository occupancyRepository,
+    IContractRepository contracts,
     TimeProvider clock)
 {
     public async Task<OccupancyResponse> HandleAsync(
@@ -42,6 +43,7 @@ public sealed class TransferOccupancyHandler(
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == oldOccupancy.ResidentId, cancellationToken)
             ?? throw BusinessException.NotFound("Resident");
 
+        OccupancyValidation.EnsureOpenForArrival(newRoom);
         await access.EnsureCapacityAsync(newRoom, null, cancellationToken);
         await access.EnsureSingleRepresentativeAsync(newRoom.Id, newRoom.RoomCode, request.IsRepresentative, null, cancellationToken);
 
@@ -56,7 +58,15 @@ public sealed class TransferOccupancyHandler(
         // The new stay keeps the old one's phase: read it before the old stay is closed.
         var targetStatus = oldOccupancy.Status == OccupancyStatus.Active ? OccupancyStatus.Active : OccupancyStatus.Assigned;
 
+        // BR-20: someone living here moves straight in, so the destination needs a contract in force that day.
+        if (targetStatus == OccupancyStatus.Active
+            && !await contracts.HasActiveCoveringAsync(newRoom.Id, transferDate, cancellationToken))
+        {
+            throw OccupancyValidation.ContractNotInForce(newRoom.RoomCode, transferDate);
+        }
+
         // 1. Mark old occupancy as Transferred
+        var wasRepresentative = oldOccupancy.IsRepresentative;
         oldOccupancy.MarkTransferred(transferDate, now);
         oldOccupancy.SetRepresentative(false, now);
 
@@ -84,8 +94,9 @@ public sealed class TransferOccupancyHandler(
             targetStatus,
             now);
 
-        // The old stay is saved closed before the new one is inserted (one current room per resident).
-        await access.SaveInOrderAsync(async () =>
+        // The old stay is saved closed before the new one is inserted (one current room per resident); BR-23: a
+        // roommate left in the old room takes over as its representative.
+        await access.SaveDepartureAsync(oldOccupancy, wasRepresentative, now, cancellationToken, async () =>
         {
             await occupancyRepository.AddAsync(newOccupancy, cancellationToken);
 
@@ -94,7 +105,7 @@ public sealed class TransferOccupancyHandler(
             {
                 newRoom.SetStatus(RoomStatus.Occupied, now);
             }
-        }, cancellationToken);
+        });
         return newOccupancy.ToResponse(newRoom, newHouse, resident);
     }
 }

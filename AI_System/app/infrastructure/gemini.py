@@ -66,7 +66,7 @@ MIN_CALL_SECONDS = 1.0
 
 
 def models() -> list[str]:
-    names = os.getenv("GEMINI_MODELS") or local_setting("GEMINI_MODELS") or "gemini-3.1-flash-lite,gemini-3.5-flash"
+    names = os.getenv("GEMINI_MODELS") or local_setting("GEMINI_MODELS") or "gemini-3.5-flash-lite,gemini-3.5-flash"
     return [n.strip() for n in names.split(",") if n.strip()]
 
 

@@ -1,5 +1,13 @@
 namespace SmartLiving.Api.Features.Residents;
 
+/// <summary>Whether the app account named by the owner can see the tenancy yet.</summary>
+public static class AccountLinkStatus
+{
+    /// <summary>Waiting for the account holder to accept in the app.</summary>
+    public const string Pending = "Pending";
+    public const string Linked = "Linked";
+}
+
 /// <summary>
 /// FE-05 resident with where they live now: the current stay (Assigned or Active occupancy) and the Active or Draft
 /// contract they hold, both null when there is none.
@@ -25,7 +33,8 @@ public sealed record ResidentResponse(
     string? ContractNo,
     string? ContractStatus,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    string? AccountLinkStatus = null);
 
 /// <summary>UC-22 detail: the resident, their stays (occupancy history) and their contracts, newest first.</summary>
 public sealed record ResidentDetailResponse(

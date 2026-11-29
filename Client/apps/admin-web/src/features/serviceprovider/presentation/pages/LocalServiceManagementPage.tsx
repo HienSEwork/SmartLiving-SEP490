@@ -123,7 +123,7 @@ export function LocalServiceManagementPage() {
 
   return <div className="space-y-6">
     <header>
-      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{admin ? "Dịch vụ địa phương" : "Dịch vụ của trạm"}</h1>
+      <h1 className="page-title">{admin ? "Dịch vụ địa phương" : "Dịch vụ của trạm"}</h1>
       <p className="mt-1 text-sm text-slate-500">{admin ? "Xét duyệt dịch vụ do các trạm đăng và quản lý danh mục." : "Tạo, gửi duyệt và công khai dịch vụ của trạm."}</p>
     </header>
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
@@ -197,4 +197,3 @@ export function LocalServiceManagementPage() {
     </>}
   </div>;
 }
-

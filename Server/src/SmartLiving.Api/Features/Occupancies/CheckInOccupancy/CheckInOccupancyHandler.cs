@@ -29,20 +29,19 @@ public sealed class CheckInOccupancyHandler(
                 $"Không thể nhận phòng khi trạng thái lưu trú là '{occupancy.Status}'. Chỉ có thể nhận phòng khi ở trạng thái 'Assigned'.");
         }
 
-        // BR-20: check-in needs an Active rental contract for the room (FE-22); roommates live under that contract.
-        if (!await contracts.HasActiveForRoomAsync(occupancy.RoomId, cancellationToken))
-        {
-            throw new BusinessException(
-                ErrorKind.Conflict,
-                "CONTRACT_REQUIRED",
-                "Phòng chưa có hợp đồng thuê đang hiệu lực. Vui lòng lập và kích hoạt hợp đồng trước khi nhận phòng.");
-        }
-
         var (room, house) = await access.AuthorizeRoomAsync(occupancy.RoomId, actorId, isAdmin, cancellationToken);
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == occupancy.ResidentId, cancellationToken);
+        OccupancyValidation.EnsureOpenForArrival(room);
 
         var now = clock.GetUtcNow().UtcDateTime;
         var checkInDate = request.CheckInDate ?? DateOnly.FromDateTime(now);
+
+        // BR-20: check-in needs an Active rental contract of the room in force on the check-in day (FE-22); roommates
+        // live under that contract. A contract that starts later does not let anyone move in early.
+        if (!await contracts.HasActiveCoveringAsync(occupancy.RoomId, checkInDate, cancellationToken))
+        {
+            throw OccupancyValidation.ContractNotInForce(room.RoomCode, checkInDate);
+        }
 
         OccupancyValidation.ValidateDates(checkInDate, occupancy.CheckOutDate);
         if (!string.IsNullOrWhiteSpace(request.TempResidenceNote))

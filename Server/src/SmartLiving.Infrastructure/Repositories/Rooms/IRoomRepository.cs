@@ -10,6 +10,8 @@ public interface IRoomRepository : IGenericRepository<Room>
     Task<IReadOnlyList<Room>> ListManagedAsync(Guid actorId, bool isAdmin, Guid? miniHouseId, CancellationToken cancellationToken);
     Task<bool> CanManageHouseAsync(Guid miniHouseId, Guid actorId, bool isAdmin, CancellationToken cancellationToken);
     Task<bool> CodeExistsAsync(Guid miniHouseId, string roomCode, Guid? excludingId, CancellationToken cancellationToken);
+    /// <summary>BR-15: another room that is not Inactive already uses this electricity or water meter code.</summary>
+    Task<bool> MeterCodeInUseAsync(bool water, string meterCode, Guid? excludingId, CancellationToken cancellationToken);
     Task<RoomUsage> GetUsageAsync(Guid roomId, CancellationToken cancellationToken);
     Task<IReadOnlyList<RoomOccupant>> ListCurrentOccupantsAsync(Guid roomId, CancellationToken cancellationToken);
 

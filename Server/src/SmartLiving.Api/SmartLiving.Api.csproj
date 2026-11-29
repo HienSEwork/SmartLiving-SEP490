@@ -17,4 +17,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="SmartLiving.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- English response messages (Accept-Language: en), see Common/Localization/MessageLocalizer.cs. -->
+    <Content Remove="Common\Localization\messages.en.json" />
+    <EmbeddedResource Include="Common\Localization\messages.en.json" LogicalName="SmartLiving.Api.Localization.messages.en.json" WithCulture="false" />
+  </ItemGroup>
 </Project>

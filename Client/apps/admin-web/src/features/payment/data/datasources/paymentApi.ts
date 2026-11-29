@@ -19,6 +19,7 @@ import {
   type PaymentRecord,
   type RecordPaymentInput,
 } from "../../domain/entities/payment";
+import { t } from "../../../../shared/i18n/language";
 
 /** `useAuth().authFetch`: adds the bearer token and refreshes it once on 401. */
 export type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -36,7 +37,7 @@ export class PaymentApiError extends Error {
   }
 }
 
-const OFFLINE = "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.";
+const OFFLINE = t("Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.");
 
 type Payload<T> = { data: T; message: string | null; code?: string; field?: string | null; errors?: Record<string, string[]> };
 
@@ -54,10 +55,10 @@ async function send(authFetch: AuthFetch, path: string, method: string, body?: u
 
 async function failure(response: Response): Promise<PaymentApiError> {
   const payload = (await response.json().catch(() => null)) as Payload<unknown> | null;
-  if (response.status === 403) return new PaymentApiError(403, "MSG10", "Bạn không có quyền thực hiện thao tác này.");
-  if (response.status === 413) return new PaymentApiError(413, "MSG03", "Biên lai quá lớn (tối đa 5 MB).", "evidence");
+  if (response.status === 403) return new PaymentApiError(403, "MSG10", t("Bạn không có quyền thực hiện thao tác này."));
+  if (response.status === 413) return new PaymentApiError(413, "MSG03", t("Biên lai quá lớn (tối đa 5 MB)."), "evidence");
   // ASP.NET rejects malformed input before the API code runs and answers with ProblemDetails ({ errors }).
-  if (payload?.errors) return new PaymentApiError(response.status, "MSG03", "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.");
+  if (payload?.errors) return new PaymentApiError(response.status, "MSG03", t("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại."));
   if (response.status >= 500 || !payload?.code) return new PaymentApiError(response.status, "MSG15", MSG15);
   const field = payload.field ?? null;
   return new PaymentApiError(response.status, payload.code, paymentErrorText(payload.code, field, payload.message ?? MSG15), field);

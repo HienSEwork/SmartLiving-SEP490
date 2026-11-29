@@ -50,7 +50,8 @@ public sealed class GatewayAndMappingTests(AuthApiFactory factory) : IClassFixtu
 
         var response = await client.GetAsync(new Uri("/api/v1/minihouses", UriKind.Relative));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // Past the gateway check, the API itself asks the anonymous caller to sign in.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

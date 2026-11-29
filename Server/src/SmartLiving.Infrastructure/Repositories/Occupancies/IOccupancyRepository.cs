@@ -11,4 +11,10 @@ public interface IOccupancyRepository : IGenericRepository<Occupancy>
     Task<int> CountActiveByRoomAsync(Guid roomId, Guid? excludeOccupancyId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Occupancy>> ListByRoomAsync(Guid roomId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Occupancy>> ListByResidentAsync(Guid residentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// BR-23: the current stay (tracked) that takes over as representative when <paramref name="leavingOccupancyId"/>
+    /// leaves the room: residents already living there before those still waiting to move in, then the longest stay.
+    /// </summary>
+    Task<Occupancy?> FindNextRepresentativeAsync(Guid roomId, Guid leavingOccupancyId, CancellationToken cancellationToken);
 }

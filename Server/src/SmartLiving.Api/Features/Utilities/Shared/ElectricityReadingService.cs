@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutoMapper;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
@@ -9,8 +10,15 @@ using SmartLiving.Infrastructure.Repositories;
 namespace SmartLiving.Api.Features.Utilities;
 
 public sealed class ElectricityReadingService(IMeterReadingRepository readings, IRoomRepository rooms,
-    IOccupancyRepository occupancies, IUnitOfWork unitOfWork, IMapper mapper, TimeProvider clock, SmartLivingDbContext context)
+    IOccupancyRepository occupancies, IUnitOfWork unitOfWork, IMapper mapper, TimeProvider clock, SmartLivingDbContext context,
+    IAuditLogRepository auditLogs, IHttpContextAccessor httpContextAccessor)
 {
+    /// <summary>Audit action of a corrected meter reading (BR-27, BR-44).</summary>
+    public const string CorrectedAction = "METER_READING_CORRECTED";
+
+    /// <summary>Audit action of a reading that starts a newly fitted meter (C2).</summary>
+    public const string MeterReplacedAction = "METER_REPLACED";
+
     public static BusinessException Invalid(string message, string? field = null) => new(ErrorKind.Validation, "MSG03", message, field);
     public static BusinessException Conflict(string message) => new(ErrorKind.Conflict, "READING_CONFLICT", message);
     public MeterReadingResponse Response(MeterReading reading) => mapper.Map<MeterReadingResponse>(reading);
@@ -55,6 +63,8 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
             || decimal.Round(request.PreviousIndex, 2) != request.PreviousIndex || decimal.Round(request.CurrentIndex, 2) != request.CurrentIndex)
             throw Invalid("Chỉ số không âm, tối đa 2 chữ số thập phân; số mới phải lớn hơn hoặc bằng số cũ.", "currentIndex");
         if (request.Note?.Length > 300) throw Invalid("Ghi chú tối đa 300 ký tự.", "note");
+        if (request.MeterReplaced && string.IsNullOrWhiteSpace(request.Note))
+            throw Invalid("Khi thay công tơ, ghi chú phải nêu chỉ số chốt của công tơ cũ và ngày thay.", "note");
         if (request.PhotoUrl is { Length: > 0 } photo && (photo.Length > 500 || !Uri.TryCreate(photo, UriKind.Absolute, out var uri)
             || (uri.Scheme != "http" && uri.Scheme != "https"))) throw Invalid("Ảnh phải là đường dẫn HTTP/HTTPS, tối đa 500 ký tự.", "photoUrl");
     }
@@ -79,10 +89,27 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
         await CheckChainAsync(type, request, kind, id, ct);
         var entity = existing ?? new MeterReading(Guid.NewGuid(), request.RoomId, type, request.PeriodMonth,
             kind, request.PreviousIndex, request.CurrentIndex, owner, clock.GetUtcNow().UtcDateTime);
+        var before = existing is null ? null : FormattableString.Invariant($"{existing.PreviousIndex:0.##} → {existing.CurrentIndex:0.##}");
         entity.Correct(request.PreviousIndex, request.CurrentIndex, request.PhotoUrl, request.Note?.Trim());
         if (existing is null) await readings.AddAsync(entity, ct);
+        else await AuditCorrectionAsync(entity, before!, owner, ct);
+        if (request.MeterReplaced) await AuditAsync(MeterReplacedAction, entity, FormattableString.Invariant(
+            $"{entity.UtilityType} {entity.PeriodMonth}: công tơ mới bắt đầu {entity.PreviousIndex:0.##}. {request.Note?.Trim()}"), owner, ct);
         await CommitAsync(ct);
         return Response(entity);
+    }
+
+    private Task AuditCorrectionAsync(MeterReading reading, string before, Guid actorId, CancellationToken ct) =>
+        AuditAsync(CorrectedAction, reading, FormattableString.Invariant(
+            $"{reading.UtilityType} {reading.PeriodMonth}: {before} sửa thành {reading.PreviousIndex:0.##} → {reading.CurrentIndex:0.##}"), actorId, ct);
+
+    private Task AuditAsync(string action, MeterReading reading, string detail, Guid actorId, CancellationToken ct)
+    {
+        var http = httpContextAccessor.HttpContext;
+        var trace = http?.TraceIdentifier;
+        return auditLogs.AddAsync(new AuditLog(Guid.NewGuid(), actorId, action, nameof(MeterReading), reading.Id.ToString(),
+            detail, http?.Connection.RemoteIpAddress?.ToString(), trace is { Length: > 64 } ? trace[..64] : trace,
+            clock.GetUtcNow().UtcDateTime), ct);
     }
 
     private async Task CheckChainAsync(string type, ElectricityReadingRequest request, string kind, Guid? id, CancellationToken ct)
@@ -108,7 +135,8 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
         var prior = history.Where(r => string.CompareOrdinal(r.PeriodMonth, request.PeriodMonth) < 0
             || (r.PeriodMonth == request.PeriodMonth && r.ReadingKind == ReadingKind.Starting))
             .OrderByDescending(r => r.PeriodMonth).ThenByDescending(r => r.RecordedAt).FirstOrDefault();
-        if (prior is not null && prior.CurrentIndex != request.PreviousIndex) throw Invalid($"Số cũ phải bằng chỉ số liền trước: {prior.CurrentIndex}.", "previousIndex");
+        // A newly fitted meter starts from its own first index, so it does not continue the old meter's chain.
+        if (prior is not null && !request.MeterReplaced && prior.CurrentIndex != request.PreviousIndex) throw Invalid($"Số cũ phải bằng chỉ số liền trước: {prior.CurrentIndex}.", "previousIndex");
         var next = history.Where(r => string.CompareOrdinal(r.PeriodMonth, request.PeriodMonth) > 0 && r.ReadingKind != ReadingKind.Starting)
             .OrderBy(r => r.PeriodMonth).ThenBy(r => r.RecordedAt).FirstOrDefault();
         if (next is not null && next.PreviousIndex != request.CurrentIndex) throw Conflict("Chỉ số này đã làm số đầu kỳ sau; cần đối chiếu kỳ sau trước khi sửa.");

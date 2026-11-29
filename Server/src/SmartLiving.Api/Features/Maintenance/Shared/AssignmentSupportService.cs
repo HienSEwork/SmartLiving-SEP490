@@ -52,6 +52,11 @@ public sealed class AssignmentSupportService(
             throw new BusinessException(ErrorKind.Conflict, "TECHNICIAN_NO_ACCOUNT",
                 "The technician has no SmartLiving account and cannot receive or accept tasks.", "technicianId");
         }
+        if (!await technicianRepository.IsAccountActiveAsync(technician.UserId.Value, cancellationToken))
+        {
+            throw new BusinessException(ErrorKind.Conflict, "TECHNICIAN_ACCOUNT_LOCKED",
+                "Tài khoản của kỹ thuật viên đang bị khoá, không thể giao việc.", "technicianId");
+        }
         return technician;
     }
 

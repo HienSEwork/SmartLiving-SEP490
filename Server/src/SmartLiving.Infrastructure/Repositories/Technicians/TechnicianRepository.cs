@@ -36,8 +36,16 @@ public sealed class TechnicianRepository(SmartLivingDbContext context)
         {
             query = query.Where(t => t.Availability == availability);
         }
+        if (filter.AccountActive == true)
+        {
+            query = query.Where(t => t.UserId != null
+                && Context.Set<User>().Any(u => u.Id == t.UserId && u.Status == UserStatus.Active));
+        }
         return await query.OrderBy(t => t.FullName).ToListAsync(cancellationToken);
     }
+
+    public Task<bool> IsAccountActiveAsync(Guid userId, CancellationToken cancellationToken) =>
+        Context.Set<User>().AnyAsync(u => u.Id == userId && u.Status == UserStatus.Active, cancellationToken);
 
     public Task<bool> PhoneExistsAsync(Guid ownerId, string phone, Guid? exceptTechnicianId, CancellationToken cancellationToken) =>
         Set.AnyAsync(t => t.OwnerId == ownerId && t.Phone == phone && t.Id != exceptTechnicianId, cancellationToken);

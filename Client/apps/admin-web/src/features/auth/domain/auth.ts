@@ -1,5 +1,7 @@
 // FE-01 Authentication — domain types and rules shared by the data and presentation layers.
 
+import { t } from "../../../shared/i18n/language";
+
 export type Role = "RESIDENT" | "OWNER" | "TECHNICIAN" | "PROVIDER" | "ADMIN";
 export type AccountStatus = "UNVERIFIED" | "ACTIVE" | "LOCKED";
 export type OtpPurpose = "EMAIL_VERIFICATION" | "PASSWORD_RESET";
@@ -77,12 +79,12 @@ export class AuthError extends Error {
 }
 
 export const MESSAGES = {
-  success: "Thao tác thành công.", // MSG05
-  confirm: "Bạn có chắc muốn tiếp tục?", // MSG06
-  forbidden: "Bạn không có quyền thực hiện thao tác này.", // MSG10
-  unexpected: "Đã có lỗi xảy ra. Vui lòng thử lại sau.", // MSG15
-  offline: "Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại.",
-  sessionExpired: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  success: t("Thao tác thành công."), // MSG05
+  confirm: t("Bạn có chắc muốn tiếp tục?"), // MSG06
+  forbidden: t("Bạn không có quyền thực hiện thao tác này."), // MSG10
+  unexpected: t("Đã có lỗi xảy ra. Vui lòng thử lại sau."), // MSG15
+  offline: t("Không kết nối được máy chủ SmartLiving. Vui lòng kiểm tra mạng và thử lại."),
+  sessionExpired: t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
 } as const;
 
 export function isSessionUsable(session: Session | null, now = Date.now()): session is Session {

@@ -32,6 +32,7 @@ public sealed class ChangeUserRoleHandler(UserAccountAdminService admin)
         {
             await admin.EnsureNotLastActiveAdminAsync(user, "Không thể đổi vai trò của quản trị viên đang hoạt động cuối cùng.", cancellationToken);
         }
+        await admin.EnsureNoLiveDataAsync(user, cancellationToken);
 
         var previous = user.Role;
         user.ChangeRole(role, admin.Now);

@@ -4,6 +4,7 @@ import { useAuth } from "../../auth";
 import { TYPE_LABELS, type NotificationItem, type NotificationType } from "../domain/entities/notification";
 import { notificationApi } from "../data/datasources/notificationApi";
 import { notifyNotificationsChanged } from "./useUnreadNotificationCount";
+import { t } from "../../../shared/i18n/language";
 
 const POLL_MS = 15_000;
 const SHOW_MS = 8_000;
@@ -103,22 +104,22 @@ function PopupCard({ popup, onClose, onOpen }: { popup: Popup; onClose: () => vo
         <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${TYPE_DOT[item.type] ?? "bg-slate-500"}`} />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-blue-700">
-            {summary ? "Thông báo chưa đọc" : `Thông báo mới · ${TYPE_LABELS[item.type] ?? item.type}`}
+            {summary ? t("Thông báo chưa đọc") : t("Thông báo mới · {0}", TYPE_LABELS[item.type] ?? item.type)}
           </p>
           <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
-            {summary ? `Bạn có ${summary} thông báo chưa đọc` : item.title}
+            {summary ? t("Bạn có {0} thông báo chưa đọc", summary) : item.title}
           </p>
-          <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{summary ? `Mới nhất: ${item.title}` : item.content}</p>
+          <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{summary ? t("Mới nhất: {0}", item.title) : item.content}</p>
           <div className="mt-2 flex gap-2">
             <button type="button" onClick={onOpen} className="rounded-lg bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700">
-              {summary ? "Xem tất cả" : "Xem"}
+              {summary ? t("Xem tất cả") : "Xem"}
             </button>
             <button type="button" onClick={onClose} className="rounded-lg px-3 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50">
-              Để sau
+              {t("Để sau")}
             </button>
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Đóng" className="text-lg leading-none text-slate-400 hover:text-slate-900">
+        <button type="button" onClick={onClose} aria-label={t("Đóng")} className="text-lg leading-none text-slate-400 hover:text-slate-900">
           ×
         </button>
       </div>

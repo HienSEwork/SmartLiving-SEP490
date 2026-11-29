@@ -120,7 +120,7 @@ export function PaymentConfirmationPage({ initialTab = "dues" }: { initialTab?: 
 
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+          <h1 className="page-title">
             {isOwner ? "Khoản phải thu & thanh toán" : "Khoản phải trả của tôi"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -322,7 +322,7 @@ function DuesTab({
         </label>
         {isOwner && houses.length > 1 && (
           <label className="text-xs font-bold text-slate-900">
-            Mini-House
+            Nhà trọ
             <select value={filter.miniHouseId} onChange={(e) => setFilter({ ...filter, miniHouseId: e.target.value })} className={`mt-1 ${inputClass}`}>
               <option value="">Tất cả</option>
               {houses.map((h) => (
@@ -824,9 +824,9 @@ function ReceiptDialog({ payment, due, onClose }: { payment: PaymentRecord; due:
     if (!win) return;
     const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
     win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escape(payment.receiptNo ?? "Phiếu thu")}</title>
-      <style>body{font-family:Arial,sans-serif;color:#102A43;padding:32px}h1{text-align:center;font-size:22px;margin:0 0 4px}
-      p.sub{text-align:center;color:#60758A;margin:0 0 24px;font-size:12px}table{width:100%;border-collapse:collapse;font-size:14px}
-      td{padding:8px 4px;border-bottom:1px solid #E1E9E6;vertical-align:top}td:first-child{width:130px;color:#60758A}
+      <style>body{font-family:Arial,sans-serif;color:#0F172A;padding:32px}h1{text-align:center;font-size:22px;margin:0 0 4px}
+      p.sub{text-align:center;color:#64748B;margin:0 0 24px;font-size:12px}table{width:100%;border-collapse:collapse;font-size:14px}
+      td{padding:8px 4px;border-bottom:1px solid #E2E8F0;vertical-align:top}td:first-child{width:130px;color:#64748B}
       .sign{display:flex;justify-content:space-between;margin-top:48px;text-align:center;font-size:13px}.sign div{width:45%}</style></head>
       <body><h1>PHIẾU THU</h1><p class="sub">SmartLiving – ${escape(due.miniHouseName)}</p><table>
       ${rows.map(([k, v]) => `<tr><td>${escape(k)}</td><td><b>${escape(v)}</b></td></tr>`).join("")}</table>

@@ -14,9 +14,9 @@ const HIGHLIGHTS = [
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <main className="grid min-h-screen bg-slate-50 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <aside className="relative hidden overflow-hidden bg-[#0B1B3F] lg:block">
+      <aside className="relative hidden overflow-hidden bg-navy-900 lg:block">
         <img src="/assets/editorial-villa.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-900/90 via-[#0B1B3F]/80 to-blue-700/60" />
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-900/90 via-navy-900/80 to-blue-700/60" />
         <div className="relative flex h-full flex-col justify-between p-10 xl:p-14">
           <Link to="/" className="flex items-center gap-2.5 text-white">
             <BrandMark className="h-11 w-11" />

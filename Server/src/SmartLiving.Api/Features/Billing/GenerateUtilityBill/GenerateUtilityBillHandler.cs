@@ -11,7 +11,7 @@ public sealed class GenerateUtilityBillHandler(BillingService billing, IInvoiceR
     /// line per charged reading, which is then locked (BR-27); the residents are notified.
     /// </summary>
     /// <exception cref="BusinessException">
-    /// MSG02 / MSG03 for a missing or invalid room or period; NOT_FOUND for a room outside the owner's scope (BR-10);
+    /// MSG02 / MSG03 for a missing or invalid room or period; NOT_FOUND for a room outside the owner's scope (BR-05);
     /// MSG04 when the room already has a bill for the period; READING_REQUIRED when a reading of the period is missing;
     /// RATE_REQUIRED when a rate is missing; NO_RESIDENT when nobody lived in the room during the period.
     /// </exception>

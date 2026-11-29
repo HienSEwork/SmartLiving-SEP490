@@ -34,8 +34,9 @@ public sealed class MyHomeService(SmartLivingDbContext context)
                 select new { room.RoomCode, HouseName = house.Name, house.Address, o.Status, o.CheckInDate, o.IsRepresentative })
             .FirstOrDefaultAsync(cancellationToken);
         var contract = await context.Set<RentalContract>().AsNoTracking()
-            .Where(c => ids.Contains(c.ResidentId) && (c.Status == ContractStatus.Active || c.Status == ContractStatus.Draft))
-            .OrderBy(c => c.Status == ContractStatus.Active ? 0 : 1).ThenByDescending(c => c.StartDate)
+            .Where(c => ids.Contains(c.ResidentId)
+                && (c.Status == ContractStatus.Active || c.Status == ContractStatus.Draft || c.Status == ContractStatus.Expired))
+            .OrderBy(c => c.Status == ContractStatus.Active ? 0 : c.Status == ContractStatus.Expired ? 1 : 2).ThenByDescending(c => c.StartDate)
             .FirstOrDefaultAsync(cancellationToken);
 
         var contractIds = await context.Set<RentalContract>().AsNoTracking().Where(c => ids.Contains(c.ResidentId))
@@ -77,18 +78,31 @@ public sealed class MyHomeService(SmartLivingDbContext context)
     public async Task<MyUtilitiesResponse> GetUtilitiesAsync(Guid userId, CancellationToken cancellationToken)
     {
         var ids = (await GetResidentsAsync(userId, cancellationToken)).Select(r => r.Id).ToList();
-        var roomIds = await context.Set<Occupancy>().AsNoTracking()
+        // BR-05: only the months the resident lived in each room; a later tenant's readings and bills stay private.
+        var stays = await context.Set<Occupancy>().AsNoTracking()
             .Where(o => ids.Contains(o.ResidentId) && o.Status != OccupancyStatus.Assigned)
-            .Select(o => o.RoomId).Distinct().ToListAsync(cancellationToken);
+            .Select(o => new { o.Id, o.RoomId, o.CheckInDate, o.CheckOutDate })
+            .ToListAsync(cancellationToken);
+        var stayIds = stays.Select(s => s.Id).ToHashSet();
+        var roomIds = stays.Select(s => s.RoomId).Distinct().ToList();
+        bool LivedThere(Guid roomId, string period)
+        {
+            var start = DateOnly.ParseExact(period + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var end = start.AddMonths(1).AddDays(-1);
+            return stays.Any(s => s.RoomId == roomId && s.CheckInDate <= end && (s.CheckOutDate == null || s.CheckOutDate >= start));
+        }
         var codes = await context.Set<Room>().AsNoTracking().Where(r => roomIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, r => r.RoomCode, cancellationToken);
 
-        var readings = await context.Set<MeterReading>().AsNoTracking()
-            .Where(m => roomIds.Contains(m.RoomId) && m.ReadingKind == ReadingKind.Periodic)
-            .OrderByDescending(m => m.PeriodMonth).ThenBy(m => m.UtilityType).ToListAsync(cancellationToken);
-        var invoices = await context.Set<Invoice>().AsNoTracking()
-            .Where(i => roomIds.Contains(i.RoomId) && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.Paid))
-            .OrderByDescending(i => i.PeriodMonth).ToListAsync(cancellationToken);
+        var readings = (await context.Set<MeterReading>().AsNoTracking()
+                .Where(m => roomIds.Contains(m.RoomId) && m.ReadingKind == ReadingKind.Periodic)
+                .OrderByDescending(m => m.PeriodMonth).ThenBy(m => m.UtilityType).ToListAsync(cancellationToken))
+            .Where(m => LivedThere(m.RoomId, m.PeriodMonth)).ToList();
+        var invoices = (await context.Set<Invoice>().AsNoTracking()
+                .Where(i => roomIds.Contains(i.RoomId) && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.Paid))
+                .OrderByDescending(i => i.PeriodMonth).ToListAsync(cancellationToken))
+            .Where(i => (i.OccupancyId is { } occupancyId && stayIds.Contains(occupancyId)) || LivedThere(i.RoomId, i.PeriodMonth))
+            .ToList();
         var invoiceIds = invoices.Select(i => i.Id).ToList();
         var items = await context.Set<InvoiceItem>().AsNoTracking().Where(i => invoiceIds.Contains(i.InvoiceId)).ToListAsync(cancellationToken);
 

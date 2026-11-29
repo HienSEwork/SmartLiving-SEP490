@@ -88,6 +88,39 @@ public sealed class OccupancyAccessService(
         }
     }
 
+    /// <summary>
+    /// Saves a stay that just left its room (checked out, transferred or cancelled). BR-23: when it was the room's
+    /// representative and others still live there, the next one (see
+    /// <see cref="IOccupancyRepository.FindNextRepresentativeAsync"/>) becomes representative, so an occupied room is
+    /// never left without one. <paramref name="claim"/> runs after the departure is saved, in the same transaction
+    /// (the transfer's new stay).
+    /// </summary>
+    public async Task SaveDepartureAsync(
+        Occupancy leaving,
+        bool wasRepresentative,
+        DateTime now,
+        CancellationToken cancellationToken,
+        Func<Task>? claim = null)
+    {
+        var successor = wasRepresentative
+            ? await occupancyRepository.FindNextRepresentativeAsync(leaving.RoomId, leaving.Id, cancellationToken)
+            : null;
+        if (successor is null && claim is null)
+        {
+            await SaveAsync(cancellationToken);
+            return;
+        }
+
+        await SaveInOrderAsync(async () =>
+        {
+            successor?.SetRepresentative(true, now);
+            if (claim is not null)
+            {
+                await claim();
+            }
+        }, cancellationToken);
+    }
+
     public Task SaveAsync(CancellationToken cancellationToken) =>
         MapConflictsAsync(() => unitOfWork.SaveChangesAsync(cancellationToken));
 

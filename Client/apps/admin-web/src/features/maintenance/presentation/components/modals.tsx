@@ -34,6 +34,7 @@ import {
   parseApiDate,
   useMaintenanceApi,
 } from "./ui";
+import { codeLabel } from "../../../../shared/lib/format";
 
 /** Runs `action`, keeps the modal open and shows the API error when it fails. */
 function useSubmit() {
@@ -144,11 +145,11 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
         </Field>
 
         <div>
-          <span className="text-xs font-bold text-[#102A43]">Chọn kỹ thuật viên <span className="text-rose-500">*</span></span>
+          <span className="text-xs font-bold text-slate-900">Chọn kỹ thuật viên <span className="text-rose-500">*</span></span>
           {technicians === null ? (
             <Loading text="Đang tải kỹ thuật viên sẵn sàng..." />
           ) : technicians.length === 0 ? (
-            <p className="mt-2 rounded-xl border border-dashed border-[#D5E5DD] p-4 text-center text-xs text-[#60758A]">
+            <p className="mt-2 rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">
               Không có kỹ thuật viên nào sẵn sàng. Hãy kiểm tra trang Kỹ thuật viên hoặc nhờ kỹ thuật viên chuyển sang “Sẵn sàng”.
             </p>
           ) : (
@@ -159,19 +160,19 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
                   <label
                     key={t.id}
                     className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3 text-xs transition-all ${
-                      technicianId === t.id ? "border-[#18B878] bg-[#EEF7F2]" : "border-[#E1E9E6] hover:bg-[#F8FAF9]"
+                      technicianId === t.id ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50"
                     } ${isCurrent ? "cursor-not-allowed opacity-50" : ""}`}
                   >
                     <span className="flex items-center gap-3">
-                      <input type="radio" name="technician" disabled={isCurrent} checked={technicianId === t.id} onChange={() => setTechnicianId(t.id)} className="accent-[#18B878]" />
+                      <input type="radio" name="technician" disabled={isCurrent} checked={technicianId === t.id} onChange={() => setTechnicianId(t.id)} className="accent-brand-600" />
                       <span>
-                        <span className="block font-bold text-[#102A43]">{t.fullName}{isCurrent && " (đang phụ trách)"}</span>
-                        <span className="text-[11px] text-[#60758A]">{t.specialty} • {t.phone}</span>
+                        <span className="block font-bold text-slate-900">{t.fullName}{isCurrent && " (đang phụ trách)"}</span>
+                        <span className="text-[11px] text-slate-500">{codeLabel(t.specialty)} • {t.phone}</span>
                       </span>
                     </span>
                     <span className="text-right text-[11px]">
                       <span className="block font-bold text-emerald-700">{AVAILABILITY_LABEL[t.availability]}</span>
-                      <span className="text-[#60758A]">{t.openTaskCount} việc đang mở</span>
+                      <span className="text-slate-500">{t.openTaskCount} việc đang mở</span>
                     </span>
                   </label>
                 );
@@ -188,12 +189,12 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
             <input className={inputClass} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Mang theo ron 21mm" />
           </Field>
         </div>
-        <div className="rounded-2xl border border-[#E1E9E6] bg-[#F8FAF9] p-4">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <label className="flex cursor-pointer items-start gap-3 text-xs">
-            <input type="checkbox" checked={quoteRequired} onChange={(e) => setQuoteRequired(e.target.checked)} className="mt-0.5 accent-[#18B878]" />
+            <input type="checkbox" checked={quoteRequired} onChange={(e) => setQuoteRequired(e.target.checked)} className="mt-0.5 accent-brand-600" />
             <span>
-              <span className="block font-bold text-[#102A43]">Yêu cầu báo giá trước khi sửa</span>
-              <span className="text-[11px] text-[#60758A]">
+              <span className="block font-bold text-slate-900">Yêu cầu báo giá trước khi sửa</span>
+              <span className="text-[11px] text-slate-500">
                 Kỹ thuật viên phải gửi báo giá và được bạn duyệt mới được cập nhật tiến độ hoặc hoàn thành. Nên bật với việc cần thay vật tư hoặc tốn công.
               </span>
             </span>
@@ -307,12 +308,12 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
       }
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
-      <div className="rounded-2xl bg-[#F8FAF9] p-3 text-xs text-[#60758A]">
+      <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">
         {approved ? (
           <>
-            Báo giá đã duyệt{completed ? <> của <b className="text-[#102A43]">{completed.technicianName}</b></> : ""}: vật tư{" "}
-            <b className="text-[#102A43]">{formatMoney(approved.materialCost)}</b> + công{" "}
-            <b className="text-[#102A43]">{formatMoney(approved.laborCost)}</b> = <b className="text-[#102A43]">{formatMoney(approved.totalCost)}</b>.
+            Báo giá đã duyệt{completed ? <> của <b className="text-slate-900">{completed.technicianName}</b></> : ""}: vật tư{" "}
+            <b className="text-slate-900">{formatMoney(approved.materialCost)}</b> + công{" "}
+            <b className="text-slate-900">{formatMoney(approved.laborCost)}</b> = <b className="text-slate-900">{formatMoney(approved.totalCost)}</b>.
             Số bên dưới mặc định theo báo giá; nếu sửa thì phải ghi chú lý do.
           </>
         ) : (
@@ -320,14 +321,14 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
         )}
       </div>
       <div>
-        <span className="text-xs font-bold text-[#102A43]">Bên chịu chi phí <span className="text-rose-500">*</span></span>
+        <span className="text-xs font-bold text-slate-900">Bên chịu chi phí <span className="text-rose-500">*</span></span>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(["Owner", "Resident", "Shared"] as CostParty[]).map((party) => (
             <button
               key={party}
               type="button"
               onClick={() => setCostParty(party)}
-              className={`rounded-xl border p-2.5 text-xs font-bold ${costParty === party ? "border-[#18B878] bg-[#EEF7F2] text-[#126B57]" : "border-[#D5E5DD] text-[#60758A] hover:bg-[#F8FAF9]"}`}
+              className={`rounded-xl border p-2.5 text-xs font-bold ${costParty === party ? "border-brand-500 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-500 hover:bg-slate-50"}`}
             >
               {COST_PARTY_LABEL[party]}
             </button>
@@ -350,7 +351,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
       <Field label="Ghi chú" required={differs} hint={differs ? "Bắt buộc vì số tiền khác báo giá đã duyệt." : undefined}>
         <textarea rows={2} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Hư hỏng do hao mòn tự nhiên" />
       </Field>
-      <div className="rounded-2xl border border-[#E1E9E6] p-3 text-xs">
+      <div className="rounded-2xl border border-slate-200 p-3 text-xs">
         Xem trước: vật tư {formatMoney(Number.isFinite(material) ? material : 0)} + công {formatMoney(Number.isFinite(labor) ? labor : 0)} = tổng{" "}
         <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b> • cư dân chịu{" "}
         <b className="text-rose-700">{formatMoney(Number.isFinite(share) ? share : 0)}</b> • chủ nhà chịu{" "}
@@ -501,7 +502,7 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
       </Field>
       {editing && stored.length > 0 && (
         <div>
-          <span className="text-xs font-bold text-[#102A43]">Ảnh đã gửi</span>
+          <span className="text-xs font-bold text-slate-900">Ảnh đã gửi</span>
           <div className="mt-2 flex flex-wrap gap-2">
             {stored.map((a) => {
               const isRemoved = removed.includes(a.id);
@@ -523,7 +524,7 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
         </div>
       )}
       <div>
-        <span className="text-xs font-bold text-[#102A43]">{editing ? "Thêm ảnh mới" : "Ảnh sự cố"}</span>
+        <span className="text-xs font-bold text-slate-900">{editing ? "Thêm ảnh mới" : "Ảnh sự cố"}</span>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} max={remaining} /></div>
       </div>
       {!editing && (
@@ -583,8 +584,8 @@ export function QuoteModal({ requestNo, costLimit, previous, onClose, onSubmit }
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
       {costLimit !== null && (
-        <div className="rounded-2xl bg-[#F8FAF9] p-3 text-xs text-[#60758A]">
-          Chủ nhà mong muốn chi phí trong hạn mức <b className="text-[#102A43]">{formatMoney(costLimit)}</b>.
+        <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">
+          Chủ nhà mong muốn chi phí trong hạn mức <b className="text-slate-900">{formatMoney(costLimit)}</b>.
         </div>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -598,7 +599,7 @@ export function QuoteModal({ requestNo, costLimit, previous, onClose, onSubmit }
       <Field label="Việc sẽ làm và vật tư sẽ dùng" required>
         <textarea rows={3} maxLength={500} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Thay ổ cắm đôi và 5m dây điện 2.5mm" />
       </Field>
-      <div className={`rounded-2xl border p-3 text-xs ${overLimit ? "border-amber-300 bg-amber-50 text-amber-800" : "border-[#E1E9E6]"}`}>
+      <div className={`rounded-2xl border p-3 text-xs ${overLimit ? "border-amber-300 bg-amber-50 text-amber-800" : "border-slate-200"}`}>
         Tổng báo giá: <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b>
         {overLimit && <> — <b>vượt hạn mức</b> {formatMoney(costLimit)}, chủ nhà sẽ thấy cảnh báo.</>}
       </div>
@@ -639,7 +640,7 @@ export function ProgressModal({ requestNo, onClose, onSubmit }: {
         <textarea rows={4} maxLength={1000} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Đã kiểm tra, cần thay ron vòi nước" />
       </Field>
       <div>
-        <span className="text-xs font-bold text-[#102A43]">Ảnh hiện trường</span>
+        <span className="text-xs font-bold text-slate-900">Ảnh hiện trường</span>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
       </div>
     </Modal>
@@ -701,8 +702,8 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
             onClick={() => setOutcome(value)}
             className={`rounded-xl border p-3 text-xs font-bold ${
               outcome === value
-                ? value === "Success" ? "border-[#18B878] bg-[#EEF7F2] text-[#126B57]" : "border-rose-300 bg-rose-50 text-rose-700"
-                : "border-[#D5E5DD] text-[#60758A] hover:bg-[#F8FAF9]"
+                ? value === "Success" ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-rose-300 bg-rose-50 text-rose-700"
+                : "border-slate-300 text-slate-500 hover:bg-slate-50"
             }`}
           >
             {value === "Success" ? "✔ Sửa thành công" : "✖ Không sửa được"}
@@ -718,8 +719,8 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
         </Field>
       )}
       <div>
-        <span className="text-xs font-bold text-[#102A43]">Ảnh nghiệm thu và hoá đơn vật tư</span>
-        <p className="mt-0.5 text-[11px] text-[#8C9BA8]">Chụp kèm hoá đơn nếu có mua vật tư để chủ nhà đối chiếu. Chi phí do chủ nhà chốt theo báo giá đã duyệt.</p>
+        <span className="text-xs font-bold text-slate-900">Ảnh nghiệm thu và hoá đơn vật tư</span>
+        <p className="mt-0.5 text-[11px] text-slate-400">Chụp kèm hoá đơn nếu có mua vật tư để chủ nhà đối chiếu. Chi phí do chủ nhà chốt theo báo giá đã duyệt.</p>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
       </div>
     </Modal>

@@ -105,8 +105,8 @@ export function MaintenanceHistoryPage() {
         title="Lịch sử bảo trì"
         description="Tra cứu hồ sơ sửa chữa, quá trình xử lý của từng yêu cầu, lịch sử theo phòng và thiết bị, đánh giá chi phí."
         actions={
-          <Link to="/maintenance" className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5DD] bg-white px-4 py-2.5 text-xs font-bold text-[#102A43] hover:bg-[#F4F8F6]">
-            <Icon path={ICONS.wrench} className="h-4 w-4 text-[#126B57]" /> Điều phối bảo trì
+          <Link to="/maintenance" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-50">
+            <Icon path={ICONS.wrench} className="h-4 w-4 text-brand-700" /> Điều phối bảo trì
           </Link>
         }
       />
@@ -129,46 +129,46 @@ export function MaintenanceHistoryPage() {
         />
         {mode === "all" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <label className="text-[11px] font-bold text-[#60758A]">Nhà trọ
+            <label className="text-[11px] font-bold text-slate-500">Nhà trọ
               <select className={inputClass} value={filter.miniHouseId ?? ""} onChange={(e) => set({ miniHouseId: e.target.value || undefined, roomId: undefined })}>
                 <option value="">Tất cả</option>
                 {houses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Phòng
+            <label className="text-[11px] font-bold text-slate-500">Phòng
               <select className={inputClass} value={filter.roomId ?? ""} onChange={(e) => set({ roomId: e.target.value || undefined })}>
                 <option value="">Tất cả</option>
                 {rooms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Kỹ thuật viên
+            <label className="text-[11px] font-bold text-slate-500">Kỹ thuật viên
               <select className={inputClass} value={filter.technicianId ?? ""} onChange={(e) => set({ technicianId: e.target.value || undefined })}>
                 <option value="">Tất cả</option>
                 {technicians.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Trạng thái
+            <label className="text-[11px] font-bold text-slate-500">Trạng thái
               <select className={inputClass} value={filter.status ?? ""} onChange={(e) => set({ status: e.target.value as RequestStatus | "" })}>
                 <option value="">Tất cả</option>
                 {(Object.keys(STATUS_LABEL) as RequestStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Tạo từ ngày
+            <label className="text-[11px] font-bold text-slate-500">Tạo từ ngày
               <input type="date" className={inputClass} value={filter.from ?? ""} onChange={(e) => set({ from: e.target.value || undefined })} />
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Đến ngày
+            <label className="text-[11px] font-bold text-slate-500">Đến ngày
               <input type="date" className={inputClass} value={filter.to ?? ""} onChange={(e) => set({ to: e.target.value || undefined })} />
             </label>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="text-[11px] font-bold text-[#60758A]">Phòng
+            <label className="text-[11px] font-bold text-slate-500">Phòng
               <select className={inputClass} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
                 <option value="">— Chọn phòng —</option>
                 {allRooms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-[#60758A]">Hạng mục thiết bị
+            <label className="text-[11px] font-bold text-slate-500">Hạng mục thiết bị
               <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">Tất cả thiết bị</option>
                 {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -201,7 +201,7 @@ export function MaintenanceHistoryPage() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-3.5">Mã hồ sơ</th>
                   <th className="px-4 py-3.5">Phòng</th>
                   <th className="px-4 py-3.5">Sự cố</th>
@@ -211,26 +211,26 @@ export function MaintenanceHistoryPage() {
                   <th className="px-4 py-3.5">Ngày tạo / hoàn thành</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E1E9E6]">
+              <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((i) => (
-                  <tr key={i.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setDetailId(i.id)}>
-                    <td className="px-4 py-3 font-mono font-bold text-[#102A43]">{i.requestNo}</td>
+                  <tr key={i.id} className="cursor-pointer transition-colors hover:bg-slate-50/60" onClick={() => setDetailId(i.id)}>
+                    <td className="px-4 py-3 font-mono font-bold text-slate-900">{i.requestNo}</td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-[#126B57]">Phòng {i.roomCode}</div>
-                      <div className="text-[10px] text-[#60758A]">{i.miniHouseName}</div>
+                      <div className="font-semibold text-brand-700">Phòng {i.roomCode}</div>
+                      <div className="text-[10px] text-slate-500">{i.miniHouseName}</div>
                     </td>
                     <td className="max-w-xs px-4 py-3">
-                      <div className="font-bold text-[#102A43]">{i.title}</div>
-                      <div className="line-clamp-2 text-[11px] text-[#60758A]">{categoryLabel(i.category)} — {i.description}</div>
+                      <div className="font-bold text-slate-900">{i.title}</div>
+                      <div className="line-clamp-2 text-[11px] text-slate-500">{categoryLabel(i.category)} — {i.description}</div>
                     </td>
-                    <td className="px-4 py-3">{i.technicianName ?? <span className="italic text-[#8C9BA8]">—</span>}</td>
+                    <td className="px-4 py-3">{i.technicianName ?? <span className="italic text-slate-400">—</span>}</td>
                     <td className="max-w-[220px] px-4 py-3">
                       {i.taskProgress && <ProgressBadge progress={i.taskProgress} />}
-                      {i.result && <div className="mt-1 line-clamp-2 text-[11px] text-[#60758A]">{i.result}</div>}
+                      {i.result && <div className="mt-1 line-clamp-2 text-[11px] text-slate-500">{i.result}</div>}
                       {i.failureReason && <div className="text-[11px] text-rose-700">Lý do: {i.failureReason}</div>}
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={i.status} /></td>
-                    <td className="px-4 py-3 text-[11px] text-[#60758A]">
+                    <td className="px-4 py-3 text-[11px] text-slate-500">
                       <div>{formatDateTime(i.createdAt)}</div>
                       <div>{formatDateTime(i.completedAt)}</div>
                     </td>

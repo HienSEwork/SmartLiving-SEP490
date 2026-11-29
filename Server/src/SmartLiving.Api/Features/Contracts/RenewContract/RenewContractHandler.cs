@@ -14,9 +14,10 @@ public sealed class RenewContractHandler(ContractService contracts, IContractRep
     {
         var managed = await contracts.GetManagedAsync(id, ownerId, cancellationToken);
         var current = managed.Contract;
-        if (current.Status != ContractStatus.Active)
+        // A contract that just expired while the resident stayed on can still be renewed from the day after it ended.
+        if (current.Status is not (ContractStatus.Active or ContractStatus.Expired))
         {
-            throw new BusinessException(ErrorKind.Conflict, "CONTRACT_NOT_ACTIVE", "Chỉ hợp đồng đang hiệu lực mới có thể gia hạn.");
+            throw new BusinessException(ErrorKind.Conflict, "CONTRACT_NOT_ACTIVE", "Chỉ hợp đồng đang hiệu lực hoặc vừa hết hạn mới có thể gia hạn.");
         }
 
         var start = current.EndDate.AddDays(1);

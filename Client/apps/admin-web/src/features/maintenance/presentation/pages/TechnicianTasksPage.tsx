@@ -43,6 +43,7 @@ import {
   useMaintenanceApi,
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { codeLabel } from "../../../../shared/lib/format";
 
 type Tab = "waiting" | "working" | "quotes" | "history";
 const OPEN: TaskProgress[] = ["Assigned", "Accepted", "InProgress"];
@@ -148,11 +149,11 @@ export function TechnicianTasksPage() {
 
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-[#60758A]">Trạng thái nhận việc</div>
-          <div className="mt-0.5 text-sm text-[#102A43]">
-            {profile ? <><b>{profile.fullName}</b> • {profile.specialty} • {profile.openTaskCount} việc đang mở</> : "Đang tải hồ sơ kỹ thuật viên..."}
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Trạng thái nhận việc</div>
+          <div className="mt-0.5 text-sm text-slate-900">
+            {profile ? <><b>{profile.fullName}</b> • {codeLabel(profile.specialty)} • {profile.openTaskCount} việc đang mở</> : "Đang tải hồ sơ kỹ thuật viên..."}
           </div>
-          <div className="text-[11px] text-[#8C9BA8]">Chủ nhà chỉ giao được việc mới khi bạn ở trạng thái “Sẵn sàng”.</div>
+          <div className="text-[11px] text-slate-400">Chủ nhà chỉ giao được việc mới khi bạn ở trạng thái “Sẵn sàng”.</div>
         </div>
         <div className="flex gap-2">
           {(["Available", "Busy", "Off"] as Availability[]).map((a) => (
@@ -163,8 +164,8 @@ export function TechnicianTasksPage() {
               onClick={() => void changeAvailability(a)}
               className={`rounded-xl px-4 py-2 text-xs font-bold transition-all disabled:opacity-50 ${
                 profile?.availability === a
-                  ? a === "Available" ? "bg-[#18B878] text-white" : a === "Busy" ? "bg-amber-500 text-white" : "bg-slate-600 text-white"
-                  : "border border-[#D5E5DD] bg-white text-[#60758A] hover:bg-[#F4F8F6]"
+                  ? a === "Available" ? "bg-emerald-600 text-white" : a === "Busy" ? "bg-amber-500 text-white" : "bg-slate-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-500 hover:bg-slate-50"
               }`}
             >
               {AVAILABILITY_LABEL[a]}
@@ -215,25 +216,25 @@ export function TechnicianTasksPage() {
           <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {taskPage.items.map((t) => (
-              <button key={t.id} type="button" onClick={() => setTaskId(t.id)} className="rounded-3xl border border-[#E1E9E6] bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover">
+              <button key={t.id} type="button" onClick={() => setTaskId(t.id)} className="rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:shadow-card-hover">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="font-mono text-[11px] font-bold text-[#60758A]">{t.requestNo}</div>
-                    <div className="mt-1 text-sm font-bold text-[#102A43]">{t.title}</div>
-                    <div className="mt-0.5 text-[11px] text-[#60758A]">{categoryLabel(t.category)}</div>
+                    <div className="font-mono text-[11px] font-bold text-slate-500">{t.requestNo}</div>
+                    <div className="mt-1 text-sm font-bold text-slate-900">{t.title}</div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">{categoryLabel(t.category)}</div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <ProgressBadge progress={t.progress} />
                     {t.hasPendingQuote && <span className="text-[10px] font-bold text-rose-600">Báo giá chờ duyệt</span>}
                   </div>
                 </div>
-                <div className="mt-3 rounded-2xl bg-[#F8FAF9] p-3 text-[11px] text-[#60758A]">
-                  <div className="font-semibold text-[#102A43]">Phòng {t.roomCode} • {t.miniHouseName}</div>
+                <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-[11px] text-slate-500">
+                  <div className="font-semibold text-slate-900">Phòng {t.roomCode} • {t.miniHouseName}</div>
                   <div>{t.address}</div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#60758A]">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   <PriorityBadge priority={t.priority} />
-                  <span>Lịch hẹn: <b className="text-[#102A43]">{formatDateTime(t.scheduledAt)}</b></span>
+                  <span>Lịch hẹn: <b className="text-slate-900">{formatDateTime(t.scheduledAt)}</b></span>
                 </div>
               </button>
             ))}
@@ -250,7 +251,7 @@ export function TechnicianTasksPage() {
           ) : (
             <>
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E1E9E6] bg-[#F8FAF9] text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Mã</th>
                   <th className="px-4 py-3">Sự cố</th>
@@ -260,14 +261,14 @@ export function TechnicianTasksPage() {
                   <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E1E9E6]">
+              <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((h) => (
-                  <tr key={h.id} className="cursor-pointer transition-colors hover:bg-[#F4F8F6]/60" onClick={() => setHistoryRequestId(h.id)}>
+                  <tr key={h.id} className="cursor-pointer transition-colors hover:bg-slate-50/60" onClick={() => setHistoryRequestId(h.id)}>
                     <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
-                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-[#60758A]">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
-                    <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-[#60758A]">{h.result}</div>}</td>
+                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">Phòng {h.roomCode} • {h.miniHouseName}</div></td>
+                    <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-slate-500">{h.result}</div>}</td>
                     <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
-                    <td className="px-4 py-3 text-[11px] text-[#60758A]">{formatDateTime(h.completedAt)}</td>
+                    <td className="px-4 py-3 text-[11px] text-slate-500">{formatDateTime(h.completedAt)}</td>
                     <td className="px-4 py-3 text-right"><Button size="sm" variant="secondary" onClick={() => setHistoryRequestId(h.id)}>Chi tiết</Button></td>
                   </tr>
                 ))}
@@ -349,7 +350,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
               )}
             </>
           ) : (
-            <span className="text-[11px] italic text-[#8C9BA8]">{CLOSED_TASK_NOTE[task.assignmentStatus] ?? "Công việc đã kết thúc."}</span>
+            <span className="text-[11px] italic text-slate-400">{CLOSED_TASK_NOTE[task.assignmentStatus] ?? "Công việc đã kết thúc."}</span>
           )
         )
       }
@@ -359,8 +360,8 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
       {task && (
         <>
           <section>
-            <h3 className="text-base font-bold text-[#102A43]">{task.title}</h3>
-            <p className="mt-1 whitespace-pre-line text-sm text-[#60758A]">{task.description}</p>
+            <h3 className="text-base font-bold text-slate-900">{task.title}</h3>
+            <p className="mt-1 whitespace-pre-line text-sm text-slate-500">{task.description}</p>
           </section>
           <InfoGrid
             items={[
@@ -369,19 +370,19 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
               { label: "Trạng thái yêu cầu", value: <StatusBadge status={task.requestStatus} /> },
               { label: "Lịch hẹn", value: formatDateTime(task.scheduledAt) },
               { label: "Cư dân", value: task.residentName },
-              { label: "Điện thoại cư dân", value: task.residentPhone ? <a className="text-[#126B57] underline" href={`tel:${task.residentPhone}`}>{task.residentPhone}</a> : "—" },
+              { label: "Điện thoại cư dân", value: task.residentPhone ? <a className="text-brand-700 underline" href={`tel:${task.residentPhone}`}>{task.residentPhone}</a> : "—" },
               { label: "Thời gian cư dân mong muốn", value: formatDateTime(task.preferredTime) },
               { label: "Ghi chú của chủ nhà", value: task.assignmentNote ?? "—" },
             ]}
           />
           <section>
             <SectionTitle>Vị trí</SectionTitle>
-            <div className="rounded-2xl border border-[#E1E9E6] bg-white p-4 text-xs">
-              <div className="font-bold text-[#102A43]">{task.location.miniHouseName} • Phòng {task.location.roomCode}{task.location.floor !== null && `, tầng ${task.location.floor}`}</div>
-              <div className="text-[#60758A]">{task.location.address}</div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs">
+              <div className="font-bold text-slate-900">{task.location.miniHouseName} • Phòng {task.location.roomCode}{task.location.floor !== null && `, tầng ${task.location.floor}`}</div>
+              <div className="text-slate-500">{task.location.address}</div>
               {task.location.latitude !== null && task.location.longitude !== null && (
                 <a
-                  className="mt-2 inline-flex items-center gap-1 font-bold text-[#126B57] hover:underline"
+                  className="mt-2 inline-flex items-center gap-1 font-bold text-brand-700 hover:underline"
                   href={`https://www.google.com/maps?q=${task.location.latitude},${task.location.longitude}`}
                   target="_blank"
                   rel="noreferrer"

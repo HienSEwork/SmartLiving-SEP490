@@ -35,7 +35,7 @@ public sealed class AddTechnicianHandler(
         return await roster.GetDetailAsync(actor, technician.Id, cancellationToken);
     }
 
-    /// <summary>BR-16: the account must exist, be usable and already hold the Technician role; one roster entry per account.</summary>
+    /// <summary>BR-33: the account must exist, be usable and already hold the Technician role; one roster entry per account.</summary>
     private async Task<User> GetLinkableUserAsync(string email, CancellationToken cancellationToken)
     {
         var normalized = User.NormalizeEmail(email);

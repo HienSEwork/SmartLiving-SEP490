@@ -3,13 +3,14 @@ import { useAuth } from "../../../auth";
 import { discoveryApi } from "../../data/discoveryApi";
 import { DiscoveryMap } from "../widgets/DiscoveryMap";
 import { DiscoveryError, type DiscoveryService, type DiscoveryCategory, type NearbySearchParams, type DiscoveryAddress, type DiscoveryLocation } from "../../domain/discovery";
+import { formatMoney } from "../../../../shared/lib/format";
 
-const input = "w-full rounded-xl border border-[#D5E5DD] bg-white px-4 py-3 text-sm outline-none focus:border-[#18B878] focus:ring-2 focus:ring-[#18B878]/15 disabled:bg-slate-100";
-const button = "rounded-xl border border-[#D5E5DD] bg-white px-4 py-3 text-sm font-semibold text-[#123B35] transition hover:bg-[#F4F8F6] disabled:opacity-50";
-const primary = "rounded-xl bg-[#146C5C] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#105547] disabled:opacity-50";
-const panel = "rounded-2xl border border-[#E1E9E6] bg-white p-5 shadow-sm";
+const input = "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-600/15 disabled:bg-slate-100";
+const button = "rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-50 disabled:opacity-50";
+const primary = "rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50";
+const panel = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const distance = (value: number | null) => value === null ? "" : value < 1000 ? `${Math.round(value)} m` : `${(value / 1000).toFixed(1)} km`;
-const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
+const money = (value: number) => formatMoney(value);
 const price = (s: DiscoveryService) => s.priceFrom === null && s.priceTo === null ? "Liên hệ để biết giá"
   : `${s.priceFrom !== null ? money(s.priceFrom) : "Đến"}${s.priceTo !== null ? ` ${s.priceFrom !== null ? "– " : ""}${money(s.priceTo)}` : " trở lên"}${s.priceNote ? ` / ${s.priceNote}` : ""}`;
 const phoneLink = (phone: string) => { const value = phone.replace(/[^\d+]/g, ""); return /^\+?\d{8,15}$/.test(value) ? `tel:${value}` : null; };
@@ -121,12 +122,11 @@ export function NearbyDiscoveryPage() {
     catch { if (mounted.current) setContactMessage("Bạn có thể chọn số điện thoại ở trên để sao chép thủ công."); }
   }
 
-  return <div className="space-y-5 text-[#123B35]">
+  return <div className="space-y-5 text-slate-900">
     <header className="flex flex-wrap items-end justify-between gap-3"><div>
-      <p className="text-xs font-bold uppercase tracking-widest text-[#146C5C]">Tiện ích quanh nhà</p>
-      <h1 className="mt-2 text-3xl font-bold tracking-tight">Dịch vụ gần bạn</h1>
+      <h1 className="page-title">Dịch vụ gần bạn</h1>
       <p className="mt-2 text-sm text-slate-500">Tìm đúng dịch vụ, kết nối ngay với nhà cung cấp trong khu vực.</p>
-    </div><span className="rounded-full bg-[#DDF5EA] px-3 py-2 text-xs font-semibold text-[#146C5C]">Dịch vụ trên SmartLiving</span></header>
+    </div><span className="rounded-full bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700">Dịch vụ trên SmartLiving</span></header>
 
     <section className={panel} aria-label="Chọn khu vực tìm kiếm">
       <form onSubmit={findAddress} className="flex flex-wrap items-end gap-3">
@@ -140,9 +140,9 @@ export function NearbyDiscoveryPage() {
       <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-slate-500"><p>Hoặc bấm một điểm trên bản đồ. Địa chỉ chỉ được tìm khi bạn bấm nút.</p><a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">Địa chỉ © OpenStreetMap contributors</a></div>
       {addressError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{addressError}</p>}
       {locationError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{locationError}</p>}
-      {addresses.length > 0 && <ul aria-label="Địa điểm tìm được" className="mt-3 divide-y rounded-xl border border-[#D5E5DD]">{addresses.map(item => <li key={item.id}><button type="button" onClick={() => chooseLocation(item)} className="w-full px-4 py-3 text-left text-sm hover:bg-[#F4F8F6]">{item.label}</button></li>)}</ul>}
+      {addresses.length > 0 && <ul aria-label="Địa điểm tìm được" className="mt-3 divide-y rounded-xl border border-slate-300">{addresses.map(item => <li key={item.id}><button type="button" onClick={() => chooseLocation(item)} className="w-full px-4 py-3 text-left text-sm hover:bg-slate-50">{item.label}</button></li>)}</ul>}
       {addressSearched && addresses.length === 0 && <p role="status" className="mt-3 text-sm text-slate-600">Chưa thấy địa chỉ này. Thử thêm tên tỉnh/thành phố hoặc chọn điểm trên bản đồ.</p>}
-      {center && <div className="mt-4 flex items-start gap-2 rounded-xl bg-[#F0F8F4] p-3 text-sm"><span className="text-[#146C5C]">●</span><p><span className="text-slate-500">Đang tìm quanh: </span><strong>{center.label}</strong></p></div>}
+      {center && <div className="mt-4 flex items-start gap-2 rounded-xl bg-brand-50 p-3 text-sm"><span className="text-brand-700">●</span><p><span className="text-slate-500">Đang tìm quanh: </span><strong>{center.label}</strong></p></div>}
     </section>
 
     <section className="space-y-4" aria-label="Lọc dịch vụ">
@@ -164,19 +164,19 @@ export function NearbyDiscoveryPage() {
           {detailError && <p role="alert" className="mt-3 text-sm text-red-700">{detailError}</p>}
           {selected && <>
             {imageLink(selected.imageUrl) && <img src={imageLink(selected.imageUrl)!} alt={selected.name} className="mt-4 h-40 w-full rounded-xl object-cover" onError={e => { e.currentTarget.hidden = true; }} />}
-            <p className="mt-3 text-sm font-semibold text-[#146C5C]">{selected.categoryName}</p><p className="mt-1 text-sm">{selected.providerName}</p>
+            <p className="mt-3 text-sm font-semibold text-brand-700">{selected.categoryName}</p><p className="mt-1 text-sm">{selected.providerName}</p>
             <dl className="mt-4 space-y-3 text-sm">{[["Địa chỉ", selected.address], ["Giá tham khảo", price(selected)], ["Giờ hoạt động", selected.openingHours ?? "Liên hệ nhà cung cấp"], ["Mô tả", selected.description ?? "Chưa bổ sung"], ["Điện thoại", selected.phone || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
             <div className="mt-5 flex flex-wrap gap-2">{phoneLink(selected.phone) && <a href={phoneLink(selected.phone)!} className={primary}>Gọi nhà cung cấp</a>}<a className={button} target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${selected.latitude},${selected.longitude}`)}`}>Chỉ đường</a>{selected.phone && <button className="text-sm underline" onClick={() => void copyPhone(selected.phone)}>Sao chép số điện thoại</button>}</div>
-            {contactMessage && <p role="status" className="mt-3 text-sm text-[#146C5C]">{contactMessage}</p>}
+            {contactMessage && <p role="status" className="mt-3 text-sm text-brand-700">{contactMessage}</p>}
           </>}
         </section>}
         <section className={panel} aria-live="polite">
           <div className="flex items-start justify-between gap-2"><h2 className="text-lg font-bold">{!query ? "Khám phá quanh bạn" : loading ? "Đang tìm dịch vụ…" : error ? "Chưa tải được kết quả" : `${results.length} dịch vụ phù hợp`}</h2>{query && <button className="text-xs underline disabled:opacity-50" disabled={loading} onClick={() => setQuery({ ...query })}>Làm mới</button>}</div>
           <p className="mt-2 text-xs text-slate-500">Gần nhất trước · Khoảng cách đường chim bay{query?.keyword ? ` · Từ khóa: ${query.keyword}` : ""}</p>
-          {!query && <p className="mt-5 rounded-xl bg-[#F4F8F6] p-4 text-sm text-slate-600">Tìm một địa chỉ, dùng vị trí của bạn hoặc chọn điểm trên bản đồ để xem dịch vụ gần đó.</p>}
+          {!query && <p className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Tìm một địa chỉ, dùng vị trí của bạn hoặc chọn điểm trên bản đồ để xem dịch vụ gần đó.</p>}
           {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}<button className="ml-2 underline" onClick={() => setQuery(query ? { ...query } : null)}>Thử lại</button></div>}
-          {query && !loading && !error && results.length === 0 && <div className="mt-5 rounded-xl bg-[#F4F8F6] p-4 text-sm text-slate-600"><p>Chưa có dịch vụ phù hợp quanh vị trí này.</p><p className="mt-2">Thử tăng bán kính, đổi danh mục hoặc bỏ từ khóa.</p></div>}
-          {!loading && !error && <ol className="mt-4 space-y-3">{results.map(s => <li key={s.id}><article className={`rounded-xl border p-4 transition ${selectedId === s.id ? "border-[#18B878] bg-[#F0F8F4]" : "border-[#E1E9E6] hover:border-[#18B878]"}`}><div className="flex items-start justify-between gap-2"><span className="rounded-full bg-[#DDF5EA] px-2 py-1 text-xs font-semibold text-[#146C5C]">{s.categoryName}</span><span className="whitespace-nowrap text-xs text-slate-500">{distance(s.distanceMeters)}</span></div><h3 className="mt-3 font-bold">{s.name}</h3><p className="mt-1 text-sm text-slate-500">{s.providerName}</p><p className="mt-2 text-xs leading-relaxed text-slate-500">{s.address}</p><p className="mt-3 text-sm font-semibold">{price(s)}</p><button className="mt-3 text-sm font-bold text-[#146C5C] underline" onClick={() => void openDetails(s.id)}>Xem chi tiết</button></article></li>)}</ol>}
+          {query && !loading && !error && results.length === 0 && <div className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600"><p>Chưa có dịch vụ phù hợp quanh vị trí này.</p><p className="mt-2">Thử tăng bán kính, đổi danh mục hoặc bỏ từ khóa.</p></div>}
+          {!loading && !error && <ol className="mt-4 space-y-3">{results.map(s => <li key={s.id}><article className={`rounded-xl border p-4 transition ${selectedId === s.id ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:border-brand-500"}`}><div className="flex items-start justify-between gap-2"><span className="rounded-full bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700">{s.categoryName}</span><span className="whitespace-nowrap text-xs text-slate-500">{distance(s.distanceMeters)}</span></div><h3 className="mt-3 font-bold">{s.name}</h3><p className="mt-1 text-sm text-slate-500">{s.providerName}</p><p className="mt-2 text-xs leading-relaxed text-slate-500">{s.address}</p><p className="mt-3 text-sm font-semibold">{price(s)}</p><button className="mt-3 text-sm font-bold text-brand-700 underline" onClick={() => void openDetails(s.id)}>Xem chi tiết</button></article></li>)}</ol>}
         </section>
       </div>
       <div className={`min-w-0 lg:sticky lg:top-5 lg:block ${mobileView === "map" ? "block" : "hidden"}`}>

@@ -1,3 +1,5 @@
+import { t } from "../../../shared/i18n/language";
+
 export type RoomStatus = "Vacant" | "Occupied" | "Maintenance" | "Inactive";
 
 export interface RoomOccupant {
@@ -33,5 +35,5 @@ export class RoomApiError extends Error {
 }
 
 export const roomStatusLabels: Record<RoomStatus, string> = {
-  Vacant: "Trống", Occupied: "Đang ở", Maintenance: "Bảo trì", Inactive: "Ngừng sử dụng",
+  Vacant: t("Trống"), Occupied: t("Đang ở"), Maintenance: t("Bảo trì"), Inactive: t("Ngừng sử dụng"),
 };

@@ -1,0 +1,2570 @@
+[
+ {
+  "vi": " (báo giá đã duyệt {0})",
+  "en": " (approved quote {0})"
+ },
+ {
+  "vi": " (chốt khi trả phòng)",
+  "en": " (closing reading at move-out)"
+ },
+ {
+  "vi": " (phòng {0} trước khi chuyển)",
+  "en": " (room {0} before the transfer)"
+ },
+ {
+  "vi": " (phòng {0})",
+  "en": " (room {0})"
+ },
+ {
+  "vi": " + sửa chữa {0}",
+  "en": " + repair {0}"
+ },
+ {
+  "vi": " + điện nước {0}",
+  "en": " + utilities {0}"
+ },
+ {
+  "vi": " Hãy chốt số ở trang Chỉ số điện nước.",
+  "en": " Record the readings on the Utility readings page."
+ },
+ {
+  "vi": " Hãy cài đơn giá trước khi tạo hóa đơn.",
+  "en": " Set the rates before creating the bill."
+ },
+ {
+  "vi": ". Còn nợ {0}đ chưa thanh toán",
+  "en": ". Still owing {0} VND unpaid"
+ },
+ {
+  "vi": ". Quyết toán cọc: hoàn {0}đ, khấu trừ {1}đ",
+  "en": ". Deposit settlement: refunded {0} VND, deducted {1} VND"
+ },
+ {
+  "vi": "123 Đường 30 Tháng 4, Xuân Khánh",
+  "en": ""
+ },
+ {
+  "vi": "Biểu tượng tối đa 80 ký tự.",
+  "en": "Icon is at most 80 characters."
+ },
+ {
+  "vi": "Bán kính hỗ trợ: 500 m, 1 km, 2 km hoặc 5 km.",
+  "en": "Service radius: 500 m, 1 km, 2 km or 5 km."
+ },
+ {
+  "vi": "Báo giá bị từ chối",
+  "en": "Quote rejected"
+ },
+ {
+  "vi": "Báo giá mới cần duyệt",
+  "en": "New quote to review"
+ },
+ {
+  "vi": "Báo giá {0}",
+  "en": "Quote {0}"
+ },
+ {
+  "vi": "Báo giá {0}. {1}",
+  "en": "Quote {0}. {1}"
+ },
+ {
+  "vi": "Báo giá đã được duyệt",
+  "en": "Quote approved"
+ },
+ {
+  "vi": "Báo giá: vật tư {0} + công {1} = {2} đ",
+  "en": "Quote: materials {0} + labour {1} = {2} VND"
+ },
+ {
+  "vi": "Bình nóng lạnh",
+  "en": "Water heater"
+ },
+ {
+  "vi": "Bạn chỉ chẩn đoán được thiết bị của phòng đang ở.",
+  "en": "You can only diagnose equipment of the room you live in."
+ },
+ {
+  "vi": "Bạn chỉ được tải lên tối đa {0} giấy tờ tuỳ thân.",
+  "en": "You can upload at most {0} identity documents."
+ },
+ {
+  "vi": "Bạn không có quyền quản lý hợp đồng của phòng này.",
+  "en": "You are not allowed to manage contracts of this room."
+ },
+ {
+  "vi": "Bạn không có quyền quản lý lưu trú tại toà nhà này.",
+  "en": "You are not allowed to manage stays in this building."
+ },
+ {
+  "vi": "Bạn không có quyền quản lý phòng của nhà này.",
+  "en": "You are not allowed to manage rooms of this building."
+ },
+ {
+  "vi": "Bạn không có quyền quản lý toà nhà này.",
+  "en": "You are not allowed to manage this building."
+ },
+ {
+  "vi": "Bạn không có quyền thực hiện thao tác này.",
+  "en": "You are not allowed to do this."
+ },
+ {
+  "vi": "Bạn thử quá nhiều lần. Vui lòng đợi một phút rồi thử lại.",
+  "en": "Too many attempts. Please wait a minute and try again."
+ },
+ {
+  "vi": "Bạn đang có một CCCD chờ chủ trọ xác minh. Vui lòng chờ kết quả trước khi tải CCCD khác.",
+  "en": "You already have an ID card waiting for the owner to verify. Please wait for the result before uploading another one."
+ },
+ {
+  "vi": "Bạn đã có dịch vụ cùng tên.",
+  "en": "You already have a service with this name."
+ },
+ {
+  "vi": "Bạn đã có toà nhà mang tên '{0}'. Vui lòng chọn tên khác.",
+  "en": "You already have a building named '{0}'. Please choose another name."
+ },
+ {
+  "vi": "Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau {0} phút hoặc đặt lại mật khẩu.",
+  "en": "Too many wrong attempts. Please try again in {0} minutes or reset your password."
+ },
+ {
+  "vi": "Bạn đã đăng xuất.",
+  "en": "You have signed out."
+ },
+ {
+  "vi": "Bạn đã được thêm vào đội kỹ thuật",
+  "en": "You were added to the maintenance team"
+ },
+ {
+  "vi": "Bạn được giao việc",
+  "en": "New task assigned to you"
+ },
+ {
+  "vi": "CCCD mới bị từ chối",
+  "en": "New ID card rejected"
+ },
+ {
+  "vi": "CCCD mới đã được xác minh",
+  "en": "New ID card verified"
+ },
+ {
+  "vi": "Chi phí sửa chữa bạn chịu",
+  "en": "Repair cost you pay"
+ },
+ {
+  "vi": "Chuyển khoản tới {0}. Nội dung chuyển khoản: {1}. ",
+  "en": "Transfer to {0}. Transfer note: {1}. "
+ },
+ {
+  "vi": "Chuyển phòng cho cư dân thành công.",
+  "en": "Resident moved to the new room."
+ },
+ {
+  "vi": "Chuyển từ phòng {0}",
+  "en": "Moved from room {0}"
+ },
+ {
+  "vi": "Chuyển từ phòng {0}. Ghi chú: {1}",
+  "en": "Moved from room {0}. Note: {1}"
+ },
+ {
+  "vi": "Chuyển từ {0} sang {1}",
+  "en": "Moved from {0} to {1}"
+ },
+ {
+  "vi": "Chưa chẩn đoán được tự động. Bạn có thể làm theo hướng dẫn an toàn hoặc tạo yêu cầu sửa chữa.",
+  "en": "Automatic diagnosis was not possible. You can follow the safety guide or create a repair request."
+ },
+ {
+  "vi": "Chưa cài đặt đơn giá {0} áp dụng cho kỳ {1}.",
+  "en": "No {0} rate set for period {1}."
+ },
+ {
+  "vi": "Chưa có chỉ số {0} kỳ {1}.",
+  "en": "No {0} reading for period {1}."
+ },
+ {
+  "vi": "Chưa có chỉ số điện nước kỳ {0} chưa tính tiền.",
+  "en": "No unbilled utility readings for period {0}."
+ },
+ {
+  "vi": "Chưa có hóa đơn điện nước: khoản thu chỉ gồm tiền phòng, bấm tạo lại sau khi tạo hóa đơn để cộng vào.",
+  "en": "No utility bill yet: the due only includes rent. Generate again after creating the bill to add it."
+ },
+ {
+  "vi": "Chưa thể tạo khoản thu kỳ {0}: tháng này chưa đến nên chưa có hóa đơn điện nước. Khoản thu được lập khi tháng đã diễn ra (thường là đầu tháng sau).",
+  "en": "Cannot create dues for period {0} yet: the month has not happened, so there is no utility bill. Dues are created once the month is over (usually early next month)."
+ },
+ {
+  "vi": "Chưa tìm được địa chỉ lúc này. Bạn có thể chọn điểm trên bản đồ hoặc dùng vị trí của mình.",
+  "en": "Could not find the address right now. You can pick a point on the map or use your location."
+ },
+ {
+  "vi": "Chưa tìm được địa chỉ lúc này. Bạn vẫn có thể nhập địa chỉ chi tiết và chọn điểm trên bản đồ.",
+  "en": "Could not find the address right now. You can still enter the detailed address and pick a point on the map."
+ },
+ {
+  "vi": "Chẩn đoán này đã được gửi kèm yêu cầu sửa chữa {0} nên không thể xoá.",
+  "en": "This diagnosis was attached to repair request {0}, so it cannot be deleted."
+ },
+ {
+  "vi": "Chỉ bản nháp hoặc dịch vụ bị từ chối mới được gửi duyệt.",
+  "en": "Only a draft or rejected service can be submitted for review."
+ },
+ {
+  "vi": "Chỉ chuyển vào đúng tài khoản này và kiểm tra tên chủ tài khoản trước khi chuyển. ",
+  "en": "Only transfer to this exact account and check the account holder's name before transferring. "
+ },
+ {
+  "vi": "Chỉ chủ trọ có Mini-House đã được xác minh mới được tạo mã mời nhà cung cấp.",
+  "en": "Only owners with a verified Mini-House can create provider invitation codes."
+ },
+ {
+  "vi": "Chỉ có thể hủy đăng ký lưu trú ở trạng thái 'Assigned'. Trạng thái hiện tại: '{0}'.",
+  "en": "Only a stay in 'Assigned' status can be cancelled. Current status: '{0}'."
+ },
+ {
+  "vi": "Chỉ dịch vụ chờ duyệt mới có thể xét duyệt.",
+  "en": "Only a service waiting for review can be reviewed."
+ },
+ {
+  "vi": "Chỉ dịch vụ đang chờ bạn xác nhận mới có thể xác nhận hoặc từ chối.",
+  "en": "Only a service waiting for your confirmation can be confirmed or rejected."
+ },
+ {
+  "vi": "Chỉ hồ sơ nháp hoặc bị từ chối mới được gửi duyệt.",
+  "en": "Only a draft or rejected profile can be submitted for review."
+ },
+ {
+  "vi": "Chỉ hồ sơ đang bị đình chỉ mới có thể gỡ đình chỉ.",
+  "en": "Only a suspended profile can be reinstated."
+ },
+ {
+  "vi": "Chỉ hồ sơ đang chờ duyệt mới có thể xét duyệt.",
+  "en": "Only a profile waiting for review can be reviewed."
+ },
+ {
+  "vi": "Chỉ hồ sơ đang tạm ngưng mới có thể mở lại.",
+  "en": "Only a paused profile can be reopened."
+ },
+ {
+  "vi": "Chỉ hồ sơ đã được duyệt mới có thể tạm ngưng hoạt động.",
+  "en": "Only an approved profile can be paused."
+ },
+ {
+  "vi": "Chỉ hợp đồng nháp mới có thể kích hoạt.",
+  "en": "Only a draft contract can be activated."
+ },
+ {
+  "vi": "Chỉ hợp đồng đang hiệu lực hoặc vừa hết hạn mới có thể gia hạn.",
+  "en": "Only an active or just-expired contract can be renewed."
+ },
+ {
+  "vi": "Chỉ lập hóa đơn được tối đa {0} tháng trước.",
+  "en": "Bills can be created at most {0} months back."
+ },
+ {
+  "vi": "Chỉ nhà trọ đang chờ duyệt mới có thể xét duyệt.",
+  "en": "Only a Mini-House waiting for review can be reviewed."
+ },
+ {
+  "vi": "Chỉ số bắt đầu phải có số cũ bằng số mới.",
+  "en": "A starting reading must have the same old and new index."
+ },
+ {
+  "vi": "Chỉ số hoặc trạng thái hóa đơn vừa thay đổi. Vui lòng tải lại trước khi lưu.",
+  "en": "The reading or the bill status has just changed. Please reload before saving."
+ },
+ {
+  "vi": "Chỉ số không âm, tối đa 2 chữ số thập phân; số mới phải lớn hơn hoặc bằng số cũ.",
+  "en": "Indexes are non-negative with at most 2 decimals; the new index must be greater than or equal to the old one."
+ },
+ {
+  "vi": "Chỉ số này đã làm số đầu kỳ sau; cần đối chiếu kỳ sau trước khi sửa.",
+  "en": "This reading is already the starting index of the next period; check the next period before editing."
+ },
+ {
+  "vi": "Chỉ số đã được tạo đồng thời. Vui lòng tải lại.",
+  "en": "The reading was created at the same time by someone else. Please reload."
+ },
+ {
+  "vi": "Chỉ tạo được khoản thu từ kỳ {0} đến kỳ {1}.",
+  "en": "Dues can only be created from period {0} to period {1}."
+ },
+ {
+  "vi": "Chỉ được gửi tối đa {0} cài đặt.",
+  "en": "At most {0} settings can be sent."
+ },
+ {
+  "vi": "Chọn một danh mục đang hoạt động.",
+  "en": "Choose an active category."
+ },
+ {
+  "vi": "Chụp lại tình trạng thiết bị và tạo yêu cầu sửa chữa để kỹ thuật viên kiểm tra.",
+  "en": "Take a photo of the equipment and create a repair request so a technician can check it."
+ },
+ {
+  "vi": "Chủ nhà",
+  "en": "Owner"
+ },
+ {
+  "vi": "Chủ nhà chưa cài tài khoản nhận tiền, vui lòng hỏi chủ nhà trước khi chuyển khoản.",
+  "en": "The owner has not set a receiving account yet; please ask the owner before transferring."
+ },
+ {
+  "vi": "Chủ nhà chưa cài tài khoản nhận tiền. Hãy trả tiền mặt hoặc hỏi chủ nhà trước khi chuyển khoản.",
+  "en": "The owner has not set a receiving account yet. Pay in cash or ask the owner before transferring."
+ },
+ {
+  "vi": "Chủ nhà miễn tiền sửa chữa",
+  "en": "Owner waived the repair cost"
+ },
+ {
+  "vi": "Chủ nhà nhắc bạn thanh toán kỳ {0}, phòng {1}: còn {2}, {3}. ",
+  "en": "The owner reminds you to pay period {0}, room {1}: {2} left, {3}. "
+ },
+ {
+  "vi": "Chủ nhà sẽ lập lại hóa đơn đúng.",
+  "en": "The owner will issue a corrected bill."
+ },
+ {
+  "vi": "Chủ nhà đã ghi nhận {0} cho kỳ {1}, phòng {2}. ",
+  "en": "The owner recorded {0} for period {1}, room {2}. "
+ },
+ {
+  "vi": "Chủ nhà đã hủy khoản thu {0} của phòng {1} ({2}). Lý do: {3}",
+  "en": "The owner cancelled due {0} of room {1} ({2}). Reason: {3}"
+ },
+ {
+  "vi": "Chủ nhà đã xác nhận khoản {0} cho kỳ {1}, phòng {2}. ",
+  "en": "The owner confirmed {0} for period {1}, room {2}. "
+ },
+ {
+  "vi": "Chủ nhà đã xác nhận thu tiền sửa chữa",
+  "en": "Owner confirmed collecting the repair cost"
+ },
+ {
+  "vi": "Chủ trọ chưa xác nhận dịch vụ",
+  "en": "Owner did not confirm the service"
+ },
+ {
+  "vi": "Chủ trọ chỉ xem được giấy tờ của bạn và bạn chỉ thấy phòng, hợp đồng, khoản thu sau khi bạn đồng ý. ",
+  "en": "The owner can only see your documents, and you only see the room, contract and dues, after you accept. "
+ },
+ {
+  "vi": "Chủ trọ còn nhà trọ chưa ngưng hoạt động. Hãy ngưng hoặc bàn giao nhà trọ trước khi đổi vai trò.",
+  "en": "The owner still has Mini-Houses that are not deactivated. Deactivate or hand them over before changing the role."
+ },
+ {
+  "vi": "Chủ trọ giới thiệu trạm của bạn chưa xác nhận dịch vụ {0}: {1}. Hãy chỉnh sửa rồi gửi duyệt lại.",
+  "en": "The owner who referred your station did not confirm service {0}: {1}. Please edit it and submit again."
+ },
+ {
+  "vi": "Chủ trọ {0} muốn liên kết tài khoản của bạn với hồ sơ cư dân {1}{2}. ",
+  "en": "Owner {0} wants to link your account to resident record {1}{2}. "
+ },
+ {
+  "vi": "Chủ trọ đã từ chối căn cước công dân mới của bạn. Lý do: {0}. Vui lòng tải lại CCCD hợp lệ.",
+  "en": "The owner rejected your new ID card. Reason: {0}. Please upload a valid ID card."
+ },
+ {
+  "vi": "Chủ trọ đã xác minh căn cước công dân mới của bạn.",
+  "en": "The owner verified your new ID card."
+ },
+ {
+  "vi": "Chủ tài khoản đã từ chối liên kết với hồ sơ cư dân {0}. Hãy kiểm tra lại email tài khoản.",
+  "en": "The account holder declined the link to resident record {0}. Please check the account email."
+ },
+ {
+  "vi": "Còn lại {0}.",
+  "en": "{0} left."
+ },
+ {
+  "vi": "Có khoản thanh toán quá hạn",
+  "en": "You have an overdue payment"
+ },
+ {
+  "vi": "Công việc đã bị hủy phân công",
+  "en": "Task assignment cancelled"
+ },
+ {
+  "vi": "Công việc đã được chuyển giao",
+  "en": "Task handed over"
+ },
+ {
+  "vi": "Cư dân '{0}' đang có phòng lưu trú hoạt động trên hệ thống.",
+  "en": "Resident '{0}' already has an active stay in the system."
+ },
+ {
+  "vi": "Cư dân báo đã thanh toán",
+  "en": "Resident reported a payment"
+ },
+ {
+  "vi": "Cư dân còn hợp đồng chưa kết thúc. Vui lòng chấm dứt hợp đồng trước.",
+  "en": "The resident still has an unfinished contract. Please terminate the contract first."
+ },
+ {
+  "vi": "Cư dân cập nhật CCCD mới",
+  "en": "Resident updated the ID card"
+ },
+ {
+  "vi": "Cư dân này không thuộc nhà trọ của bạn.",
+  "en": "This resident does not belong to your Mini-Houses."
+ },
+ {
+  "vi": "Cư dân này đã ngưng hoạt động.",
+  "en": "This resident is inactive."
+ },
+ {
+  "vi": "Cư dân từ chối liên kết tài khoản",
+  "en": "Resident declined the account link"
+ },
+ {
+  "vi": "Cư dân vẫn đang ở phòng. Vui lòng làm thủ tục trả phòng trước khi chấm dứt hợp đồng.",
+  "en": "The resident still lives in the room. Please check them out before terminating the contract."
+ },
+ {
+  "vi": "Cư dân đang thuê phòng. Hãy làm thủ tục trả phòng trước khi đổi vai trò.",
+  "en": "The resident is renting a room. Check them out before changing the role."
+ },
+ {
+  "vi": "Cư dân đang ở phòng. Vui lòng làm thủ tục trả phòng; hồ sơ sẽ tự ngưng hoạt động sau khi trả phòng.",
+  "en": "The resident lives in the room. Please check them out; the record becomes inactive after check-out."
+ },
+ {
+  "vi": "Cư dân đã chuyển sang ngưng hoạt động.",
+  "en": "The resident is now inactive."
+ },
+ {
+  "vi": "Cư dân đã gỡ liên kết tài khoản",
+  "en": "Resident removed the account link"
+ },
+ {
+  "vi": "Cư dân đã hủy báo thanh toán",
+  "en": "Resident cancelled the payment report"
+ },
+ {
+  "vi": "Cư dân đã ngưng hoạt động, không thể chỉnh sửa.",
+  "en": "The resident is inactive and cannot be edited."
+ },
+ {
+  "vi": "Cư dân đã ngưng hoạt động, không thể lập hợp đồng.",
+  "en": "The resident is inactive; no contract can be made."
+ },
+ {
+  "vi": "Cư dân đã ngưng hoạt động, không thể xếp phòng.",
+  "en": "The resident is inactive and cannot be given a room."
+ },
+ {
+  "vi": "Cư dân đã được gán vào phòng thành công.",
+  "en": "Resident assigned to the room."
+ },
+ {
+  "vi": "Cư dân đã đồng ý liên kết tài khoản",
+  "en": "Resident accepted the account link"
+ },
+ {
+  "vi": "Cảnh báo {0} tăng bất thường – phòng {1}",
+  "en": "Unusual {0} increase – room {1}"
+ },
+ {
+  "vi": "Cần Thơ",
+  "en": ""
+ },
+ {
+  "vi": "Cập nhật thông tin toà nhà Mini-House. Chỉ Owner sở hữu toà nhà hoặc Admin mới có quyền cập nhật.",
+  "en": "Update a Mini-House. Only the owning Owner or an Admin can update it."
+ },
+ {
+  "vi": "Danh mục không hợp lệ.",
+  "en": "Invalid category."
+ },
+ {
+  "vi": "Danh mục đang được sử dụng, không thể xóa.",
+  "en": "The category is in use and cannot be deleted."
+ },
+ {
+  "vi": "Danh mục đang được sử dụng; hãy ngừng sử dụng thay vì xóa để giữ lịch sử.",
+  "en": "The category is in use; deactivate it instead of deleting to keep the history."
+ },
+ {
+  "vi": "Diện tích phải lớn hơn 0, tối đa 999999,99 m² và có tối đa 2 chữ số thập phân.",
+  "en": "Area must be greater than 0, at most 999999.99 m² with at most 2 decimals."
+ },
+ {
+  "vi": "Dung lượng tệp tối đa cho phép là 10 MB.",
+  "en": "The maximum file size is 10 MB."
+ },
+ {
+  "vi": "Dịch vụ bị từ chối",
+  "en": "Service rejected"
+ },
+ {
+  "vi": "Dịch vụ chưa được duyệt, không thể công khai hoặc ẩn theo cách này.",
+  "en": "The service is not approved yet and cannot be published or hidden this way."
+ },
+ {
+  "vi": "Dịch vụ chờ bạn xác nhận",
+  "en": "Service waiting for your confirmation"
+ },
+ {
+  "vi": "Dịch vụ chờ xét duyệt",
+  "en": "Service waiting for review"
+ },
+ {
+  "vi": "Dịch vụ {0} bị từ chối: {1}",
+  "en": "Service {0} rejected: {1}"
+ },
+ {
+  "vi": "Dịch vụ {0} đang chờ duyệt.",
+  "en": "Service {0} is waiting for review."
+ },
+ {
+  "vi": "Dịch vụ {0} đã được duyệt. Bạn có thể công khai khi hồ sơ doanh nghiệp được duyệt.",
+  "en": "Service {0} was approved. You can publish it once your business profile is approved."
+ },
+ {
+  "vi": "Dịch vụ đang chờ duyệt, không thể chỉnh sửa.",
+  "en": "The service is waiting for review and cannot be edited."
+ },
+ {
+  "vi": "Dịch vụ đang chờ xác nhận hoặc chờ duyệt, không thể chỉnh sửa.",
+  "en": "The service is waiting for confirmation or review and cannot be edited."
+ },
+ {
+  "vi": "Dịch vụ đã ngừng hoạt động.",
+  "en": "The service is inactive."
+ },
+ {
+  "vi": "Dịch vụ đã được duyệt",
+  "en": "Service approved"
+ },
+ {
+  "vi": "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.",
+  "en": "Invalid data. Please check again."
+ },
+ {
+  "vi": "Dữ liệu này đã tồn tại.",
+  "en": "This data already exists."
+ },
+ {
+  "vi": "Email chưa được xác thực. Vui lòng nhập mã OTP đã gửi tới email.",
+  "en": "Email not verified. Please enter the OTP code sent to your email."
+ },
+ {
+  "vi": "Email hoặc mật khẩu không đúng.",
+  "en": "Wrong email or password."
+ },
+ {
+  "vi": "Email không hợp lệ.",
+  "en": "Invalid email."
+ },
+ {
+  "vi": "Email không tồn tại: {0}",
+  "en": "Email does not exist: {0}"
+ },
+ {
+  "vi": "Email đã có tài khoản kỹ thuật viên nên được liên kết ngay.",
+  "en": "The email already has a technician account, so it was linked right away."
+ },
+ {
+  "vi": "Ghi chú giá tối đa 80 ký tự.",
+  "en": "Price note is at most 80 characters."
+ },
+ {
+  "vi": "Ghi chú quyết toán tối đa {0} ký tự.",
+  "en": "Settlement note is at most {0} characters."
+ },
+ {
+  "vi": "Ghi chú tạm trú tối đa 300 ký tự.",
+  "en": "Temporary residence note is at most 300 characters."
+ },
+ {
+  "vi": "Ghi chú tối đa 150 ký tự.",
+  "en": "Note is at most 150 characters."
+ },
+ {
+  "vi": "Ghi chú tối đa 300 ký tự.",
+  "en": "Note is at most 300 characters."
+ },
+ {
+  "vi": "Ghi chú tối đa {0} ký tự.",
+  "en": "Note is at most {0} characters."
+ },
+ {
+  "vi": "Gia hạn bằng hợp đồng {0}",
+  "en": "Renewed by contract {0}"
+ },
+ {
+  "vi": "Gia hạn từ hợp đồng {0}",
+  "en": "Renewed from contract {0}"
+ },
+ {
+  "vi": "Giá phải không âm, tối đa 2 chữ số thập phân và trong giới hạn lưu trữ.",
+  "en": "Price must be non-negative, with at most 2 decimals and within the storage limit."
+ },
+ {
+  "vi": "Giá thuê phải lớn hơn 0, trong giới hạn lưu trữ và có tối đa 2 chữ số thập phân.",
+  "en": "Rent must be greater than 0, within the storage limit and with at most 2 decimals."
+ },
+ {
+  "vi": "Giá trị lọc không hợp lệ. Chọn một trong: {0}.",
+  "en": "Invalid filter value. Choose one of: {0}."
+ },
+ {
+  "vi": "Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.",
+  "en": "Maximum price must be greater than or equal to minimum price."
+ },
+ {
+  "vi": "Giấy tờ này không còn chờ xác minh.",
+  "en": "This document is no longer waiting for verification."
+ },
+ {
+  "vi": "Giới tính không hợp lệ.",
+  "en": "Invalid gender."
+ },
+ {
+  "vi": "Giới tính phải là Nam, Nữ hoặc Khác.",
+  "en": "Gender must be Male, Female or Other."
+ },
+ {
+  "vi": "Giờ hoạt động tối đa 100 ký tự.",
+  "en": "Opening hours are at most 100 characters."
+ },
+ {
+  "vi": "Giờ hoạt động tối đa 80 ký tự.",
+  "en": "Opening hours are at most 80 characters."
+ },
+ {
+  "vi": "Gửi ảnh biên lai hoặc nhập mã giao dịch để chủ nhà xác nhận.",
+  "en": "Send a photo of the receipt or enter the transaction code for the owner to confirm."
+ },
+ {
+  "vi": "Hãy chỉnh sửa hồ sơ theo lý do từ chối trước khi gửi duyệt lại.",
+  "en": "Edit the profile according to the rejection reason before submitting again."
+ },
+ {
+  "vi": "Hãy kiểm tra hợp đồng thuê (đã kích hoạt, thời hạn bao gồm kỳ này).",
+  "en": "Check the rental contracts (activated, with a term that includes this period)."
+ },
+ {
+  "vi": "Hãy thống nhất gia hạn hoặc thanh lý trước ngày này.",
+  "en": "Please agree on renewal or termination before this date."
+ },
+ {
+  "vi": "Hãy tạo hồ sơ doanh nghiệp FE-17 trước.",
+  "en": "Create the FE-17 business profile first."
+ },
+ {
+  "vi": "Hình thức nhận cọc phải là tiền mặt hoặc chuyển khoản.",
+  "en": "The deposit must be received in cash or by bank transfer."
+ },
+ {
+  "vi": "Hóa đơn này đã được hủy trước đó.",
+  "en": "This bill was already voided."
+ },
+ {
+  "vi": "Hóa đơn {0} ({1}) của phòng {2} đã được hủy. Lý do: {3}. ",
+  "en": "Bill {0} ({1}) of room {2} was voided. Reason: {3}. "
+ },
+ {
+  "vi": "Hóa đơn đang nằm trong khoản thu kỳ {0}. Hãy xóa khoản thu đó ở trang Thanh toán trước (khi chưa có thanh toán).",
+  "en": "The bill is part of the due of period {0}. Delete that due on the Payments page first (while it has no payment)."
+ },
+ {
+  "vi": "Hóa đơn điện nước kỳ {0}",
+  "en": "Utility bill for period {0}"
+ },
+ {
+  "vi": "Hóa đơn điện nước kỳ {0} đã được hủy",
+  "en": "Utility bill for period {0} was voided"
+ },
+ {
+  "vi": "Hóa đơn đã được thanh toán nên không thể hủy.",
+  "en": "The bill is already paid and cannot be voided."
+ },
+ {
+  "vi": "Hạn {0} đã qua: khoản thu sẽ ghi nhận quá hạn ngay.",
+  "en": "Due date {0} has passed: the due will be recorded as overdue right away."
+ },
+ {
+  "vi": "Hết hạn ngày {0}, chưa gia hạn hoặc thanh lý.",
+  "en": "Expired on {0} without renewal or termination."
+ },
+ {
+  "vi": "Họ và tên tối đa 150 ký tự.",
+  "en": "Full name is at most 150 characters."
+ },
+ {
+  "vi": "Hồ sơ doanh nghiệp bị từ chối",
+  "en": "Business profile rejected"
+ },
+ {
+  "vi": "Hồ sơ doanh nghiệp ngừng hoạt động",
+  "en": "Business profile deactivated"
+ },
+ {
+  "vi": "Hồ sơ doanh nghiệp phải được duyệt trước khi duyệt dịch vụ.",
+  "en": "The business profile must be approved before services are approved."
+ },
+ {
+  "vi": "Hồ sơ doanh nghiệp phải được duyệt trước khi gửi hoặc duyệt dịch vụ.",
+  "en": "The business profile must be approved before services are submitted or approved."
+ },
+ {
+  "vi": "Hồ sơ doanh nghiệp đã được duyệt",
+  "en": "Business profile approved"
+ },
+ {
+  "vi": "Hồ sơ nhà cung cấp chờ duyệt",
+  "en": "Provider profile waiting for review"
+ },
+ {
+  "vi": "Hồ sơ nhà cung cấp phải được duyệt trước khi công khai.",
+  "en": "The provider profile must be approved before it is published."
+ },
+ {
+  "vi": "Hồ sơ nhà cung cấp vừa được người khác xử lý. Vui lòng tải lại và thử lại.",
+  "en": "Someone else has just processed this provider profile. Please reload and try again."
+ },
+ {
+  "vi": "Hồ sơ nhà cung cấp đã ngừng hoạt động.",
+  "en": "The provider profile is inactive."
+ },
+ {
+  "vi": "Hồ sơ nhà trọ bị từ chối",
+  "en": "Mini-House profile rejected"
+ },
+ {
+  "vi": "Hồ sơ nhà trọ vừa được người khác xử lý. Vui lòng tải lại và thử lại.",
+  "en": "Someone else has just processed this Mini-House profile. Please reload and try again."
+ },
+ {
+  "vi": "Hồ sơ nhà trọ {0} bị từ chối: {1}. Vui lòng bổ sung tài liệu và gửi duyệt lại.",
+  "en": "Mini-House {0} was rejected: {1}. Please add the documents and submit again."
+ },
+ {
+  "vi": "Hồ sơ vừa bị từ chối. Bạn có thể gửi duyệt lại sau {0} phút nữa.",
+  "en": "The profile was just rejected. You can submit again in {0} minutes."
+ },
+ {
+  "vi": "Hồ sơ {0} bị từ chối: {1}",
+  "en": "Profile {0} rejected: {1}"
+ },
+ {
+  "vi": "Hồ sơ {0} đang chờ xét duyệt.",
+  "en": "Profile {0} is waiting for review."
+ },
+ {
+  "vi": "Hồ sơ {0} đã bị quản trị viên đình chỉ: {1}. Hồ sơ và dịch vụ không còn hiển thị với cư dân.",
+  "en": "Profile {0} was suspended by an administrator: {1}. The profile and services are no longer shown to residents."
+ },
+ {
+  "vi": "Hồ sơ {0} đã ngừng hoạt động. Hồ sơ và dịch vụ không còn hiển thị công khai.",
+  "en": "Profile {0} was deactivated. The profile and services are no longer shown publicly."
+ },
+ {
+  "vi": "Hồ sơ {0} đã tạm ngưng. Hồ sơ và dịch vụ tạm ẩn với cư dân cho đến khi bạn mở lại.",
+  "en": "Profile {0} is paused. The profile and services are hidden from residents until you reopen it."
+ },
+ {
+  "vi": "Hồ sơ {0} đã được duyệt.",
+  "en": "Profile {0} was approved."
+ },
+ {
+  "vi": "Hồ sơ {0} đã được gỡ đình chỉ và chuyển về bản nháp. Hãy kiểm tra lại thông tin rồi gửi duyệt để hiển thị lại với cư dân.",
+  "en": "Profile {0} was reinstated and moved back to draft. Check the details and submit it to be shown to residents again."
+ },
+ {
+  "vi": "Hồ sơ đang bị quản trị viên đình chỉ, bạn không thể tự mở lại.",
+  "en": "The profile is suspended by an administrator; you cannot reopen it yourself."
+ },
+ {
+  "vi": "Hồ sơ đang bị quản trị viên đình chỉ.",
+  "en": "The profile is suspended by an administrator."
+ },
+ {
+  "vi": "Hồ sơ đang chờ quản trị viên duyệt nên không thể thêm hoặc xoá tài liệu.",
+  "en": "The profile is waiting for administrator review, so documents cannot be added or removed."
+ },
+ {
+  "vi": "Hồ sơ đã duyệt phải giữ đầy đủ tọa độ.",
+  "en": "An approved profile must keep its full coordinates."
+ },
+ {
+  "vi": "Hồ sơ đã ngừng hoạt động.",
+  "en": "The profile is inactive."
+ },
+ {
+  "vi": "Hợp đồng này đã kết thúc trước đó.",
+  "en": "This contract has already ended."
+ },
+ {
+  "vi": "Hợp đồng phòng {0} được gia hạn đến {1} (số {2}).",
+  "en": "The contract of room {0} was renewed until {1} (no. {2})."
+ },
+ {
+  "vi": "Hợp đồng thuê sắp hết hạn",
+  "en": "Rental contract ending soon"
+ },
+ {
+  "vi": "Hợp đồng thuê đã chấm dứt",
+  "en": "Rental contract terminated"
+ },
+ {
+  "vi": "Hợp đồng thuê đã có hiệu lực",
+  "en": "Rental contract is now in force"
+ },
+ {
+  "vi": "Hợp đồng thuê đã hết hạn",
+  "en": "Rental contract expired"
+ },
+ {
+  "vi": "Hợp đồng thuê đã được gia hạn",
+  "en": "Rental contract renewed"
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} có hiệu lực từ {2} đến {3}.",
+  "en": "Contract {0} of room {1} is in force from {2} to {3}."
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} hết hạn ngày {2}. ",
+  "en": "Contract {0} of room {1} ends on {2}. "
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} đã chấm dứt. Lý do: {2}.",
+  "en": "Contract {0} of room {1} was terminated. Reason: {2}."
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} đã hết hạn ngày {2}. ",
+  "en": "Contract {0} of room {1} expired on {2}. "
+ },
+ {
+  "vi": "Hợp đồng đã có hiệu lực.",
+  "en": "The contract is already in force."
+ },
+ {
+  "vi": "Hủy phân phòng lưu trú thành công.",
+  "en": "Room assignment cancelled."
+ },
+ {
+  "vi": "Internet & thiết bị mạng",
+  "en": "Internet & network devices"
+ },
+ {
+  "vi": "Khi thay công tơ, ghi chú phải nêu chỉ số chốt của công tơ cũ và ngày thay.",
+  "en": "When the meter is replaced, the note must give the old meter's final index and the replacement date."
+ },
+ {
+  "vi": "Khoản phải thu kỳ {0}",
+  "en": "Amount due for period {0}"
+ },
+ {
+  "vi": "Khoản phải trả đã được thanh toán đủ.",
+  "en": "The amount due is fully paid."
+ },
+ {
+  "vi": "Khoản thanh toán quá hạn",
+  "en": "Overdue payment"
+ },
+ {
+  "vi": "Khoản thu kỳ {0} đã cộng tiền điện nước",
+  "en": "Due of period {0} now includes utilities"
+ },
+ {
+  "vi": "Khoản thu kỳ {0} đã được hủy",
+  "en": "Due of period {0} was cancelled"
+ },
+ {
+  "vi": "Khoản thu đã có thanh toán hoặc báo thanh toán nên không xóa được. Hãy ghi nhận phần chênh lệch hoặc liên hệ cư dân.",
+  "en": "The due already has a payment or a payment report, so it cannot be deleted. Record the difference or contact the resident."
+ },
+ {
+  "vi": "Khoản {0} cho kỳ {1}, phòng {2} không được xác nhận. Lý do: {3}",
+  "en": "Payment {0} for period {1}, room {2} was not confirmed. Reason: {3}"
+ },
+ {
+  "vi": "Khác",
+  "en": "Other"
+ },
+ {
+  "vi": "Không có hợp đồng nào đang hiệu lực trong kỳ {0}, nên không có khoản thu nào để tạo. ",
+  "en": "No contract is in force in period {0}, so there are no dues to create. "
+ },
+ {
+  "vi": "Không có tiền thuê hoặc hóa đơn điện nước để thu.",
+  "en": "No rent or utility bill to collect."
+ },
+ {
+  "vi": "Không thể chuyển phòng khi trạng thái lưu trú là '{0}'.",
+  "en": "Cannot transfer while the stay status is '{0}'."
+ },
+ {
+  "vi": "Không thể chỉ định đại diện cho phòng khi trạng thái lưu trú là '{0}'. Chỉ áp dụng cho cư dân đang ở ('Active' hoặc 'Assigned').",
+  "en": "Cannot set a representative while the stay status is '{0}'. Only for residents living there ('Active' or 'Assigned')."
+ },
+ {
+  "vi": "Không thể duyệt hồ sơ chưa có đầy đủ tọa độ.",
+  "en": "Cannot approve a profile without full coordinates."
+ },
+ {
+  "vi": "Không thể khoá tài khoản quản trị viên đang hoạt động cuối cùng.",
+  "en": "Cannot lock the last active administrator account."
+ },
+ {
+  "vi": "Không thể lập hóa đơn cho kỳ chưa đến.",
+  "en": "Cannot create a bill for a future period."
+ },
+ {
+  "vi": "Không thể nhận phòng khi trạng thái lưu trú là '{0}'. Chỉ có thể nhận phòng khi ở trạng thái 'Assigned'.",
+  "en": "Cannot check in while the stay status is '{0}'. Check-in is only possible from 'Assigned'."
+ },
+ {
+  "vi": "Không thể sửa chỉ số đã lập hóa đơn. Vui lòng kiểm tra hóa đơn trước khi điều chỉnh.",
+  "en": "Cannot edit a reading that is already billed. Please check the bill before adjusting."
+ },
+ {
+  "vi": "Không thể sửa hồ sơ đang chờ duyệt hoặc đã ngừng hoạt động.",
+  "en": "Cannot edit a profile that is waiting for review or inactive."
+ },
+ {
+  "vi": "Không thể trả phòng khi trạng thái là '{0}'. Chỉ có thể trả phòng cho trạng thái 'Active' hoặc 'Assigned'.",
+  "en": "Cannot check out while the status is '{0}'. Check-out is only possible for 'Active' or 'Assigned'."
+ },
+ {
+  "vi": "Không thể vô hiệu hóa toà nhà khi vẫn còn hợp đồng thuê đang hiệu lực. Hãy chấm dứt hoặc thanh lý hợp đồng trước.",
+  "en": "Cannot deactivate the building while it still has active rental contracts. Terminate or settle the contracts first."
+ },
+ {
+  "vi": "Không thể vô hiệu hóa toà nhà khi vẫn còn phòng đang có người thuê hoặc lưu trú.",
+  "en": "Cannot deactivate the building while rooms are still rented or occupied."
+ },
+ {
+  "vi": "Không thể xóa phòng còn cư dân hoặc hợp đồng đang hiệu lực.",
+  "en": "Cannot delete a room that still has residents or an active contract."
+ },
+ {
+  "vi": "Không thể đổi phòng, kỳ hoặc loại tiện ích của bản ghi.",
+  "en": "The room, period or utility type of a record cannot be changed."
+ },
+ {
+  "vi": "Không thể đổi vai trò của quản trị viên đang hoạt động cuối cùng.",
+  "en": "Cannot change the role of the last active administrator."
+ },
+ {
+  "vi": "Không tìm thấy liên kết tài khoản.",
+  "en": "Account link not found."
+ },
+ {
+  "vi": "Không tìm thấy thông tin chuyển phòng hợp lệ. Vui lòng kiểm tra lịch sử lưu trú của cư dân.",
+  "en": "No valid transfer found. Please check the resident's stay history."
+ },
+ {
+  "vi": "Không tìm thấy tài khoản cư dân với email này.",
+  "en": "No resident account found with this email."
+ },
+ {
+  "vi": "Không tìm thấy yêu cầu liên kết đang chờ.",
+  "en": "No pending link request found."
+ },
+ {
+  "vi": "Không tìm thấy {0}.",
+  "en": "Could not find the {0}."
+ },
+ {
+  "vi": "Không tạo được hóa đơn nào cho kỳ {0}: {1}",
+  "en": "No bill could be created for period {0}: {1}"
+ },
+ {
+  "vi": "Không tạo được khoản thu nào cho kỳ {0}: các hợp đồng còn lại không có tiền thuê hoặc hóa đơn điện nước để thu.",
+  "en": "No due could be created for period {0}: the remaining contracts have no rent or utility bill to collect."
+ },
+ {
+  "vi": "Không tự tháo thiết bị, không chạm vào dây điện hở hoặc chỗ bị ướt.",
+  "en": "Do not take the equipment apart, and do not touch exposed wires or wet spots."
+ },
+ {
+  "vi": "Kinh độ (Longitude) phải nằm trong khoảng từ -180 đến 180.",
+  "en": "Longitude must be between -180 and 180."
+ },
+ {
+  "vi": "Kinh độ từ -180 đến 180, tối đa 6 chữ số thập phân.",
+  "en": "Longitude from -180 to 180, at most 6 decimals."
+ },
+ {
+  "vi": "Kiểm tra thiết bị điện để quên bật, bình nóng lạnh hoặc máy lạnh chạy liên tục, và dấu hiệu rò điện.",
+  "en": "Check for electric devices left on, a water heater or air conditioner running all the time, and signs of current leakage."
+ },
+ {
+  "vi": "Kiểm tra vòi nước, bồn cầu và đường ống xem có rò rỉ không.",
+  "en": "Check taps, toilets and pipes for leaks."
+ },
+ {
+  "vi": "Kỳ hóa đơn không hợp lệ (định dạng tháng/năm).",
+  "en": "Invalid billing period (month/year format)."
+ },
+ {
+  "vi": "Kỳ không hợp lệ (định dạng tháng/năm).",
+  "en": "Invalid period (month/year format)."
+ },
+ {
+  "vi": "Kỳ phải có dạng yyyy-MM và không ở tương lai.",
+  "en": "The period must be yyyy-MM and not in the future."
+ },
+ {
+  "vi": "Kỳ thu không hợp lệ (định dạng tháng/năm).",
+  "en": "Invalid collection period (month/year format)."
+ },
+ {
+  "vi": "Kỳ {0}, phòng {1} ({2}) đã quá hạn {3}. Số tiền còn nợ: {4}. ",
+  "en": "Period {0}, room {1} ({2}) is {3} overdue. Amount still owed: {4}. "
+ },
+ {
+  "vi": "Kỳ {0}, phòng {1}: còn {2} cần thanh toán trước {3}. ",
+  "en": "Period {0}, room {1}: {2} to pay before {3}. "
+ },
+ {
+  "vi": "Kỳ {0}: {1}.",
+  "en": "Period {0}: {1}."
+ },
+ {
+  "vi": "Kỹ thuật viên còn hồ sơ đang hoạt động ở một nhà trọ. Chủ trọ cần ngưng hồ sơ đó trước.",
+  "en": "The technician still has an active profile at a Mini-House. The owner needs to deactivate it first."
+ },
+ {
+  "vi": "Kỹ thuật viên vẫn còn việc chưa hoàn thành. Hãy chuyển hoặc huỷ các việc đó trước.",
+  "en": "The technician still has unfinished tasks. Reassign or cancel them first."
+ },
+ {
+  "vi": "Kỹ thuật viên đã nhận việc",
+  "en": "Technician accepted the task"
+ },
+ {
+  "vi": "Kỹ thuật viên đã tạo tài khoản",
+  "en": "Technician created an account"
+ },
+ {
+  "vi": "Kỹ thuật viên đã ở trạng thái {0}.",
+  "en": "The technician is already {0}."
+ },
+ {
+  "vi": "Loại giấy tờ phải là CCCD, hộ chiếu, thẻ sinh viên hoặc khác.",
+  "en": "Document type must be ID card, passport, student card or other."
+ },
+ {
+  "vi": "Loại hồ sơ phải là MiniHouse hoặc ServiceProvider.",
+  "en": "Profile type must be MiniHouse or ServiceProvider."
+ },
+ {
+  "vi": "Loại phải là điện hoặc nước.",
+  "en": "Type must be electricity or water."
+ },
+ {
+  "vi": "Loại thiết bị",
+  "en": "Equipment type"
+ },
+ {
+  "vi": "Loại tài liệu phải là: Ownership, BusinessLicense, FireSafety hoặc Other.",
+  "en": "Document kind must be: Ownership, BusinessLicense, FireSafety or Other."
+ },
+ {
+  "vi": "Loại {0} bị lặp lại.",
+  "en": "Type {0} is repeated."
+ },
+ {
+  "vi": "Lý do khoá tối đa {0} ký tự.",
+  "en": "Lock reason is at most {0} characters."
+ },
+ {
+  "vi": "Lý do phải từ {0} đến {1} ký tự, viết trên một dòng.",
+  "en": "The reason must be {0} to {1} characters, on one line."
+ },
+ {
+  "vi": "Lý do tối đa {0} ký tự.",
+  "en": "Reason is at most {0} characters."
+ },
+ {
+  "vi": "Lý do từ chối phải dài {0}-{1} ký tự.",
+  "en": "The rejection reason must be {0}-{1} characters long."
+ },
+ {
+  "vi": "Lời mời tham gia SmartLiving với vai trò kỹ thuật viên",
+  "en": "Invitation to join SmartLiving as a technician"
+ },
+ {
+  "vi": "Miễn {0} cư dân chịu",
+  "en": "Waived {0} paid by the resident"
+ },
+ {
+  "vi": "Máy lạnh / điều hoà",
+  "en": "Air conditioner"
+ },
+ {
+  "vi": "Mã OTP không đúng hoặc đã hết hạn.",
+  "en": "The OTP code is wrong or has expired."
+ },
+ {
+  "vi": "Mã OTP vừa được gửi tới {0} (nếu email đã đăng ký) và vẫn còn hiệu lực. Bạn có thể yêu cầu mã mới sau {1} giây.",
+  "en": "An OTP code was just sent to {0} (if the email is registered) and is still valid. You can request a new code in {1} seconds."
+ },
+ {
+  "vi": "Mã công tơ nước tối đa 50 ký tự.",
+  "en": "Water meter code is at most 50 characters."
+ },
+ {
+  "vi": "Mã công tơ {0} đang được gắn cho một phòng khác.",
+  "en": "Meter code {0} is already used by another room."
+ },
+ {
+  "vi": "Mã công tơ điện tối đa 50 ký tự.",
+  "en": "Electricity meter code is at most 50 characters."
+ },
+ {
+  "vi": "Mã danh mục tối đa 40 ký tự, chỉ gồm chữ, số, dấu - hoặc _.",
+  "en": "Category code is at most 40 characters: letters, digits, - or _ only."
+ },
+ {
+  "vi": "Mã danh mục đã tồn tại.",
+  "en": "The category code already exists."
+ },
+ {
+  "vi": "Mã mời không đúng, đã được dùng hoặc đã hết hạn.",
+  "en": "The invitation code is wrong, already used or expired."
+ },
+ {
+  "vi": "Mã phòng bắt buộc và tối đa 30 ký tự.",
+  "en": "Room code is required and at most 30 characters."
+ },
+ {
+  "vi": "Mã phòng đã tồn tại trong nhà này (kể cả phòng đã ngừng sử dụng).",
+  "en": "The room code already exists in this building (including rooms no longer in use)."
+ },
+ {
+  "vi": "Mã đặt lại mật khẩu SmartLiving",
+  "en": "SmartLiving password reset code"
+ },
+ {
+  "vi": "Mô tả",
+  "en": "Description"
+ },
+ {
+  "vi": "Mô tả tối đa 1000 ký tự.",
+  "en": "Description is at most 1000 characters."
+ },
+ {
+  "vi": "Mô tả tối đa 2000 ký tự.",
+  "en": "Description is at most 2000 characters."
+ },
+ {
+  "vi": "Mật khẩu SmartLiving của bạn vừa được thay đổi",
+  "en": "Your SmartLiving password was changed"
+ },
+ {
+  "vi": "Mật khẩu hiện tại không đúng.",
+  "en": "The current password is wrong."
+ },
+ {
+  "vi": "Mật khẩu mới phải khác mật khẩu hiện tại.",
+  "en": "The new password must differ from the current password."
+ },
+ {
+  "vi": "Mật khẩu tài khoản SmartLiving của bạn đã {0} lúc {1} (giờ Việt Nam). ",
+  "en": ""
+ },
+ {
+  "vi": "Mật khẩu xác nhận không khớp.",
+  "en": "The confirmation password does not match."
+ },
+ {
+  "vi": "Mốc bàn giao không khớp chỉ số đầu của bản ghi tiếp theo.",
+  "en": "The handover reading does not match the starting index of the next record."
+ },
+ {
+  "vi": "Mỗi chủ trọ chỉ được tạo tối đa {0} mã mời trong 30 ngày.",
+  "en": "Each owner can create at most {0} invitation codes in 30 days."
+ },
+ {
+  "vi": "Mỗi cài đặt phải có loại thông báo và kênh nhận.",
+  "en": "Each setting needs a notification type and a channel."
+ },
+ {
+  "vi": "Mỗi nhà cung cấp chỉ được có tối đa {0} dịch vụ đang hoạt động.",
+  "en": "Each provider can have at most {0} active services."
+ },
+ {
+  "vi": "Một trạm do bạn giới thiệu vừa bị đình chỉ nên bạn tạm thời không thể tạo mã mời mới.",
+  "en": "A station you referred was just suspended, so you cannot create new invitation codes for now."
+ },
+ {
+  "vi": "Mở lại hoạt động nhà trọ \"{0}\"",
+  "en": "Reopen Mini-House \"{0}\""
+ },
+ {
+  "vi": "Nguyễn Văn An",
+  "en": ""
+ },
+ {
+  "vi": "Ngày bắt đầu không được sau ngày kết thúc.",
+  "en": "Start date cannot be after end date."
+ },
+ {
+  "vi": "Ngày kết thúc mới phải sau ngày kết thúc hiện tại.",
+  "en": "The new end date must be after the current end date."
+ },
+ {
+  "vi": "Ngày kết thúc phải sau ngày bắt đầu.",
+  "en": "End date must be after start date."
+ },
+ {
+  "vi": "Ngày nhận cọc không được sau hôm nay.",
+  "en": "The deposit date cannot be after today."
+ },
+ {
+  "vi": "Ngày sinh không được sau hôm nay.",
+  "en": "Date of birth cannot be after today."
+ },
+ {
+  "vi": "Ngày sinh không được ở tương lai.",
+  "en": "Date of birth cannot be in the future."
+ },
+ {
+  "vi": "Ngày trả phòng (CheckOutDate) không được trước ngày nhận phòng (CheckInDate).",
+  "en": "Check-out date cannot be before check-in date."
+ },
+ {
+  "vi": "Ngày đóng tiền phải từ 1 đến 28.",
+  "en": "Payment day must be from 1 to 28."
+ },
+ {
+  "vi": "Ngừng hoạt động nhà trọ \"{0}\"",
+  "en": "Deactivate Mini-House \"{0}\""
+ },
+ {
+  "vi": "Nhà cung cấp còn hồ sơ đang hiển thị. Hãy tạm ngưng hồ sơ trước khi đổi vai trò.",
+  "en": "The provider still has a visible profile. Pause the profile before changing the role."
+ },
+ {
+  "vi": "Nhà trọ {0} đã được xác minh.",
+  "en": "Mini-House {0} was verified."
+ },
+ {
+  "vi": "Nhà trọ đang hoạt động.",
+  "en": "The Mini-House is active."
+ },
+ {
+  "vi": "Nhà trọ đã hoạt động trở lại.",
+  "en": "The Mini-House is active again."
+ },
+ {
+  "vi": "Nhà trọ đã được duyệt",
+  "en": "Mini-House approved"
+ },
+ {
+  "vi": "Nhận cọc {0}đ ngày {1} bằng {2}",
+  "en": "Deposit {0} VND received on {1} by {2}"
+ },
+ {
+  "vi": "Nhận phòng thành công. Trạng thái lưu trú đã chuyển sang Hoạt động.",
+  "en": "Checked in. The stay is now Active."
+ },
+ {
+  "vi": "Nhập cả vĩ độ và kinh độ hoặc để trống cả hai.",
+  "en": "Enter both latitude and longitude, or leave both empty."
+ },
+ {
+  "vi": "Nhập kinh độ hợp lệ từ -180 đến 180.",
+  "en": "Enter a valid longitude from -180 to 180."
+ },
+ {
+  "vi": "Nhập lý do từ chối, tối đa 300 ký tự.",
+  "en": "Enter the rejection reason, at most 300 characters."
+ },
+ {
+  "vi": "Nhập vĩ độ hợp lệ từ -90 đến 90.",
+  "en": "Enter a valid latitude from -90 to 90."
+ },
+ {
+  "vi": "Nhập địa chỉ từ 3 đến 180 ký tự.",
+  "en": "Enter an address of 3 to 180 characters."
+ },
+ {
+  "vi": "Nhắc hết hạn ngày {0}.",
+  "en": "Reminder: ends on {0}."
+ },
+ {
+  "vi": "Nhắc thanh toán tiền phòng",
+  "en": "Rent payment reminder"
+ },
+ {
+  "vi": "Ninh Kiều",
+  "en": ""
+ },
+ {
+  "vi": "Nước",
+  "en": "Water"
+ },
+ {
+  "vi": "Nếu bạn không biết lời mời này, hãy bỏ qua email.",
+  "en": "If you do not know about this invitation, ignore this email."
+ },
+ {
+  "vi": "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này; mật khẩu của bạn vẫn giữ nguyên.",
+  "en": "If you did not ask to reset your password, ignore this email; your password stays the same."
+ },
+ {
+  "vi": "Nếu bạn không đăng ký tài khoản SmartLiving, hãy bỏ qua email này.",
+  "en": "If you did not register a SmartLiving account, ignore this email."
+ },
+ {
+  "vi": "Nếu cư dân vẫn ở, hãy gia hạn; nếu không, hãy làm thủ tục trả phòng và quyết toán.",
+  "en": "If the resident stays, renew it; otherwise check them out and settle."
+ },
+ {
+  "vi": "Nếu email {0} đã được đăng ký, mã OTP đã được gửi tới email đó.",
+  "en": "If the email {0} is registered, an OTP code was sent to it."
+ },
+ {
+  "vi": "Nếu email đã được đăng ký, mã OTP đã được gửi tới email đó.",
+  "en": "If the email is registered, an OTP code was sent to it."
+ },
+ {
+  "vi": "Nếu không phải bạn thực hiện, hãy dùng chức năng Quên mật khẩu ngay để lấy lại tài khoản và liên hệ quản trị viên.",
+  "en": "If this was not you, use Forgot password now to recover the account and contact an administrator."
+ },
+ {
+  "vi": "Nếu không quen chủ trọ này, hãy từ chối.",
+  "en": "If you do not know this owner, decline."
+ },
+ {
+  "vi": "Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.",
+  "en": "The session is no longer valid. Please sign in again."
+ },
+ {
+  "vi": "Phiên đăng nhập đã bị thu hồi.",
+  "en": "The session was revoked."
+ },
+ {
+  "vi": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  "en": "The session has expired. Please sign in again."
+ },
+ {
+  "vi": "Phòng chuyển đến phải khác với phòng hiện tại của cư dân.",
+  "en": "The destination room must differ from the resident's current room."
+ },
+ {
+  "vi": "Phòng không có cư dân trong kỳ nên không có người nhận hóa đơn.",
+  "en": "Nobody lived in the room during the period, so there is no bill recipient."
+ },
+ {
+  "vi": "Phòng mới đã chốt chỉ số kỳ này. Cần đối chiếu bản ghi trước khi ghi bàn giao.",
+  "en": "The new room already has a reading for this period. Check the record before recording the handover."
+ },
+ {
+  "vi": "Phòng này không thuộc nhà trọ của bạn.",
+  "en": "This room does not belong to your Mini-Houses."
+ },
+ {
+  "vi": "Phòng {0} ({1}) – {2}: kỳ {3} quá hạn {4}, còn nợ {5}.",
+  "en": "Room {0} ({1}) – {2}: period {3} is {4} overdue, still owing {5}."
+ },
+ {
+  "vi": "Phòng {0} ({1}). {2}",
+  "en": "Room {0} ({1}). {2}"
+ },
+ {
+  "vi": "Phòng {0} ({1}): chưa phát hành hóa đơn điện nước kỳ {2}, khoản thu chỉ gồm tiền thuê. ",
+  "en": "Room {0} ({1}): the utility bill for period {2} is not issued, so the due only includes rent. "
+ },
+ {
+  "vi": "Phòng {0} ({1}): hạn thanh toán {2} đã qua, khoản thu được ghi nhận là quá hạn.",
+  "en": "Room {0} ({1}): due date {2} has passed, the due is recorded as overdue."
+ },
+ {
+  "vi": "Phòng {0} ({1}): tiền phòng tính theo {2}/{3} ngày ở trong kỳ.",
+  "en": "Room {0} ({1}): rent charged for {2}/{3} days of the period."
+ },
+ {
+  "vi": "Phòng {0} ({1}): {2}, ",
+  "en": "Room {0} ({1}): {2}, "
+ },
+ {
+  "vi": "Phòng {0} ({1}): {2}, hạn thanh toán {3}. ",
+  "en": "Room {0} ({1}): {2}, due {3}. "
+ },
+ {
+  "vi": "Phòng {0} chưa có hợp đồng thuê đang hiệu lực vào ngày {1}. Vui lòng lập và kích hoạt hợp đồng trước.",
+  "en": "Room {0} has no rental contract in force on {1}. Please create and activate a contract first."
+ },
+ {
+  "vi": "Phòng {0} đang bảo trì, chưa thể xếp người vào ở.",
+  "en": "Room {0} is under maintenance; nobody can move in yet."
+ },
+ {
+  "vi": "Phòng {0} đã có người đại diện lưu trú (BR-23).",
+  "en": "Room {0} already has a representative (BR-23)."
+ },
+ {
+  "vi": "Phòng {0} đã có người đại diện.",
+  "en": "Room {0} already has a representative."
+ },
+ {
+  "vi": "Phòng {0} đã đủ {1} người.",
+  "en": "Room {0} already has {1} people."
+ },
+ {
+  "vi": "Phòng {0}, cư dân {1}",
+  "en": "Room {0}, resident {1}"
+ },
+ {
+  "vi": "Phòng {0}: {1}",
+  "en": "Room {0}: {1}"
+ },
+ {
+  "vi": "Phòng đang có hợp đồng hiệu lực khác. Hãy chấm dứt hoặc gia hạn hợp đồng đó trước.",
+  "en": "The room has another contract in force. Terminate or renew that contract first."
+ },
+ {
+  "vi": "Phòng đã có chỉ số loại này trong kỳ.",
+  "en": "The room already has a reading of this type for the period."
+ },
+ {
+  "vi": "Phòng đã có hóa đơn điện nước cho kỳ này (vừa được tạo bởi người khác). Vui lòng tải lại.",
+  "en": "The room already has a utility bill for this period (just created by someone else). Please reload."
+ },
+ {
+  "vi": "Phòng đã có hợp đồng đang hiệu lực trong khoảng thời gian này.",
+  "en": "The room already has a contract in force during this time."
+ },
+ {
+  "vi": "Phòng đã ngưng hoạt động, không thể lập hợp đồng.",
+  "en": "The room is inactive; no contract can be made."
+ },
+ {
+  "vi": "Phòng đã ngưng hoạt động, không thể thực hiện thủ tục lưu trú.",
+  "en": "The room is inactive; no stay can be processed."
+ },
+ {
+  "vi": "Phòng đã ngưng hoạt động, không thể xếp cư dân.",
+  "en": "The room is inactive; no resident can be placed."
+ },
+ {
+  "vi": "Phòng đã ngừng hoạt động.",
+  "en": "The room is inactive."
+ },
+ {
+  "vi": "Phòng đã đạt sức chứa tối đa ({0} người).",
+  "en": "The room is at full capacity ({0} people)."
+ },
+ {
+  "vi": "Phường/Xã tối đa 100 ký tự.",
+  "en": "Ward/Commune is at most 100 characters."
+ },
+ {
+  "vi": "Quê quán tối đa 300 ký tự.",
+  "en": "Hometown is at most 300 characters."
+ },
+ {
+  "vi": "Quận/Huyện tối đa 100 ký tự.",
+  "en": "District is at most 100 characters."
+ },
+ {
+  "vi": "Sai mật khẩu ({0} lần liên tiếp)",
+  "en": "Wrong password ({0} times in a row)"
+ },
+ {
+  "vi": "Sai mật khẩu hiện tại khi đổi mật khẩu ({0} lần liên tiếp)",
+  "en": "Wrong current password when changing password ({0} times in a row)"
+ },
+ {
+  "vi": "Sau khi chuyển, gửi ảnh biên lai hoặc mã giao dịch để chủ nhà xác nhận.",
+  "en": "After transferring, send the receipt photo or the transaction code for the owner to confirm."
+ },
+ {
+  "vi": "SmartLiving Eco House Cần Thơ",
+  "en": ""
+ },
+ {
+  "vi": "SmartLiving Eco House Cần Thơ (Cập nhật)",
+  "en": ""
+ },
+ {
+  "vi": "Sắp đến hạn thanh toán",
+  "en": "Payment due soon"
+ },
+ {
+  "vi": "Số CCCD gồm 12 chữ số (CMND cũ 9 chữ số); hộ chiếu gồm 6–9 chữ và số, có ít nhất một chữ cái.",
+  "en": "An ID card number has 12 digits (old ID 9 digits); a passport number has 6–9 letters and digits with at least one letter."
+ },
+ {
+  "vi": "Số CCCD/CMND này đã có trong danh sách cư dân của bạn.",
+  "en": "This ID number is already in your resident list."
+ },
+ {
+  "vi": "Số cũ phải bằng chỉ số liền trước: {0}.",
+  "en": "The old index must equal the previous reading: {0}."
+ },
+ {
+  "vi": "Số dòng mỗi trang phải từ 1 đến {0}.",
+  "en": "Page size must be from 1 to {0}."
+ },
+ {
+  "vi": "Số ngày phải từ 0 đến {0}.",
+  "en": "Days must be from 0 to {0}."
+ },
+ {
+  "vi": "Số trang phải từ 1 trở lên.",
+  "en": "Page number must be 1 or more."
+ },
+ {
+  "vi": "Số điện thoại không hợp lệ.",
+  "en": "Invalid phone number."
+ },
+ {
+  "vi": "Số điện thoại này đã được dùng cho một hồ sơ doanh nghiệp khác đang hoạt động hoặc chờ duyệt.",
+  "en": "This phone number is already used by another active or pending business profile."
+ },
+ {
+  "vi": "Số điện thoại phải có ít nhất 8 chữ số, tối đa 20 ký tự.",
+  "en": "The phone number needs at least 8 digits, at most 20 characters."
+ },
+ {
+  "vi": "Sức chứa không được thấp hơn số cư dân đang được bố trí trong phòng.",
+  "en": "Capacity cannot be lower than the number of residents placed in the room."
+ },
+ {
+  "vi": "Sức chứa phải từ 1 đến 20 người.",
+  "en": "Capacity must be from 1 to 20 people."
+ },
+ {
+  "vi": "Sửa chữa không thành công",
+  "en": "Repair not successful"
+ },
+ {
+  "vi": "Thanh toán bị từ chối",
+  "en": "Payment rejected"
+ },
+ {
+  "vi": "Thanh toán đã được xác nhận",
+  "en": "Payment confirmed"
+ },
+ {
+  "vi": "Thiếu dữ liệu gửi lên.",
+  "en": "The request body is missing."
+ },
+ {
+  "vi": "Tháng áp dụng không hợp lệ (định dạng tháng/năm).",
+  "en": "Invalid effective month (month/year format)."
+ },
+ {
+  "vi": "Tháng áp dụng phải từ {0} đến {1}.",
+  "en": "The effective month must be from {0} to {1}."
+ },
+ {
+  "vi": "Thêm {0} ảnh, xoá {1} ảnh.",
+  "en": "Added {0} photos, removed {1} photos."
+ },
+ {
+  "vi": "Thêm {0} ảnh.",
+  "en": "Added {0} photos."
+ },
+ {
+  "vi": "Thông báo hệ thống và thanh toán luôn hiển thị trong ứng dụng, không thể tắt.",
+  "en": "System and payment notifications are always shown in the app and cannot be turned off."
+ },
+ {
+  "vi": "Thời hạn hợp đồng đã kết thúc, không thể kích hoạt.",
+  "en": "The contract term has ended; it cannot be activated."
+ },
+ {
+  "vi": "Thứ tự phải từ 0 trở lên.",
+  "en": "Order must be 0 or more."
+ },
+ {
+  "vi": "Tiền cọc hoàn lại không được âm.",
+  "en": "The refunded deposit cannot be negative."
+ },
+ {
+  "vi": "Tiền cọc không được âm.",
+  "en": "The deposit cannot be negative."
+ },
+ {
+  "vi": "Tiền cọc khấu trừ không được âm.",
+  "en": "The deducted deposit cannot be negative."
+ },
+ {
+  "vi": "Tiền phòng tính {0}/{1} ngày (hợp đồng {2}).",
+  "en": "Rent charged for {0}/{1} days (contract {2})."
+ },
+ {
+  "vi": "Tiền thuê hằng tháng phải lớn hơn 0.",
+  "en": "Monthly rent must be greater than 0."
+ },
+ {
+  "vi": "Toà nhà mini sinh thái hiện đại, trang bị năng lượng mặt trời và hệ thống quản lý phòng thông minh.",
+  "en": ""
+ },
+ {
+  "vi": "Toà nhà mini sinh thái đã nâng cấp thêm sân thượng và hệ thống camera 24/7.",
+  "en": ""
+ },
+ {
+  "vi": "Toà nhà này đã được xác thực thành công.",
+  "en": "The building was verified."
+ },
+ {
+  "vi": "Toà nhà đã được chuyển sang trạng thái ngưng hoạt động.",
+  "en": "The building was deactivated."
+ },
+ {
+  "vi": "Toà nhà đã được gửi phê duyệt thành công. Quản trị viên sẽ tiến hành kiểm định hồ sơ.",
+  "en": "The building was submitted for approval. An administrator will review the documents."
+ },
+ {
+  "vi": "Toà nhà đã được gửi phê duyệt trước đó và đang trong hàng đợi xét duyệt.",
+  "en": "The building was already submitted and is waiting in the review queue."
+ },
+ {
+  "vi": "Trạm dịch vụ bị đình chỉ",
+  "en": "Service station suspended"
+ },
+ {
+  "vi": "Trạm dịch vụ đã tạm ngưng",
+  "en": "Service station paused"
+ },
+ {
+  "vi": "Trạm dịch vụ đã được gỡ đình chỉ",
+  "en": "Service station reinstated"
+ },
+ {
+  "vi": "Trạm {0} do bạn giới thiệu vừa gửi dịch vụ {1}. Hãy kiểm tra và xác nhận trước khi quản trị viên duyệt.",
+  "en": "Station {0} that you referred just submitted service {1}. Please check and confirm it before the administrator reviews it."
+ },
+ {
+  "vi": "Trạm đang tạm ngưng hoặc bị đình chỉ, không thể thay đổi dịch vụ.",
+  "en": "The station is paused or suspended; its services cannot be changed."
+ },
+ {
+  "vi": "Trạng thái hóa đơn không hợp lệ.",
+  "en": "Invalid bill status."
+ },
+ {
+  "vi": "Trạng thái phòng có cư dân phải được cập nhật qua luồng nhận/trả phòng.",
+  "en": "The status of a room with residents changes through check-in/check-out."
+ },
+ {
+  "vi": "Trạng thái phòng không hợp lệ.",
+  "en": "Invalid room status."
+ },
+ {
+  "vi": "Trả phòng thành công. Trạng thái lưu trú đã chuyển sang Hoàn thành (CheckedOut).",
+  "en": "Checked out. The stay is now completed (CheckedOut)."
+ },
+ {
+  "vi": "Tuổi phải từ {0} đến {1}.",
+  "en": "Age must be from {0} to {1}."
+ },
+ {
+  "vi": "Tài khoản của bạn được liên kết với kỹ thuật viên \"{0}\" và có thể nhận việc sửa chữa.",
+  "en": "Your account is linked to technician \"{0}\" and can receive repair tasks."
+ },
+ {
+  "vi": "Tài khoản của kỹ thuật viên đang bị khoá, không thể giao việc.",
+  "en": "The technician's account is locked; no task can be assigned."
+ },
+ {
+  "vi": "Tài khoản liên kết chưa có vai trò kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền trước.",
+  "en": "The linked account does not have the technician role yet. Ask an administrator to grant it first."
+ },
+ {
+  "vi": "Tài khoản liên kết đang bị khoá.",
+  "en": "The linked account is locked."
+ },
+ {
+  "vi": "Tài khoản này không bị khoá.",
+  "en": "This account is not locked."
+ },
+ {
+  "vi": "Tài khoản này đã bị khoá.",
+  "en": "This account is already locked."
+ },
+ {
+  "vi": "Tài khoản này đã được liên kết với một cư dân khác của bạn.",
+  "en": "This account is already linked to another of your residents."
+ },
+ {
+  "vi": "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên.",
+  "en": "The account is locked. Please contact an administrator."
+ },
+ {
+  "vi": "Tài khoản đã có hồ sơ nhà cung cấp.",
+  "en": "The account already has a provider profile."
+ },
+ {
+  "vi": "Tài khoản đã có vai trò này.",
+  "en": "The account already has this role."
+ },
+ {
+  "vi": "Tài liệu phải là tệp PDF hoặc ảnh (JPG, PNG, WEBP).",
+  "en": "The document must be a PDF or an image (JPG, PNG, WEBP)."
+ },
+ {
+  "vi": "Tài liệu đã được thêm thành công.",
+  "en": "Document added."
+ },
+ {
+  "vi": "Tài liệu đã được tải lên thành công.",
+  "en": "Document uploaded."
+ },
+ {
+  "vi": "Tài liệu đã được xoá thành công.",
+  "en": "Document deleted."
+ },
+ {
+  "vi": "Tên danh mục bắt buộc, tối đa 80 ký tự.",
+  "en": "Category name is required, at most 80 characters."
+ },
+ {
+  "vi": "Tên doanh nghiệp bắt buộc, tối đa 150 ký tự.",
+  "en": "Business name is required, at most 150 characters."
+ },
+ {
+  "vi": "Tên dịch vụ bắt buộc, tối đa 150 ký tự.",
+  "en": "Service name is required, at most 150 characters."
+ },
+ {
+  "vi": "Tên hiển thị phải dài {0}-{1} ký tự.",
+  "en": "Display name must be {0}-{1} characters long."
+ },
+ {
+  "vi": "Tên người liên hệ tối đa 150 ký tự.",
+  "en": "Contact name is at most 150 characters."
+ },
+ {
+  "vi": "Tên toà nhà bắt buộc và tối đa 150 ký tự.",
+  "en": "Building name is required and at most 150 characters."
+ },
+ {
+  "vi": "Tạo hóa đơn ở trang Hóa đơn điện nước rồi bấm tạo khoản thu lại để cộng vào khoản này.",
+  "en": "Create the bill on the Utility bills page, then generate the dues again to add it to this due."
+ },
+ {
+  "vi": "Tạo toà nhà Mini-House mới. Yêu cầu Bearer token của Owner hoặc Admin.",
+  "en": "Create a new Mini-House. Requires an Owner or Admin bearer token."
+ },
+ {
+  "vi": "Tất cả {0} hợp đồng đã có khoản thu kỳ {1} và không có hóa đơn điện nước mới để cộng thêm. Không tạo trùng khoản thu.",
+  "en": "All {0} contracts already have dues for period {1} and there is no new utility bill to add. No duplicate dues were created."
+ },
+ {
+  "vi": "Tầng phải từ 0 trở lên (0 là tầng trệt).",
+  "en": "Floor must be 0 or more (0 is the ground floor)."
+ },
+ {
+  "vi": "Tắt thiết bị và ngắt nguồn điện nếu làm được một cách an toàn.",
+  "en": "Turn the equipment off and cut the power if you can do it safely."
+ },
+ {
+  "vi": "Tệp phải là {0}.",
+  "en": "The file must be {0}."
+ },
+ {
+  "vi": "Tỉnh/Thành phố tối đa 100 ký tự.",
+  "en": "Province/City is at most 100 characters."
+ },
+ {
+  "vi": "Tổng tiền hoàn và khấu trừ không được vượt tiền cọc {0}đ.",
+  "en": "Refund plus deduction cannot exceed the deposit of {0} VND."
+ },
+ {
+  "vi": "Tủ lạnh / máy giặt",
+  "en": "Fridge / washing machine"
+ },
+ {
+  "vi": "Từ khóa tối đa 100 ký tự.",
+  "en": "Keyword is at most 100 characters."
+ },
+ {
+  "vi": "Vai trò phải là RESIDENT, OWNER, TECHNICIAN, PROVIDER hoặc ADMIN.",
+  "en": "Role must be RESIDENT, OWNER, TECHNICIAN, PROVIDER or ADMIN."
+ },
+ {
+  "vi": "Vui lòng bổ sung vĩ độ và kinh độ trước khi gửi duyệt.",
+  "en": "Please add latitude and longitude before submitting for review."
+ },
+ {
+  "vi": "Vui lòng chọn kỳ hóa đơn.",
+  "en": "Please choose a billing period."
+ },
+ {
+  "vi": "Vui lòng chọn kỳ thu.",
+  "en": "Please choose a collection period."
+ },
+ {
+  "vi": "Vui lòng chọn loại (điện hoặc nước).",
+  "en": "Please choose a type (electricity or water)."
+ },
+ {
+  "vi": "Vui lòng chọn loại giấy tờ.",
+  "en": "Please choose a document type."
+ },
+ {
+  "vi": "Vui lòng chọn nhà trọ.",
+  "en": "Please choose a Mini-House."
+ },
+ {
+  "vi": "Vui lòng chọn phòng.",
+  "en": "Please choose a room."
+ },
+ {
+  "vi": "Vui lòng chọn tệp tài liệu hoặc nhập đường dẫn tài liệu.",
+  "en": "Please choose a document file or enter a document link."
+ },
+ {
+  "vi": "Vui lòng chọn tệp.",
+  "en": "Please choose a file."
+ },
+ {
+  "vi": "Vui lòng chọn ảnh thiết bị.",
+  "en": "Please choose a photo of the equipment."
+ },
+ {
+  "vi": "Vui lòng ghi lý do khấu trừ tiền cọc.",
+  "en": "Please give the reason for deducting the deposit."
+ },
+ {
+  "vi": "Vui lòng gọi SmartLiving API thông qua API Gateway.",
+  "en": "Please call the SmartLiving API through the API Gateway."
+ },
+ {
+  "vi": "Vui lòng gửi cài đặt thông báo.",
+  "en": "Please send the notification settings."
+ },
+ {
+  "vi": "Vui lòng nhập lý do chấm dứt hợp đồng.",
+  "en": "Please enter the reason for terminating the contract."
+ },
+ {
+  "vi": "Vui lòng nhập lý do hủy hóa đơn.",
+  "en": "Please enter the reason for voiding the bill."
+ },
+ {
+  "vi": "Vui lòng nhập lý do khoá tài khoản.",
+  "en": "Please enter the reason for locking the account."
+ },
+ {
+  "vi": "Vui lòng nhập lý do từ chối, tối đa 300 ký tự.",
+  "en": "Please enter the rejection reason, at most 300 characters."
+ },
+ {
+  "vi": "Vui lòng nhập lý do từ chối, tối đa {0} ký tự.",
+  "en": "Please enter the rejection reason, at most {0} characters."
+ },
+ {
+  "vi": "Vui lòng nhập lý do từ chối.",
+  "en": "Please enter the rejection reason."
+ },
+ {
+  "vi": "Vui lòng nhập lý do đình chỉ, tối đa 300 ký tự.",
+  "en": "Please enter the suspension reason, at most 300 characters."
+ },
+ {
+  "vi": "Vui lòng nhập mã mời do chủ trọ hoặc quản trị viên cung cấp.",
+  "en": "Please enter the invitation code given by the owner or administrator."
+ },
+ {
+  "vi": "Vui lòng nhập tên hiển thị.",
+  "en": "Please enter a display name."
+ },
+ {
+  "vi": "Vui lòng nhập {0}.",
+  "en": "Please enter {0}."
+ },
+ {
+  "vi": "Vui lòng nhập đơn giá {0}.",
+  "en": "Please enter the {0} rate."
+ },
+ {
+  "vi": "Vui lòng thanh toán hoặc liên hệ chủ nhà. ",
+  "en": "Please pay or contact the owner. "
+ },
+ {
+  "vi": "Vui lòng tải lên ít nhất một tài liệu pháp lý (Giấy tờ sở hữu, Giấy phép kinh doanh hoặc PCCC) trước khi gửi duyệt.",
+  "en": "Please upload at least one legal document (ownership papers, business licence or fire safety) before submitting."
+ },
+ {
+  "vi": "Vui lòng đăng nhập để thực hiện thao tác.",
+  "en": "Please sign in to do this."
+ },
+ {
+  "vi": "Vui lòng đăng nhập để tiếp tục.",
+  "en": "Please sign in to continue."
+ },
+ {
+  "vi": "Vòi nước / bồn / ống nước",
+  "en": "Tap / basin / water pipe"
+ },
+ {
+  "vi": "Vĩ độ (Latitude) phải nằm trong khoảng từ -90 đến 90.",
+  "en": "Latitude must be between -90 and 90."
+ },
+ {
+  "vi": "Vĩ độ từ -90 đến 90, tối đa 6 chữ số thập phân.",
+  "en": "Latitude from -90 to 90, at most 6 decimals."
+ },
+ {
+  "vi": "Vĩ độ và kinh độ phải được nhập cùng nhau.",
+  "en": "Latitude and longitude must be entered together."
+ },
+ {
+  "vi": "Vị trí doanh nghiệp phải nằm trong lãnh thổ Việt Nam.",
+  "en": "The business location must be in Vietnam."
+ },
+ {
+  "vi": "Xoá {0} ảnh.",
+  "en": "Removed {0} photos."
+ },
+ {
+  "vi": "Xung đột dữ liệu lưu trú: Cư dân đã có phòng lưu trú hoặc phòng đã có người đại diện.",
+  "en": "Stay conflict: the resident already has a room or the room already has a representative."
+ },
+ {
+  "vi": "Xuân Khánh",
+  "en": ""
+ },
+ {
+  "vi": "Xác thực email SmartLiving của bạn",
+  "en": "Verify your SmartLiving email"
+ },
+ {
+  "vi": "Yêu cầu liên kết tài khoản cư dân",
+  "en": "Account link request"
+ },
+ {
+  "vi": "Yêu cầu sửa chữa mới",
+  "en": "New repair request"
+ },
+ {
+  "vi": "Yêu cầu sửa chữa đã hoàn thành",
+  "en": "Repair request completed"
+ },
+ {
+  "vi": "Yêu cầu sửa chữa đã hủy",
+  "en": "Repair request cancelled"
+ },
+ {
+  "vi": "Yêu cầu sửa chữa đã được phân công",
+  "en": "Repair request assigned"
+ },
+ {
+  "vi": "Yêu cầu đang chờ phân công lại",
+  "en": "Request waiting to be reassigned"
+ },
+ {
+  "vi": "bằng {0} cho kỳ {1}. Vui lòng kiểm tra và xác nhận.",
+  "en": "by {0} for period {1}. Please check and confirm."
+ },
+ {
+  "vi": "chuyển khoản",
+  "en": "bank transfer"
+ },
+ {
+  "vi": "chuyển khoản ({0})",
+  "en": "bank transfer ({0})"
+ },
+ {
+  "vi": "chỉ số điện nước",
+  "en": "utility reading"
+ },
+ {
+  "vi": "có ảnh biên lai",
+  "en": "with receipt photo"
+ },
+ {
+  "vi": "công việc",
+  "en": "task"
+ },
+ {
+  "vi": "cư dân",
+  "en": "resident"
+ },
+ {
+  "vi": "danh mục dịch vụ",
+  "en": "service category"
+ },
+ {
+  "vi": "dịch vụ",
+  "en": "service"
+ },
+ {
+  "vi": "giao dịch thanh toán",
+  "en": "payment transaction"
+ },
+ {
+  "vi": "giấy tờ tuỳ thân",
+  "en": "identity document"
+ },
+ {
+  "vi": "hoá đơn",
+  "en": "bill"
+ },
+ {
+  "vi": "hạn thanh toán {0}",
+  "en": "due {0}"
+ },
+ {
+  "vi": "hạn thanh toán {0}. Tiền điện nước được thu cùng tiền phòng trong khoản thu hằng tháng.",
+  "en": "due {0}. Utilities are collected together with rent in the monthly due."
+ },
+ {
+  "vi": "họ và tên",
+  "en": "full name"
+ },
+ {
+  "vi": "hồ sơ kỹ thuật viên",
+  "en": "technician profile"
+ },
+ {
+  "vi": "hồ sơ nhà cung cấp",
+  "en": "provider profile"
+ },
+ {
+  "vi": "hồ sơ nhà trọ",
+  "en": "Mini-House profile"
+ },
+ {
+  "vi": "hợp đồng",
+  "en": "contract"
+ },
+ {
+  "vi": "không có phòng nào có chỉ số điện nước.",
+  "en": "no room has utility readings."
+ },
+ {
+  "vi": "kết quả chẩn đoán AI",
+  "en": "AI diagnosis result"
+ },
+ {
+  "vi": "kỹ thuật viên",
+  "en": "technician"
+ },
+ {
+  "vi": "mã {0}",
+  "en": "code {0}"
+ },
+ {
+  "vi": "mã {0}, có ảnh biên lai",
+  "en": "code {0}, with receipt photo"
+ },
+ {
+  "vi": "ngày vào ở",
+  "en": "move-in date"
+ },
+ {
+  "vi": "người dùng",
+  "en": "user"
+ },
+ {
+  "vi": "nhà cung cấp dịch vụ",
+  "en": "service provider"
+ },
+ {
+  "vi": "nhà trọ",
+  "en": "Mini-House"
+ },
+ {
+  "vi": "nước",
+  "en": "water"
+ },
+ {
+  "vi": "phân công",
+  "en": "assignment"
+ },
+ {
+  "vi": "phòng trọ",
+  "en": "room"
+ },
+ {
+  "vi": "phòng ở",
+  "en": "room"
+ },
+ {
+  "vi": "số CCCD/CMND/hộ chiếu",
+  "en": "ID card / passport number"
+ },
+ {
+  "vi": "thông báo",
+  "en": "notification"
+ },
+ {
+  "vi": "thông tin lưu trú",
+  "en": "stay information"
+ },
+ {
+  "vi": "tiền mặt",
+  "en": "cash"
+ },
+ {
+  "vi": "tiền thuê {0}",
+  "en": "rent {0}"
+ },
+ {
+  "vi": "toà nhà",
+  "en": "building"
+ },
+ {
+  "vi": "tài khoản",
+  "en": "account"
+ },
+ {
+  "vi": "tài khoản nhà cung cấp",
+  "en": "provider account"
+ },
+ {
+  "vi": "tổng {0} ({1})",
+  "en": "total {0} ({1})"
+ },
+ {
+  "vi": "yêu cầu bảo trì",
+  "en": "maintenance request"
+ },
+ {
+  "vi": "yêu cầu sửa chữa",
+  "en": "repair request"
+ },
+ {
+  "vi": "{0} (phòng {1}) đã hủy báo thanh toán {2} cho kỳ {3}.",
+  "en": "{0} (room {1}) cancelled the payment report of {2} for period {3}."
+ },
+ {
+  "vi": "{0} (phòng {1}, {2}) báo đã thanh toán {3} ",
+  "en": "{0} (room {1}, {2}) reported paying {3} "
+ },
+ {
+  "vi": "{0} - {1} không còn được giao cho bạn.",
+  "en": "{0} - {1} is no longer assigned to you."
+ },
+ {
+  "vi": "{0} - {1} đã được giao cho kỹ thuật viên khác.",
+  "en": "{0} - {1} was assigned to another technician."
+ },
+ {
+  "vi": "{0} - {1}, phòng {2} đã được cư dân hủy.",
+  "en": "{0} - {1}, room {2} was cancelled by the resident."
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}.",
+  "en": "{0} - {1}, room {2}."
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: kỹ thuật viên đã nhận việc.",
+  "en": "{0} - {1}, room {2}: the technician accepted the task."
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: {3}",
+  "en": "{0} - {1}, room {2}: {3}"
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: {3} đ{4}.",
+  "en": "{0} - {1}, room {2}: {3} VND{4}."
+ },
+ {
+  "vi": "{0} - {1}: bạn chịu {2} đ trên tổng {3} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.",
+  "en": "{0} - {1}: you pay {2} VND of the total {3} VND. It will be added to your next monthly due."
+ },
+ {
+  "vi": "{0} - {1}: chủ nhà đã huỷ phân công và sẽ sắp xếp kỹ thuật viên khác.",
+  "en": "{0} - {1}: the owner cancelled the assignment and will arrange another technician."
+ },
+ {
+  "vi": "{0} chỉ được nằm trên một dòng.",
+  "en": "{0} must be on one line."
+ },
+ {
+  "vi": "{0} chứa ký tự không được phép.",
+  "en": "{0} contains characters that are not allowed."
+ },
+ {
+  "vi": "{0} nay do kỹ thuật viên {1} phụ trách.",
+  "en": "{0} is now handled by technician {1}."
+ },
+ {
+  "vi": "{0} phải dài {1}-{2} ký tự.",
+  "en": "{0} must be {1}-{2} characters long."
+ },
+ {
+  "vi": "{0} tối đa {1} ký tự.",
+  "en": "{0} is at most {1} characters."
+ },
+ {
+  "vi": "{0} vừa tải lên căn cước công dân mới. Vui lòng kiểm tra và xác minh.",
+  "en": "{0} uploaded a new ID card. Please check and verify it."
+ },
+ {
+  "vi": "{0} {1} {2}, cao hơn mức thường ngày {3} {4} khoảng {5}%",
+  "en": "{0} {1} {2}, higher than the usual {3} {4} by about {5}%"
+ },
+ {
+  "vi": "{0} {1}: công tơ mới bắt đầu {2}. {3}",
+  "en": "{0} {1}: new meter starts at {2}. {3}"
+ },
+ {
+  "vi": "{0} {1}: {2} sửa thành {3} → {4}",
+  "en": "{0} {1}: {2} corrected to {3} → {4}"
+ },
+ {
+  "vi": "{0} đ",
+  "en": "{0} VND"
+ },
+ {
+  "vi": "{0} đã chấp nhận lời mời và có thể nhận việc sửa chữa.",
+  "en": "{0} accepted the invitation and can receive repair tasks."
+ },
+ {
+  "vi": "{0} đã gỡ liên kết tài khoản ứng dụng khỏi hồ sơ cư dân.",
+  "en": "{0} removed the app account link from the resident record."
+ },
+ {
+  "vi": "{0} đã được giao cho kỹ thuật viên {1}.",
+  "en": "{0} was assigned to technician {1}."
+ },
+ {
+  "vi": "{0} đã đồng ý liên kết tài khoản ứng dụng với hồ sơ cư dân.",
+  "en": "{0} accepted linking the app account to the resident record."
+ },
+ {
+  "vi": "{0}. Lý do: {1}",
+  "en": "{0}. Reason: {1}"
+ },
+ {
+  "vi": "{0}: vật tư {1} + công {2} = tổng {3}, cư dân chịu {4}",
+  "en": "{0}: materials {1} + labour {2} = total {3}, resident pays {4}"
+ },
+ {
+  "vi": "Điều khoản tối đa {0} ký tự.",
+  "en": "Terms are at most {0} characters."
+ },
+ {
+  "vi": "Điện",
+  "en": "Electricity"
+ },
+ {
+  "vi": "Điện & chiếu sáng",
+  "en": "Electrical & lighting"
+ },
+ {
+  "vi": "Đã chấm dứt hợp đồng.",
+  "en": "Contract terminated."
+ },
+ {
+  "vi": "Đã chẩn đoán xong.",
+  "en": "Diagnosis complete."
+ },
+ {
+  "vi": "Đã chỉ định cư dân làm đại diện phòng thành công.",
+  "en": "Resident set as the room representative."
+ },
+ {
+  "vi": "Đã có chỉ số chốt trong kỳ; sửa bản ghi hiện có để tránh tính tiền hai lần.",
+  "en": "A closing reading already exists for this period; edit the existing record to avoid charging twice."
+ },
+ {
+  "vi": "Đã có hóa đơn {0} cho kỳ {1}.",
+  "en": "Bill {0} already exists for period {1}."
+ },
+ {
+  "vi": "Đã có khoản phải thu cho kỳ này (đã thanh toán hoặc quá hạn), không cộng thêm hóa đơn điện nước.",
+  "en": "A due already exists for this period (paid or overdue); the utility bill is not added."
+ },
+ {
+  "vi": "Đã có khoản phải thu cho kỳ này.",
+  "en": "A due already exists for this period."
+ },
+ {
+  "vi": "Đã có khoản thu kỳ này (đã thanh toán hoặc quá hạn), không cộng thêm hóa đơn điện nước.",
+  "en": "A due already exists for this period (paid or overdue); the utility bill is not added."
+ },
+ {
+  "vi": "Đã có khoản thu kỳ này.",
+  "en": "A due already exists for this period."
+ },
+ {
+  "vi": "Đã có khoản thu kỳ này: cộng thêm hóa đơn điện nước {0}.",
+  "en": "A due already exists for this period: utility bill {0} is added."
+ },
+ {
+  "vi": "Đã có lỗi xảy ra. Vui lòng thử lại sau.",
+  "en": "Something went wrong. Please try again later."
+ },
+ {
+  "vi": "Đã cập nhật cư dân.",
+  "en": "Resident updated."
+ },
+ {
+  "vi": "Đã cập nhật hồ sơ.",
+  "en": "Profile updated."
+ },
+ {
+  "vi": "Đã cập nhật kỹ thuật viên.",
+  "en": "Technician updated."
+ },
+ {
+  "vi": "Đã cập nhật lịch trống.",
+  "en": "Availability updated."
+ },
+ {
+  "vi": "Đã cập nhật trạng thái kỹ thuật viên.",
+  "en": "Technician status updated."
+ },
+ {
+  "vi": "Đã cập nhật vai trò.",
+  "en": "Role updated."
+ },
+ {
+  "vi": "Đã cập nhật ảnh đại diện.",
+  "en": "Avatar updated."
+ },
+ {
+  "vi": "Đã duyệt nhà trọ.",
+  "en": "Mini-House approved."
+ },
+ {
+  "vi": "Đã ghi nhận thanh toán",
+  "en": "Payment recorded"
+ },
+ {
+  "vi": "Đã gia hạn hợp đồng.",
+  "en": "Contract renewed."
+ },
+ {
+  "vi": "Đã gỡ liên kết tài khoản.",
+  "en": "Account link removed."
+ },
+ {
+  "vi": "Đã gửi CCCD mới. CCCD sẽ được dùng sau khi chủ trọ xác minh.",
+  "en": "New ID card sent. It will be used once the owner verifies it."
+ },
+ {
+  "vi": "Đã gửi lời mời tạo tài khoản.",
+  "en": "Account invitation sent."
+ },
+ {
+  "vi": "Đã gửi mã OTP tới {0}.",
+  "en": "OTP code sent to {0}."
+ },
+ {
+  "vi": "Đã gửi thông báo tới {0} cư dân.",
+  "en": "Notification sent to {0} residents."
+ },
+ {
+  "vi": "Đã hủy hóa đơn.",
+  "en": "Bill voided."
+ },
+ {
+  "vi": "Đã hủy quyền đại diện phòng của cư dân.",
+  "en": "The resident is no longer the room representative."
+ },
+ {
+  "vi": "Đã khoá tài khoản.",
+  "en": "Account locked."
+ },
+ {
+  "vi": "Đã liên kết tài khoản.",
+  "en": "Account linked."
+ },
+ {
+  "vi": "Đã lưu cài đặt thông báo.",
+  "en": "Notification settings saved."
+ },
+ {
+  "vi": "Đã lưu đơn giá.",
+  "en": "Rate saved."
+ },
+ {
+  "vi": "Đã mở khoá tài khoản.",
+  "en": "Account unlocked."
+ },
+ {
+  "vi": "Đã thu hồi lời mời.",
+  "en": "Invitation revoked."
+ },
+ {
+  "vi": "Đã thu {0} cư dân chịu",
+  "en": "Collected {0} paid by the resident"
+ },
+ {
+  "vi": "Đã thêm cư dân.",
+  "en": "Resident added."
+ },
+ {
+  "vi": "Đã thêm kỹ thuật viên.",
+  "en": "Technician added."
+ },
+ {
+  "vi": "Đã tạo hóa đơn {0}.",
+  "en": "Bill {0} created."
+ },
+ {
+  "vi": "Đã tạo hợp đồng nháp.",
+  "en": "Draft contract created."
+ },
+ {
+  "vi": "Đã tạo lời mời nhưng chưa gửi được email. Hãy gửi lại.",
+  "en": "The invitation was created but the email could not be sent. Please send it again."
+ },
+ {
+  "vi": "Đã tạo tài khoản kỹ thuật viên. Hãy đăng nhập.",
+  "en": "Technician account created. Please sign in."
+ },
+ {
+  "vi": "Đã tạo tài khoản nhưng chưa gửi được email xác thực. Vui lòng yêu cầu mã OTP mới.",
+  "en": "The account was created but the verification email could not be sent. Please request a new OTP code."
+ },
+ {
+  "vi": "Đã tạo {0} hóa đơn.",
+  "en": "{0} bills created."
+ },
+ {
+  "vi": "Đã tải lên giấy tờ tuỳ thân.",
+  "en": "Identity document uploaded."
+ },
+ {
+  "vi": "Đã từ chối CCCD của cư dân.",
+  "en": "Resident's ID card rejected."
+ },
+ {
+  "vi": "Đã từ chối hồ sơ nhà trọ.",
+  "en": "Mini-House profile rejected."
+ },
+ {
+  "vi": "Đã từ chối yêu cầu liên kết.",
+  "en": "Link request declined."
+ },
+ {
+  "vi": "Đã xoá chẩn đoán.",
+  "en": "Diagnosis deleted."
+ },
+ {
+  "vi": "Đã xoá cảnh báo.",
+  "en": "Alert deleted."
+ },
+ {
+  "vi": "Đã xoá {0} chẩn đoán cũ.",
+  "en": "Deleted {0} old diagnoses."
+ },
+ {
+  "vi": "Đã xác minh CCCD của cư dân.",
+  "en": "Resident's ID card verified."
+ },
+ {
+  "vi": "Đã xác thực email. Bạn có thể đăng nhập.",
+  "en": "Email verified. You can sign in."
+ },
+ {
+  "vi": "Đã xóa khoản thu.",
+  "en": "Due deleted."
+ },
+ {
+  "vi": "Đã xóa thông báo.",
+  "en": "Notification deleted."
+ },
+ {
+  "vi": "Đã xóa {0} thông báo.",
+  "en": "Deleted {0} notifications."
+ },
+ {
+  "vi": "Đã đăng thông báo, nhưng nhà trọ hiện chưa có cư dân nào để nhận.",
+  "en": "The notification was posted, but the Mini-House has no residents to receive it yet."
+ },
+ {
+  "vi": "Đã đăng xuất các phiên khác",
+  "en": "Other sessions signed out"
+ },
+ {
+  "vi": "Đã đăng xuất mọi phiên",
+  "en": "All sessions signed out"
+ },
+ {
+  "vi": "Đã đặt lại mật khẩu. Vui lòng đăng nhập.",
+  "en": "Password reset. Please sign in."
+ },
+ {
+  "vi": "Đã đổi kỹ thuật viên phụ trách",
+  "en": "Technician in charge changed"
+ },
+ {
+  "vi": "Đính kèm tài liệu pháp lý cho toà nhà. Kind có thể là: 'Ownership', 'BusinessLicense', 'FireSafety', 'Other'.",
+  "en": "Attach legal documents to the building. Kind can be: 'Ownership', 'BusinessLicense', 'FireSafety', 'Other'."
+ },
+ {
+  "vi": "Đăng nhập trong thời gian tạm khoá",
+  "en": "Sign-in during a temporary lock"
+ },
+ {
+  "vi": "Đơn giá phải là số tiền nguyên (đồng).",
+  "en": "The rate must be a whole amount (VND)."
+ },
+ {
+  "vi": "Đơn giá {0} hiện có áp dụng từ tháng {1}. Đơn giá mới phải áp dụng từ tháng đó trở đi.",
+  "en": "The current {0} rate applies from {1}. A new rate must apply from that month onwards."
+ },
+ {
+  "vi": "Đơn giá {0} phải lớn hơn 0 và không quá {1} đ/{2}.",
+  "en": "The {0} rate must be greater than 0 and at most {1} VND/{2}."
+ },
+ {
+  "vi": "Đường dẫn ảnh phải là URL http/https, tối đa 500 ký tự.",
+  "en": "The photo link must be an http/https URL, at most 500 characters."
+ },
+ {
+  "vi": "Địa chỉ bắt buộc và tối đa 300 ký tự.",
+  "en": "Address is required and at most 300 characters."
+ },
+ {
+  "vi": "Địa chỉ bắt buộc, tối đa 300 ký tự.",
+  "en": "Address is required, at most 300 characters."
+ },
+ {
+  "vi": "Địa chỉ thường trú chứa ký tự không được phép.",
+  "en": "The permanent address contains characters that are not allowed."
+ },
+ {
+  "vi": "Địa chỉ thường trú phải dài {0}-{1} ký tự.",
+  "en": "The permanent address must be {0}-{1} characters long."
+ },
+ {
+  "vi": "Đổi mật khẩu thành công.",
+  "en": "Password changed."
+ },
+ {
+  "vi": "điện",
+  "en": "electricity"
+ },
+ {
+  "vi": "đã quá hạn {0} ngày (hạn {1})",
+  "en": "{0} days overdue (due {1})"
+ },
+ {
+  "vi": "được đặt lại qua mã OTP gửi tới email này",
+  "en": "reset with an OTP code sent to this email"
+ },
+ {
+  "vi": "được đổi trong phần Đổi mật khẩu",
+  "en": "changed in Change password"
+ },
+ {
+  "vi": "Ảnh không đọc được hoặc quá nhỏ để nhận dạng, hãy chụp lại rõ hơn.",
+  "en": "The photo cannot be read or is too small to recognise; please take a clearer one."
+ },
+ {
+  "vi": "Ảnh phải là JPG, PNG hoặc WebP, tối đa {0} MB.",
+  "en": "The photo must be JPG, PNG or WebP, at most {0} MB."
+ },
+ {
+  "vi": "Ảnh phải là đường dẫn HTTP/HTTPS, tối đa 500 ký tự.",
+  "en": "The photo must be an HTTP/HTTPS link, at most 500 characters."
+ },
+ {
+  "vi": "ảnh đại diện",
+  "en": "avatar"
+ }
+]

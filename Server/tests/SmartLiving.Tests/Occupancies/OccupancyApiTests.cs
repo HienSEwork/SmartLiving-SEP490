@@ -109,6 +109,25 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         return await db.SaveChangesAsync();
     });
 
+    /// <summary>An Active contract of <paramref name="roomId"/> held by the resident of <paramref name="occupancyId"/>.</summary>
+    private Task<int> ContractFor(Guid roomId, Guid occupancyId, DateOnly? start = null) => Db(async db =>
+    {
+        var occupancy = await db.Occupancies.AsNoTracking().SingleAsync(o => o.Id == occupancyId);
+        var room = await db.Rooms.AsNoTracking().SingleAsync(r => r.Id == roomId);
+        var house = await db.MiniHouses.AsNoTracking().SingleAsync(h => h.Id == room.MiniHouseId);
+        var from = start ?? new DateOnly(2026, 9, 1);
+        db.Add(new RentalContract(Guid.NewGuid(), $"T-{Guid.NewGuid():N}"[..20], room.MiniHouseId, room.Id, occupancy.ResidentId,
+            from, from.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m, 5, house.OwnerId, DateTime.UtcNow, status: ContractStatus.Active));
+        return await db.SaveChangesAsync();
+    });
+
+    private Task<int> SetRoomStatus(Guid roomId, string status) => Db(async db =>
+    {
+        var room = await db.Rooms.SingleAsync(r => r.Id == roomId);
+        room.SetStatus(status, DateTime.UtcNow);
+        return await db.SaveChangesAsync();
+    });
+
     private Task<HttpResponseMessage> CheckOut(string token, Guid id, string date = "2026-10-20") =>
         _client.Post($"/api/v1/occupancies/{id}/check-out", new { checkOutDate = date, note = "Moved out" }, token);
 
@@ -234,6 +253,56 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         Assert.False((await Data(await _client.Get($"/api/v1/occupancies/{second}", token))).GetProperty("isRepresentative").GetBoolean());
     }
 
+    private async Task<bool> IsRepresentative(string token, Guid id) =>
+        (await Data(await _client.Get($"/api/v1/occupancies/{id}", token))).GetProperty("isRepresentative").GetBoolean();
+
+    [Fact]
+    public async Task WhenTheRepresentativeChecksOutARoommateAlreadyLivingThereTakesOver()
+    {
+        var token = await Login();
+        var room = (await Rooms(null, 3))[0];
+        var representative = await NewOccupancy(token, room, await Resident(), representative: true, checkIn: true);
+        var waiting = await NewOccupancy(token, room, await Resident());
+        var living = await NewOccupancy(token, room, await Resident(), checkIn: true);
+
+        Assert.Equal(HttpStatusCode.OK, (await CheckOut(token, representative)).StatusCode);
+
+        // BR-23: a resident who already lives in the room is preferred over one still waiting to move in.
+        Assert.True(await IsRepresentative(token, living));
+        Assert.False(await IsRepresentative(token, waiting));
+        Assert.False(await IsRepresentative(token, representative));
+    }
+
+    [Fact]
+    public async Task WhenTheRepresentativeMovesOutOrIsCancelledTheRoomKeepsARepresentative()
+    {
+        var token = await Login();
+        var rooms = await Rooms(null, 2, 2, 2);
+
+        var moving = await NewOccupancy(token, rooms[0], await Resident(), representative: true, checkIn: true);
+        var staying = await NewOccupancy(token, rooms[0], await Resident(), checkIn: true);
+        await ContractFor(rooms[1], moving);
+        Assert.Equal(HttpStatusCode.Created, (await Transfer(token, moving, rooms[1], representative: true)).StatusCode);
+        Assert.True(await IsRepresentative(token, staying));
+
+        var cancelled = await NewOccupancy(token, rooms[2], await Resident(), representative: true);
+        var other = await NewOccupancy(token, rooms[2], await Resident());
+        Assert.Equal(HttpStatusCode.OK, (await Cancel(token, cancelled)).StatusCode);
+        Assert.True(await IsRepresentative(token, other));
+    }
+
+    [Fact]
+    public async Task AnOrdinaryRoommateLeavingDoesNotChangeTheRepresentative()
+    {
+        var token = await Login();
+        var room = (await Rooms(null, 3))[0];
+        var representative = await NewOccupancy(token, room, await Resident(), representative: true, checkIn: true);
+        var roommate = await NewOccupancy(token, room, await Resident(), checkIn: true);
+
+        Assert.Equal(HttpStatusCode.OK, (await CheckOut(token, roommate)).StatusCode);
+        Assert.True(await IsRepresentative(token, representative));
+    }
+
     [Fact]
     public async Task TransferClosesTheOldStayAndOpensALinkedOneInTheNewRoom()
     {
@@ -241,6 +310,12 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         var rooms = await Rooms(null, 2, 2);
         var id = await NewOccupancy(token, rooms[0], await Resident(), representative: true, checkIn: true);
 
+        // BR-20: the destination has no contract yet, so a resident living here cannot move straight in.
+        using var noContract = await Transfer(token, id, rooms[1], representative: true);
+        Assert.Equal(HttpStatusCode.Conflict, noContract.StatusCode);
+        Assert.Equal("CONTRACT_REQUIRED", await Code(noContract));
+
+        await ContractFor(rooms[1], id);
         using var response = await Transfer(token, id, rooms[1], representative: true);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var moved = await Data(response);
@@ -296,6 +371,39 @@ public sealed class OccupancyApiTests(OccupancyApiFactory factory) : IClassFixtu
         Assert.Equal(HttpStatusCode.OK, (await CheckIn(token, id)).StatusCode);
         var roommate = await NewOccupancy(token, room, await Resident());
         Assert.Equal(HttpStatusCode.OK, (await CheckInWithoutContract(token, roommate)).StatusCode);
+    }
+
+    [Fact]
+    public async Task CheckInNeedsTheContractToBeInForceOnThatDay()
+    {
+        var token = await Login();
+        var room = (await Rooms(null, 2))[0];
+        var id = await NewOccupancy(token, room, await Resident());
+        await ContractFor(room, id, new DateOnly(2027, 1, 1));
+
+        // The contract starts in 2027: nobody moves in under it on 01/10/2026.
+        using var early = await CheckInWithoutContract(token, id);
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        Assert.Equal("CONTRACT_REQUIRED", await Code(early));
+        Assert.Equal("Vacant", await RoomStatus(room));
+    }
+
+    [Fact]
+    public async Task NobodyNewMovesIntoARoomUnderMaintenance()
+    {
+        var token = await Login();
+        var rooms = await Rooms(null, 2, 2);
+        var living = await NewOccupancy(token, rooms[0], await Resident(), checkIn: true);
+        var waiting = await NewOccupancy(token, rooms[1], await Resident());
+        await ContractFor(rooms[1], waiting);
+        await SetRoomStatus(rooms[1], SmartLiving.Domain.Entities.RoomStatus.Maintenance);
+
+        using var assign = await _client.Post("/api/v1/occupancies/assign", new { roomId = rooms[1], residentId = await Resident(), checkInDate = "2026-10-01", isRepresentative = false }, token);
+        Assert.Equal("ROOM_UNDER_MAINTENANCE", await Code(assign));
+        using var checkIn = await CheckInWithoutContract(token, waiting);
+        Assert.Equal("ROOM_UNDER_MAINTENANCE", await Code(checkIn));
+        using var transfer = await Transfer(token, living, rooms[1]);
+        Assert.Equal("ROOM_UNDER_MAINTENANCE", await Code(transfer));
     }
 
     [Fact]

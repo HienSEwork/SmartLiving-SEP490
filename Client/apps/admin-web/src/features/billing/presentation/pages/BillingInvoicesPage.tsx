@@ -63,7 +63,7 @@ export function BillingInvoicesPage() {
       )}
 
       <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Hóa đơn điện nước</h1>
+        <h1 className="page-title">Hóa đơn điện nước</h1>
         <p className="mt-1 text-sm text-slate-500">Tính tiền điện nước theo chỉ số đã chốt và đơn giá của nhà, tạo hóa đơn cho từng phòng và xem lại lịch sử hóa đơn.</p>
       </header>
 

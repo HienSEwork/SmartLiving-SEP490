@@ -223,10 +223,14 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         var token = await Login();
         var (accountId, accountEmail) = await NewUser(UserRoles.Resident);
 
-        using var linked = await Create(token, accountEmail: accountEmail.ToUpperInvariant());
+        var identity = NewIdentity();
+        using var linked = await Create(token, identity, accountEmail: accountEmail.ToUpperInvariant());
         Assert.Equal(HttpStatusCode.Created, linked.StatusCode);
         var data = await Data(linked);
-        Assert.Equal(accountId, data.GetProperty("userId").GetGuid());
+        var residentId = data.GetProperty("id").GetGuid();
+        // BR-05 / BR-09: naming the account only asks its holder; nothing is shared until they accept.
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("userId").ValueKind);
+        Assert.Equal("Pending", data.GetProperty("accountLinkStatus").GetString());
         Assert.Equal(accountEmail, data.GetProperty("accountEmail").GetString());
 
         using var again = await Create(token, accountEmail: accountEmail);
@@ -236,6 +240,79 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         using var notAResident = await Create(token, accountEmail: "demo@smartliving.local");
         Assert.Equal(HttpStatusCode.BadRequest, notAResident.StatusCode);
         Assert.Equal("accountEmail", await Field(notAResident));
+
+        var resident = await Login(accountEmail);
+        Assert.Null((await Data(await _client.Get("/api/v1/me/home", resident))).GetProperty("roomCode").GetString());
+        var request = Assert.Single((await Data(await _client.Get("/api/v1/me/account-links", resident))).EnumerateArray());
+        Assert.Equal(residentId, request.GetProperty("residentId").GetGuid());
+        Assert.Equal("Pending", request.GetProperty("status").GetString());
+        Assert.Equal("B201", request.GetProperty("roomCode").GetString());
+        Assert.EndsWith(identity[^4..], request.GetProperty("maskedIdentityNo").GetString());
+        Assert.DoesNotContain(identity[..8], request.GetProperty("maskedIdentityNo").GetString());
+
+        // The owner cannot answer for the account holder.
+        using var byOwner = await _client.Post($"/api/v1/me/account-links/{residentId}/accept", new { }, token);
+        Assert.Equal(HttpStatusCode.Forbidden, byOwner.StatusCode);
+
+        using var accepted = await _client.Post($"/api/v1/me/account-links/{residentId}/accept", new { }, resident);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal("Linked", (await Data(accepted)).GetProperty("status").GetString());
+        var detail = (await Detail(residentId, token)).GetProperty("resident");
+        Assert.Equal(accountId, detail.GetProperty("userId").GetGuid());
+        Assert.Equal("Linked", detail.GetProperty("accountLinkStatus").GetString());
+        Assert.Equal("B201", (await Data(await _client.Get("/api/v1/me/home", resident))).GetProperty("roomCode").GetString());
+
+        // Saving the resident again with the same account keeps the accepted link.
+        using var saved = await _client.Put($"/api/v1/residents/{residentId}", new { fullName = "Nguyễn Thị Hồng", identityNo = identity, accountEmail }, token);
+        Assert.Equal("Linked", (await Data(saved)).GetProperty("accountLinkStatus").GetString());
+
+        // The holder can remove the link later; the tenancy stays with the owner.
+        using var removed = await Delete($"/api/v1/me/account-links/{residentId}", resident);
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        var unlinked = (await Detail(residentId, token)).GetProperty("resident");
+        Assert.Equal(JsonValueKind.Null, unlinked.GetProperty("userId").ValueKind);
+        Assert.Equal("Active", unlinked.GetProperty("status").GetString());
+        Assert.Null((await Data(await _client.Get("/api/v1/me/home", resident))).GetProperty("roomCode").GetString());
+    }
+
+    [Theory]
+    [InlineData("c1234567", HttpStatusCode.Created)]       // foreign tenant's passport, stored upper-case
+    [InlineData("B12345678", HttpStatusCode.Created)]
+    [InlineData("12345678", HttpStatusCode.BadRequest)]    // 8 digits: neither CCCD/CMND nor a passport
+    [InlineData("ABC", HttpStatusCode.BadRequest)]
+    public async Task APassportNumberIsAcceptedForAForeignTenant(string number, HttpStatusCode expected)
+    {
+        var token = await Login();
+        var identity = number.Length > 3 && char.IsLetter(number[0]) ? number[..1] + Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture) : number;
+        using var created = await Create(token, identity);
+        Assert.Equal(expected, created.StatusCode);
+        if (expected == HttpStatusCode.Created)
+        {
+            Assert.Equal(identity.ToUpperInvariant(), (await Data(created)).GetProperty("identityNo").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task AnAccountHolderCanRefuseALinkFromAnOwnerTheyDoNotKnow()
+    {
+        var token = await Login();
+        var (_, accountEmail) = await NewUser(UserRoles.Resident);
+        var residentId = (await Data(await Create(token, accountEmail: accountEmail))).GetProperty("id").GetGuid();
+        var resident = await Login(accountEmail);
+
+        var notices = await Data(await _client.Get("/api/v1/notifications", resident));
+        Assert.Contains(notices.EnumerateArray(), n => n.GetProperty("title").GetString() == "Yêu cầu liên kết tài khoản cư dân");
+
+        using var declined = await _client.Post($"/api/v1/me/account-links/{residentId}/decline", new { }, resident);
+        Assert.Equal(HttpStatusCode.OK, declined.StatusCode);
+        Assert.Empty((await Data(await _client.Get("/api/v1/me/account-links", resident))).EnumerateArray());
+        var record = (await Detail(residentId, token)).GetProperty("resident");
+        Assert.Equal(JsonValueKind.Null, record.GetProperty("accountLinkStatus").ValueKind);
+        Assert.Equal(JsonValueKind.Null, record.GetProperty("accountEmail").ValueKind);
+
+        // Nothing is left to accept.
+        using var late = await _client.Post($"/api/v1/me/account-links/{residentId}/accept", new { }, resident);
+        Assert.Equal(HttpStatusCode.NotFound, late.StatusCode);
     }
 
     [Fact]

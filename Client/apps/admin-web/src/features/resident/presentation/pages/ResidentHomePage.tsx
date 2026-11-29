@@ -19,6 +19,7 @@ import {
   type MyHome,
   type MyUtilities,
 } from "../../domain/entities/myHome";
+import { formatDate, formatDateTime } from "../../../../shared/lib/format";
 
 export type ResidentHomeTab = "overview" | "bills" | "payments" | "utilities";
 
@@ -29,8 +30,8 @@ const TABS: { id: ResidentHomeTab; label: string; icon: typeof Home }[] = [
   { id: "utilities", label: "Điện nước", icon: Zap },
 ];
 
-const date = (value: string | null) => (value ? new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString("vi-VN") : "—");
-const dateTime = (value: string) => new Date(value.endsWith("Z") ? value : `${value}Z`).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const date = (value: string | null) => formatDate(value?.slice(0, 10));
+const dateTime = (value: string) => formatDateTime(value);
 const OWING = ["Unpaid", "PartiallyPaid", "Overdue"];
 
 /** Resident home: my room, the bills still to pay, my payment history and the electricity and water of my room. */
@@ -73,7 +74,7 @@ export function ResidentHomePage({ initialTab = "overview" }: { initialTab?: Res
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{home?.fullName ? `Xin chào, ${home.fullName}` : "Phòng của tôi"}</h1>
+        <h1 className="page-title">{home?.fullName ? `Xin chào, ${home.fullName}` : "Phòng của tôi"}</h1>
         <p className="mt-1 text-sm text-slate-500">
           {home?.roomCode ? `Phòng ${home.roomCode} · ${home.miniHouseName}` : "Phòng ở, hoá đơn, thanh toán và điện nước của bạn."}
         </p>
@@ -117,7 +118,7 @@ const card = "rounded-2xl border border-slate-200 bg-white p-5";
 function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "danger" }) {
   return (
     <div className={card}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className={`mt-2 text-2xl font-extrabold tabular-nums [overflow-wrap:anywhere] ${tone === "danger" ? "text-rose-700" : "text-slate-900"}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>

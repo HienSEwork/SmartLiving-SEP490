@@ -430,6 +430,26 @@ public sealed class NotificationApiTests : IClassFixture<AuthApiFactory>, IDispo
         Assert.Equal(HttpStatusCode.OK, pushOnlyOff.StatusCode);
     }
 
+    [Fact]
+    public async Task PaymentNotificationsCannotBeHiddenFromTheApp()
+    {
+        var (_, token) = await NewUser(UserRoles.Resident);
+
+        var response = await _client.Put("/api/v1/notifications/preferences", new
+        {
+            preferences = new[] { new { type = "Payment", inApp = false, push = false, email = false } },
+        }, token);
+        var emailOn = await _client.Put("/api/v1/notifications/preferences", new
+        {
+            preferences = new[] { new { type = "Payment", inApp = true, push = false, email = true } },
+        }, token);
+
+        // BR-43: payment confirmations always reach the resident in the application.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("inApp", (await Body(response)).GetProperty("field").GetString());
+        Assert.Equal(HttpStatusCode.OK, emailOn.StatusCode);
+    }
+
     [Theory]
     [InlineData("ab", "Nội dung thông báo kiểm thử.", "title")]                   // title too short
     [InlineData("Dòng 1\nDòng 2", "Nội dung thông báo kiểm thử.", "title")]      // title must be one line

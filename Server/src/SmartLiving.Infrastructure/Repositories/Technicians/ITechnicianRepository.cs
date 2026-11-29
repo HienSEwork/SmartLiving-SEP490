@@ -12,6 +12,9 @@ public interface ITechnicianRepository : IGenericRepository<Technician>
     /// <summary>Technicians matching every non-null filter, ordered by name (not tracked).</summary>
     Task<IReadOnlyList<Technician>> SearchAsync(TechnicianFilter filter, CancellationToken cancellationToken);
 
+    /// <summary>True when the login exists and is Active (not locked, disabled or unverified), BR-33.</summary>
+    Task<bool> IsAccountActiveAsync(Guid userId, CancellationToken cancellationToken);
+
     /// <summary>True when another technician of the owner already uses <paramref name="phone"/>.</summary>
     Task<bool> PhoneExistsAsync(Guid ownerId, string phone, Guid? exceptTechnicianId, CancellationToken cancellationToken);
 }
@@ -27,4 +30,7 @@ public sealed record TechnicianFilter
     public string? Specialty { get; init; }
     public string? Status { get; init; }
     public string? Availability { get; init; }
+
+    /// <summary>When true, only technicians whose login is Active (an administrator-locked account is left out).</summary>
+    public bool? AccountActive { get; init; }
 }

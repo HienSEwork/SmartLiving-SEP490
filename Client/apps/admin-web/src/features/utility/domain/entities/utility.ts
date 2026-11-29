@@ -1,8 +1,10 @@
+import { t } from "../../../../shared/i18n/language";
+
 export type ReadingKind = "Periodic" | "Starting" | "Closing";
 export type UtilityKind = "Electricity" | "Water";
 export const UTILITY_TEXT: Record<UtilityKind, { name: string; unit: string; meter: string }> = {
-  Electricity: { name: "điện", unit: "kWh", meter: "công tơ điện" },
-  Water: { name: "nước", unit: "m³", meter: "đồng hồ nước" },
+  Electricity: { name: t("điện"), unit: "kWh", meter: t("công tơ điện") },
+  Water: { name: t("nước"), unit: "m³", meter: t("đồng hồ nước") },
 };
 export interface MeterReadingItem {
   id: string; roomId: string; utilityType: UtilityKind; periodMonth: string;
@@ -24,8 +26,8 @@ export interface TransferStay {
   transferredFromId: string | null; checkInDate: string; status: string;
 }
 export function validateElectricity(input: ElectricityInput): string | null {
-  if (!input.roomId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.periodMonth)) return "Chọn phòng và kỳ hợp lệ.";
+  if (!input.roomId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.periodMonth)) return t("Chọn phòng và kỳ hợp lệ.");
   if (![input.previousIndex, input.currentIndex].every(v => Number.isFinite(v) && v >= 0 && v <= 9999999999.99 && Math.abs(v * 100 - Math.round(v * 100)) < 0.001)
-    || input.currentIndex < input.previousIndex) return "Chỉ số không âm, tối đa 2 chữ số thập phân; số mới không nhỏ hơn số cũ.";
+    || input.currentIndex < input.previousIndex) return t("Chỉ số không âm, tối đa 2 chữ số thập phân; số mới không nhỏ hơn số cũ.");
   return null;
 }

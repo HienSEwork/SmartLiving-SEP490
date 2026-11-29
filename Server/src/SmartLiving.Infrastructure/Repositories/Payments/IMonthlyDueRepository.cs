@@ -31,7 +31,7 @@ public interface IMonthlyDueRepository : IGenericRepository<MonthlyDue>
     /// <summary>The bill of a due (tracked), to mark it paid with the due.</summary>
     Task<Invoice?> FindInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken);
 
-    /// <summary>True when <paramref name="miniHouseId"/> is an active Mini-House of <paramref name="ownerId"/> (BR-10).</summary>
+    /// <summary>True when <paramref name="miniHouseId"/> is an active Mini-House of <paramref name="ownerId"/> (BR-05).</summary>
     Task<bool> IsActiveMiniHouseOfOwnerAsync(Guid ownerId, Guid miniHouseId, CancellationToken cancellationToken);
 
     /// <summary>Owners with at least one unpaid, partly paid or overdue due, for the daily due monitor (UC-109).</summary>

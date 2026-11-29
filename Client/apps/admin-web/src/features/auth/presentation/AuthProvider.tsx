@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { authApi } from "../data/authApi";
 import { clearSession, hasStoredSession, loadSession, onSessionChangedElsewhere, refreshSession, saveSession } from "../data/sessionStore";
 import { AuthError, isAccessTokenFresh, type AuthUser, type Session } from "../domain/auth";
+import { t } from "../../../shared/i18n/language";
 
 type Status = "loading" | "authenticated" | "anonymous";
 
@@ -154,5 +155,5 @@ export function useAuth(): AuthContextValue {
 }
 
 export function errorMessage(error: unknown): string {
-  return error instanceof AuthError ? error.message : "Đã có lỗi xảy ra. Vui lòng thử lại sau.";
+  return error instanceof AuthError ? error.message : t("Đã có lỗi xảy ra. Vui lòng thử lại sau.");
 }

@@ -1,17 +1,19 @@
 // FE-19 Notification Management — domain types and client-side validation (the Core API re-checks everything).
 
 /** Same values as the Core API (Notifications.Type CHECK constraint). */
+import { t } from "../../../../shared/i18n/language";
+
 export type NotificationType = "Maintenance" | "Bill" | "Payment" | "Contract" | "Announcement" | "System";
 
 export const NOTIFICATION_TYPES: readonly NotificationType[] = ["Maintenance", "Bill", "Payment", "Contract", "Announcement", "System"];
 
 export const TYPE_LABELS: Record<NotificationType, string> = {
-  Maintenance: "Bảo trì & Kỹ thuật",
-  Bill: "Hóa đơn",
-  Payment: "Thanh toán",
-  Contract: "Hợp đồng",
-  Announcement: "Thông báo tòa nhà",
-  System: "Hệ thống",
+  Maintenance: t("Bảo trì & Kỹ thuật"),
+  Bill: t("Hóa đơn"),
+  Payment: t("Thanh toán"),
+  Contract: t("Hợp đồng"),
+  Announcement: t("Thông báo tòa nhà"),
+  System: t("Hệ thống"),
 };
 
 export interface NotificationItem {
@@ -98,11 +100,11 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
 
 /** "Dọn thông báo cũ": read notifications older than these ages can be removed at once (0 = every read one). */
 export const CLEAN_UP_OPTIONS: readonly { days: number; label: string }[] = [
-  { days: 30, label: "Đã đọc, cũ hơn 30 ngày" },
-  { days: 90, label: "Đã đọc, cũ hơn 3 tháng" },
-  { days: 180, label: "Đã đọc, cũ hơn 6 tháng" },
-  { days: 365, label: "Đã đọc, cũ hơn 1 năm" },
-  { days: 0, label: "Tất cả thông báo đã đọc" },
+  { days: 30, label: t("Đã đọc, cũ hơn 30 ngày") },
+  { days: 90, label: t("Đã đọc, cũ hơn 3 tháng") },
+  { days: 180, label: t("Đã đọc, cũ hơn 6 tháng") },
+  { days: 365, label: t("Đã đọc, cũ hơn 1 năm") },
+  { days: 0, label: t("Tất cả thông báo đã đọc") },
 ];
 
 /** Read notifications a clean-up of `days` would remove (same rule as the server). */
@@ -129,17 +131,17 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 /** UC-91: same rules as NotificationService.PublishAnnouncementAsync. */
 export function validateAnnouncement(input: AnnouncementInput): AnnouncementErrors {
   const errors: AnnouncementErrors = {};
-  const { title: t, content: c } = ANNOUNCEMENT_RULES;
-  if (!input.miniHouseId) errors.miniHouseId = "Vui lòng chọn Mini-House.";
+  const { title: titleRule, content: c } = ANNOUNCEMENT_RULES;
+  if (!input.miniHouseId) errors.miniHouseId = t("Vui lòng chọn nhà trọ.");
 
   const title = input.title.trim();
-  if (!title) errors.title = "Vui lòng nhập tiêu đề.";
-  else if (title.length < t.min || title.length > t.max) errors.title = `Tiêu đề phải từ ${t.min} đến ${t.max} ký tự.`;
-  else if (/[\r\n\t]/.test(title) || CONTROL_CHARS.test(title)) errors.title = "Tiêu đề chỉ được viết trên một dòng.";
+  if (!title) errors.title = t("Vui lòng nhập tiêu đề.");
+  else if (title.length < titleRule.min || title.length > titleRule.max) errors.title = t("Tiêu đề phải từ {0} đến {1} ký tự.", titleRule.min, titleRule.max);
+  else if (/[\r\n\t]/.test(title) || CONTROL_CHARS.test(title)) errors.title = t("Tiêu đề chỉ được viết trên một dòng.");
 
   const content = input.content.trim();
-  if (!content) errors.content = "Vui lòng nhập nội dung.";
-  else if (content.length < c.min || content.length > c.max) errors.content = `Nội dung phải từ ${c.min} đến ${c.max} ký tự.`;
-  else if (CONTROL_CHARS.test(content)) errors.content = "Nội dung chứa ký tự không hợp lệ.";
+  if (!content) errors.content = t("Vui lòng nhập nội dung.");
+  else if (content.length < c.min || content.length > c.max) errors.content = t("Nội dung phải từ {0} đến {1} ký tự.", c.min, c.max);
+  else if (CONTROL_CHARS.test(content)) errors.content = t("Nội dung chứa ký tự không hợp lệ.");
   return errors;
 }

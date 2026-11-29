@@ -36,12 +36,40 @@ public static class DatabaseInitializer
             }
             var logger = provider.GetRequiredService<ILogger<SqlMigrationRunner>>();
             var runner = new SqlMigrationRunner(db.Database.GetConnectionString()!, logger);
-            await runner.RunAsync(configuration.GetValue("Database:SeedDemoData", false), cancellationToken);
+            var seed = configuration.GetValue("Database:SeedDemoData", false);
+            await runner.RunAsync(seed, cancellationToken);
+            if (seed)
+            {
+                await SeedDemoFilesAsync(configuration["Storage:RootPath"] ?? "storage", cancellationToken);
+            }
             return;
         }
 
         await db.Database.EnsureCreatedAsync(cancellationToken);
         await SeedDemoUsersAsync(db, cancellationToken);
+    }
+
+    private const string SeedFilePrefix = "SmartLiving.Db.seedfiles/";
+
+    /// <summary>
+    /// Copies the files that the demo seed rows point to (DB/seeds/files, each marked "DỮ LIỆU DEMO") into the file
+    /// storage, so receipts, photos and documents of a fresh demo database can be opened. Existing files are kept.
+    /// </summary>
+    internal static async Task SeedDemoFilesAsync(string rootPath, CancellationToken cancellationToken)
+    {
+        var assembly = typeof(DatabaseInitializer).Assembly;
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith(SeedFilePrefix, StringComparison.Ordinal)))
+        {
+            var path = Path.Combine(rootPath, name[SeedFilePrefix.Length..].Replace('\\', '/'));
+            if (File.Exists(path))
+            {
+                continue;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await using var source = assembly.GetManifestResourceStream(name)!;
+            await using var target = File.Create(path);
+            await source.CopyToAsync(target, cancellationToken);
+        }
     }
 
     private static async Task SeedDemoUsersAsync(SmartLivingDbContext db, CancellationToken cancellationToken)

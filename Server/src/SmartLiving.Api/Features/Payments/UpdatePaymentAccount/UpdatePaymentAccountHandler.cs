@@ -21,7 +21,7 @@ public sealed class UpdatePaymentAccountHandler(
         var note = PaymentRules.AccountNote(request.Note);
         if (!await dueRepository.IsActiveMiniHouseOfOwnerAsync(actor.UserId, miniHouseId, cancellationToken))
         {
-            throw BusinessException.NotFound("mini-house");     // BR-10: never reveal another owner's house
+            throw BusinessException.NotFound("mini-house");     // BR-05: never reveal another owner's house
         }
 
         var account = await accountRepository.GetByIdAsync(miniHouseId, cancellationToken);

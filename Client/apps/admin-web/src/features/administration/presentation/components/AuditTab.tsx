@@ -5,6 +5,7 @@ import { useAuth } from "../../../auth";
 import { userAdminApi } from "../../data/userAdminApi";
 import { AUDIT_ACTION_LABEL, ENTITY_LABEL, ROLE_LABEL, type AuditActionOption, type AuditLogDetail, type AuditLogPage } from "../../domain/user-admin";
 import { EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
+import { t } from "../../../../shared/i18n/language";
 
 const PAGE_SIZE = 20;
 const actionLabel = (code: string) => AUDIT_ACTION_LABEL[code] ?? code;
@@ -92,16 +93,16 @@ export function AuditTab() {
     <div className="space-y-4">
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
         <label className="relative">
-          <span className="sr-only">Tìm theo mã đối tượng hoặc chi tiết</span>
+          <span className="sr-only">{t("Tìm theo mã đối tượng hoặc chi tiết")}</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Mã đối tượng hoặc nội dung chi tiết" className={`${fieldClass} pl-9`} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Mã đối tượng hoặc nội dung chi tiết")} className={`${fieldClass} pl-9`} />
         </label>
-        <select value={entityName} onChange={(e) => { setEntityName(e.target.value); setAction(""); }} aria-label="Lọc theo loại đối tượng" className={fieldClass}>
-          <option value="">Mọi loại đối tượng</option>
+        <select value={entityName} onChange={(e) => { setEntityName(e.target.value); setAction(""); }} aria-label={t("Lọc theo loại đối tượng")} className={fieldClass}>
+          <option value="">{t("Mọi loại đối tượng")}</option>
           {entities.map((name) => <option key={name} value={name}>{entityLabel(name)}</option>)}
         </select>
-        <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Lọc theo hành động" className={fieldClass}>
-          <option value="">Mọi hành động</option>
+        <select value={action} onChange={(e) => setAction(e.target.value)} aria-label={t("Lọc theo hành động")} className={fieldClass}>
+          <option value="">{t("Mọi hành động")}</option>
           {actionGroups.map(([group, options]) => (
             <optgroup key={group} label={entityLabel(group)}>
               {options.map((o) => <option key={o.action} value={o.action}>{actionLabel(o.action)} ({o.count})</option>)}
@@ -109,11 +110,11 @@ export function AuditTab() {
           ))}
         </select>
         <label className="flex items-center gap-2 text-sm text-slate-500">
-          Từ
+          {t("Từ")}
           <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={fieldClass} />
         </label>
         <label className="flex items-center gap-2 text-sm text-slate-500">
-          đến
+          {t("đến")}
           <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={fieldClass} />
         </label>
       </div>
@@ -130,17 +131,17 @@ export function AuditTab() {
             <table className="w-full min-w-[820px] text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Thời gian</th>
-                  <th className="px-4 py-3">Người thực hiện</th>
-                  <th className="px-4 py-3">Hành động</th>
-                  <th className="px-4 py-3">Đối tượng</th>
-                  <th className="px-4 py-3">Chi tiết</th>
+                  <th className="px-4 py-3">{t("Thời gian")}</th>
+                  <th className="px-4 py-3">{t("Người thực hiện")}</th>
+                  <th className="px-4 py-3">{t("Hành động")}</th>
+                  <th className="px-4 py-3">{t("Đối tượng")}</th>
+                  <th className="px-4 py-3">{t("Chi tiết")}</th>
                   <th className="px-4 py-3">IP</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((log) => (
-                  <tr key={log.id} onClick={() => openDetail(log.id)} className="cursor-pointer align-top hover:bg-blue-50/40" title="Xem chi tiết">
+                  <tr key={log.id} onClick={() => openDetail(log.id)} className="cursor-pointer align-top hover:bg-blue-50/40" title={t("Xem chi tiết")}>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDateTime(log.createdAt)}</td>
                     <td className="px-4 py-3">
                       {log.actorEmail ? (
@@ -149,7 +150,7 @@ export function AuditTab() {
                           <p className="text-xs text-slate-500">{log.actorEmail}</p>
                         </>
                       ) : (
-                        <span className="text-slate-400">Hệ thống / khách</span>
+                        <span className="text-slate-400">{t("Hệ thống / khách")}</span>
                       )}
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-800">{actionLabel(log.action)}</td>
@@ -166,7 +167,7 @@ export function AuditTab() {
           </div>
         )}
       </div>
-      <Pagination state={pageState} unit="bản ghi" />
+      <Pagination state={pageState} unit={t("bản ghi")} />
 
       {detail && <AuditDetailDialog detail={detail} onClose={() => setDetail(null)} onShowHistory={(name, id) => { setDetail(null); setAction(""); setEntityName(name); setSearch(id); }} />}
     </div>
@@ -191,24 +192,24 @@ function AuditDetailDialog({
   const rows: [string, string][] =
     detail !== "loading" && !("error" in detail)
       ? [
-          ["Thời gian", formatDateTime(detail.createdAt)],
-          ["Người thực hiện", detail.actorEmail ? `${detail.actorName} (${detail.actorEmail})` : "Hệ thống / khách"],
-          ["Vai trò", detail.actorRole ? ROLE_LABEL[detail.actorRole] ?? detail.actorRole : "—"],
-          ["Hành động", `${actionLabel(detail.action)} — ${detail.action}`],
-          ["Loại đối tượng", entityLabel(detail.entityName)],
-          ["Mã đối tượng", detail.entityId || "—"],
-          ["Chi tiết", detail.detail ?? "—"],
-          ["Địa chỉ IP", detail.ipAddress ?? "—"],
-          ["Mã yêu cầu", detail.correlationId ?? "—"],
+          [t("Thời gian"), formatDateTime(detail.createdAt)],
+          [t("Người thực hiện"), detail.actorEmail ? `${detail.actorName} (${detail.actorEmail})` : t("Hệ thống / khách")],
+          [t("Vai trò"), detail.actorRole ? ROLE_LABEL[detail.actorRole] ?? detail.actorRole : "—"],
+          [t("Hành động"), `${actionLabel(detail.action)} — ${detail.action}`],
+          [t("Loại đối tượng"), entityLabel(detail.entityName)],
+          [t("Mã đối tượng"), detail.entityId || "—"],
+          [t("Chi tiết"), detail.detail ?? "—"],
+          [t("Địa chỉ IP"), detail.ipAddress ?? "—"],
+          [t("Mã yêu cầu"), detail.correlationId ?? "—"],
         ]
       : [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Chi tiết nhật ký" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={t("Chi tiết nhật ký")} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
-          <h2 className="text-lg font-bold text-slate-900">Chi tiết nhật ký</h2>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+          <h2 className="text-lg font-bold text-slate-900">{t("Chi tiết nhật ký")}</h2>
+          <button type="button" onClick={onClose} aria-label={t("Đóng")} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -224,15 +225,15 @@ function AuditDetailDialog({
             ))}
           </dl>
         )}
-        <p className="mt-3 text-xs text-slate-400">Nhật ký chỉ được xem, không thể sửa hoặc xoá (BR-44).</p>
+        <p className="mt-3 text-xs text-slate-400">{t("Nhật ký chỉ được xem, không thể sửa hoặc xoá (BR-44).")}</p>
         <div className="mt-5 flex justify-end gap-2">
           {detail !== "loading" && !("error" in detail) && detail.entityId && (
             <button type="button" onClick={() => onShowHistory(detail.entityName, detail.entityId)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-              Xem mọi thao tác trên đối tượng này
+              {t("Xem mọi thao tác trên đối tượng này")}
             </button>
           )}
           <button type="button" onClick={onClose} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-            Đóng
+            {t("Đóng")}
           </button>
         </div>
       </div>

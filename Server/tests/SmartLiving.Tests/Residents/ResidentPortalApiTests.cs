@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
@@ -80,6 +81,27 @@ public sealed class ResidentPortalApiTests(OccupancyApiFactory factory) : IClass
         var utilities = await Data(await _client.Get("/api/v1/me/utilities", token));
         var reading = Assert.Single(utilities.GetProperty("readings").EnumerateArray());
         Assert.Equal(60m, reading.GetProperty("consumption").GetDecimal());
+    }
+
+    [Fact]
+    public async Task AFormerTenantDoesNotSeeTheRoomsLaterReadings()
+    {
+        var (email, _, _) = await Tenant();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var userId = (await db.Users.SingleAsync(u => u.Email == email)).Id;
+            var residentId = (await db.Residents.SingleAsync(r => r.UserId == userId)).Id;
+            var stay = await db.Occupancies.SingleAsync(o => o.ResidentId == residentId);
+            stay.CheckOut(new DateOnly(2026, 10, 25), DateTime.UtcNow);
+            db.Add(new MeterReading(Guid.NewGuid(), stay.RoomId, UtilityType.Electricity, "2026-11", ReadingKind.Periodic, 160m, 230m,
+                DatabaseInitializer.DemoIds.Owner, DateTime.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        // BR-05: October (lived there until the 25th) stays visible; November belongs to whoever lives there next.
+        var readings = (await Data(await _client.Get("/api/v1/me/utilities", await Login(email)))).GetProperty("readings").EnumerateArray();
+        Assert.Equal("2026-10", Assert.Single(readings).GetProperty("periodMonth").GetString());
     }
 
     [Fact]

@@ -1,13 +1,15 @@
 // FE-22 Rental Contract Management: types of /api/v1/contracts (UC-102 … UC-106).
 
+import { t } from "../../../../shared/i18n/language";
+
 export type ContractStatus = "DRAFT" | "ACTIVE" | "RENEWED" | "TERMINATED" | "EXPIRED";
 
 export const CONTRACT_STATUS_LABEL: Record<ContractStatus, string> = {
-  DRAFT: "Nháp",
-  ACTIVE: "Đang hiệu lực",
-  RENEWED: "Đã gia hạn",
-  TERMINATED: "Đã chấm dứt",
-  EXPIRED: "Hết hạn",
+  DRAFT: t("Nháp"),
+  ACTIVE: t("Đang hiệu lực"),
+  RENEWED: t("Đã gia hạn"),
+  TERMINATED: t("Đã chấm dứt"),
+  EXPIRED: t("Hết hạn"),
 };
 
 /** Contracts that end within this many days are flagged as expiring. */
@@ -47,10 +49,10 @@ export interface ContractHistoryItem {
 }
 
 export const HISTORY_ACTION_LABEL: Record<string, string> = {
-  CONTRACT_CREATED: "Lập hợp đồng",
-  CONTRACT_ACTIVATED: "Nhận cọc và kích hoạt",
-  CONTRACT_RENEWED: "Gia hạn",
-  CONTRACT_TERMINATED: "Chấm dứt",
+  CONTRACT_CREATED: t("Lập hợp đồng"),
+  CONTRACT_ACTIVATED: t("Nhận cọc và kích hoạt"),
+  CONTRACT_RENEWED: t("Gia hạn"),
+  CONTRACT_TERMINATED: t("Chấm dứt"),
 };
 
 export interface CreateContractPayload {

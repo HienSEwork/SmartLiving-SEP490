@@ -14,11 +14,13 @@ import {
   type DepositMethod,
   type RentalContractItem,
 } from "../../domain/entities/contract";
+import { formatDate, formatDateTime } from "../../../../shared/lib/format";
+import { t } from "../../../../shared/i18n/language";
 
 export const field =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
 
-export const formatDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString("vi-VN");
+export { formatDate };
 const todayIso = () => new Date().toLocaleDateString("sv-SE"); // yyyy-mm-dd in local time
 const addYear = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -44,7 +46,7 @@ export function ContractStatusBadge({ contract }: { contract: RentalContractItem
         {CONTRACT_STATUS_LABEL[status]}
       </span>
       {contract.status === "ACTIVE" && left >= 0 && left <= 30 && (
-        <span className="text-xs font-medium text-amber-700">Còn {left} ngày</span>
+        <span className="text-xs font-medium text-amber-700">{t("Còn")} {left} {t("ngày")}</span>
       )}
     </span>
   );
@@ -74,7 +76,7 @@ export function Dialog({ title, icon, children, onClose, wide = false }: {
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">{icon}{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+          <button type="button" onClick={onClose} aria-label={t("Đóng")} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -88,14 +90,14 @@ function FormActions({ busy, label, tone = "primary", onCancel }: { busy: boolea
   return (
     <div className="mt-6 flex justify-end gap-2">
       <button type="button" onClick={onCancel} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-        Huỷ
+        {t("Huỷ")}
       </button>
       <button
         type="submit"
         disabled={busy}
         className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${tone === "danger" ? "bg-rose-600 hover:bg-rose-700" : "bg-blue-600 hover:bg-blue-700"}`}
       >
-        {busy ? "Đang lưu…" : label}
+        {busy ? t("Đang lưu…") : label}
       </button>
     </div>
   );
@@ -175,52 +177,52 @@ export function CreateContractDialog({ onClose, onCreated }: { onClose: () => vo
   }
 
   return (
-    <Dialog title="Lập hợp đồng thuê" icon={<FileSignature className="h-5 w-5 text-blue-600" />} onClose={onClose} wide>
+    <Dialog title={t("Lập hợp đồng thuê")} icon={<FileSignature className="h-5 w-5 text-blue-600" />} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4 text-sm">
         {loadError && <ErrorText message={loadError} />}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block font-medium text-slate-700">
-            Phòng
+            {t("Phòng")}
             <select required value={roomId} onChange={(e) => pickRoom(e.target.value)} className={field}>
-              <option value="">Chọn phòng</option>
+              <option value="">{t("Chọn phòng")}</option>
               {rooms.map((r) => <option key={r.id} value={r.id}>{r.miniHouseName} · {r.roomCode}</option>)}
             </select>
           </label>
           <label className="block font-medium text-slate-700">
-            Người đứng tên hợp đồng
+            {t("Người đứng tên hợp đồng")}
             <select required value={residentId} onChange={(e) => setResidentId(e.target.value)} className={field}>
-              <option value="">Chọn cư dân</option>
+              <option value="">{t("Chọn cư dân")}</option>
               {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}{r.phone ? ` · ${r.phone}` : ""}</option>)}
             </select>
           </label>
           <label className="block font-medium text-slate-700">
-            Ngày bắt đầu
+            {t("Ngày bắt đầu")}
             <input required type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
-            Ngày kết thúc
+            {t("Ngày kết thúc")}
             <input required type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
-            Tiền thuê mỗi tháng (đ)
+            {t("Tiền thuê mỗi tháng (đ)")}
             <input required type="number" min={1} step={50_000} value={monthlyRent || ""} onChange={(e) => setMonthlyRent(Number(e.target.value))} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
-            Tiền cọc (đ)
+            {t("Tiền cọc (đ)")}
             <input required type="number" min={0} step={50_000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
-            Ngày đóng tiền hằng tháng
+            {t("Ngày đóng tiền hằng tháng")}
             <input required type="number" min={1} max={28} value={paymentDueDay} onChange={(e) => setPaymentDueDay(Number(e.target.value))} className={field} />
           </label>
         </div>
         <label className="block font-medium text-slate-700">
-          Điều khoản thêm
-          <textarea rows={3} value={terms} maxLength={4000} onChange={(e) => setTerms(e.target.value)} placeholder="Ví dụ: không nuôi thú cưng, giờ đóng cổng 23h" className={field} />
+          {t("Điều khoản thêm")}
+          <textarea rows={3} value={terms} maxLength={4000} onChange={(e) => setTerms(e.target.value)} placeholder={t("Ví dụ: không nuôi thú cưng, giờ đóng cổng 23h")} className={field} />
         </label>
-        <p className="text-xs text-slate-500">Hợp đồng được lưu ở trạng thái nháp. Kích hoạt sau khi nhận tiền cọc.</p>
+        <p className="text-xs text-slate-500">{t("Hợp đồng được lưu ở trạng thái nháp. Kích hoạt sau khi nhận tiền cọc.")}</p>
         <ErrorText message={error} />
-        <FormActions busy={busy} label="Lưu hợp đồng nháp" onCancel={onClose} />
+        <FormActions busy={busy} label={t("Lưu hợp đồng nháp")} onCancel={onClose} />
       </form>
     </Dialog>
   );
@@ -242,32 +244,32 @@ export function ActivateDialog({ contract, onClose, onDone }: { contract: Rental
   }
 
   return (
-    <Dialog title={`Nhận cọc và kích hoạt ${contract.contractNo}`} icon={<CircleCheck className="h-5 w-5 text-emerald-600" />} onClose={onClose}>
+    <Dialog title={t("Nhận cọc và kích hoạt {0}", contract.contractNo)} icon={<CircleCheck className="h-5 w-5 text-emerald-600" />} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4 text-sm">
         <label className="block font-medium text-slate-700">
-          Số tiền cọc đã nhận (đ)
+          {t("Số tiền cọc đã nhận (đ)")}
           <input required type="number" min={0} step={50_000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block font-medium text-slate-700">
-            Ngày nhận cọc
+            {t("Ngày nhận cọc")}
             <input required type="date" value={depositReceivedOn} max={todayIso()} onChange={(e) => setReceivedOn(e.target.value)} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
-            Hình thức
+            {t("Hình thức")}
             <select value={paymentMethod} onChange={(e) => setMethod(e.target.value as DepositMethod)} className={field}>
-              <option value="BankTransfer">Chuyển khoản</option>
-              <option value="Cash">Tiền mặt</option>
+              <option value="BankTransfer">{t("Chuyển khoản")}</option>
+              <option value="Cash">{t("Tiền mặt")}</option>
             </select>
           </label>
         </div>
         <label className="block font-medium text-slate-700">
-          Ghi chú
+          {t("Ghi chú")}
           <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} className={field} />
         </label>
-        <p className="text-xs text-slate-500">Sau khi kích hoạt, cư dân có thể làm thủ tục nhận phòng.</p>
+        <p className="text-xs text-slate-500">{t("Sau khi kích hoạt, cư dân có thể làm thủ tục nhận phòng.")}</p>
         <ErrorText message={error} />
-        <FormActions busy={busy} label="Kích hoạt hợp đồng" onCancel={onClose} />
+        <FormActions busy={busy} label={t("Kích hoạt hợp đồng")} onCancel={onClose} />
       </form>
     </Dialog>
   );
@@ -287,29 +289,29 @@ export function RenewDialog({ contract, onClose, onDone }: { contract: RentalCon
   }
 
   return (
-    <Dialog title={`Gia hạn ${contract.contractNo}`} icon={<RefreshCw className="h-5 w-5 text-blue-600" />} onClose={onClose}>
+    <Dialog title={t("Gia hạn {0}", contract.contractNo)} icon={<RefreshCw className="h-5 w-5 text-blue-600" />} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4 text-sm">
-        <p className="text-slate-600">Hợp đồng mới bắt đầu ngay sau ngày {formatDate(contract.endDate)}, giữ nguyên điều khoản hiện tại.</p>
+        <p className="text-slate-600">{t("Hợp đồng mới bắt đầu ngay sau ngày")} {formatDate(contract.endDate)}{t(", giữ nguyên điều khoản hiện tại.")}</p>
         <label className="block font-medium text-slate-700">
-          Ngày kết thúc mới
+          {t("Ngày kết thúc mới")}
           <input required type="date" value={newEndDate} min={contract.endDate} onChange={(e) => setNewEndDate(e.target.value)} className={field} />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block font-medium text-slate-700">
-            Tiền thuê mỗi tháng (đ)
+            {t("Tiền thuê mỗi tháng (đ)")}
             <input required type="number" min={1} step={50_000} value={monthlyRent} onChange={(e) => setMonthlyRent(Number(e.target.value))} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
-            Tiền cọc (đ)
+            {t("Tiền cọc (đ)")}
             <input required type="number" min={0} step={50_000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
           </label>
         </div>
         <label className="block font-medium text-slate-700">
-          Ngày đóng tiền hằng tháng
+          {t("Ngày đóng tiền hằng tháng")}
           <input required type="number" min={1} max={28} value={paymentDueDay} onChange={(e) => setDueDay(Number(e.target.value))} className={field} />
         </label>
         <ErrorText message={error} />
-        <FormActions busy={busy} label="Gia hạn hợp đồng" onCancel={onClose} />
+        <FormActions busy={busy} label={t("Gia hạn hợp đồng")} onCancel={onClose} />
       </form>
     </Dialog>
   );
@@ -326,17 +328,17 @@ export function TerminateDialog({ contract, onClose, onDone }: { contract: Renta
   }
 
   return (
-    <Dialog title={`Chấm dứt ${contract.contractNo}?`} icon={<XCircle className="h-5 w-5 text-rose-600" />} onClose={onClose}>
+    <Dialog title={t("Chấm dứt {0}?", contract.contractNo)} icon={<XCircle className="h-5 w-5 text-rose-600" />} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4 text-sm">
         <p className="text-slate-600">
-          Hợp đồng sẽ không còn hiệu lực và không phát sinh hoá đơn mới. Nếu cư dân còn ở phòng, hãy làm thủ tục trả phòng trước.
+          {t("Hợp đồng sẽ không còn hiệu lực và không phát sinh hoá đơn mới. Nếu cư dân còn ở phòng, hãy làm thủ tục trả phòng trước.")}
         </p>
         <label className="block font-medium text-slate-700">
-          Lý do chấm dứt
+          {t("Lý do chấm dứt")}
           <textarea required rows={3} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={field} />
         </label>
         <ErrorText message={error} />
-        <FormActions busy={busy} label="Chấm dứt hợp đồng" tone="danger" onCancel={onClose} />
+        <FormActions busy={busy} label={t("Chấm dứt hợp đồng")} tone="danger" onCancel={onClose} />
       </form>
     </Dialog>
   );
@@ -383,7 +385,7 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
   }
 
   return (
-    <Dialog title={contract ? `Hợp đồng ${contract.contractNo}` : "Hợp đồng"} onClose={onClose} wide>
+    <Dialog title={contract ? t("Hợp đồng {0}", contract.contractNo) : t("Hợp đồng")} onClose={onClose} wide>
       {error && <ErrorText message={error} />}
       {!contract && !error && <div className="h-40 animate-pulse rounded-xl bg-slate-100" />}
       {contract && (
@@ -393,49 +395,49 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
             <div className="flex flex-wrap gap-2">
               {contract.status === "DRAFT" && (
                 <button type="button" onClick={() => setAction("activate")} className="rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white hover:bg-blue-700">
-                  Nhận cọc và kích hoạt
+                  {t("Nhận cọc và kích hoạt")}
                 </button>
               )}
               {contract.status === "ACTIVE" && (
                 <button type="button" onClick={() => setAction("renew")} className="rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white hover:bg-blue-700">
-                  Gia hạn
+                  {t("Gia hạn")}
                 </button>
               )}
               {(contract.status === "DRAFT" || contract.status === "ACTIVE") && (
                 <button type="button" onClick={() => setAction("terminate")} className="rounded-lg border border-rose-200 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-50">
-                  Chấm dứt
+                  {t("Chấm dứt")}
                 </button>
               )}
             </div>
           </div>
 
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-            <Info label="Nhà trọ" value={contract.miniHouseName} />
-            <Info label="Phòng" value={contract.roomCode} />
-            <Info label="Người đứng tên" value={`${contract.residentName}${contract.residentPhone ? ` · ${contract.residentPhone}` : ""}`} />
-            <Info label="Thời hạn" value={`${formatDate(contract.startDate)} – ${formatDate(contract.endDate)}`} />
-            <Info label="Tiền thuê" value={`${formatVnd(contract.monthlyRent)}/tháng`} />
-            <Info label="Tiền cọc" value={formatVnd(contract.depositAmount)} />
-            <Info label="Ngày đóng tiền" value={`Ngày ${contract.paymentDueDay} hằng tháng`} />
-            {contract.terminationReason && <Info label="Lý do chấm dứt" value={contract.terminationReason} />}
+            <Info label={t("Nhà trọ")} value={contract.miniHouseName} />
+            <Info label={t("Phòng")} value={contract.roomCode} />
+            <Info label={t("Người đứng tên")} value={`${contract.residentName}${contract.residentPhone ? ` · ${contract.residentPhone}` : ""}`} />
+            <Info label={t("Thời hạn")} value={`${formatDate(contract.startDate)} – ${formatDate(contract.endDate)}`} />
+            <Info label={t("Tiền thuê")} value={t("{0}/tháng", formatVnd(contract.monthlyRent))} />
+            <Info label={t("Tiền cọc")} value={formatVnd(contract.depositAmount)} />
+            <Info label={t("Ngày đóng tiền")} value={t("Ngày {0} hằng tháng", contract.paymentDueDay)} />
+            {contract.terminationReason && <Info label={t("Lý do chấm dứt")} value={contract.terminationReason} />}
           </dl>
           {contract.terms && (
             <div>
-              <p className="text-xs font-medium text-slate-500">Điều khoản thêm</p>
+              <p className="text-xs font-medium text-slate-500">{t("Điều khoản thêm")}</p>
               <p className="mt-1 whitespace-pre-line text-slate-700">{contract.terms}</p>
             </div>
           )}
 
           <div>
             <h3 className="flex items-center gap-2 font-semibold text-slate-900">
-              <CalendarClock className="h-4 w-4 text-slate-400" aria-hidden="true" /> Lịch sử
+              <CalendarClock className="h-4 w-4 text-slate-400" aria-hidden="true" /> {t("Lịch sử")}
             </h3>
             <ol className="mt-3 space-y-3 border-l-2 border-slate-100 pl-4">
               {history.map((h, i) => (
                 <li key={i}>
                   <p className="font-medium text-slate-800">{HISTORY_ACTION_LABEL[h.action] ?? h.action}</p>
                   <p className="text-xs text-slate-500">
-                    {new Date(h.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}
+                    {formatDateTime(h.createdAt)}
                     {h.actorName ? ` · ${h.actorName}` : ""}
                   </p>
                   {h.detail && <p className="mt-0.5 text-slate-600">{h.detail}</p>}
@@ -446,9 +448,9 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
         </div>
       )}
 
-      {contract && action === "activate" && <ActivateDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, `Hợp đồng ${c.contractNo} đã có hiệu lực.`)} />}
-      {contract && action === "renew" && <RenewDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, `Đã gia hạn bằng hợp đồng ${c.contractNo}.`)} />}
-      {contract && action === "terminate" && <TerminateDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, `Đã chấm dứt hợp đồng ${c.contractNo}.`)} />}
+      {contract && action === "activate" && <ActivateDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, t("Hợp đồng {0} đã có hiệu lực.", c.contractNo))} />}
+      {contract && action === "renew" && <RenewDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, t("Đã gia hạn bằng hợp đồng {0}.", c.contractNo))} />}
+      {contract && action === "terminate" && <TerminateDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, t("Đã chấm dứt hợp đồng {0}.", c.contractNo))} />}
     </Dialog>
   );
 }

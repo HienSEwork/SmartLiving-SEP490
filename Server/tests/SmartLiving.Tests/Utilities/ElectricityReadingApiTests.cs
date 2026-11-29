@@ -47,6 +47,12 @@ public sealed class ElectricityReadingApiTests(BillingApiFactory factory) : ICla
         Assert.Equal(60, corrected.GetProperty("consumption").GetDecimal());
         var loaded = await Data(await Send(HttpMethod.Get, $"/api/v1/utility/readings/{id}"));
         Assert.Equal("Đã đối chiếu", loaded.GetProperty("note").GetString());
+        // BR-27: the correction is audit-logged with the old and the new index; the first recording is not a correction.
+        using var scope = factory.Services.CreateScope();
+        var audit = await scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>().Set<AuditLog>()
+            .SingleAsync(a => a.EntityId == id.ToString() && a.Action == "METER_READING_CORRECTED");
+        Assert.Contains("100 → 150", audit.Detail, StringComparison.Ordinal);
+        Assert.Contains("100 → 160", audit.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -83,6 +89,21 @@ public sealed class ElectricityReadingApiTests(BillingApiFactory factory) : ICla
         Assert.Equal(HttpStatusCode.BadRequest, (await Record(t.RoomId, 140, 170)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Record(t.RoomId, period: "2099-01")).StatusCode);
         await Data(await Record(t.RoomId, 150, 180));
+    }
+
+    [Fact]
+    public async Task ANewMeterStartsTheChainAgainWithTheOldMetersFinalIndexNoted()
+    {
+        var t = await factory.NewTenancyAsync();
+        await Data(await Record(t.RoomId, 100, 150, PreviousPeriod));
+        var replaced = new { roomId = t.RoomId, periodMonth = Period, previousIndex = 0, currentIndex = 42, meterReplaced = true };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "/api/v1/utility/readings/electricity", replaced)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Record(t.RoomId, 0, 42)).StatusCode);
+
+        var reading = await Data(await Send(HttpMethod.Post, "/api/v1/utility/readings/electricity",
+            new { roomId = t.RoomId, periodMonth = Period, previousIndex = 0, currentIndex = 42, meterReplaced = true,
+                note = "Thay công tơ ngày 10, công tơ cũ chốt 163" }));
+        Assert.Equal(42m, reading.GetProperty("consumption").GetDecimal());
     }
 
     [Fact]

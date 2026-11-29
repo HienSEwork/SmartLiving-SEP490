@@ -22,6 +22,7 @@ import { NOTIFICATIONS_CHANGED_EVENT, notifyNotificationsChanged } from "../useU
 import { OPEN_NOTIFICATION_PARAM } from "../NewNotificationToaster";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { formatDateTime } from "../../../../shared/lib/format";
 
 type Tab = "inbox" | "preferences" | "announce";
 type Toast = { kind: "success" | "error"; text: string };
@@ -39,10 +40,7 @@ function errorText(error: unknown): string {
   return error instanceof NotificationApiError ? error.message : "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
 }
 
-function formatTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
-}
+const formatTime = (value: string) => formatDateTime(value);
 
 const tabClass = (active: boolean) =>
   `flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${active ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"}`;
@@ -70,7 +68,7 @@ export function NotificationCenterPage() {
       )}
 
       <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Thông báo</h1>
+        <h1 className="page-title">Thông báo</h1>
         <p className="mt-1 text-sm text-slate-500">Hóa đơn, thanh toán, bảo trì, hợp đồng và thông báo tòa nhà.</p>
       </header>
 
@@ -486,7 +484,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-xs text-slate-500">
-        Chọn kênh nhận cho từng loại thông báo. Đẩy (push) dành cho ứng dụng di động. Thông báo hệ thống (tài khoản, bảo mật)
+        Chọn kênh nhận cho từng loại thông báo. Thông báo đẩy chưa gửi tới trình duyệt. Thông báo hệ thống (tài khoản, bảo mật)
         luôn hiển thị trong ứng dụng.
       </p>
       <table className="w-full text-left text-sm">

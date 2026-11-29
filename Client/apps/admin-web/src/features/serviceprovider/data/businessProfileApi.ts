@@ -1,6 +1,7 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
 import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderInvitation, type ProviderNotice } from "../domain/businessProfile";
 import type { ProviderAddressChoice } from "../domain/providerLocation";
+import { t } from "../../../shared/i18n/language";
 
 export function createBusinessProfileApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
   async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal, resource = "providers"): Promise<T> {
@@ -12,9 +13,9 @@ export function createBusinessProfileApi(authFetch: (input: string, init?: Reque
     if (!response.ok) {
       const validationField = payload?.errors ? Object.keys(payload.errors)[0] : undefined;
       throw new BusinessProfileError(payload?.message ?? (validationField ? payload.errors[validationField]?.[0] : null)
-        ?? "Không thể xử lý hồ sơ. Vui lòng kiểm tra phiên đăng nhập và thử lại.", payload?.field ?? validationField);
+        ?? t("Không thể xử lý hồ sơ. Vui lòng kiểm tra phiên đăng nhập và thử lại."), payload?.field ?? validationField);
     }
-    if (!payload?.success) throw new BusinessProfileError("Phản hồi hồ sơ không hợp lệ.");
+    if (!payload?.success) throw new BusinessProfileError(t("Phản hồi hồ sơ không hợp lệ."));
     return payload.data as T;
   }
   return {

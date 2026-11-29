@@ -45,7 +45,7 @@ export function UserAdminPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Quản trị hệ thống</h1>
+        <h1 className="page-title">Quản trị hệ thống</h1>
         <p className="mt-1 text-sm text-slate-500">
           Quản lý tài khoản và vai trò, duyệt hồ sơ nhà trọ và trạm dịch vụ, tra cứu nhật ký thao tác nhạy cảm.
         </p>

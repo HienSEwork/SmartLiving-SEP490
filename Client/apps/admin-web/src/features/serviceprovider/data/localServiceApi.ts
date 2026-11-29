@@ -1,5 +1,6 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
 import { LocalServiceError, type LocalService, type LocalServiceInput, type ServiceCategory, type CategoryInput, type ServiceNotice, type SponsoredLocalService } from "../domain/localService";
+import { t } from "../../../shared/i18n/language";
 
 export function createLocalServiceApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
   async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal, resource = "local-services"): Promise<T> {
@@ -10,7 +11,7 @@ export function createLocalServiceApi(authFetch: (input: string, init?: RequestI
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload?.success) {
       const field = payload?.field ?? (payload?.errors ? Object.keys(payload.errors)[0] : undefined);
-      throw new LocalServiceError(payload?.message ?? payload?.errors?.[field]?.[0] ?? "Không thể xử lý dịch vụ. Vui lòng thử lại.", field);
+      throw new LocalServiceError(payload?.message ?? payload?.errors?.[field]?.[0] ?? t("Không thể xử lý dịch vụ. Vui lòng thử lại."), field);
     }
     return payload.data as T;
   }

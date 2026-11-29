@@ -18,6 +18,9 @@ internal static class NotificationRules
         NotificationType.Contract, NotificationType.Announcement, NotificationType.System,
     ];
 
+    /// <summary>BR-43: account/security (System) and payment notices cannot be switched off in-app.</summary>
+    public static bool IsAlwaysInApp(string type) => type is NotificationType.System or NotificationType.Payment;
+
     /// <summary>Channels of a type the user never configured.</summary>
     public static NotificationPreferenceResponse Default(string type) => new(type, InApp: true, Push: true, Email: false);
 

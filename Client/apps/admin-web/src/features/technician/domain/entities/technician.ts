@@ -1,5 +1,7 @@
 // FE-14 Technician Management — domain types mirroring the Core API DTOs (docs/api/maintenance.md).
 
+import { t } from "../../../../shared/i18n/language";
+
 export type TechnicianAvailability = "Available" | "Busy" | "Off";
 export type TechnicianStatus = "Active" | "Inactive";
 /** Whether the technician can sign in: linked login, invitation pending, invitation expired, or no account. */
@@ -75,27 +77,27 @@ export interface TechnicianInput {
 }
 
 export const AVAILABILITY_LABEL: Record<TechnicianAvailability, string> = {
-  Available: "Sẵn sàng",
-  Busy: "Đang bận",
-  Off: "Nghỉ",
+  Available: t("Sẵn sàng"),
+  Busy: t("Đang bận"),
+  Off: t("Nghỉ"),
 };
 
 export const STATUS_LABEL: Record<TechnicianStatus, string> = {
-  Active: "Đang hoạt động",
-  Inactive: "Ngưng hoạt động",
+  Active: t("Đang hoạt động"),
+  Inactive: t("Ngưng hoạt động"),
 };
 
 export const ACCOUNT_STATUS_LABEL: Record<TechnicianAccountStatus, string> = {
-  Linked: "Đã liên kết",
-  Invited: "Đã mời, chờ tạo",
-  InvitationExpired: "Lời mời hết hạn",
-  None: "Chưa có",
+  Linked: t("Đã liên kết"),
+  Invited: t("Đã mời, chờ tạo"),
+  InvitationExpired: t("Lời mời hết hạn"),
+  None: t("Chưa có"),
 };
 
 export const PROGRESS_LABEL: Record<string, string> = {
-  Assigned: "Chờ nhận việc",
-  Accepted: "Đã nhận việc",
-  InProgress: "Đang thực hiện",
+  Assigned: t("Chờ nhận việc"),
+  Accepted: t("Đã nhận việc"),
+  InProgress: t("Đang thực hiện"),
 };
 
 /** Suggestions for the specialty field; the API accepts any text up to 80 characters. */
@@ -114,40 +116,40 @@ export class TechnicianApiError extends Error {
 }
 
 const CODE_MESSAGE: Record<string, string> = {
-  MSG02: "Vui lòng nhập đầy đủ thông tin bắt buộc.",
-  MSG03: "Dữ liệu không hợp lệ, vui lòng kiểm tra lại.",
-  MSG04: "Thông tin đã tồn tại (trùng số điện thoại hoặc tài khoản đã được liên kết).",
-  NOT_FOUND: "Không tìm thấy kỹ thuật viên hoặc tài khoản.",
-  TECHNICIAN_ROLE_REQUIRED: "Tài khoản liên kết chưa có vai trò Kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền.",
-  ACCOUNT_LOCKED: "Tài khoản liên kết đang bị khoá.",
-  TECHNICIAN_HAS_OPEN_TASKS: "Kỹ thuật viên còn việc chưa hoàn thành. Hãy giao lại hoặc huỷ phân công trước.",
-  INVALID_STATUS: "Kỹ thuật viên đã ở trạng thái này.",
-  TECHNICIAN_INACTIVE: "Kỹ thuật viên đã ngưng hoạt động. Hãy kích hoạt lại trước khi mời.",
-  TECHNICIAN_ALREADY_LINKED: "Kỹ thuật viên này đã có tài khoản.",
-  EMAIL_IN_USE: "Email này đã thuộc một tài khoản SmartLiving khác (ví dụ cư dân hoặc chủ nhà) nên không dùng được cho lời mời này.",
-  INVITATION_INVALID: "Lời mời không hợp lệ, đã được dùng hoặc đã hết hạn. Hãy nhờ chủ nhà gửi lại lời mời.",
-  PASSWORD_POLICY: "Mật khẩu tối thiểu 8 ký tự, gồm cả chữ và số.",
-  PASSWORD_MISMATCH: "Mật khẩu xác nhận không khớp.",
-  NETWORK: "Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy.",
-  HTTP_401: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
-  HTTP_403: "Bạn không có quyền thực hiện thao tác này.",
+  MSG02: t("Vui lòng nhập đầy đủ thông tin bắt buộc."),
+  MSG03: t("Dữ liệu không hợp lệ, vui lòng kiểm tra lại."),
+  MSG04: t("Thông tin đã tồn tại (trùng số điện thoại hoặc tài khoản đã được liên kết)."),
+  NOT_FOUND: t("Không tìm thấy kỹ thuật viên hoặc tài khoản."),
+  TECHNICIAN_ROLE_REQUIRED: t("Tài khoản liên kết chưa có vai trò Kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền."),
+  ACCOUNT_LOCKED: t("Tài khoản liên kết đang bị khoá."),
+  TECHNICIAN_HAS_OPEN_TASKS: t("Kỹ thuật viên còn việc chưa hoàn thành. Hãy giao lại hoặc huỷ phân công trước."),
+  INVALID_STATUS: t("Kỹ thuật viên đã ở trạng thái này."),
+  TECHNICIAN_INACTIVE: t("Kỹ thuật viên đã ngưng hoạt động. Hãy kích hoạt lại trước khi mời."),
+  TECHNICIAN_ALREADY_LINKED: t("Kỹ thuật viên này đã có tài khoản."),
+  EMAIL_IN_USE: t("Email này đã thuộc một tài khoản SmartLiving khác (ví dụ cư dân hoặc chủ nhà) nên không dùng được cho lời mời này."),
+  INVITATION_INVALID: t("Lời mời không hợp lệ, đã được dùng hoặc đã hết hạn. Hãy nhờ chủ nhà gửi lại lời mời."),
+  PASSWORD_POLICY: t("Mật khẩu tối thiểu 8 ký tự, gồm cả chữ và số."),
+  PASSWORD_MISMATCH: t("Mật khẩu xác nhận không khớp."),
+  NETWORK: t("Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy."),
+  HTTP_401: t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
+  HTTP_403: t("Bạn không có quyền thực hiện thao tác này."),
 };
 
 const FIELD_LABEL: Record<string, string> = {
-  fullName: "họ tên",
-  phone: "số điện thoại",
-  specialty: "chuyên môn",
-  userEmail: "email tài khoản",
+  fullName: t("họ tên"),
+  phone: t("số điện thoại"),
+  specialty: t("chuyên môn"),
+  userEmail: t("email tài khoản"),
   email: "email",
-  password: "mật khẩu",
-  confirmPassword: "xác nhận mật khẩu",
-  status: "trạng thái",
+  password: t("mật khẩu"),
+  confirmPassword: t("xác nhận mật khẩu"),
+  status: t("trạng thái"),
 };
 
 export function describeTechnicianError(error: unknown): string {
-  if (!(error instanceof TechnicianApiError)) return "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.";
+  if (!(error instanceof TechnicianApiError)) return t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.");
   const base = CODE_MESSAGE[error.code] ?? error.message;
   // The invitation link is not a field the user can fix.
   const field = error.field && error.field !== "token" ? FIELD_LABEL[error.field] ?? error.field : null;
-  return field ? `${base} (Trường: ${field})` : base;
+  return field ? t("{0} (Trường: {1})", base, field) : base;
 }

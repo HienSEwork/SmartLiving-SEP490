@@ -2,14 +2,12 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { createInvitationApi } from "../../data/datasources/technicianApi";
 import { describeTechnicianError, type InvitationPreview } from "../../domain/entities/technician";
+import { formatDateTime } from "../../../../shared/lib/format";
 
 const inputClass =
-  "mt-1 w-full rounded-xl border border-[#D5E5DD] bg-white p-3 text-sm text-[#102A43] focus:border-[#18B878] focus:outline-none";
+  "mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-brand-500 focus:outline-none";
 
-function formatDate(value: string): string {
-  const date = new Date(/Z$|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
-}
+const formatDate = (value: string) => formatDateTime(value);
 
 /** Same rule as the server and every other account: 8–128 characters with letters and numbers. */
 function passwordProblem(password: string, confirm: string): string | null {
@@ -65,45 +63,45 @@ export function AcceptInvitationPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F4F8F6] p-4">
-      <div className="w-full max-w-md rounded-3xl border border-[#E1E9E6] bg-white p-8 shadow-sm">
-        <div className="text-xs font-semibold uppercase tracking-wider text-[#18B878]">SmartLiving</div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102A43]">Tạo tài khoản kỹ thuật viên</h1>
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="page-eyebrow">SmartLiving</div>
+        <h1 className="page-title mt-1">Tạo tài khoản kỹ thuật viên</h1>
 
         {createdEmail ? (
           <div className="mt-6 space-y-4">
             <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
               Đã tạo tài khoản cho <b>{createdEmail}</b>. Bạn có thể đăng nhập để xem và nhận việc sửa chữa.
             </p>
-            <Link to="/login" className="block w-full rounded-xl bg-[#18B878] px-4 py-3 text-center text-sm font-bold text-white hover:bg-[#15a26a]">
+            <Link to="/login" className="block w-full rounded-xl bg-brand-600 px-4 py-3 text-center text-sm font-bold text-white hover:bg-brand-700">
               Đăng nhập
             </Link>
           </div>
         ) : loadError ? (
           <div className="mt-6 space-y-4">
             <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">{loadError}</p>
-            <Link to="/login" className="block text-center text-sm font-semibold text-[#126B57] hover:underline">Về trang đăng nhập</Link>
+            <Link to="/login" className="block text-center text-sm font-semibold text-brand-700 hover:underline">Về trang đăng nhập</Link>
           </div>
         ) : !preview ? (
-          <p className="mt-6 text-sm text-[#60758A]">Đang kiểm tra lời mời...</p>
+          <p className="mt-6 text-sm text-slate-500">Đang kiểm tra lời mời...</p>
         ) : (
           <form className="mt-6 space-y-4" onSubmit={submit} noValidate>
-            <div className="rounded-xl bg-[#F8FAF9] p-3 text-sm text-[#60758A]">
-              <b className="text-[#102A43]">{preview.ownerName}</b> mời bạn tham gia làm kỹ thuật viên với tên{" "}
-              <b className="text-[#102A43]">{preview.technicianName}</b>.
-              <div className="mt-1 text-xs">Email đăng nhập: <b className="text-[#102A43]">{preview.email}</b> • Hết hạn {formatDate(preview.expiresAt)}</div>
+            <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">
+              <b className="text-slate-900">{preview.ownerName}</b> mời bạn tham gia làm kỹ thuật viên với tên{" "}
+              <b className="text-slate-900">{preview.technicianName}</b>.
+              <div className="mt-1 text-xs">Email đăng nhập: <b className="text-slate-900">{preview.email}</b> • Hết hạn {formatDate(preview.expiresAt)}</div>
             </div>
             {error && <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
-            <label className="block text-sm font-semibold text-[#102A43]">
+            <label className="block text-sm font-semibold text-slate-900">
               Mật khẩu
               <input type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
-              <span className="mt-1 block text-xs font-normal text-[#8C9BA8]">Tối thiểu 8 ký tự, gồm cả chữ và số. Chỉ bạn biết mật khẩu này.</span>
+              <span className="mt-1 block text-xs font-normal text-slate-400">Tối thiểu 8 ký tự, gồm cả chữ và số. Chỉ bạn biết mật khẩu này.</span>
             </label>
-            <label className="block text-sm font-semibold text-[#102A43]">
+            <label className="block text-sm font-semibold text-slate-900">
               Xác nhận mật khẩu
               <input type="password" autoComplete="new-password" className={inputClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </label>
-            <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#18B878] px-4 py-3 text-sm font-bold text-white hover:bg-[#15a26a] disabled:opacity-60">
+            <button type="submit" disabled={busy} className="w-full rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-60">
               {busy ? "Đang tạo tài khoản..." : "Tạo tài khoản"}
             </button>
           </form>

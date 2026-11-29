@@ -97,8 +97,8 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
         var name = UniqueName();
         var id = await NewHouse(token, $"  {name}  ");
 
-        // Public detail is readable without login; values are trimmed and the house starts as an active draft.
-        var detail = (await Body(await _client.Get($"/api/v1/minihouses/{id}"))).GetProperty("data");
+        // The owner reads the detail; values are trimmed and the house starts as an active draft.
+        var detail = (await Body(await _client.Get($"/api/v1/minihouses/{id}", token))).GetProperty("data");
         Assert.Equal(name, detail.GetProperty("name").GetString());
         Assert.Equal("56 Nguyen Thi Minh Khai", detail.GetProperty("address").GetString());
         Assert.Equal("Draft", detail.GetProperty("verificationStatus").GetString());
@@ -113,12 +113,11 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
         Assert.Contains(mine.EnumerateArray(), h => h.GetProperty("id").GetGuid() == id);
 
         Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/minihouses/{id}", token)).StatusCode);
-        var after = (await Body(await _client.Get($"/api/v1/minihouses/{id}"))).GetProperty("data");
+        var after = (await Body(await _client.Get($"/api/v1/minihouses/{id}", token))).GetProperty("data");
         Assert.Equal("Inactive", after.GetProperty("status").GetString());
 
-        // The public catalogue lists only active houses.
-        var publicList = (await Body(await _client.Get("/api/v1/minihouses"))).GetProperty("data");
-        Assert.DoesNotContain(publicList.EnumerateArray(), h => h.GetProperty("id").GetGuid() == id);
+        var activeOnly = (await Body(await _client.Get("/api/v1/minihouses?status=Active", token))).GetProperty("data");
+        Assert.DoesNotContain(activeOnly.EnumerateArray(), h => h.GetProperty("id").GetGuid() == id);
     }
 
     [Fact]
@@ -128,10 +127,10 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
         var marker = Guid.NewGuid().ToString("N")[..10];
         var id = await NewHouse(token, $"Lotus {marker}");
 
-        var bySearch = (await Body(await _client.Get($"/api/v1/minihouses?search={marker}"))).GetProperty("data");
+        var bySearch = (await Body(await _client.Get($"/api/v1/minihouses?search={marker}", token))).GetProperty("data");
         Assert.Equal(id, Assert.Single(bySearch.EnumerateArray()).GetProperty("id").GetGuid());
 
-        var otherCity = (await Body(await _client.Get($"/api/v1/minihouses?search={marker}&city=Ha%20Noi"))).GetProperty("data");
+        var otherCity = (await Body(await _client.Get($"/api/v1/minihouses?search={marker}&city=Ha%20Noi", token))).GetProperty("data");
         Assert.Empty(otherCity.EnumerateArray());
     }
 
@@ -200,10 +199,22 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
-    public async Task AnonymousCanBrowseButNotCreate()
+    public async Task MiniHousesArePrivateToTheirOwnerAndAdministrators()
     {
-        Assert.Equal(HttpStatusCode.OK, (await _client.Get("/api/v1/minihouses")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/minihouses/{Guid.NewGuid()}")).StatusCode);
+        var id = await NewHouse(await OtherOwnerToken());
+        var owner = await Login();
+        var resident = await Login("resident@smartliving.local");
+
+        // BR-04 / BR-05: no anonymous or resident access, and another owner's house stays hidden.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.Get("/api/v1/minihouses")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.Get($"/api/v1/minihouses/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get("/api/v1/minihouses", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get($"/api/v1/minihouses/{id}", owner)).StatusCode);
+        var listed = (await Body(await _client.Get("/api/v1/minihouses", owner))).GetProperty("data");
+        Assert.DoesNotContain(listed.EnumerateArray(), h => h.GetProperty("id").GetGuid() == id);
+        var admin = await Login("admin@smartliving.local");
+        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/minihouses/{id}", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/minihouses/{Guid.NewGuid()}", admin)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.Post("/api/v1/minihouses", new { name = "x", address = "y" })).StatusCode);
     }
 
@@ -266,7 +277,7 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
             await db.SaveChangesAsync();
         }
 
-        var detail = (await Body(await _client.Get($"/api/v1/minihouses/{id}"))).GetProperty("data");
+        var detail = (await Body(await _client.Get($"/api/v1/minihouses/{id}", token))).GetProperty("data");
         Assert.Equal(1, detail.GetProperty("roomCount").GetInt32());
         Assert.Equal(1, detail.GetProperty("occupiedRooms").GetInt32());
 
@@ -275,7 +286,7 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
         Assert.Equal("MINIHOUSE_HAS_OCCUPIED_ROOMS", await Code(response));
     }
 
-    private async Task<HashSet<Guid>> ListedIds(string? token, string query = "")
+    private async Task<HashSet<Guid>> ListedIds(string token, string query = "")
     {
         using var response = await _client.Get($"/api/v1/minihouses{query}", token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -283,7 +294,7 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
-    public async Task OwnerListsOnlyOwnHousesWhileAdminAndVisitorsSeeOthers()
+    public async Task OwnerListsOnlyOwnHousesWhileAdminSeesAll()
     {
         var mine = await NewHouse(await Login());
         var others = await NewHouse(await OtherOwnerToken());
@@ -295,8 +306,6 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
         var adminView = await ListedIds(await Login("admin@smartliving.local"));
         Assert.Contains(mine, adminView);
         Assert.Contains(others, adminView);
-
-        Assert.Contains(others, await ListedIds(null));
     }
 
     [Fact]

@@ -503,6 +503,27 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     }
 
     [Fact]
+    public async Task ATechnicianWhoseAccountIsLockedIsNotOfferedOrAssigned()
+    {
+        var id = Id(await CreateRequest());
+        var (lockedId, _) = await AddTechnician();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var userId = (await db.Technicians.SingleAsync(t => t.Id == lockedId)).UserId;
+            (await db.Users.SingleAsync(u => u.Id == userId)).Lock("Vi phạm nội quy", DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+
+        // BR-33: an administrator-locked login cannot receive or accept work.
+        var picker = await Data(await _client.Get("/api/v1/technicians/available", _owner));
+        Assert.DoesNotContain(picker.EnumerateArray(), t => Id(t) == lockedId);
+        var refused = await _client.Post($"/api/v1/maintenance/requests/{id}/assign", new { technicianId = lockedId }, _owner);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("TECHNICIAN_ACCOUNT_LOCKED", await Code(refused));
+    }
+
+    [Fact]
     public async Task ReassignClosesThePreviousAssignmentAndTheOldTechnicianLosesTheTask()
     {
         var id = Id(await CreateRequest());

@@ -17,25 +17,20 @@ public sealed class ListMiniHousesHandler(
         string? district,
         string? search,
         string? status,
-        bool? myHouses,
         Guid actorId,
         bool isAdmin,
         CancellationToken cancellationToken)
     {
         var query = context.Set<MiniHouse>().AsNoTracking();
 
-        if (myHouses == true && actorId != Guid.Empty && !isAdmin)
+        // BR-05: an owner only ever sees their own houses; an administrator may filter by owner.
+        if (!isAdmin)
         {
             query = query.Where(h => h.OwnerId == actorId);
         }
         else if (ownerId.HasValue && ownerId.Value != Guid.Empty)
         {
             query = query.Where(h => h.OwnerId == ownerId.Value);
-        }
-        else if (!isAdmin && myHouses != true)
-        {
-            // Public listing defaults to Active houses
-            query = query.Where(h => h.Status == ActiveStatus.Active);
         }
 
         if (!string.IsNullOrWhiteSpace(status))

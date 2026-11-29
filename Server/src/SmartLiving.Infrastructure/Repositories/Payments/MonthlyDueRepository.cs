@@ -63,6 +63,9 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
     public async Task<IReadOnlyList<DueCandidateRow>> ListCandidatesAsync(Guid ownerId, Guid? miniHouseId, string period,
         DateOnly periodStart, DateOnly periodEnd, CancellationToken cancellationToken)
     {
+        // A contract that already ended (expired, or terminated after the resident moved in) is still billed for the
+        // days it was in force, so the last months can be charged after check-out (BR-48 keeps one due per period).
+        var periodStartAt = periodStart.ToDateTime(TimeOnly.MinValue);
         var rows = await (
                 from contract in Context.Contracts.AsNoTracking()
                 join room in Context.Rooms on contract.RoomId equals room.Id
@@ -70,12 +73,21 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
                 join resident in Context.Residents on contract.ResidentId equals resident.Id
                 where house.OwnerId == ownerId
                       && (miniHouseId == null || house.Id == miniHouseId)
-                      && contract.Status == ContractStatus.Active
+                      && (contract.Status == ContractStatus.Active || contract.Status == ContractStatus.Expired || contract.Status == ContractStatus.Renewed
+                          || (contract.Status == ContractStatus.Terminated && contract.TerminatedAt >= periodStartAt
+                              && Context.Occupancies.Any(o => o.RoomId == contract.RoomId && o.ResidentId == contract.ResidentId
+                                  && o.Status != OccupancyStatus.Assigned && o.CheckInDate <= periodEnd)))
                       && contract.StartDate <= periodEnd && contract.EndDate >= periodStart
                 select new
                 {
                     contract.Id, contract.ContractNo, HouseId = house.Id, HouseName = house.Name, RoomId = room.Id, room.RoomCode,
-                    resident.FullName, resident.UserId, contract.MonthlyRent, contract.PaymentDueDay, contract.StartDate, contract.EndDate,
+                    resident.FullName, resident.UserId, contract.MonthlyRent, contract.PaymentDueDay, contract.StartDate,
+                    TerminatedAt = contract.Status == ContractStatus.Terminated && contract.TerminatedAt != null ? (DateTime?)contract.TerminatedAt : null,
+                    // The holder's last move-out from the room: a contract ended after they left is not charged past it.
+                    LeftOn = Context.Occupancies
+                        .Where(o => o.RoomId == contract.RoomId && o.ResidentId == contract.ResidentId && o.CheckOutDate != null)
+                        .Max(o => o.CheckOutDate),
+                    ContractEndDate = contract.EndDate,
                     Due = Set.Where(d => d.ContractId == contract.Id && d.PeriodMonth == period)
                         .Select(d => new { d.Id, d.Status, HasBill = d.InvoiceId != null })
                         .FirstOrDefault(),
@@ -88,9 +100,21 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
                         .FirstOrDefault(),
                 })
             .ToListAsync(cancellationToken);
+        // A terminated contract ends on the termination day, or on the day its holder moved out if that was earlier.
+        DateOnly EndOf(DateTime? terminatedAt, DateOnly? leftOn, DateOnly endDate)
+        {
+            if (terminatedAt is not { } at)
+            {
+                return endDate;
+            }
+            var end = DateOnly.FromDateTime(at);
+            if (leftOn is { } left && left < end) end = left;
+            return end < endDate ? end : endDate;
+        }
         return rows
+            .Where(r => EndOf(r.TerminatedAt, r.LeftOn, r.ContractEndDate) >= periodStart)
             .Select(r => new DueCandidateRow(r.Id, r.ContractNo, r.HouseId, r.HouseName, r.RoomId, r.RoomCode, r.FullName, r.UserId,
-                r.MonthlyRent, r.PaymentDueDay, r.StartDate, r.EndDate, r.Due?.Id, r.Due?.Status, r.Due?.HasBill ?? false,
+                r.MonthlyRent, r.PaymentDueDay, r.StartDate, EndOf(r.TerminatedAt, r.LeftOn, r.ContractEndDate), r.Due?.Id, r.Due?.Status, r.Due?.HasBill ?? false,
                 r.Invoice?.Id, r.Invoice?.InvoiceNo, r.Invoice?.TotalAmount))
             .OrderBy(r => r.MiniHouseName).ThenBy(r => r.RoomCode)
             .ToList();

@@ -15,6 +15,7 @@ public sealed class ListAvailableTechniciansHandler(ITechnicianRepository techni
             Specialty = string.IsNullOrWhiteSpace(specialty) ? null : specialty.Trim(),
             Status = ActiveStatus.Active,
             Availability = TechnicianAvailability.Available,
+            AccountActive = true,
         }, cancellationToken);
         var result = await roster.WithOpenTaskCountsAsync(technicians, cancellationToken);
         return result.OrderBy(t => t.OpenTaskCount).ThenBy(t => t.FullName, StringComparer.CurrentCulture).ToList();

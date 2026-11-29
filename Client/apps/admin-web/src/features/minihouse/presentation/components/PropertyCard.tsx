@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { formatVnd, LISTING_KIND_LABEL, type PropertyListingItem } from "../../domain/entities/minihouse";
+import { t } from "../../../../shared/i18n/language";
 
 const icon = {
   className: "h-4 w-4 shrink-0",
@@ -81,7 +82,7 @@ export function PropertyCard({ property }: { property: PropertyListingItem }) {
           <span className="truncate">{property.district}, {property.city}</span>
         </p>
         <p className="mb-3 mt-2 text-base font-bold text-blue-700">
-          {formatVnd(property.price)}<span className="text-xs font-medium text-slate-500">/tháng</span>
+          {formatVnd(property.price)}<span className="text-xs font-medium text-slate-500">{t("/tháng")}</span>
         </p>
         <div className="mt-auto border-t border-slate-100 pt-3">
           <PropertySpecs property={property} />

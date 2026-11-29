@@ -15,6 +15,10 @@ public sealed class ContractRepository(SmartLivingDbContext context)
     public Task<bool> HasActiveForRoomAsync(Guid roomId, CancellationToken cancellationToken) =>
         Set.AnyAsync(c => c.RoomId == roomId && c.Status == ContractStatus.Active, cancellationToken);
 
+    public Task<bool> HasActiveCoveringAsync(Guid roomId, DateOnly day, CancellationToken cancellationToken) =>
+        Set.AnyAsync(c => c.RoomId == roomId && c.Status == ContractStatus.Active
+            && c.StartDate <= day && c.EndDate >= day, cancellationToken);
+
     public Task<bool> HasActiveForMiniHouseAsync(Guid miniHouseId, CancellationToken cancellationToken) =>
         Set.AnyAsync(c => c.Status == ContractStatus.Active
             && Context.Set<Room>().Any(r => r.Id == c.RoomId && r.MiniHouseId == miniHouseId), cancellationToken);

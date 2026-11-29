@@ -1,3 +1,5 @@
+import { formatPeriod, formatDate, formatMoney, formatNumber } from "../../../../shared/lib/format";
+import { t } from "../../../../shared/i18n/language";
 // FE-09 Utility Billing Management — domain types, labels and client-side checks (the Core API re-checks everything).
 
 export type UtilityType = "Electricity" | "Water";
@@ -69,10 +71,10 @@ export interface UtilityRate {
   upcomingFrom: string | null;
 }
 
-export const UTILITY_LABELS: Record<UtilityType, string> = { Electricity: "Điện", Water: "Nước" };
+export const UTILITY_LABELS: Record<UtilityType, string> = { Electricity: t("Điện"), Water: t("Nước") };
 export const UNITS: Record<UtilityType, string> = { Electricity: "kWh", Water: "m³" };
 
-export const BILL_STATUS_LABELS: Record<BillStatus, string> = { Issued: "Chờ thanh toán", Paid: "Đã thanh toán", Void: "Đã hủy" };
+export const BILL_STATUS_LABELS: Record<BillStatus, string> = { Issued: t("Chờ thanh toán"), Paid: t("Đã thanh toán"), Void: t("Đã hủy") };
 export const BILL_STATUS_STYLE: Record<BillStatus, string> = {
   Issued: "bg-amber-50 text-amber-700 ring-amber-200",
   Paid: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -80,12 +82,12 @@ export const BILL_STATUS_STYLE: Record<BillStatus, string> = {
 };
 
 export const CHARGE_STATUS_LABELS: Record<ChargeStatus, string> = {
-  Ready: "Sẵn sàng tạo",
-  Billed: "Đã có hóa đơn",
-  NoReadings: "Chưa có chỉ số",
-  MissingReading: "Thiếu chỉ số",
-  MissingRate: "Thiếu đơn giá",
-  NoResident: "Phòng trống",
+  Ready: t("Sẵn sàng tạo"),
+  Billed: t("Đã có hóa đơn"),
+  NoReadings: t("Chưa có chỉ số"),
+  MissingReading: t("Thiếu chỉ số"),
+  MissingRate: t("Thiếu đơn giá"),
+  NoResident: t("Phòng trống"),
 };
 export const CHARGE_STATUS_STYLE: Record<ChargeStatus, string> = {
   Ready: "bg-blue-50 text-blue-700 ring-blue-200",
@@ -104,24 +106,12 @@ export const RATE_RULES = {
 } as const;
 
 /** Report 3 §5.3 messages. */
-export const MSG01 = "Không tìm thấy dữ liệu phù hợp.";
-export const MSG15 = "Đã có lỗi xảy ra. Vui lòng thử lại sau.";
+export const MSG01 = t("Không tìm thấy dữ liệu phù hợp.");
+export const MSG15 = t("Đã có lỗi xảy ra. Vui lòng thử lại sau.");
 
 const NUMBER = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 
-export const formatNumber = (value: number) => NUMBER.format(value);
-export const formatMoney = (value: number) => `${NUMBER.format(value)} đ`;
-
-/** "2026-10" → "10/2026". */
-export function formatPeriod(period: string): string {
-  const [year, month] = period.split("-");
-  return month ? `${month}/${year}` : period;
-}
-
-export function formatDate(value: string): string {
-  const [y, m, d] = value.slice(0, 10).split("-");
-  return `${d}/${m}/${y}`;
-}
+export { formatPeriod, formatDate, formatMoney, formatNumber };
 
 export function currentPeriod(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -147,13 +137,13 @@ export function shiftPeriod(period: string, months: number): string {
 
 /** "Vui lòng nhập ..." / range / whole VND, same as ConfigureUtilityRateHandler. */
 export function ratePriceError(text: string, type: UtilityType): string | null {
-  const label = type === "Water" ? "nước" : "điện";
+  const label = type === "Water" ? t("nước") : t("điện");
   const raw = text.replace(/[.\s]/g, "").replace(/đ$/i, "");
-  if (!raw) return `Vui lòng nhập đơn giá ${label}.`;
-  if (!/^\d+$/.test(raw)) return "Đơn giá phải là số tiền nguyên (đồng), ví dụ 3500.";
+  if (!raw) return t("Vui lòng nhập đơn giá {0}.", label);
+  if (!/^\d+$/.test(raw)) return t("Đơn giá phải là số tiền nguyên (đồng), ví dụ 3500.");
   const value = Number(raw);
   const max = RATE_RULES.maxPrice[type];
-  if (value <= 0 || value > max) return `Đơn giá ${label} phải lớn hơn 0 và không quá ${NUMBER.format(max)} đ/${UNITS[type]}.`;
+  if (value <= 0 || value > max) return t("Đơn giá {0} phải lớn hơn 0 và không quá {1} đ/{2}.", label, NUMBER.format(max), UNITS[type]);
   return null;
 }
 

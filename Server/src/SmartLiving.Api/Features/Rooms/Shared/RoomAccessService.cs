@@ -39,6 +39,20 @@ public sealed class RoomAccessService(IRoomRepository roomRepository, IUnitOfWor
         }
     }
 
+    /// <summary>BR-15: an electricity or water meter is linked to one room in use only.</summary>
+    public async Task EnsureMetersAvailableAsync(string? electric, string? water, Guid? roomId, CancellationToken cancellationToken)
+    {
+        if (RoomValidation.Clean(electric) is { } e && await roomRepository.MeterCodeInUseAsync(false, e, roomId, cancellationToken))
+        {
+            throw RoomValidation.DuplicateMeter("electricMeterCode", e);
+        }
+
+        if (RoomValidation.Clean(water) is { } w && await roomRepository.MeterCodeInUseAsync(true, w, roomId, cancellationToken))
+        {
+            throw RoomValidation.DuplicateMeter("waterMeterCode", w);
+        }
+    }
+
     /// <summary>Commits; a unique-index race on the room code becomes ROOM_CODE_EXISTS.</summary>
     public async Task SaveAsync(CancellationToken cancellationToken)
     {

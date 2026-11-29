@@ -30,6 +30,10 @@ internal static class RoomValidation
 
     public static BusinessException Invalid(string field, string message) => new(ErrorKind.Validation, "ROOM_VALIDATION", message, field);
 
+    /// <summary>BR-15.</summary>
+    public static BusinessException DuplicateMeter(string field, string code) =>
+        new(ErrorKind.Conflict, "METER_CODE_IN_USE", $"Mã công tơ {code} đang được gắn cho một phòng khác.", field);
+
     public static BusinessException DuplicateCode() =>
         new(ErrorKind.Conflict, "ROOM_CODE_EXISTS", "Mã phòng đã tồn tại trong nhà này (kể cả phòng đã ngừng sử dụng).", "roomCode");
 }

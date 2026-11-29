@@ -60,6 +60,13 @@ public sealed class RentalContract
         UpdatedAt = now;
     }
 
+    /// <summary>The end date passed without renewal or termination; the days it was in force can still be billed.</summary>
+    public void Expire(DateTime now)
+    {
+        Status = ContractStatus.Expired;
+        UpdatedAt = now;
+    }
+
     /// <summary>UC-106: ended early with a reason; no new bills are issued under it.</summary>
     public void Terminate(string reason, DateTime now)
     {

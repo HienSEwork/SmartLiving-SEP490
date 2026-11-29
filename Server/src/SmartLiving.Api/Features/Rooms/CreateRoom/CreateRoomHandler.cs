@@ -13,6 +13,7 @@ public sealed class CreateRoomHandler(IRoomRepository roomRepository, RoomAccess
             request.ElectricMeterCode, request.WaterMeterCode, request.Description);
         var code = request.RoomCode.Trim().ToUpperInvariant();
         await access.EnsureUniqueCodeAsync(request.MiniHouseId, code, null, cancellationToken);
+        await access.EnsureMetersAvailableAsync(request.ElectricMeterCode, request.WaterMeterCode, null, cancellationToken);
         var now = clock.GetUtcNow().UtcDateTime;
         var room = new Room(Guid.NewGuid(), request.MiniHouseId, code, request.Floor, request.Area, request.MonthlyPrice, request.Capacity, now);
         room.UpdateDetails(code, request.Floor, request.Area, request.MonthlyPrice, request.Capacity,

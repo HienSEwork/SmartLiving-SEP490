@@ -41,8 +41,8 @@ export function BrandMark({ className = "h-9 w-9" }: { className?: string }) {
 export function Wordmark({ tone = "light", className = "text-lg" }: { tone?: "light" | "dark"; className?: string }) {
   return (
     <span className={`font-extrabold tracking-tight ${className}`}>
-      <span className={tone === "dark" ? "text-white" : "text-[#004AA8]"}>Smart</span>
-      <span className="text-[#17C3A0]">Living</span>
+      <span className={tone === "dark" ? "text-white" : "text-brand-800"}>Smart</span>
+      <span className="text-teal-500">Living</span>
     </span>
   );
 }
@@ -131,7 +131,7 @@ export function PublicHeader({ active, account }: { active?: string; account?: P
 
 export function PublicFooter() {
   return (
-    <footer id="contact" className="bg-[#0B1B3F] text-slate-300">
+    <footer id="contact" className="bg-navy-900 text-slate-300">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
         <Link to="/" className="flex items-center gap-3">
           <BrandMark className="h-10 w-10" />

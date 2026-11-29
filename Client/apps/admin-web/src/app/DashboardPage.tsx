@@ -6,12 +6,13 @@ import { PRIORITY_LABEL, STATUS_LABEL, type Priority } from "../features/mainten
 import { formatAmount, formatVnd } from "../features/minihouse";
 import { METHOD_LABELS } from "../features/payment";
 import { periodLabel, useDashboardData, type DashboardSummary, type MonthRevenue, type Source } from "./dashboardData";
+import { formatDate, formatPeriod } from "../shared/lib/format";
 
 // Owner / admin overview (CRM-style): headline KPIs, revenue trend, occupancy, and the work queues that need
 // action today. Every figure is aggregated from the feature APIs in dashboardData.ts.
 
 // Chart series (validated categorical pair: blue = collected, orange = outstanding).
-const SERIES = { collected: "#2a78d6", outstanding: "#eb6834" } as const;
+const SERIES = { collected: "#0B5FD9", outstanding: "#eb6834" } as const;
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -24,7 +25,7 @@ export function DashboardPage() {
       <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="text-xs font-medium capitalize text-slate-500">{today}</p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">Xin chào, {user?.displayName ?? "chủ trọ"}</h1>
+          <h1 className="page-title mt-1">Xin chào, {user?.displayName ?? "chủ trọ"}</h1>
           <p className="mt-1 text-sm text-slate-500">Tình hình nhà trọ của bạn trong kỳ {periodLabel(summary.period, true)}.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -267,7 +268,7 @@ function KpiCard({ loading, label, value, detail, progress, tone, to, error }: {
   return (
     <Link to={to} className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+        <p className="text-xs font-medium text-slate-500">{label}</p>
         {tone && !loading && !error && (
           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
             tone === "critical" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
@@ -478,7 +479,7 @@ function InvoiceTable({ rows }: { rows: DashboardSummary["unpaid"] }) {
                   <p className="whitespace-nowrap text-slate-800">{i.residentName}</p>
                   <p className="text-xs text-slate-500">{i.residentPhone}</p>
                 </td>
-                <td className="px-3 py-3 text-slate-700">{periodLabel(i.periodMonth)}</td>
+                <td className="px-3 py-3 text-slate-700">{formatPeriod(i.periodMonth)}</td>
                 <td className="px-3 py-3 tabular-nums text-slate-700">{formatDate(i.dueDate)}</td>
                 <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-900">{formatVnd(i.totalAmount)}</td>
                 <td className="px-5 py-3">
@@ -520,9 +521,4 @@ function niceMax(value: number) {
   const exp = 10 ** Math.floor(Math.log10(value));
   const step = [1, 2, 2.5, 5, 10].find((s) => s * exp >= value) ?? 10;
   return step * exp;
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 }

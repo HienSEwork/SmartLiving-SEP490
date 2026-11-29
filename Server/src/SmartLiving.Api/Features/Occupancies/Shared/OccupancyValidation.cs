@@ -1,3 +1,4 @@
+using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 
 namespace SmartLiving.Api.Features.Occupancies;
@@ -30,6 +31,21 @@ internal static class OccupancyValidation
     }
 
     public static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Nobody new moves into a room under repair (checked on assign, check-in and transfer).</summary>
+    public static void EnsureOpenForArrival(Room room)
+    {
+        if (room.Status == RoomStatus.Maintenance)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "ROOM_UNDER_MAINTENANCE",
+                $"Phòng {room.RoomCode} đang bảo trì, chưa thể xếp người vào ở.", "roomId");
+        }
+    }
+
+    /// <summary>BR-20: moving in needs a contract of the room that is Active and in force on that day.</summary>
+    public static BusinessException ContractNotInForce(string roomCode, DateOnly date) =>
+        new(ErrorKind.Conflict, "CONTRACT_REQUIRED",
+            $"Phòng {roomCode} chưa có hợp đồng thuê đang hiệu lực vào ngày {date:dd/MM/yyyy}. Vui lòng lập và kích hoạt hợp đồng trước.");
 
     public static BusinessException RoomCapacityExceeded(int capacity) =>
         new(ErrorKind.Conflict, "ROOM_CAPACITY_EXCEEDED", $"Phòng đã đạt sức chứa tối đa ({capacity} người).", "roomId");

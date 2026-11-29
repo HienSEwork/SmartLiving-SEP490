@@ -17,7 +17,7 @@ public sealed class PublishAnnouncementHandler(
 
     /// <exception cref="BusinessException">
     /// MSG02 / MSG03 for invalid input, NOT_FOUND when the Mini-House does not exist or is inactive,
-    /// MSG10 when it belongs to another owner (BR-10).
+    /// MSG10 when it belongs to another owner (BR-05).
     /// </exception>
     public async Task<AnnouncementResponse> HandleAsync(Guid ownerId, PublishAnnouncementRequest request, CancellationToken cancellationToken)
     {
@@ -36,7 +36,7 @@ public sealed class PublishAnnouncementHandler(
             ?? throw BusinessException.NotFound("Mini-House");
         if (miniHouseOwner != ownerId)
         {
-            // BR-10: an owner announces only to the Mini-Houses they own.
+            // BR-05: an owner announces only to the Mini-Houses they own.
             throw new BusinessException(ErrorKind.Forbidden, "MSG10", "Bạn không có quyền thực hiện thao tác này.");
         }
 

@@ -11,6 +11,7 @@ import {
   type PropertySort,
 } from "../../domain/entities/minihouse";
 import { PHOTO_CROP, PinIcon, PropertySpecs, Rating } from "../components/PropertyCard";
+import { t } from "../../../../shared/i18n/language";
 
 const PRICE_MIN = 1_000_000;
 const PRICE_MAX = 15_000_000;
@@ -112,25 +113,25 @@ export function PropertiesPage() {
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <nav className="mb-4 text-xs text-slate-500" aria-label="Breadcrumb">
-          <Link to="/" className="hover:text-blue-700">Trang chủ</Link>
+          <Link to="/" className="hover:text-blue-700">{t("Trang chủ")}</Link>
           <span className="mx-1.5">/</span>
-          <span className="font-semibold text-slate-700">Nhà & Phòng</span>
+          <span className="font-semibold text-slate-700">{t("Nhà & Phòng")}</span>
         </nav>
 
         <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
           {/* Filters */}
           <aside className={`${filtersOpen ? "block" : "hidden"} lg:block`}>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-24">
-              <h2 className="text-base font-bold">Bộ lọc</h2>
+              <h2 className="text-base font-bold">{t("Bộ lọc")}</h2>
 
               <CheckGroup
-                title="Khu vực"
+                title={t("Khu vực")}
                 options={districtOptions}
                 selected={draft.districts}
                 onToggle={(v) => setDraft((d) => ({ ...d, districts: toggle(d.districts, v) }))}
               />
               <CheckGroup
-                title="Loại hình"
+                title={t("Loại hình")}
                 options={Object.keys(LISTING_KIND_LABEL)}
                 label={(v) => LISTING_KIND_LABEL[v as ListingKind]}
                 selected={draft.kinds}
@@ -138,7 +139,7 @@ export function PropertiesPage() {
               />
 
               <fieldset className="mt-5">
-                <legend className="text-sm font-semibold text-slate-800">Giá thuê tối đa</legend>
+                <legend className="text-sm font-semibold text-slate-800">{t("Giá thuê tối đa")}</legend>
                 <div className="mt-2 flex justify-between text-xs text-slate-500">
                   <span>{formatVnd(PRICE_MIN)}</span>
                   <span className="font-semibold text-blue-700">{formatVnd(draft.maxPrice)}</span>
@@ -151,12 +152,12 @@ export function PropertiesPage() {
                   value={draft.maxPrice}
                   onChange={(e) => setDraft((d) => ({ ...d, maxPrice: Number(e.target.value) }))}
                   className="mt-2 w-full accent-blue-600"
-                  aria-label="Giá thuê tối đa"
+                  aria-label={t("Giá thuê tối đa")}
                 />
               </fieldset>
 
               <CheckGroup
-                title="Tiện ích"
+                title={t("Tiện ích")}
                 options={amenityOptions}
                 selected={draft.amenities}
                 onToggle={(v) => setDraft((d) => ({ ...d, amenities: toggle(d.amenities, v) }))}
@@ -167,27 +168,27 @@ export function PropertiesPage() {
                 onClick={() => apply(draft)}
                 className="mt-6 w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
               >
-                Áp dụng
+                {t("Áp dụng")}
               </button>
               <button type="button" onClick={reset} className="mt-2 w-full py-2 text-sm font-semibold text-blue-700 hover:underline">
-                Đặt lại
+                {t("Đặt lại")}
               </button>
             </div>
           </aside>
 
           {/* Results */}
-          <section aria-label="Kết quả tìm kiếm">
+          <section aria-label={t("Kết quả tìm kiếm")}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold">
-                  Tìm thấy {results.length} kết quả
+                  {t("Tìm thấy")} {results.length} {t("kết quả")}
                 </h1>
                 {keyword && (
                   <button
                     type="button"
                     onClick={() => setSearchParams({})}
                     className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                    title="Xoá từ khoá"
+                    title={t("Xoá từ khoá")}
                   >
                     “{keyword}” ✕
                   </button>
@@ -199,19 +200,19 @@ export function PropertiesPage() {
                   onClick={() => setFiltersOpen((v) => !v)}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 lg:hidden"
                 >
-                  Bộ lọc
+                  {t("Bộ lọc")}
                 </button>
                 <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-                  <span className="text-slate-500">Sắp xếp:</span>
+                  <span className="text-slate-500">{t("Sắp xếp:")}</span>
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as PropertySort)}
                     className="bg-transparent font-semibold text-slate-800 focus:outline-none"
                   >
-                    <option value="popular">Phổ biến</option>
-                    <option value="price-asc">Giá thấp đến cao</option>
-                    <option value="price-desc">Giá cao đến thấp</option>
-                    <option value="area-desc">Diện tích lớn nhất</option>
+                    <option value="popular">{t("Phổ biến")}</option>
+                    <option value="price-asc">{t("Giá thấp đến cao")}</option>
+                    <option value="price-desc">{t("Giá cao đến thấp")}</option>
+                    <option value="area-desc">{t("Diện tích lớn nhất")}</option>
                   </select>
                 </label>
               </div>
@@ -225,10 +226,10 @@ export function PropertiesPage() {
               </div>
             ) : visible.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-                <p className="text-base font-bold">Không tìm thấy nhà hoặc phòng phù hợp</p>
-                <p className="mt-1 text-sm text-slate-500">Hãy thử bỏ bớt bộ lọc hoặc tăng mức giá tối đa.</p>
+                <p className="text-base font-bold">{t("Không tìm thấy nhà hoặc phòng phù hợp")}</p>
+                <p className="mt-1 text-sm text-slate-500">{t("Hãy thử bỏ bớt bộ lọc hoặc tăng mức giá tối đa.")}</p>
                 <button type="button" onClick={reset} className="mt-5 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-                  Đặt lại bộ lọc
+                  {t("Đặt lại bộ lọc")}
                 </button>
               </div>
             ) : (
@@ -246,8 +247,8 @@ export function PropertiesPage() {
             )}
 
             {pageCount > 1 && (
-              <nav className="mt-6 flex items-center justify-center gap-1.5" aria-label="Phân trang">
-                <PageButton disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} label="Trang trước">‹</PageButton>
+              <nav className="mt-6 flex items-center justify-center gap-1.5" aria-label={t("Phân trang")}>
+                <PageButton disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} label={t("Trang trước")}>‹</PageButton>
                 {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
                   <PageButton key={n} active={n === currentPage} onClick={() => setPage(n)} label={`Trang ${n}`}>{n}</PageButton>
                 ))}
@@ -290,7 +291,7 @@ function CheckGroup({ title, options, selected, onToggle, label = (v) => v }: {
       </div>
       {options.length > COLLAPSED_OPTIONS && (
         <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-2 text-xs font-semibold text-blue-700 hover:underline">
-          {expanded ? "Thu gọn" : "Xem thêm"}
+          {expanded ? t("Thu gọn") : t("Xem thêm")}
         </button>
       )}
     </fieldset>
@@ -316,7 +317,7 @@ function ListingRow({ property, favorite, onFavorite }: { property: PropertyList
           <span className="truncate">{property.district}, {property.city}</span>
         </p>
         <p className="text-lg font-bold text-blue-700">
-          {formatVnd(property.price)}<span className="text-xs font-medium text-slate-500">/tháng</span>
+          {formatVnd(property.price)}<span className="text-xs font-medium text-slate-500">{t("/tháng")}</span>
         </p>
         <PropertySpecs property={property} />
         <div className="flex flex-wrap gap-1.5">
@@ -329,7 +330,7 @@ function ListingRow({ property, favorite, onFavorite }: { property: PropertyList
         type="button"
         onClick={onFavorite}
         aria-pressed={favorite}
-        aria-label={favorite ? "Bỏ lưu" : "Lưu tin"}
+        aria-label={favorite ? t("Bỏ lưu") : t("Lưu tin")}
         className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm sm:right-4 sm:top-4 ${favorite ? "text-rose-500" : "text-slate-400 hover:text-rose-500"}`}
       >
         <svg className="h-4 w-4" viewBox="0 0 24 24" fill={favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} aria-hidden="true">
