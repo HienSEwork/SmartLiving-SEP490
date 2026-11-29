@@ -56,10 +56,13 @@ export function LanguageSwitcher({ className = "" }: Props) {
   );
 }
 
-/** Fixed in the bottom-left corner of every page until the switch is placed in the top bar and public header. */
+/**
+ * Fixed in the bottom-left corner of public pages and of the portal on small screens. On desktop the portal shows the
+ * switch in its top bar instead, because the account menu sits in that corner of the sidebar (see portal-shell.css).
+ */
 export function FloatingLanguageSwitcher() {
   return (
-    <div className="fixed bottom-4 left-4 z-[1000] print:hidden">
+    <div className="sl-floating-language fixed bottom-4 left-4 z-[1000] print:hidden">
       <LanguageSwitcher />
     </div>
   );

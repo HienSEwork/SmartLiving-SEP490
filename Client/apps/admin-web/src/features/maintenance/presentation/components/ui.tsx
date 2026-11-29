@@ -1,5 +1,6 @@
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 // Building blocks shared by the maintenance screens. Visual language follows the existing portal pages
-// (rounded-2xl/3xl cards, brand primary, slate text and borders).
+// (rounded-2xl/3xl cards, #18B878 primary, #102A43 text, #60758A muted, #E1E9E6 borders).
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "../../../auth";
@@ -21,7 +22,7 @@ import {
   type TaskProgress,
   type TimelineEvent,
 } from "../../domain/entities/maintenance";
-import { formatDateTime, formatMoney, parseApiDate } from "../../../../shared/lib/format";
+import { t } from "../../../../shared/i18n/language";
 
 export function useMaintenanceApi() {
   const { authFetch } = useAuth();
@@ -29,7 +30,24 @@ export function useMaintenanceApi() {
 }
 
 // ------------------------------------------------------------------ formatting
-export { formatDateTime, formatMoney, parseApiDate };
+/** The API returns UTC date-times without a zone suffix. */
+export function parseApiDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const hasZone = /Z$|[+-]\d\d:\d\d$/.test(value);
+  const date = new Date(hasZone ? value : `${value}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  const date = parseApiDate(value);
+  return date
+    ? date.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : "—";
+}
+
+export function formatMoney(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : t("{0} đ", value.toLocaleString("vi-VN"));
+}
 
 /** `<input type="datetime-local">` value → ISO UTC string for the API (empty stays empty). */
 export function localInputToIso(value: string): string | undefined {
@@ -37,7 +55,7 @@ export function localInputToIso(value: string): string | undefined {
 }
 
 export const inputClass =
-  "mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-900 focus:border-brand-500 focus:outline-none disabled:bg-slate-50";
+  "mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-900 focus:border-brand-600 focus:outline-none disabled:bg-slate-50";
 
 // ------------------------------------------------------------------ buttons
 type ButtonProps = {
@@ -72,22 +90,14 @@ export function Button({ children, onClick, type = "button", variant = "primary"
 }
 
 // ------------------------------------------------------------------ layout
-export function PageBanner({ eyebrow, title, description, actions }: {
+export function PageBanner({ title, description, actions }: {
   eyebrow: string; title: string; description: string; actions?: ReactNode;
 }) {
-  return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 className="page-title">{title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{description}</p>
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
-    </div>
-  );
+  return <WorkspaceHeading title={title} description={description} actions={actions} />;
 }
 
 const KPI_TONE = {
-  green: { box: "bg-emerald-50 text-emerald-700", value: "text-slate-900" },
+  green: { box: "bg-brand-100 text-brand-700", value: "text-slate-900" },
   blue: { box: "bg-blue-50 text-blue-600", value: "text-blue-700" },
   amber: { box: "bg-amber-50 text-amber-600", value: "text-amber-700" },
   purple: { box: "bg-purple-50 text-purple-600", value: "text-purple-700" },
@@ -103,7 +113,7 @@ export function KpiCard({ label, value, hint, tone = "green", icon }: {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
         <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${style.box}`}>
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d={icon} />
@@ -147,6 +157,7 @@ export function Tabs<T extends string>({ value, onChange, items }: {
         <button
           key={item.value}
           type="button"
+          aria-pressed={value === item.value}
           onClick={() => onChange(item.value)}
           className={`rounded-xl px-4 py-2 text-xs font-bold transition-all ${
             value === item.value
@@ -183,7 +194,7 @@ export function ErrorBanner({ message, onClose }: { message: string | null; onCl
       <Icon path={ICONS.alert} className="mt-0.5 h-4 w-4 shrink-0" />
       <span className="flex-1">{message}</span>
       {onClose && (
-        <button type="button" onClick={onClose} className="font-bold text-rose-500 hover:text-rose-700" aria-label="Đóng">×</button>
+        <button type="button" onClick={onClose} className="font-bold text-rose-500 hover:text-rose-700" aria-label={t("Đóng")}>×</button>
       )}
     </div>
   );
@@ -198,8 +209,8 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   }, [message, onDone]);
   if (!message) return null;
   return (
-    <div className="fixed bottom-6 right-6 z-[60] flex items-center gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-xs font-semibold text-emerald-700 shadow-card-hover" role="status">
-      <Icon path={ICONS.check} className="h-4 w-4 text-emerald-600" />
+    <div className="fixed bottom-6 right-6 z-[60] flex items-center gap-2 rounded-2xl border border-brand-200 bg-white px-4 py-3 text-xs font-semibold text-brand-700 shadow-card-hover" role="status">
+      <Icon path={ICONS.check} className="h-4 w-4 text-brand-600" />
       {message}
     </div>
   );
@@ -208,7 +219,7 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="p-12 text-center">
-      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-400">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-500">
         <Icon path={ICONS.inbox} className="h-6 w-6" />
       </div>
       <p className="text-sm font-semibold text-slate-900">{title}</p>
@@ -217,10 +228,10 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-export function Loading({ text = "Đang tải dữ liệu..." }: { text?: string }) {
+export function Loading({ text = t("Đang tải dữ liệu...") }: { text?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 p-8 text-sm text-slate-500">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
       {text}
     </div>
   );
@@ -316,7 +327,7 @@ export function Modal({ title, subtitle, onClose, children, footer, wide }: {
             <h3 className="text-lg font-bold text-slate-900">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-50" aria-label="Đóng">
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-50" aria-label={t("Đóng")}>
             <Icon path="M6 18L18 6M6 6l12 12" className="h-5 w-5" />
           </button>
         </div>
@@ -347,7 +358,7 @@ export function Drawer({ title, subtitle, onClose, children, actions }: {
             <div className="text-lg font-bold text-slate-900">{title}</div>
             {subtitle && <div className="mt-1 text-xs text-slate-500">{subtitle}</div>}
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-50" aria-label="Đóng">
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-50" aria-label={t("Đóng")}>
             <Icon path="M6 18L18 6M6 6l12 12" className="h-5 w-5" />
           </button>
         </div>
@@ -365,7 +376,7 @@ export function Field({ label, required, hint, children }: { label: string; requ
         {label} {required && <span className="text-rose-500">*</span>}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}
     </label>
   );
 }
@@ -400,18 +411,18 @@ export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
     const picked = Array.from(list);   // read before the first await: the input is cleared right after this call
     const bad = picked.find((f) => !(IMAGE_RULES.types as readonly string[]).includes(f.type) || f.size > IMAGE_RULES.maxBytes);
     if (bad) {
-      setError(`"${bad.name}" không hợp lệ: chỉ nhận JPG, PNG, WebP tối đa 5 MB.`);
+      setError(t("\"{0}\" không hợp lệ: chỉ nhận JPG, PNG, WebP tối đa 5 MB.", bad.name));
       return;
     }
     for (const file of picked) {
       if (!(await hasImageSignature(file))) {
-        setError(`"${file.name}" không phải ảnh thật: nội dung tệp không phải JPG, PNG hoặc WebP (đổi đuôi tệp không có tác dụng).`);
+        setError(t("\"{0}\" không phải ảnh thật: nội dung tệp không phải JPG, PNG hoặc WebP (đổi đuôi tệp không có tác dụng).", file.name));
         return;
       }
     }
     const next = [...files, ...picked];
     if (next.length > max) {
-      setError(max < IMAGE_RULES.maxFiles ? `Chỉ có thể thêm ${max} ảnh nữa (tối đa ${IMAGE_RULES.maxFiles} ảnh).` : `Tối đa ${max} ảnh.`);
+      setError(max < IMAGE_RULES.maxFiles ? t("Chỉ có thể thêm {0} ảnh nữa (tối đa {1} ảnh).", max, IMAGE_RULES.maxFiles) : t("Tối đa {0} ảnh.", max));
       return;
     }
     setError(null);
@@ -428,16 +439,16 @@ export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
               type="button"
               onClick={() => onChange(files.filter((_, i) => i !== index))}
               className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
-              aria-label="Bỏ ảnh"
+              aria-label={t("Bỏ ảnh")}
             >
               ×
             </button>
           </div>
         ))}
         {files.length < max && (
-          <label className="flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-brand-500 bg-slate-50 text-[10px] font-bold text-brand-700 hover:bg-brand-50">
+          <label className="flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-brand-600 bg-slate-50 text-[10px] font-bold text-brand-700 hover:bg-brand-100">
             <Icon path={ICONS.plus} className="h-4 w-4" />
-            Thêm ảnh
+            {t("Thêm ảnh")}
             <input
               type="file"
               accept={IMAGE_RULES.types.join(",")}
@@ -451,13 +462,13 @@ export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
           </label>
         )}
       </div>
-      <p className="mt-1 text-[11px] text-slate-400">JPG / PNG / WebP, tối đa 5 ảnh, mỗi ảnh ≤ 5 MB.</p>
+      <p className="mt-1 text-[11px] text-slate-500">{t("JPG / PNG / WebP, tối đa 5 ảnh, mỗi ảnh ≤ 5 MB.")}</p>
       {error && <p className="mt-1 text-[11px] font-semibold text-rose-600">{error}</p>}
     </div>
   );
 }
 
-const STAGE_LABEL: Record<Attachment["stage"], string> = { Report: "Ảnh báo hỏng", Before: "Ảnh tiến độ", After: "Ảnh nghiệm thu" };
+const STAGE_LABEL: Record<Attachment["stage"], string> = { Report: t("Ảnh báo hỏng"), Before: t("Ảnh tiến độ"), After: t("Ảnh nghiệm thu") };
 
 /** Object URL of a private request photo, loaded with the bearer token and released on unmount. */
 function useAttachmentUrl(requestId: string, attachmentId: string) {
@@ -497,12 +508,12 @@ export function AttachmentThumb({ requestId, attachment, onOpen, dimmed, childre
       title={`${STAGE_LABEL[attachment.stage]} • ${formatDateTime(attachment.uploadedAt)}`}
     >
       {url ? (
-        <button type="button" className="h-full w-full" onClick={() => onOpen?.(url)} aria-label="Xem ảnh lớn">
+        <button type="button" className="h-full w-full" onClick={() => onOpen?.(url)} aria-label={t("Xem ảnh lớn")}>
           <img src={url} alt={STAGE_LABEL[attachment.stage]} className="h-full w-full object-cover" />
         </button>
       ) : (
-        <span className="flex h-full w-full items-center justify-center p-1 text-center text-[10px] text-slate-400">
-          {failed ? "Không tải được ảnh" : <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />}
+        <span className="flex h-full w-full items-center justify-center p-1 text-center text-[10px] text-slate-500">
+          {failed ? t("Không tải được ảnh") : <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />}
         </span>
       )}
       {children}
@@ -515,7 +526,7 @@ export function ImageLightbox({ url, onClose }: { url: string | null; onClose: (
   if (!url) return null;
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-6" onMouseDown={onClose} role="dialog" aria-modal="true">
-      <img src={url} alt="Ảnh sự cố" className="max-h-full max-w-full rounded-2xl shadow-2xl" />
+      <img src={url} alt={t("Ảnh sự cố")} className="max-h-full max-w-full rounded-2xl shadow-2xl" />
     </div>
   );
 }
@@ -526,7 +537,7 @@ export function ImageLightbox({ url, onClose }: { url: string | null; onClose: (
  */
 export function AttachmentList({ attachments, requestId }: { attachments: Attachment[]; requestId?: string }) {
   const [preview, setPreview] = useState<string | null>(null);
-  if (attachments.length === 0) return <p className="text-xs italic text-slate-400">Không có ảnh đính kèm.</p>;
+  if (attachments.length === 0) return <p className="text-xs italic text-slate-500">{t("Không có ảnh đính kèm.")}</p>;
   if (requestId) {
     return (
       <>
@@ -543,7 +554,7 @@ export function AttachmentList({ attachments, requestId }: { attachments: Attach
         <li key={a.id} className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-[11px]" title={a.fileUrl}>
           <Icon path="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" className="h-4 w-4 text-brand-700" />
           <span className="font-semibold text-slate-900">{STAGE_LABEL[a.stage]}</span>
-          <span className="text-slate-400">{formatDateTime(a.uploadedAt)}</span>
+          <span className="text-slate-500">{formatDateTime(a.uploadedAt)}</span>
         </li>
       ))}
     </ul>
@@ -551,16 +562,16 @@ export function AttachmentList({ attachments, requestId }: { attachments: Attach
 }
 
 export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary | null }) {
-  if (!diagnosis) return <p className="text-xs italic text-slate-400">Không có chẩn đoán AI kèm theo.</p>;
+  if (!diagnosis) return <p className="text-xs italic text-slate-500">{t("Không có chẩn đoán AI kèm theo.")}</p>;
   return (
-    <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-xs">
-      <div className="flex items-center gap-1 font-bold text-emerald-700">
+    <div className="rounded-2xl border border-emerald-100 bg-brand-50 p-3 text-xs">
+      <div className="flex items-center gap-1 font-bold text-brand-700">
         <Icon path="M13 10V3L4 14h7v7l9-11h-7z" className="h-3.5 w-3.5" />
-        {diagnosis.faultLabel ?? "Chưa có kết luận"}
+        {diagnosis.faultLabel ?? t("Chưa có kết luận")}
         {diagnosis.equipmentType && <span className="font-normal text-slate-500">• {diagnosis.equipmentType}</span>}
       </div>
       {diagnosis.confidence !== null && (
-        <div className="mt-0.5 text-[11px] text-slate-500">Độ tin cậy: <b>{Math.round(diagnosis.confidence * 100)}%</b> (chỉ mang tính tham khảo)</div>
+        <div className="mt-0.5 text-[11px] text-slate-500">{t("Độ tin cậy:")} <b>{Math.round(diagnosis.confidence * 100)}%</b> {t("(chỉ mang tính tham khảo)")}</div>
       )}
       {diagnosis.guidance && <p className="mt-1 text-[11px] text-slate-500">{diagnosis.guidance}</p>}
     </div>
@@ -570,19 +581,19 @@ export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary |
 // ------------------------------------------------------------------ timeline (BR-36)
 /** `requestId` lets the photos of each entry be displayed (see {@link AttachmentList}). */
 export function Timeline({ events, requestId }: { events: TimelineEvent[]; requestId?: string }) {
-  if (events.length === 0) return <p className="text-xs italic text-slate-400">Chưa có hoạt động nào.</p>;
+  if (events.length === 0) return <p className="text-xs italic text-slate-500">{t("Chưa có hoạt động nào.")}</p>;
   return (
-    <ol className="relative space-y-4 border-l-2 border-brand-50 pl-5">
+    <ol className="relative space-y-4 border-l-2 border-brand-100 pl-5">
       {events.map((e) => (
         <li key={e.id} className="relative">
           <span className="absolute -left-[27px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-brand-600 shadow" />
           <div className="rounded-2xl border border-slate-200 bg-white p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-slate-900">{EVENT_LABEL[e.action] ?? e.action}</span>
-              <span className="text-[11px] text-slate-400">{formatDateTime(e.createdAt)}</span>
+              <span className="text-[11px] text-slate-500">{formatDateTime(e.createdAt)}</span>
             </div>
             <div className="mt-0.5 text-[11px] text-slate-500">
-              bởi <b className="text-slate-900">{e.actorName}</b> ({ROLE_LABEL[e.actorRole] ?? e.actorRole})
+              {t("bởi")} <b className="text-slate-900">{e.actorName}</b> ({ROLE_LABEL[e.actorRole] ?? e.actorRole})
               {e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus && (
                 <> • {STATUS_LABEL[e.fromStatus as RequestStatus] ?? e.fromStatus} → <b>{STATUS_LABEL[e.toStatus as RequestStatus] ?? e.toStatus}</b></>
               )}

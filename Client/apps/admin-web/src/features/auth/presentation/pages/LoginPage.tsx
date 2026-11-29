@@ -6,6 +6,7 @@ import { errorMessage, useAuth } from "../AuthProvider";
 import { portalHome } from "../../../../shared/ui/PublicChrome";
 import { Alert, AuthShell, SubmitButton, TextField } from "../components";
 import { hasErrors, required, validateEmail, type FieldErrors } from "../validators";
+import { t } from "../../../../shared/i18n/language";
 
 interface LocationState {
   from?: string;
@@ -20,16 +21,16 @@ const DEMO_PASSWORD: string = import.meta.env.VITE_DEMO_PASSWORD ?? "";
 const SHOW_DEMO_ACCOUNTS =
   !!DEMO_PASSWORD && (import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true");
 const DEMO_ACCOUNTS = [
-  { email: "demo@smartliving.local", label: "Chủ trọ" },
-  { email: "admin@smartliving.local", label: "Quản trị viên" },
-  { email: "resident@smartliving.local", label: "Cư dân" },
-  { email: "technician@smartliving.local", label: "Kỹ thuật viên" },
+  { email: "demo@smartliving.local", label: t("Chủ trọ") },
+  { email: "admin@smartliving.local", label: t("Quản trị viên") },
+  { email: "resident@smartliving.local", label: t("Cư dân") },
+  { email: "technician@smartliving.local", label: t("Kỹ thuật viên") },
 ];
 
 function DemoAccounts({ onPick }: { onPick: (email: string) => void }) {
   return (
     <div className="mt-6 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3">
-      <p className="text-xs font-semibold text-amber-800">Tài khoản demo (chỉ dùng để trình diễn) · bấm để điền sẵn</p>
+      <p className="text-xs font-semibold text-amber-800">{t("Tài khoản demo (chỉ dùng để trình diễn) · bấm để điền sẵn")}</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {DEMO_ACCOUNTS.map((account) => (
           <button
@@ -61,7 +62,7 @@ export function LoginPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const next = { email: validateEmail(email), password: required(password, "mật khẩu") };
+    const next = { email: validateEmail(email), password: required(password, t("mật khẩu")) };
     setErrors(next);
     setFormError(undefined);
     if (hasErrors(next)) return;
@@ -91,13 +92,14 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Đăng nhập"
-      subtitle="Cổng quản lý dành cho chủ trọ và quản trị viên"
+      eyebrow={t("Đăng nhập")}
+      title={t("Chào bạn trở lại.")}
+      subtitle={t("Đăng nhập để tiếp tục đến không gian SmartLiving của bạn.")}
       footer={
         <>
-          Chưa có tài khoản chủ trọ?{" "}
+          <Link to="/forgot-password">{t("Quên mật khẩu?")}</Link>
           <Link to="/register" className="font-medium text-blue-700 hover:underline">
-            Đăng ký ngay
+            {t("Tạo tài khoản chủ trọ")}
           </Link>
         </>
       }
@@ -109,6 +111,7 @@ export function LoginPage() {
           label="Email"
           name="email"
           type="email"
+          placeholder="ban@example.com"
           autoComplete="email"
           autoFocus={!state.email}
           value={email}
@@ -120,7 +123,7 @@ export function LoginPage() {
           error={errors.email}
         />
         <TextField
-          label="Mật khẩu"
+          label={t("Mật khẩu")}
           name="password"
           type="password"
           autoComplete="current-password"
@@ -133,12 +136,7 @@ export function LoginPage() {
           }}
           error={errors.password}
         />
-        <div className="flex items-center justify-between text-sm">
-          <Link to="/forgot-password" className="ml-auto font-medium text-blue-700 hover:underline">
-            Quên mật khẩu?
-          </Link>
-        </div>
-        <SubmitButton busy={busy}>Đăng nhập</SubmitButton>
+        <SubmitButton busy={busy}>{t("Đăng nhập")}</SubmitButton>
       </form>
       {SHOW_DEMO_ACCOUNTS && (
         <DemoAccounts

@@ -1,9 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Menu, X } from "lucide-react";
-
-// Header and footer of the public company site. It only introduces SmartLiving and leads to sign-in / sign-up.
-// Pages pass the signed-in account in, so this file stays free of feature imports.
+import { t } from "../i18n/language";
 
 export interface PublicAccount {
   name: string;
@@ -11,145 +9,118 @@ export interface PublicAccount {
 }
 
 const PORTAL_HOME: Record<string, string> = {
-  ADMIN: "/admin",
-  OWNER: "/dashboard",
-  RESIDENT: "/my-home",
-  TECHNICIAN: "/my-tasks",
-  PROVIDER: "/provider-profile",
+  ADMIN: "/admin", OWNER: "/dashboard", RESIDENT: "/my-home",
+  TECHNICIAN: "/my-tasks", PROVIDER: "/provider-profile",
 };
 
-/** Portal start page of a signed-in role. */
 export function portalHome(role: string): string {
   return PORTAL_HOME[role] ?? "/notifications";
 }
 
 const NAV = [
-  { id: "home", label: "Trang chủ", to: "/" },
-  { id: "about", label: "Giới thiệu", to: "/#about" },
-  { id: "features", label: "Tính năng", to: "/#features" },
-  { id: "how", label: "Bắt đầu", to: "/#how" },
-  { id: "faq", label: "Hỏi đáp", to: "/#faq" },
-  { id: "contact", label: "Liên hệ", to: "/#contact" },
+  { id: "home", label: t("Trang chủ"), to: "/" },
+  { id: "about", label: t("Giới thiệu"), to: "/#about" },
+  { id: "features", label: t("Tính năng"), to: "/#features" },
+  { id: "how", label: t("Bắt đầu"), to: "/#how" },
+  { id: "faq", label: t("Hỏi đáp"), to: "/#faq" },
+  { id: "contact", label: t("Liên hệ"), to: "/#contact" },
 ];
 
-/** SmartLiving logo mark (house + "S"), transparent so it sits on light and dark surfaces. */
 export function BrandMark({ className = "h-9 w-9" }: { className?: string }) {
   return <img src="/brand/logo-mark.png" alt="" aria-hidden="true" className={`shrink-0 object-contain ${className}`} />;
 }
 
-/** Two-tone wordmark from the logo: "Smart" in brand navy (white on dark surfaces), "Living" in brand teal. */
 export function Wordmark({ tone = "light", className = "text-lg" }: { tone?: "light" | "dark"; className?: string }) {
-  return (
-    <span className={`font-extrabold tracking-tight ${className}`}>
-      <span className={tone === "dark" ? "text-white" : "text-brand-800"}>Smart</span>
-      <span className="text-teal-500">Living</span>
-    </span>
-  );
-}
-
-/** Router link for pages, plain anchor for in-page sections so the browser scrolls to the hash. */
-function NavTarget({ to, ...rest }: { to: string; className: string; onClick?: () => void; children: ReactNode }) {
-  return to.includes("#") ? <a href={to} {...rest} /> : <Link to={to} {...rest} />;
+  return <span className={`sl-wordmark sl-wordmark-${tone} ${className}`}>Smart<span>Living</span></span>;
 }
 
 export function PublicHeader({ active, account }: { active?: string; account?: PublicAccount }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [section, setSection] = useState(active);
+  const menuButton = useRef<HTMLButtonElement>(null);
 
-  const initials = account?.name.split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase();
+  useEffect(() => {
+    if (active !== "home") return;
+    const sections = NAV.map((item) => document.getElementById(item.id)).filter((el): el is HTMLElement => !!el);
+    const findSection = () => {
+      const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const visible = sections.filter((el) => el.getBoundingClientRect().top <= 130);
+      visible.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
+      setSection(atBottom ? "contact" : visible[0]?.id ?? "home");
+    };
+    findSection();
+    window.addEventListener("scroll", findSection, { passive: true });
+    return () => window.removeEventListener("scroll", findSection);
+  }, [active]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [menuOpen]);
+
+  const links = NAV.map(({ id, to, label }) => {
+    const current = section === id ? "location" as const : undefined;
+    return to.includes("#")
+      ? <a key={id} href={to} aria-current={current} onClick={() => setMenuOpen(false)}>{label}</a>
+      : <Link key={id} to={to} aria-current={current} onClick={() => { setMenuOpen(false); window.scrollTo(0, 0); }}>{label}</Link>;
+  });
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/60 bg-white/70 shadow-[0_1px_0_rgba(11,31,68,0.04)] backdrop-blur-xl backdrop-saturate-150">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="flex items-center gap-2.5">
-          <BrandMark className="h-10 w-10" />
-          <Wordmark className="text-xl" />
+    <header className="sl-public-header">
+      <div className="sl-spread sl-header-row">
+        <Link to="/" className="sl-brand-link" onClick={() => { setMenuOpen(false); window.scrollTo(0, 0); }}>
+          <BrandMark className="h-9 w-9" /><Wordmark className="text-[1.4rem]" />
         </Link>
-
-        <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Điều hướng chính">
-          {NAV.map((item) => (
-            <NavTarget
-              key={item.id}
-              to={item.to}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                active === item.id ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:text-blue-700"
-              }`}
-            >
-              {item.label}
-            </NavTarget>
-          ))}
-        </nav>
-
-
-        <div className="ml-auto flex items-center gap-2">
+        <nav className="sl-nav-desktop" aria-label={t("Điều hướng chính")}>{links}</nav>
+        <div className="sl-header-actions">
           {account ? (
-            <Link
-              to={portalHome(account.role)}
-              className="flex items-center gap-2 rounded-full border border-slate-200 py-1 pl-1 pr-3 text-sm font-semibold text-slate-700 hover:border-blue-300"
-            >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">{initials}</span>
-              <span className="hidden max-w-[140px] truncate sm:inline">{account.name}</span>
+            <Link className="sl-account" to={portalHome(account.role)} aria-label={t("Vào trang quản lý của {0}", account.name)}>
+              <span>{account.name.split(" ").filter(Boolean).slice(-2).map((word) => word[0]).join("").toUpperCase()}</span>
+              <strong>{account.name}</strong>
             </Link>
           ) : (
             <>
-              <Link to="/login" className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">
-                Đăng nhập
-              </Link>
-              <Link to="/register" className="hidden rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 sm:inline-block">
-                Đăng ký
-              </Link>
+              <Link className="sl-login inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-slate-800 hover:bg-sky-50" to="/login">{t("Đăng nhập")}</Link>
+              <Link className="sl-register inline-flex min-h-11 items-center rounded-md bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800" to="/register">{t("Đăng ký")}</Link>
             </>
           )}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
-            aria-label="Mở menu"
-            aria-expanded={menuOpen}
-          >
-            {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          <button type="button" ref={menuButton} className="sl-menu-button" aria-controls="sl-mobile-nav"
+            aria-label={menuOpen ? t("Đóng menu") : t("Mở menu")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
           </button>
         </div>
       </div>
-
-      {menuOpen && (
-        <nav className="border-t border-white/60 px-4 py-3 lg:hidden" aria-label="Điều hướng di động">
-          {NAV.map((item) => (
-            <NavTarget
-              key={item.id}
-              to={item.to}
-              onClick={() => setMenuOpen(false)}
-              className={`block rounded-lg px-3 py-2 text-sm font-semibold ${active === item.id ? "bg-blue-50 text-blue-700" : "text-slate-700"}`}
-            >
-              {item.label}
-            </NavTarget>
-          ))}
-        </nav>
-      )}
+      <nav id="sl-mobile-nav" hidden={!menuOpen} className="sl-mobile-nav" aria-label={t("Điều hướng di động")}>
+        {links}
+        {!account && <Link to="/register" onClick={() => setMenuOpen(false)}>{t("Đăng ký tài khoản")}</Link>}
+      </nav>
     </header>
   );
 }
 
 export function PublicFooter() {
   return (
-    <footer id="contact" className="bg-navy-900 text-slate-300">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-        <Link to="/" className="flex items-center gap-3">
-          <BrandMark className="h-10 w-10" />
-          <span>
-            <Wordmark tone="dark" className="block text-lg" />
-            <span className="block text-xs text-slate-400">Phần mềm quản lý nhà trọ cho chủ trọ</span>
-          </span>
-        </Link>
-        <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Liên kết chân trang">
-          <a href="/#about" className="hover:text-white">Giới thiệu</a>
-          <a href="/#features" className="hover:text-white">Tính năng</a>
-          <a href="/#faq" className="hover:text-white">Hỏi đáp</a>
-          <a href="/#terms" className="hover:text-white">Điều khoản sử dụng</a>
-          <a href="/#privacy" className="hover:text-white">Chính sách bảo mật</a>
-          <a href="mailto:support@smartliving.local" className="hover:text-white">support@smartliving.local</a>
+    <footer id="contact" className="sl-public-footer">
+      <div className="sl-spread sl-footer-main">
+        <div>
+          <Link to="/" className="sl-brand-link" onClick={() => window.scrollTo(0, 0)}>
+            <BrandMark className="h-10 w-10" /><Wordmark tone="dark" className="text-2xl" />
+          </Link>
+          <p>{t("Phần mềm quản lý nhà trọ cho chủ trọ")}</p>
+        </div>
+        <nav aria-label={t("Liên kết chân trang")}>
+          <a href="/#about">{t("Giới thiệu")}</a><a href="/#features">{t("Tính năng")}</a><a href="/#faq">{t("Hỏi đáp")}</a>
         </nav>
-        <p className="text-xs text-slate-400">© {new Date().getFullYear()} SmartLiving. All rights reserved.</p>
+        <div><strong>{t("Liên hệ")}</strong><a href="mailto:support@smartliving.local">support@smartliving.local</a></div>
       </div>
+      <div className="sl-spread sl-footer-base">© {new Date().getFullYear()} SmartLiving</div>
     </footer>
   );
 }

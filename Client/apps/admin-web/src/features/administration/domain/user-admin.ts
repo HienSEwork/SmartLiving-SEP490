@@ -100,6 +100,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   PASSWORD_RESET: t("Đặt lại mật khẩu"),
   PASSWORD_CHANGED: t("Đổi mật khẩu"),
   USER_LOCKED: t("Khoá tài khoản"),
+  LockUser: t("Khoá tài khoản"),
   USER_UNLOCKED: t("Mở khoá tài khoản"),
   USER_ROLE_CHANGED: t("Đổi vai trò"),
   MINIHOUSE_VERIFICATION_APPROVED: t("Duyệt hồ sơ nhà trọ"),

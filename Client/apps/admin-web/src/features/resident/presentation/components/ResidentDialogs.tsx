@@ -280,7 +280,7 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
             <Info label={t("Giới tính")} value={r.gender ? GENDER_LABEL[r.gender] : null} />
             <Info label={t("Quê quán")} value={r.hometownAddress} />
             <Info label={t("Liên hệ khẩn cấp")} value={r.emergencyContactName ? `${r.emergencyContactName}${r.emergencyContactPhone ? ` · ${r.emergencyContactPhone}` : ""}` : null} />
-            <Info label={t("Tài khoản đăng nhập")} value={r.accountEmail ?? t("Chưa liên kết")} />
+            <Info label={t("Tài khoản đăng nhập")} value={r.accountEmail ? (r.accountLinkStatus === "Pending" ? `${r.accountEmail} · ${t("Chờ cư dân đồng ý")}` : r.accountEmail) : t("Chưa liên kết")} />
           </dl>
 
           <section>

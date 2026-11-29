@@ -1,0 +1,81 @@
+.record-desk {
+  --record-ink:#172c40; --record-muted:#52657a; --record-rule:#dbe5ed; --record-blue:#185cc0;
+  display:grid;gap:22px;color:var(--record-ink);min-width:0;
+}
+.record-desk .record-title {display:flex;align-items:center;justify-content:space-between;gap:20px;}
+.record-title h1 {margin:0;font-size:clamp(1.75rem,3vw,2.4rem);font-weight:600;line-height:1.13;letter-spacing:-.055em;}
+.record-title p,.record-muted {color:var(--record-muted);font-size:.86rem;line-height:1.6;}
+.record-title p {margin-top:8px;}
+.record-filter {display:flex;align-items:center;flex-wrap:wrap;gap:9px;}
+.record-filter :is(input,select) {border:1px solid #cbd9e6;border-radius:8px;background:white;color:var(--record-ink);min-height:39px;font-size:.82rem;}
+.record-filter select {padding:6px 9px;}
+.record-search {position:relative;display:inline-flex;align-items:center;max-width:100%;}
+.record-search input {width:min(330px,100%);min-width:0;padding:8px 12px 8px 34px;}
+.record-search svg {position:absolute;left:10px;pointer-events:none;color:var(--record-muted);}
+.record-desk .record-action {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:39px;padding:8px 13px;border:1px solid #c9d9e9;border-radius:8px;background:#fff;font-size:.81rem;font-weight:600;color:var(--record-blue);}
+.record-desk .record-primary {background:var(--record-blue);color:white;border-color:var(--record-blue);}
+.record-action:hover {filter:brightness(.94);}
+.record-split {display:grid;grid-template-columns:minmax(0,1.92fr) minmax(255px,.92fr);align-items:start;gap:18px;}
+.record-card {min-width:0;overflow:hidden;border:1px solid var(--record-rule);border-radius:14px;background:#fff;}
+.record-card-heading {display:flex;align-items:center;justify-content:space-between;gap:9px;padding:18px;}
+.record-card-heading h2,.record-panel h2 {font-size:1.08rem;letter-spacing:-.025em;line-height:1.4;font-weight:650;color:var(--record-ink);}
+.record-card-heading span {color:var(--record-muted);font-size:.76rem;}
+.record-table {width:100%;border-collapse:collapse;text-align:left;table-layout:fixed;font-size:.79rem;}
+.record-table thead {background:#f2f6fa;color:var(--record-muted);}
+.record-table th {font-size:.74rem;font-weight:600;padding:10px 12px;}
+.record-table td {padding:14px 12px;border-bottom:1px solid #e5edf2;color:var(--record-ink);vertical-align:middle;overflow-wrap:anywhere;}
+.record-table th:first-child {width:35%;}
+.record-table td:first-child,.record-table th:first-child {padding-left:15px;}
+.record-table tr[data-selected=true] td {background:#eff6ff;}
+.record-table tr[data-selected=true] td:first-child {box-shadow:inset 3px 0 #226dcc;}
+.record-table tbody tr {cursor:pointer;}
+.record-table tbody tr:hover td {background:#f5f9fc;}
+.record-table button {text-align:left;font-weight:650;line-height:1.45;}
+.record-table small,.record-panel dd small {display:block;padding-top:4px;color:var(--record-muted);font-size:.73rem;font-weight:450;line-height:1.45;}
+.record-tag {display:inline-flex;align-items:center;border-radius:99px;padding:4px 8px;background:#edf2f7;color:#41556a;font-size:.7rem;font-weight:600;}
+.record-tag[data-state=Active] {background:#e5f3ed;color:#256951;}
+.record-tag[data-state=Assigned] {background:#fff1d9;color:#795114;}
+.record-panel {padding:18px;scroll-margin-top:82px;}
+.record-panel h2:focus {outline:none;}
+.record-identity {display:flex;align-items:center;gap:11px;margin:20px 0 16px;padding-bottom:16px;border-bottom:1px solid var(--record-rule);}
+.record-avatar {display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:50%;color:#245d92;background:#e7f2fb;font-size:.82rem;font-weight:650;}
+.record-identity strong,.record-panel dd {font-weight:600;}
+.record-identity p {margin-top:2px;color:var(--record-muted);font-size:.76rem;}
+.record-panel dl {display:grid;gap:12px;font-size:.82rem;}
+.record-panel dt {color:var(--record-muted);font-size:.72rem;}
+.record-panel dd {margin:3px 0 0;overflow-wrap:anywhere;}
+.record-panel footer {margin-top:19px;padding-top:16px;border-top:1px solid var(--record-rule);}
+.record-panel footer .record-action {width:100%;}
+.record-summary {display:flex;flex-wrap:wrap;gap:16px;color:var(--record-muted);font-size:.77rem;}
+.record-summary b {color:var(--record-ink);}
+.record-pages {padding:0 14px;}
+.record-empty {padding:25px;color:var(--record-muted);font-size:.84rem;}
+.record-tab {padding:8px 12px;border-radius:8px;font-size:.81rem;font-weight:550;color:var(--record-muted);min-height:38px;}
+.record-tab[aria-pressed=true] {color:var(--record-blue);background:#eaf3ff;font-weight:650;}
+.record-events {display:grid;gap:0;margin:19px 0 0;padding:0;list-style:none;}
+.record-events li {position:relative;padding:0 0 16px 19px;border-left:2px solid #d1e2f5;margin-left:4px;min-width:0;}
+.record-events li:last-child {border-color:transparent;padding-bottom:0;}
+.record-events li::before {content:"";position:absolute;top:3px;left:-5px;width:8px;height:8px;border-radius:50%;background:#3579c5;}
+.record-events time {font-variant-numeric:tabular-nums;font-size:.73rem;color:var(--record-muted);}
+.record-events strong {display:block;margin:3px 0;font-weight:600;font-size:.88rem;}
+.record-events p {color:var(--record-muted);font-size:.78rem;white-space:pre-line;overflow-wrap:anywhere;}
+.record-availability {padding:14px 18px;display:flex;align-items:center;gap:13px;justify-content:space-between;flex-wrap:wrap;}
+.record-availability strong {font-size:.84rem;}
+.record-availability p {margin-top:4px;font-size:.76rem;color:var(--record-muted);}
+.record-desk :is(button,a,select,input):focus-visible {outline:2px solid var(--record-blue);outline-offset:2px;}
+@media (max-width:1150px) {
+  .record-split {grid-template-columns:minmax(0,1.5fr) minmax(235px,.85fr);}
+  .record-table th,.record-table td {padding-inline:8px;}
+}
+@media (max-width:850px) {.record-split{grid-template-columns:1fr;}.record-panel{max-width:none;}}
+@media (max-width:650px) {
+  .record-desk {gap:16px;}
+  .record-desk .record-title {align-items:flex-start;flex-wrap:wrap;gap:10px;}
+  .record-card-heading,.record-panel {padding:14px;}
+  .record-search {width:100%;}.record-search input{width:100%;}
+  .record-table th,.record-table td {padding:9px 7px;}
+  .record-table .record-desktop {display:none;}
+  .record-table th:first-child {width:58%;}
+  .record-filter {gap:6px;}
+  .record-tab {padding:5px 8px;}
+}

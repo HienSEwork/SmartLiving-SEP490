@@ -35,6 +35,7 @@ import {
   useMaintenanceApi,
 } from "./ui";
 import { codeLabel } from "../../../../shared/lib/format";
+import { t } from "../../../../shared/i18n/language";
 
 /** Runs `action`, keeps the modal open and shows the API error when it fails. */
 function useSubmit() {
@@ -104,11 +105,11 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
 
   const submit = () => {
     if (!technicianId) {
-      setError("Vui lòng chọn một kỹ thuật viên.");
+      setError(t("Vui lòng chọn một kỹ thuật viên."));
       return;
     }
     if (costLimit !== "" && !(Number(costLimit) >= 0)) {
-      setError("Hạn mức chi phí phải là số không âm.");
+      setError(t("Hạn mức chi phí phải là số không âm."));
       return;
     }
     void run(() =>
@@ -126,53 +127,53 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
   return (
     <Modal
       wide
-      title={mode === "assign" ? "Phân công kỹ thuật viên" : "Giao lại cho kỹ thuật viên khác"}
-      subtitle={`${request.requestNo} • Phòng ${request.roomCode} • ${request.title}`}
+      title={mode === "assign" ? t("Phân công kỹ thuật viên") : t("Giao lại cho kỹ thuật viên khác")}
+      subtitle={t("{0} • Phòng {1} • {2}", request.requestNo, request.roomCode, request.title)}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
           <Button busy={busy} onClick={submit}>
-            {mode === "assign" ? "Giao việc" : "Xác nhận giao lại"}
+            {mode === "assign" ? t("Giao việc") : t("Xác nhận giao lại")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <ErrorBanner message={error} onClose={() => setError(null)} />
-        <Field label="Lọc theo chuyên môn" hint={`Chỉ hiển thị kỹ thuật viên đang hoạt động và sẵn sàng nhận việc. Hạng mục của yêu cầu: ${categoryLabel(request.category)}.`}>
-          <input className={inputClass} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: điện, nước…" />
+        <Field label={t("Lọc theo chuyên môn")} hint={t("Chỉ hiển thị kỹ thuật viên đang hoạt động và sẵn sàng nhận việc. Hạng mục của yêu cầu: {0}.", categoryLabel(request.category))}>
+          <input className={inputClass} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder={t("VD: điện, nước…")} />
         </Field>
 
         <div>
-          <span className="text-xs font-bold text-slate-900">Chọn kỹ thuật viên <span className="text-rose-500">*</span></span>
+          <span className="text-xs font-bold text-slate-900">{t("Chọn kỹ thuật viên")} <span className="text-rose-500">*</span></span>
           {technicians === null ? (
-            <Loading text="Đang tải kỹ thuật viên sẵn sàng..." />
+            <Loading text={t("Đang tải kỹ thuật viên sẵn sàng...")} />
           ) : technicians.length === 0 ? (
             <p className="mt-2 rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">
-              Không có kỹ thuật viên nào sẵn sàng. Hãy kiểm tra trang Kỹ thuật viên hoặc nhờ kỹ thuật viên chuyển sang “Sẵn sàng”.
+              {t("Không có kỹ thuật viên nào sẵn sàng. Hãy kiểm tra trang Kỹ thuật viên hoặc nhờ kỹ thuật viên chuyển sang “Sẵn sàng”.")}
             </p>
           ) : (
             <div className="mt-2 grid max-h-64 gap-2 overflow-y-auto pr-1">
-              {technicians.map((t) => {
-                const isCurrent = t.id === currentTechnicianId;
+              {technicians.map((row) => {
+                const isCurrent = row.id === currentTechnicianId;
                 return (
                   <label
-                    key={t.id}
+                    key={row.id}
                     className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border p-3 text-xs transition-all ${
-                      technicianId === t.id ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50"
+                      technicianId === row.id ? "border-brand-600 bg-brand-50" : "border-slate-200 hover:bg-slate-50"
                     } ${isCurrent ? "cursor-not-allowed opacity-50" : ""}`}
                   >
                     <span className="flex items-center gap-3">
-                      <input type="radio" name="technician" disabled={isCurrent} checked={technicianId === t.id} onChange={() => setTechnicianId(t.id)} className="accent-brand-600" />
+                      <input type="radio" name="technician" disabled={isCurrent} checked={technicianId === row.id} onChange={() => setTechnicianId(row.id)} className="accent-brand-600" />
                       <span>
-                        <span className="block font-bold text-slate-900">{t.fullName}{isCurrent && " (đang phụ trách)"}</span>
-                        <span className="text-[11px] text-slate-500">{codeLabel(t.specialty)} • {t.phone}</span>
+                        <span className="block font-bold text-slate-900">{row.fullName}{isCurrent && t(" (đang phụ trách)")}</span>
+                        <span className="text-[11px] text-slate-500">{codeLabel(row.specialty)} • {row.phone}</span>
                       </span>
                     </span>
                     <span className="text-right text-[11px]">
-                      <span className="block font-bold text-emerald-700">{AVAILABILITY_LABEL[t.availability]}</span>
-                      <span className="text-slate-500">{t.openTaskCount} việc đang mở</span>
+                      <span className="block font-bold text-emerald-700">{AVAILABILITY_LABEL[row.availability]}</span>
+                      <span className="text-slate-500">{row.openTaskCount} {t("việc đang mở")}</span>
                     </span>
                   </label>
                 );
@@ -182,10 +183,10 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Lịch hẹn" hint="Không bắt buộc, phải là thời điểm trong tương lai.">
+          <Field label={t("Lịch hẹn")} hint={t("Không bắt buộc, phải là thời điểm trong tương lai.")}>
             <input type="datetime-local" className={inputClass} value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
           </Field>
-          <Field label="Ghi chú cho kỹ thuật viên">
+          <Field label={t("Ghi chú cho kỹ thuật viên")}>
             <input className={inputClass} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Mang theo ron 21mm" />
           </Field>
         </div>
@@ -193,21 +194,21 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
           <label className="flex cursor-pointer items-start gap-3 text-xs">
             <input type="checkbox" checked={quoteRequired} onChange={(e) => setQuoteRequired(e.target.checked)} className="mt-0.5 accent-brand-600" />
             <span>
-              <span className="block font-bold text-slate-900">Yêu cầu báo giá trước khi sửa</span>
+              <span className="block font-bold text-slate-900">{t("Yêu cầu báo giá trước khi sửa")}</span>
               <span className="text-[11px] text-slate-500">
-                Kỹ thuật viên phải gửi báo giá và được bạn duyệt mới được cập nhật tiến độ hoặc hoàn thành. Nên bật với việc cần thay vật tư hoặc tốn công.
+                {t("Kỹ thuật viên phải gửi báo giá và được bạn duyệt mới được cập nhật tiến độ hoặc hoàn thành. Nên bật với việc cần thay vật tư hoặc tốn công.")}
               </span>
             </span>
           </label>
           <div className="mt-3">
-            <Field label="Hạn mức chi phí (đ)" hint="Không bắt buộc. Kỹ thuật viên thấy mức này; báo giá vượt hạn mức sẽ được cảnh báo cho bạn.">
+            <Field label={t("Hạn mức chi phí (đ)")} hint={t("Không bắt buộc. Kỹ thuật viên thấy mức này; báo giá vượt hạn mức sẽ được cảnh báo cho bạn.")}>
               <input type="number" min={0} step={10000} className={inputClass} value={costLimit} onChange={(e) => setCostLimit(e.target.value)} placeholder="VD: 300000" />
             </Field>
           </div>
         </div>
         {mode === "reassign" && (
-          <Field label="Lý do giao lại">
-            <input className={inputClass} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Kỹ thuật viên cũ bận đột xuất" />
+          <Field label={t("Lý do giao lại")}>
+            <input className={inputClass} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("VD: Kỹ thuật viên cũ bận đột xuất")} />
           </Field>
         )}
       </div>
@@ -230,7 +231,7 @@ export function ReasonModal({ title, subtitle, label, confirmText, danger, requi
   const { busy, error, setError, run } = useSubmit();
   const submit = () => {
     if (required && !reason.trim()) {
-      setError("Vui lòng nhập nội dung.");
+      setError(t("Vui lòng nhập nội dung."));
       return;
     }
     void run(() => onSubmit(reason.trim()));
@@ -242,7 +243,7 @@ export function ReasonModal({ title, subtitle, label, confirmText, danger, requi
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Đóng</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Đóng")}</Button>
           <Button variant={danger ? "danger" : "primary"} busy={busy} onClick={submit}>{confirmText}</Button>
         </>
       }
@@ -281,7 +282,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
   const differs = !!approved && (material !== approved.materialCost || labor !== approved.laborCost);
   const submit = () => {
     if (differs && !note.trim()) {
-      setError("Số tiền khác báo giá đã duyệt: vui lòng ghi chú lý do để hai bên đối chiếu.");
+      setError(t("Số tiền khác báo giá đã duyệt: vui lòng ghi chú lý do để hai bên đối chiếu."));
       return;
     }
     void run(() =>
@@ -297,13 +298,13 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
 
   return (
     <Modal
-      title="Đánh giá chi phí sửa chữa"
-      subtitle={`${detail.requestNo} • ${detail.title} — ghi nhận xong hồ sơ sẽ chuyển sang “Đã đóng”.`}
+      title={t("Đánh giá chi phí sửa chữa")}
+      subtitle={t("{0} • {1} — ghi nhận xong hồ sơ sẽ chuyển sang “Đã đóng”.", detail.requestNo, detail.title)}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
-          <Button busy={busy} onClick={submit}>Lưu và đóng hồ sơ</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
+          <Button busy={busy} onClick={submit}>{t("Lưu và đóng hồ sơ")}</Button>
         </>
       }
     >
@@ -311,24 +312,23 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
       <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">
         {approved ? (
           <>
-            Báo giá đã duyệt{completed ? <> của <b className="text-slate-900">{completed.technicianName}</b></> : ""}: vật tư{" "}
-            <b className="text-slate-900">{formatMoney(approved.materialCost)}</b> + công{" "}
-            <b className="text-slate-900">{formatMoney(approved.laborCost)}</b> = <b className="text-slate-900">{formatMoney(approved.totalCost)}</b>.
-            Số bên dưới mặc định theo báo giá; nếu sửa thì phải ghi chú lý do.
+            {t("Báo giá đã duyệt")}{completed ? <> {t("của")} <b className="text-slate-900">{completed.technicianName}</b></> : ""}{t(": vật tư")}{" "}
+            <b className="text-slate-900">{formatMoney(approved.materialCost)}</b> {t("+ công")}{" "}
+            <b className="text-slate-900">{formatMoney(approved.laborCost)}</b> = <b className="text-slate-900">{formatMoney(approved.totalCost)}</b>{t(". Số bên dưới mặc định theo báo giá; nếu sửa thì phải ghi chú lý do.")}
           </>
         ) : (
-          <>Hồ sơ này chưa có báo giá được duyệt. Hãy nhập tiền vật tư và tiền công theo thoả thuận với kỹ thuật viên (có thể đối chiếu ảnh hoá đơn trong nhật ký).</>
+          <>{t("Hồ sơ này chưa có báo giá được duyệt. Hãy nhập tiền vật tư và tiền công theo thoả thuận với kỹ thuật viên (có thể đối chiếu ảnh hoá đơn trong nhật ký).")}</>
         )}
       </div>
       <div>
-        <span className="text-xs font-bold text-slate-900">Bên chịu chi phí <span className="text-rose-500">*</span></span>
+        <span className="text-xs font-bold text-slate-900">{t("Bên chịu chi phí")} <span className="text-rose-500">*</span></span>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(["Owner", "Resident", "Shared"] as CostParty[]).map((party) => (
             <button
               key={party}
               type="button"
               onClick={() => setCostParty(party)}
-              className={`rounded-xl border p-2.5 text-xs font-bold ${costParty === party ? "border-brand-500 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-500 hover:bg-slate-50"}`}
+              className={`rounded-xl border p-2.5 text-xs font-bold ${costParty === party ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-500 hover:bg-slate-50"}`}
             >
               {COST_PARTY_LABEL[party]}
             </button>
@@ -336,25 +336,25 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Tiền vật tư (đ)" hint={approved ? "Mặc định theo báo giá đã duyệt." : "Vật tư đã dùng, đối chiếu hoá đơn."}>
+        <Field label={t("Tiền vật tư (đ)")} hint={approved ? t("Mặc định theo báo giá đã duyệt.") : t("Vật tư đã dùng, đối chiếu hoá đơn.")}>
           <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} />
         </Field>
-        <Field label="Tiền công thợ (đ)" hint="Không bắt buộc, để trống nếu không tính công.">
+        <Field label={t("Tiền công thợ (đ)")} hint={t("Không bắt buộc, để trống nếu không tính công.")}>
           <input type="number" min={0} step={1000} className={inputClass} value={laborCost} onChange={(e) => setLaborCost(e.target.value)} placeholder="0" />
         </Field>
         {costParty === "Shared" && (
-          <Field label="Phần cư dân chịu (đ)" required hint="Lớn hơn 0 và nhỏ hơn tổng chi phí.">
+          <Field label={t("Phần cư dân chịu (đ)")} required hint={t("Lớn hơn 0 và nhỏ hơn tổng chi phí.")}>
             <input type="number" min={0} step={1000} className={inputClass} value={residentShare} onChange={(e) => setResidentShare(e.target.value)} />
           </Field>
         )}
       </div>
-      <Field label="Ghi chú" required={differs} hint={differs ? "Bắt buộc vì số tiền khác báo giá đã duyệt." : undefined}>
-        <textarea rows={2} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Hư hỏng do hao mòn tự nhiên" />
+      <Field label={t("Ghi chú")} required={differs} hint={differs ? t("Bắt buộc vì số tiền khác báo giá đã duyệt.") : undefined}>
+        <textarea rows={2} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("VD: Hư hỏng do hao mòn tự nhiên")} />
       </Field>
       <div className="rounded-2xl border border-slate-200 p-3 text-xs">
-        Xem trước: vật tư {formatMoney(Number.isFinite(material) ? material : 0)} + công {formatMoney(Number.isFinite(labor) ? labor : 0)} = tổng{" "}
-        <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b> • cư dân chịu{" "}
-        <b className="text-rose-700">{formatMoney(Number.isFinite(share) ? share : 0)}</b> • chủ nhà chịu{" "}
+        {t("Xem trước: vật tư")} {formatMoney(Number.isFinite(material) ? material : 0)} {t("+ công")} {formatMoney(Number.isFinite(labor) ? labor : 0)} {t("= tổng")}{" "}
+        <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b> {t("• cư dân chịu")}{" "}
+        <b className="text-rose-700">{formatMoney(Number.isFinite(share) ? share : 0)}</b> {t("• chủ nhà chịu")}{" "}
         <b>{formatMoney(Number.isFinite(total - share) ? total - share : 0)}</b>
       </div>
     </Modal>
@@ -411,7 +411,7 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
     const next = removed.includes(id) ? removed.filter((x) => x !== id) : [...removed, id];
     // Undoing a removal must not push the total above the limit.
     if (IMAGE_RULES.maxFiles - (stored.length - next.length) < images.length) {
-      setError(`Mỗi yêu cầu giữ tối đa ${IMAGE_RULES.maxFiles} ảnh. Hãy bỏ bớt ảnh mới trước.`);
+      setError(t("Mỗi yêu cầu giữ tối đa {0} ảnh. Hãy bỏ bớt ảnh mới trước.", IMAGE_RULES.maxFiles));
       return;
     }
     setRemoved(next);
@@ -419,11 +419,11 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
 
   const submit = () => {
     if (!editing && !roomId) {
-      setError(noRoom ? "Bạn chưa có phòng đang ở nên không thể báo sự cố." : "Vui lòng chọn phòng gặp sự cố.");
+      setError(noRoom ? t("Bạn chưa có phòng đang ở nên không thể báo sự cố.") : t("Vui lòng chọn phòng gặp sự cố."));
       return;
     }
     if (!title.trim() || !description.trim()) {
-      setError("Vui lòng nhập tiêu đề và mô tả sự cố.");
+      setError(t("Vui lòng nhập tiêu đề và mô tả sự cố."));
       return;
     }
     void run(() =>
@@ -446,14 +446,14 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
   return (
     <Modal
       wide
-      title={editing ? `Sửa yêu cầu ${initial!.requestNo}` : "Báo sự cố mới"}
-      subtitle={editing ? "Bạn chỉ có thể chỉnh sửa khi yêu cầu chưa được phân công." : "Yêu cầu sẽ được gửi tới chủ nhà của phòng bạn đang ở."}
+      title={editing ? t("Sửa yêu cầu {0}", initial!.requestNo) : t("Báo sự cố mới")}
+      subtitle={editing ? t("Bạn chỉ có thể chỉnh sửa khi yêu cầu chưa được phân công.") : t("Yêu cầu sẽ được gửi tới chủ nhà của phòng bạn đang ở.")}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
           <Button busy={busy} disabled={!editing && (rooms === null || noRoom)} onClick={submit}>
-            {editing ? "Lưu thay đổi" : "Gửi yêu cầu"}
+            {editing ? t("Lưu thay đổi") : t("Gửi yêu cầu")}
           </Button>
         </>
       }
@@ -461,18 +461,18 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
       <ErrorBanner message={error} onClose={() => setError(null)} />
       {!editing && (
         rooms === null ? (
-          <Loading text="Đang tải phòng bạn đang ở..." />
+          <Loading text={t("Đang tải phòng bạn đang ở...")} />
         ) : noRoom ? (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-            Bạn chưa có phòng nào đang ở (chưa nhận phòng hoặc đã trả phòng) nên chưa thể báo sự cố. Hãy liên hệ chủ nhà.
+            {t("Bạn chưa có phòng nào đang ở (chưa nhận phòng hoặc đã trả phòng) nên chưa thể báo sự cố. Hãy liên hệ chủ nhà.")}
           </p>
         ) : (
-          <Field label="Phòng gặp sự cố" required hint={rooms.length === 1 ? "Phòng bạn đang ở." : "Bạn đang ở nhiều phòng, hãy chọn đúng phòng có sự cố."}>
+          <Field label={t("Phòng gặp sự cố")} required hint={rooms.length === 1 ? t("Phòng bạn đang ở.") : t("Bạn đang ở nhiều phòng, hãy chọn đúng phòng có sự cố.")}>
             <select className={inputClass} value={roomId} disabled={rooms.length === 1} onChange={(e) => setRoomId(e.target.value)}>
-              {rooms.length > 1 && <option value="">— Chọn phòng —</option>}
+              {rooms.length > 1 && <option value="">{t("— Chọn phòng —")}</option>}
               {rooms.map((r) => (
                 <option key={r.roomId} value={r.roomId}>
-                  Phòng {r.roomCode}{r.floor !== null ? ` (tầng ${r.floor})` : ""} • {r.miniHouseName}
+                  {t("Phòng")} {r.roomCode}{r.floor !== null ? t(" (tầng {0})", r.floor) : ""} • {r.miniHouseName}
                 </option>
               ))}
             </select>
@@ -480,29 +480,29 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
         )
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Hạng mục thiết bị" required>
+        <Field label={t("Hạng mục thiết bị")} required>
           <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
             {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
         </Field>
-        <Field label="Mức ưu tiên" required>
+        <Field label={t("Mức ưu tiên")} required>
           <select className={inputClass} value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
             {(["Urgent", "High", "Medium", "Low"] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
           </select>
         </Field>
       </div>
-      <Field label="Tiêu đề sự cố" required>
-        <input className={inputClass} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Máy lạnh không mát" />
+      <Field label={t("Tiêu đề sự cố")} required>
+        <input className={inputClass} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("VD: Máy lạnh không mát")} />
       </Field>
-      <Field label="Mô tả chi tiết" required>
-        <textarea rows={4} maxLength={2000} className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả biểu hiện, thời điểm xảy ra, vị trí trong phòng…" />
+      <Field label={t("Mô tả chi tiết")} required>
+        <textarea rows={4} maxLength={2000} className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("Mô tả biểu hiện, thời điểm xảy ra, vị trí trong phòng…")} />
       </Field>
-      <Field label="Thời gian mong muốn kỹ thuật viên đến" hint="Không bắt buộc, phải là thời điểm trong tương lai.">
+      <Field label={t("Thời gian mong muốn kỹ thuật viên đến")} hint={t("Không bắt buộc, phải là thời điểm trong tương lai.")}>
         <input type="datetime-local" className={inputClass} value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)} />
       </Field>
       {editing && stored.length > 0 && (
         <div>
-          <span className="text-xs font-bold text-slate-900">Ảnh đã gửi</span>
+          <span className="text-xs font-bold text-slate-900">{t("Ảnh đã gửi")}</span>
           <div className="mt-2 flex flex-wrap gap-2">
             {stored.map((a) => {
               const isRemoved = removed.includes(a.id);
@@ -513,23 +513,23 @@ export function RequestFormModal({ initial, onClose, onSubmit }: {
                     onClick={() => toggleRemoved(a.id)}
                     className={`absolute inset-x-0 bottom-0 py-0.5 text-[10px] font-bold text-white ${isRemoved ? "bg-slate-600" : "bg-rose-600/90"}`}
                   >
-                    {isRemoved ? "Hoàn tác" : "Xoá"}
+                    {isRemoved ? t("Hoàn tác") : t("Xoá")}
                   </button>
                 </AttachmentThumb>
               );
             })}
           </div>
-          {removed.length > 0 && <p className="mt-1 text-[11px] text-rose-600">{removed.length} ảnh sẽ bị xoá khi bạn lưu.</p>}
+          {removed.length > 0 && <p className="mt-1 text-[11px] text-rose-600">{removed.length} {t("ảnh sẽ bị xoá khi bạn lưu.")}</p>}
           <ImageLightbox url={preview} onClose={() => setPreview(null)} />
         </div>
       )}
       <div>
-        <span className="text-xs font-bold text-slate-900">{editing ? "Thêm ảnh mới" : "Ảnh sự cố"}</span>
+        <span className="text-xs font-bold text-slate-900">{editing ? t("Thêm ảnh mới") : t("Ảnh sự cố")}</span>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} max={remaining} /></div>
       </div>
       {!editing && (
         <>
-          <Field label="Mã kết quả chẩn đoán AI (không bắt buộc)" hint="Nếu đã dùng tính năng chẩn đoán AI, dán mã kết quả vào đây để kỹ thuật viên tham khảo.">
+          <Field label={t("Mã kết quả chẩn đoán AI (không bắt buộc)")} hint={t("Nếu đã dùng tính năng chẩn đoán AI, dán mã kết quả vào đây để kỹ thuật viên tham khảo.")}>
             <input className={inputClass} value={aiDiagnosisId} onChange={(e) => setAiDiagnosisId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
           </Field>
         </>
@@ -559,11 +559,11 @@ export function QuoteModal({ requestNo, costLimit, previous, onClose, onSubmit }
 
   const submit = () => {
     if (!(material >= 0) || !(labor >= 0) || !(total > 0)) {
-      setError("Nhập ít nhất một khoản tiền lớn hơn 0 (vật tư hoặc công).");
+      setError(t("Nhập ít nhất một khoản tiền lớn hơn 0 (vật tư hoặc công)."));
       return;
     }
     if (!note.trim()) {
-      setError("Vui lòng mô tả việc sẽ làm và vật tư sẽ dùng.");
+      setError(t("Vui lòng mô tả việc sẽ làm và vật tư sẽ dùng."));
       return;
     }
     void run(() => onSubmit({ materialCost: material, laborCost: labor, note: note.trim() }));
@@ -572,36 +572,36 @@ export function QuoteModal({ requestNo, costLimit, previous, onClose, onSubmit }
   return (
     <Modal
       wide
-      title="Gửi báo giá cho chủ nhà"
-      subtitle={`${requestNo} — chủ nhà duyệt hoặc từ chối trước khi bạn sửa.`}
+      title={t("Gửi báo giá cho chủ nhà")}
+      subtitle={t("{0} — chủ nhà duyệt hoặc từ chối trước khi bạn sửa.", requestNo)}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
-          <Button busy={busy} onClick={submit}>Gửi báo giá</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
+          <Button busy={busy} onClick={submit}>{t("Gửi báo giá")}</Button>
         </>
       }
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
       {costLimit !== null && (
         <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">
-          Chủ nhà mong muốn chi phí trong hạn mức <b className="text-slate-900">{formatMoney(costLimit)}</b>.
+          {t("Chủ nhà mong muốn chi phí trong hạn mức")} <b className="text-slate-900">{formatMoney(costLimit)}</b>.
         </div>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Tiền vật tư (đ)" hint="Vật tư dự kiến dùng.">
+        <Field label={t("Tiền vật tư (đ)")} hint={t("Vật tư dự kiến dùng.")}>
           <input type="number" min={0} step={1000} className={inputClass} value={materialCost} onChange={(e) => setMaterialCost(e.target.value)} placeholder="0" />
         </Field>
-        <Field label="Tiền công (đ)" hint="Công sửa chữa.">
+        <Field label={t("Tiền công (đ)")} hint={t("Công sửa chữa.")}>
           <input type="number" min={0} step={1000} className={inputClass} value={laborCost} onChange={(e) => setLaborCost(e.target.value)} placeholder="0" />
         </Field>
       </div>
-      <Field label="Việc sẽ làm và vật tư sẽ dùng" required>
-        <textarea rows={3} maxLength={500} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Thay ổ cắm đôi và 5m dây điện 2.5mm" />
+      <Field label={t("Việc sẽ làm và vật tư sẽ dùng")} required>
+        <textarea rows={3} maxLength={500} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("VD: Thay ổ cắm đôi và 5m dây điện 2.5mm")} />
       </Field>
       <div className={`rounded-2xl border p-3 text-xs ${overLimit ? "border-amber-300 bg-amber-50 text-amber-800" : "border-slate-200"}`}>
-        Tổng báo giá: <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b>
-        {overLimit && <> — <b>vượt hạn mức</b> {formatMoney(costLimit)}, chủ nhà sẽ thấy cảnh báo.</>}
+        {t("Tổng báo giá:")} <b>{formatMoney(Number.isFinite(total) ? total : 0)}</b>
+        {overLimit && <> — <b>{t("vượt hạn mức")}</b> {formatMoney(costLimit)}{t(", chủ nhà sẽ thấy cảnh báo.")}</>}
       </div>
     </Modal>
   );
@@ -618,29 +618,29 @@ export function ProgressModal({ requestNo, onClose, onSubmit }: {
   const { busy, error, setError, run } = useSubmit();
   const submit = () => {
     if (!note.trim()) {
-      setError("Vui lòng nhập ghi chú tiến độ.");
+      setError(t("Vui lòng nhập ghi chú tiến độ."));
       return;
     }
     void run(() => onSubmit(note.trim(), images));
   };
   return (
     <Modal
-      title="Cập nhật tiến độ"
-      subtitle={`${requestNo} — ghi chú và ảnh được thêm vào dòng thời gian.`}
+      title={t("Cập nhật tiến độ")}
+      subtitle={t("{0} — ghi chú và ảnh được thêm vào dòng thời gian.", requestNo)}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
-          <Button busy={busy} onClick={submit}>Lưu tiến độ</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
+          <Button busy={busy} onClick={submit}>{t("Lưu tiến độ")}</Button>
         </>
       }
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
-      <Field label="Ghi chú tiến độ" required>
-        <textarea rows={4} maxLength={1000} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Đã kiểm tra, cần thay ron vòi nước" />
+      <Field label={t("Ghi chú tiến độ")} required>
+        <textarea rows={4} maxLength={1000} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("VD: Đã kiểm tra, cần thay ron vòi nước")} />
       </Field>
       <div>
-        <span className="text-xs font-bold text-slate-900">Ảnh hiện trường</span>
+        <span className="text-xs font-bold text-slate-900">{t("Ảnh hiện trường")}</span>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
       </div>
     </Modal>
@@ -661,11 +661,11 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
 
   const submit = () => {
     if (!result.trim()) {
-      setError("Vui lòng nhập kết quả xử lý.");
+      setError(t("Vui lòng nhập kết quả xử lý."));
       return;
     }
     if (outcome === "Failed" && !failureReason.trim()) {
-      setError("Vui lòng nêu lý do khi sửa chữa không thành công.");
+      setError(t("Vui lòng nêu lý do khi sửa chữa không thành công."));
       return;
     }
     void run(() =>
@@ -683,13 +683,13 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
   return (
     <Modal
       wide
-      title="Hoàn thành công việc"
-      subtitle={`${requestNo} — chủ nhà và cư dân sẽ nhận được thông báo.`}
+      title={t("Hoàn thành công việc")}
+      subtitle={t("{0} — chủ nhà và cư dân sẽ nhận được thông báo.", requestNo)}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
-          <Button variant={outcome === "Failed" ? "danger" : "primary"} busy={busy} onClick={submit}>Xác nhận hoàn thành</Button>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
+          <Button variant={outcome === "Failed" ? "danger" : "primary"} busy={busy} onClick={submit}>{t("Xác nhận hoàn thành")}</Button>
         </>
       }
     >
@@ -702,25 +702,25 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
             onClick={() => setOutcome(value)}
             className={`rounded-xl border p-3 text-xs font-bold ${
               outcome === value
-                ? value === "Success" ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-rose-300 bg-rose-50 text-rose-700"
+                ? value === "Success" ? "border-brand-600 bg-brand-50 text-brand-700" : "border-rose-300 bg-rose-50 text-rose-700"
                 : "border-slate-300 text-slate-500 hover:bg-slate-50"
             }`}
           >
-            {value === "Success" ? "✔ Sửa thành công" : "✖ Không sửa được"}
+            {value === "Success" ? t("✔ Sửa thành công") : t("✖ Không sửa được")}
           </button>
         ))}
       </div>
-      <Field label="Kết quả xử lý" required>
-        <textarea rows={3} maxLength={500} className={inputClass} value={result} onChange={(e) => setResult(e.target.value)} placeholder="VD: Đã thay ron mới, hết rò rỉ" />
+      <Field label={t("Kết quả xử lý")} required>
+        <textarea rows={3} maxLength={500} className={inputClass} value={result} onChange={(e) => setResult(e.target.value)} placeholder={t("VD: Đã thay ron mới, hết rò rỉ")} />
       </Field>
       {outcome === "Failed" && (
-        <Field label="Lý do không thành công" required>
-          <textarea rows={2} maxLength={500} className={inputClass} value={failureReason} onChange={(e) => setFailureReason(e.target.value)} placeholder="VD: Cần thay máy nén mới, chờ chủ nhà duyệt" />
+        <Field label={t("Lý do không thành công")} required>
+          <textarea rows={2} maxLength={500} className={inputClass} value={failureReason} onChange={(e) => setFailureReason(e.target.value)} placeholder={t("VD: Cần thay máy nén mới, chờ chủ nhà duyệt")} />
         </Field>
       )}
       <div>
-        <span className="text-xs font-bold text-slate-900">Ảnh nghiệm thu và hoá đơn vật tư</span>
-        <p className="mt-0.5 text-[11px] text-slate-400">Chụp kèm hoá đơn nếu có mua vật tư để chủ nhà đối chiếu. Chi phí do chủ nhà chốt theo báo giá đã duyệt.</p>
+        <span className="text-xs font-bold text-slate-900">{t("Ảnh nghiệm thu và hoá đơn vật tư")}</span>
+        <p className="mt-0.5 text-[11px] text-slate-500">{t("Chụp kèm hoá đơn nếu có mua vật tư để chủ nhà đối chiếu. Chi phí do chủ nhà chốt theo báo giá đã duyệt.")}</p>
         <div className="mt-2"><ImagePicker files={images} onChange={setImages} /></div>
       </div>
     </Modal>

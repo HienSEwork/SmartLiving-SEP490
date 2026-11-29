@@ -1,33 +1,19 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link } from "react-router-dom";
-import {
-  Building2,
-  Check,
-  Monitor,
-  Plus,
-  Receipt,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-  Users,
-  Wallet,
-  Wrench,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Check, Receipt } from "lucide-react";
 import { useAuth } from "../features/auth";
-import { portalHome, PublicFooter, PublicHeader } from "../shared/ui/PublicChrome";
-import { formatMoney } from "../shared/lib/format";
+import { portalHome } from "../shared/ui/PublicChrome";
+import { LandingTrace } from "./LandingTrace";
+import { t } from "../shared/i18n/language";
 
-// Public company site for property owners (chủ trọ). It explains the product and leads to sign-in / sign-up only:
-// there is no room search, listing or booking here on purpose.
-//
-// Design: modern-lifestyle, in the brand blue. Glass is used in three places only (header, the hero ledger and the
-// panels laid over photos); everything else is flat so the glass reads as depth. The hero's centrepiece is the
-// owner's month-end electricity ledger, made live: type a reading, units and totals follow. Type is Lexend.
-
-const UNIT_PRICE = 3_500; // đ per kWh, a common boarding-house rate
-
+const UNIT_PRICE = 3500;
+const number = new Intl.NumberFormat("vi-VN");
+const currency = new Intl.NumberFormat("vi-VN", {
+  style: "currency",
+  currency: "VND",
+  maximumFractionDigits: 0,
+});
+const formatMoney = (value: number) => currency.format(value);
 const LEDGER = [
   { room: "P.101", old: 1240, next: 1318 },
   { room: "P.102", old: 2051, next: 2163 },
@@ -35,453 +21,820 @@ const LEDGER = [
   { room: "P.104", old: 1502, next: 1588 },
   { room: "P.105", old: 333, next: 401 },
 ];
+const previousReading = 1260;
+const legacySections: Record<string, string> = {
+  home: "dau-trang",
+  about: "chu-tro",
+  features: "man-hinh",
+  how: "chu-tro",
+  faq: "hoi-dap",
+  contact: "lien-he",
+};
 
-const FACTS: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: Monitor, title: "Web cho chủ trọ", text: "Mọi nhà trọ trên một tài khoản" },
-  { icon: Smartphone, title: "Cổng cho cư dân", text: "Xem hoá đơn, báo sửa chữa" },
-  { icon: ShieldCheck, title: "Phân quyền theo vai trò", text: "Ai cũng chỉ thấy dữ liệu của mình" },
-];
-
-const FOR_OWNERS = [
-  "Quản lý nhà trọ, phòng, cư dân và hợp đồng",
-  "Chốt số điện nước, lập hoá đơn, xác nhận thanh toán",
-  "Phân công kỹ thuật viên và theo dõi sửa chữa",
-  "Nhận cảnh báo khi điện nước một phòng tăng bất thường",
-];
-
-const FOR_RESIDENTS = [
-  "Cư dân xem hoá đơn và lịch sử thanh toán",
-  "Gửi yêu cầu sửa chữa kèm ảnh, theo dõi đến khi xong",
-  "Kỹ thuật viên nhận việc và cập nhật tiến độ",
-];
-
-// Bento: "wide" spans two columns, "dark" closes the grid as a full-width band (3 rows of 3, or 4 rows of 2).
-const FEATURES: { icon: LucideIcon; title: string; text: string; wide?: boolean; dark?: boolean }[] = [
+const screens = [
   {
-    icon: Zap,
-    title: "Điện nước và hoá đơn",
-    text: "Nhập chỉ số theo kỳ, hệ thống tính số dùng và tiền theo đơn giá bạn cài đặt, rồi lập hoá đơn cho từng phòng.",
-    wide: true,
-  },
-  { icon: Building2, title: "Nhà trọ và phòng", text: "Mã phòng, giá thuê, sức chứa và trạng thái trống hay đang thuê." },
-  { icon: Users, title: "Cư dân và hợp đồng", text: "Nhận phòng, trả phòng, chuyển phòng. Hợp đồng và tiền cọc lưu theo từng phòng." },
-  { icon: Wallet, title: "Thu tiền hằng tháng", text: "Tiền phòng và điện nước gộp một khoản. Biết ngay phòng nào còn nợ." },
-  { icon: Wrench, title: "Bảo trì", text: "Yêu cầu, người nhận việc, tiến độ và chi phí nằm trong một lịch sử." },
-  {
-    icon: Sparkles,
-    title: "Trợ lý AI",
-    text: "Gợi ý chẩn đoán sự cố thiết bị và cảnh báo tiêu thụ điện nước bất thường.",
-    dark: true,
-  },
-];
-
-const MONTH = [
-  { day: "Ngày 1", title: "Chốt số điện nước", text: "Nhập chỉ số mới của từng phòng, tiền tự tính." },
-  { day: "Ngày 2", title: "Gửi hoá đơn", text: "Cư dân xem hoá đơn gộp ngay trên điện thoại." },
-  { day: "Ngày 5", title: "Xác nhận thanh toán", text: "Đánh dấu phòng đã đóng, danh sách còn nợ luôn đúng." },
-  { day: "Trong tháng", title: "Xử lý sửa chữa", text: "Giao kỹ thuật viên và theo dõi đến khi xong." },
-];
-
-const FAQ = [
-  {
-    q: "SmartLiving có phải trang tìm phòng hay đặt phòng không?",
-    a: "Không. SmartLiving là phần mềm quản lý dành cho chủ trọ và người quản lý nhà trọ. Chúng tôi không đăng tin cho thuê, không nhận đặt phòng và không mua bán bất động sản.",
+    label: t("Kiểm tra phòng trống"),
+    image: "/loi-ve/quan-ly-phong.webp",
+    description: t("Thấy ngay 5 phòng còn trống ở ba nhà và danh sách cư dân vừa nhận phòng trong tháng."),
+    alt: t("Tổng quan chủ trọ hiển thị 25 trên 30 phòng đang thuê và 5 phòng còn trống."),
   },
   {
-    q: "Ai có thể đăng ký tài khoản trên website?",
-    a: "Website dành cho chủ trọ. Khi đăng ký, bạn nhận tài khoản Chủ nhà và có thể khai báo nhà trọ của mình ngay sau khi xác thực email.",
+    label: t("Sắp lịch sửa chữa"),
+    image: "/loi-ve/quan-ly-bao-tri.webp",
+    description:
+      t("Hai yêu cầu đang chờ phân công. Chủ trọ đối chiếu với lịch kỹ thuật để xếp người tới kiểm tra."),
+    alt: t("Màn hình bảo trì có yêu cầu rò nước, công việc đang sửa và lịch kỹ thuật viên."),
   },
   {
-    q: "Cư dân và kỹ thuật viên dùng SmartLiving thế nào?",
-    a: "Cư dân và kỹ thuật viên đăng nhập cùng trang web này, trên điện thoại hoặc máy tính, để xem hoá đơn, gửi yêu cầu sửa chữa và nhận công việc. Tài khoản của họ được liên kết với nhà trọ do bạn quản lý.",
+    label: t("Đối chiếu tiền đã thu"),
+    image: "/loi-ve/quan-ly-dien-nuoc.webp",
+    description:
+      t("Trong kỳ mẫu, một hóa đơn đã thu và hai hóa đơn còn chờ. Chủ trọ có thể đối chiếu số tiền theo từng phòng."),
+    alt: t("Màn hình tiền điện nước có 262.500 đồng đã thu và 609.000 đồng cần thu."),
+  },
+];
+const stages = [
+  {
+    label: t("Báo sự cố"),
+    role: t("Cư dân"),
+    title: t("Gửi ảnh chỗ rò nước"),
+    copy: t("Cư dân chọn phòng, mô tả sự cố và đính kèm ảnh để chủ trọ biết vị trí cần kiểm tra."),
   },
   {
-    q: "Dữ liệu nhà trọ của tôi có được bảo mật không?",
-    a: "Mỗi tài khoản chỉ xem được dữ liệu của chính mình theo vai trò. Mật khẩu được mã hoá, phiên đăng nhập có thời hạn và mọi truy cập đều đi qua cổng API có xác thực.",
+    label: t("Giao việc"),
+    role: t("Chủ trọ và kỹ thuật viên"),
+    title: t("Giao đúng người đến sửa"),
+    copy: t("Chủ trọ xem yêu cầu và phân công kỹ thuật viên. Người được giao tiếp nhận việc và cập nhật tiến độ tại phòng A102."),
+  },
+  {
+    label: t("Hoàn tất"),
+    role: t("Kỹ thuật viên và chủ trọ"),
+    title: t("Kiểm tra lại rồi đóng yêu cầu"),
+    copy: t("Kỹ thuật viên ghi kết quả sau khi sửa. Chủ trọ kiểm tra, đóng yêu cầu và tra lại lịch sử bảo trì khi cần."),
   },
 ];
 
-const SIGN_UP_STEPS = ["Đăng ký bằng email của bạn", "Nhập mã xác thực gửi về email", "Khai báo nhà trọ và phòng đầu tiên"];
+function Arrow({ up = false }: { up?: boolean }) {
+  return (
+    <svg aria-hidden="true">
+      <use href={up ? "#up" : "#arrow"} />
+    </svg>
+  );
+}
 
-const vnd = (value: number) => formatMoney(value);
-const rise = (ms: number) => ({ "--sl-delay": `${ms}ms` }) as CSSProperties;
+function Header({ account }: { account?: { name: string; path: string } }) {
+  const [open, setOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const compact = window.matchMedia("(max-width: 1000px)");
+    const onBreakpoint = () => setOpen(false);
+    const onOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setOpen(false);
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        toggle.current?.focus();
+      }
+    };
+    compact.addEventListener("change", onBreakpoint);
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      compact.removeEventListener("change", onBreakpoint);
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("keydown", onEscape);
+    };
+  }, [open]);
+  return (
+    <header ref={header} className="top wrap">
+      <a
+        className="brand"
+        href="#dau-trang"
+        aria-label={t("SmartLiving, đầu trang")}
+        onClick={() => setOpen(false)}
+      >
+        <img src="/brand/logo-mark.png" alt="" width="43" height="43" />
+        <span>SmartLiving</span>
+      </a>
+      <button
+        ref={toggle}
+        id="menu-button"
+        className="menu-button"
+        aria-expanded={open}
+        aria-controls="main-navigation"
+        type="button"
+        onClick={() => setOpen(!open)}
+      >
+        Menu <span aria-hidden="true">☰</span>
+      </button>
+      <nav
+        id="main-navigation"
+        className={open ? "main-nav is-open" : "main-nav"}
+        aria-label={t("Điều hướng chính")}
+      >
+        {[
+          ["chu-tro", t("Dành cho chủ trọ")],
+          ["tram-dich-vu", t("Trạm dịch vụ")],
+          ["hoi-dap", t("Hỏi đáp")],
+        ].map(([id, label]) => (
+          <a
+            key={id}
+            href={"#" + id}
+            onClick={() => {
+              if (open) {
+                setOpen(false);
+                document.getElementById(id)?.focus({ preventScroll: true });
+              }
+            }}
+          >
+            {label}
+          </a>
+        ))}
+        {account ? (
+          <Link
+            className="button ghost account-link"
+            to={account.path}
+            aria-label={t("Vào trang quản lý của ") + account.name}
+          >
+            {account.name}
+          </Link>
+        ) : (
+          <>
+            <Link className="login" to="/login">
+              {t("Đăng nhập")}
+            </Link>
+            <Link className="button ghost" to="/register">
+              {t("Tạo tài khoản")}
+            </Link>
+          </>
+        )}
+      </nav>
+    </header>
+  );
+}
+
+function ScreenGallery() {
+  const [selected, setSelected] = useState(0);
+  const [zoomed, setZoomed] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLAnchorElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const screen = screens[selected];
+  function setZoom(value: boolean) {
+    setZoomed(value);
+    canvas.current?.scroll(0, 0);
+  }
+  return (
+    <section className="showcase section wrap" id="man-hinh" aria-labelledby="screen-title">
+      <p className="kicker">
+        <span aria-hidden="true" />
+        {t("Bên trong SmartLiving")}
+      </p>
+      <h2 id="screen-title">
+        {t("Cả dãy trọ")} <em>{t("trong một màn hình.")}</em>
+      </h2>
+      <div className="show-grid">
+        <figure>
+          <div className="app-board">
+            <img
+              id="screen-image"
+              src={screen.image}
+              width="2160"
+              height="1536"
+              alt={screen.alt}
+              loading="lazy"
+            />
+          </div>
+          <figcaption className="screen-label">{t("Cổng chủ trọ · Dữ liệu minh họa")}</figcaption>
+        </figure>
+        <div className="screen-info">
+          <div className="screen-tools" role="group" aria-label={t("Chọn màn hình tổng quan")}>
+            {screens.map((item, index) => (
+              <button
+                key={item.image}
+                type="button"
+                data-screen={index}
+                aria-pressed={selected === index}
+                onClick={() => setSelected(index)}
+              >
+                {item.label}
+                <Arrow />
+              </button>
+            ))}
+          </div>
+          <p id="screen-note" className="screen-note" aria-live="polite">
+            {screen.description}
+          </p>
+          <a
+            id="screen-enlarge"
+            ref={trigger}
+            className="textlink"
+            href={screen.image}
+            target="_blank"
+            rel="noopener"
+            onClick={(event) => {
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                typeof dialog.current?.showModal !== "function"
+              )
+                return;
+              event.preventDefault();
+              setZoom(false);
+              dialog.current.showModal();
+              dialog.current.querySelector<HTMLButtonElement>("#viewer-close")?.focus();
+            }}
+          >
+            {t("Mở ảnh kích thước lớn")} <Arrow up />
+          </a>
+        </div>
+      </div>
+      <dialog
+        id="screen-dialog"
+        ref={dialog}
+        aria-labelledby="viewer-title"
+        onClose={() => trigger.current?.focus({ preventScroll: true })}
+      >
+        <div className="viewer-toolbar">
+          <h2 id="viewer-title">{screen.label}</h2>
+          <button id="viewer-zoom" type="button" aria-pressed={zoomed} onClick={() => setZoom(!zoomed)}>
+            {zoomed ? t("Vừa màn hình") : "Xem 100%"}
+          </button>
+          <button id="viewer-close" type="button" onClick={() => dialog.current?.close()}>
+            {t("Đóng")}
+          </button>
+        </div>
+        <div ref={canvas} className={zoomed ? "viewer-canvas zoomed" : "viewer-canvas"}>
+          <img
+            id="viewer-image"
+            src={screen.image}
+            width="2160"
+            height="1536"
+            alt={screen.alt}
+            loading="lazy"
+          />
+        </div>
+      </dialog>
+    </section>
+  );
+}
+
+function Electricity() {
+  const [reading, setReading] = useState("1343");
+  const entered = reading.trim();
+  const value = Number(entered.replaceAll(".", ""));
+  let error = "";
+  if (!entered) error = t("Nhập chỉ số mới để tính tiền điện.");
+  else if (!/^(?:\d{1,7}|\d{1,3}(?:\.\d{3})+)$/.test(entered) || value > 9999999)
+    error = t("Nhập chỉ số nguyên từ 0 đến 9.999.999 kWh.");
+  else if (value < previousReading) error = t("Chỉ số mới phải từ 1.260 kWh trở lên.");
+  const usage = value - previousReading;
+  return (
+    <section className="section wrap case-grid billing" id="dien-nuoc" aria-labelledby="electric-title">
+      <div className="case-copy">
+        <p className="kicker">
+          <span aria-hidden="true" />
+          {t("Điện nước và hóa đơn")}
+        </p>
+        <h2 id="electric-title">
+          {t("Chốt chỉ số.")}
+          <br />
+          <em>{t("Rõ khoản thu.")}</em>
+        </h2>
+        <p>
+          {t("Cuối kỳ, chủ trọ ghi chỉ số từng phòng và lập hóa đơn theo đơn giá của nhà. Cư dân xem số tiền cần đóng. Chủ trọ đối chiếu thanh toán để biết phòng nào còn nợ.")}
+        </p>
+        <p className="try-note">{t("Thử đổi chỉ số mới để xem tiền điện của phòng A102.")}</p>
+      </div>
+
+      <div className="receipt">
+        <header className="receipt-head">
+          <span className="mini-logo">
+            <img src="/brand/logo-mark.png" alt="" width="23" height="23" /> SmartLiving
+          </span>
+          <span>{t("Phiếu minh họa")}</span>
+        </header>
+        <div className="receipt-room">
+          <h3>{t("Phòng A102")}</h3>
+          <span>{t("Điện sinh hoạt · Kỳ 11/2026")}</span>
+        </div>
+        <dl className="reading">
+          <div>
+            <dt>{t("Chỉ số cũ")}</dt>
+            <dd>
+              {number.format(previousReading)} <small>kWh</small>
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <label htmlFor="new-reading">{t("Chỉ số mới")}</label>
+            </dt>
+            <dd className="input-value">
+              <input
+                id="new-reading"
+                type="text"
+                inputMode="numeric"
+                value={reading}
+                onChange={(e) => setReading(e.target.value)}
+                aria-invalid={Boolean(error)}
+                aria-describedby="read-unit reading-error"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <small id="read-unit">kWh</small>
+            </dd>
+          </div>
+          <div>
+            <dt>{t("Đơn giá minh họa")}</dt>
+            <dd>
+              {number.format(UNIT_PRICE)} <small>{t("đ/kWh")}</small>
+            </dd>
+          </div>
+        </dl>
+        <p className="error" id="reading-error" hidden={!error}>
+          {error}
+        </p>
+        <div className="receipt-total" aria-live="polite" aria-atomic="true">
+          <div>
+            <span>{t("Tiền điện trong kỳ")}</span>
+            <small id="equation">
+              {error ? t("Chờ chỉ số hợp lệ") : number.format(usage) + t(" kWh × 3.500 đ")}
+            </small>
+          </div>
+          <strong id="bill-total">
+            {error ? (
+              "—"
+            ) : (
+              <>
+                {number.format(usage * UNIT_PRICE)} <small>{t("đ")}</small>
+              </>
+            )}
+          </strong>
+        </div>
+      </div>
+      <details id="ledger" className="ledger-extra">
+        <summary>
+          {t("Thử bảng tính cho 5 phòng")}{" "}
+          <svg aria-hidden="true">
+            <use href="#plus" />
+          </svg>
+        </summary>
+        <MeterLedger />
+      </details>
+    </section>
+  );
+}
+
+function Repair() {
+  const [active, setActive] = useState(0);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const stage = stages[active];
+  return (
+    <section className="section wrap repair" id="bao-tri" aria-labelledby="repair-title">
+      <div className="section-heading">
+        <div>
+          <p className="kicker">
+            <span aria-hidden="true" />
+            {t("Bảo trì nhà trọ")}
+          </p>
+          <h2 id="repair-title">
+            {t("Một lần báo hỏng.")}
+            <br />
+            <em>{t("Theo đến khi sửa xong.")}</em>
+          </h2>
+        </div>
+        <p>
+          {t("Từ bức ảnh đầu tiên của cư dân đến kết quả kiểm tra của chủ trọ, mỗi người biết mình cần làm gì tiếp theo.")}
+        </p>
+      </div>
+      <div className="repair-grid">
+        <figure className="pipe-art">
+          <svg
+            viewBox="0 0 420 215"
+            aria-hidden="true"
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <g stroke="#b4cbd7" strokeWidth="1">
+              <path d="M28 39h321M30 171h336M57 21v172M324 48v146" strokeDasharray="4 6" />
+              <path d="M36 45v118m-5-112 10-10m-10 128 10-10M82 182h223m-219 6 10-12m195 12 10-12" />
+            </g>
+            <g fill="#d7e9ef" stroke="#23527b" strokeWidth="2.3">
+              <path d="M57 86h108l17-18h47l18 18h37c22 0 37 15 37 35v12h-24v-10c0-10-7-16-18-16h-34l-16 14h-47l-17-14H57Z" />
+              <path d="M55 75h16v43H55zM68 80h12v33H68zM191 68V56h29v12zM201 56V40h8v16z" />
+              <path d="M172 28q-6-2-9 4t4 10l28-4 11 4 11-4 28 4q6-2 4-8t-9-6l-24 4-10-4-9 4z" />
+              <path d="M294 133h31v10h-31z" />
+            </g>
+            <g stroke="#507894" strokeWidth="1.1">
+              <path d="M85 91h74m-74 11h72m97-11h23m-86-15h27m-26 38h30m71 24h28" />
+              <path d="m178 84 5-5m-3 12 11-12m-8 19 17-18m-12 23 16-16m-9 21 14-15m-6 16 11-11m5 12 13-13" />
+            </g>
+            <g fill="#1953a8">
+              <path d="M310 147c-2 5-8 12-8 17a8 8 0 0 0 16 0c0-5-6-12-8-17z" />
+              <circle cx="310" cy="186" r="2.3" />
+            </g>
+          </svg>
+          <figcaption>
+            <span>{t("Phòng A102")}</span>{t("Rò nước dưới chậu rửa")}
+          </figcaption>
+        </figure>
+
+        <div className="repair-demo">
+          <div className="stage-picker" role="group" aria-label={t("Các bước xử lý sự cố")}>
+            {stages.map((item, index) => (
+              <button
+                type="button"
+                key={item.label}
+                ref={(el) => {
+                  buttons.current[index] = el;
+                }}
+                data-stage={index}
+                aria-pressed={active === index}
+                onClick={() => setActive(index)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                  event.preventDefault();
+                  const next =
+                    (index + (event.key === "ArrowRight" ? 1 : -1) + stages.length) % stages.length;
+                  buttons.current[next]?.focus();
+                  setActive(next);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="stage-panel" aria-live="polite" aria-atomic="true">
+            <p id="stage-role">{stage.role}</p>
+            <h3 id="stage-title">{stage.title}</h3>
+            <p id="stage-copy">{stage.copy}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export function LandingPage() {
   const { user } = useAuth();
-  const account = user ? { name: user.displayName, role: user.role } : undefined;
+  const { hash } = useLocation();
+  const startPath = user ? portalHome(user.role) : "/register";
+  const startLabel = user ? t("Vào trang quản lý") : t("Tạo tài khoản chủ trọ");
+  useEffect(() => {
+    const id = hash.slice(1);
+    if (!id) return;
+    const section = document.getElementById(legacySections[id] || id);
+    if (section instanceof HTMLDetailsElement) section.open = true;
+    section?.scrollIntoView();
+  }, [hash]);
 
   return (
-    <div className="min-h-screen bg-brand-50 font-['Lexend',system-ui,sans-serif] font-light text-navy-900 antialiased">
-      <PublicHeader active="home" account={account} />
+    <div className="loi-ve">
+      <a className="skip" href="#noi-dung">
+        {t("Đến nội dung chính")}
+      </a>
+      <svg xmlns="http://www.w3.org/2000/svg" className="symbols" aria-hidden="true">
+        <defs>
+          <symbol id="arrow" viewBox="0 0 24 24">
+            <path d="M4 12h15m-6-6 6 6-6 6" />
+          </symbol>
+          <symbol id="up" viewBox="0 0 24 24">
+            <path d="M6 18 18 6M7 6h11v11" />
+          </symbol>
+          <symbol id="down" viewBox="0 0 24 24">
+            <path d="M5 9l7 7 7-7" />
+          </symbol>
+          <symbol id="plus" viewBox="0 0 24 24">
+            <path d="M12 4v16M4 12h16" />
+          </symbol>
+        </defs>
+      </svg>
 
-      {/* Hero: house at dusk, frosted ledger */}
-      <section className="px-3 pt-3 sm:px-5">
-        <div className="relative isolate overflow-hidden rounded-[28px] bg-navy-950">
-          <img src="/assets/lifestyle-garden.jpg" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover object-[70%_center]" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-navy-950 via-navy-950/70 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 -z-10 h-1/3 bg-gradient-to-t from-navy-950/80 to-transparent" />
+      <div className="site" id="dau-trang">
+        <Header account={user ? { name: user.displayName, path: startPath } : undefined} />
+        <main id="noi-dung" tabIndex={-1}>
+          <div className="opening">
+            <section className="hero" aria-labelledby="hero-title">
+              <div className="hero-art">
+                <img
+                  id="corridor"
+                  src="/loi-ve/hanh-lang.webp"
+                  width="970"
+                  height="714"
+                  alt={t("Hành lang một dãy trọ, cánh cửa mở ra ban công sáng.")}
+                  {...{ fetchpriority: "high" }}
+                />
+              </div>
+              <div className="hero-copy wrap">
+                <p className="kicker">
+                  <span aria-hidden="true" />
+                  {t("Phần mềm quản lý nhà trọ")}
+                </p>
+                <h1 id="hero-title">
+                  {t("Một phòng trống.")}
+                  <br />
+                  <em>{t("Một người mới.")}</em>
+                </h1>
+                <p className="intro">
+                  {t("Từ ngày trao chìa khóa đến kỳ thu điện nước, chủ trọ theo dõi từng phòng, từng khoản thu và từng việc cần sửa trên SmartLiving.")}
+                </p>
+                <div className="actions">
+                  <Link className="button primary" to={startPath}>
+                    {startLabel}
+                  </Link>
+                  <a className="textlink" href="#chu-tro">
+                    {t("Xem cách hoạt động")}{" "}
+                    <svg aria-hidden="true">
+                      <use href="#arrow" />
+                    </svg>
+                  </a>
+                </div>
+              </div>
+            </section>
+            <section
+              className="handover wrap section"
+              tabIndex={-1}
+              id="chu-tro"
+              aria-labelledby="handover-title"
+            >
+              <h2 id="handover-title">
+                {t("Bàn giao phòng")} <em>{t("theo từng bước.")}</em>
+              </h2>
+              <p className="section-lead">
+                {t("Một lần nhận phòng tại nhà trọ, từ lúc kiểm tra phòng trống đến khi ghi nhận ngày vào ở.")}
+              </p>
+              <div className="handover-grid">
+                <figure className="courtyard">
+                  <img
+                    src="/loi-ve/san-chung.webp"
+                    alt={t("Khoảng sân chung và cầu thang dẫn lên các phòng trọ.")}
+                    width="565"
+                    height="457"
+                  />
+                  <svg className="plan-key" viewBox="0 0 400 110" aria-hidden="true">
+                    <g fill="none" stroke="currentColor">
+                      <path strokeWidth="3" fill="#e1edf4" d="M25 18h132v80h-36m-36 0H25Z" />
+                      <path
+                        d="M25 8h132M21 12l8-9m125 9 8-9M86 98V66a34 34 0 0 1 34 32M95 18v31h62M35 27h36v48H35zm2 3h32v12H37z"
+                        strokeWidth="1.6"
+                      />
+                    </g>
+                    <g transform="translate(215 40) rotate(-13)" fill="currentColor">
+                      <path
+                        fillRule="evenodd"
+                        d="M4 27a19 19 0 1 1 34-10h69v7h-8v7h-8v-7h-7v6h-7v-8H38A19 19 0 0 1 4 27Zm4-11a7 7 0 1 0 14 0 7 7 0 1 0-14 0Z"
+                      />
+                      <path d="M36 15h72v2H36z" />
+                    </g>
+                  </svg>
+                </figure>
+                <ol className="steps">
+                  <li>
+                    <span className="step-number">1</span>
+                    <h3>{t("Chọn phòng còn trống")}</h3>
+                    <p>{t("Kiểm tra tình trạng, giá thuê và sức chứa của từng phòng trong nhà trọ.")}</p>
+                  </li>
+                  <li>
+                    <span className="step-number">2</span>
+                    <h3>{t("Ghi nhận người ở")}</h3>
+                    <p>
+                      {t("Gắn hồ sơ cư dân với phòng và ngày bắt đầu lưu trú. Khi cần, chủ trọ tra lại được người ở từng phòng.")}
+                    </p>
+                  </li>
+                  <li>
+                    <span className="step-number">3</span>
+                    <h3>{t("Trao chìa khóa")}</h3>
+                    <p>
+                      {t("Đối chiếu thông tin người nhận, theo dõi hợp đồng và tiền cọc. Sau này, việc chuyển hoặc trả phòng cũng có hồ sơ để tra cứu.")}
+                    </p>
+                  </li>
+                </ol>
+              </div>
+            </section>
+            <LandingTrace />
+          </div>
 
-          <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-10 pt-14 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)] lg:gap-16 lg:px-10 lg:pt-20">
-            <div className="max-w-xl text-white">
-              <p className="sl-rise inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-sm font-normal text-blue-50 ring-1 ring-inset ring-white/20 backdrop-blur-md" style={rise(0)}>
-                <span className="h-1.5 w-1.5 rounded-full bg-teal-500" aria-hidden="true" />
-                Phần mềm quản lý nhà trọ cho chủ trọ
+          <ScreenGallery />
+          <Electricity />
+          <Repair />
+          <section
+            className="section wrap providers"
+            tabIndex={-1}
+            id="tram-dich-vu"
+            aria-labelledby="provider-title"
+          >
+            <div className="provider-top">
+              <p className="kicker">
+                <span aria-hidden="true" />
+                {t("Dành cho nhà cung cấp dịch vụ")}
               </p>
-              <h1 className="sl-rise mt-6 text-[2.6rem] font-semibold leading-[1.06] tracking-[-0.035em] sm:text-6xl lg:text-[4.25rem]" style={rise(90)}>
-                Nhập số điện, hoá đơn tự ra.
-              </h1>
-              <p className="sl-rise mt-6 max-w-[34rem] text-lg leading-[1.7] text-blue-100/90" style={rise(180)}>
-                Phòng, cư dân, hợp đồng, điện nước, thu tiền và sửa chữa trên một tài khoản, để cuối tháng nhẹ nhàng hơn.
-                Thử gõ số mới cho một phòng trong bảng bên cạnh.
-              </p>
-              <div className="sl-rise mt-9 flex flex-wrap gap-3" style={rise(270)}>
-                {account ? (
-                  <ButtonLink to={portalHome(account.role)} tone="primary">Vào trang quản lý</ButtonLink>
-                ) : (
-                  <>
-                    <ButtonLink to="/register" tone="primary">Đăng ký tài khoản chủ trọ</ButtonLink>
-                    <ButtonLink to="/login" tone="glass">Đăng nhập</ButtonLink>
-                  </>
-                )}
+              <h2 id="provider-title">
+                {t("Từ tiệm quen đầu ngõ")}
+                <br />
+                <em>{t("đến cư dân quanh nhà.")}</em>
+              </h2>
+            </div>
+            <div className="provider-grid">
+              <figure className="shop">
+                <img
+                  src="/loi-ve/tiem-giat.webp"
+                  width="1100"
+                  height="760"
+                  alt={t("Minh họa một tiệm giặt ủi trong khu dân cư.")}
+                  loading="lazy"
+                />
+              </figure>
+              <div className="provider-copy">
+                <p>
+                  {t("Tiệm giặt ủi, cửa hàng sửa điện hay cơ sở dịch vụ trong khu phố có thể giới thiệu dịch vụ để cư dân gần đó tìm thấy và liên hệ.")}
+                </p>
+                <ol className="provider-steps">
+                  <li>
+                    <strong>{t("Nhận mã mời")}</strong>
+                    <span>
+                      {t("Chủ trọ có nhà đã xác minh hoặc quản trị viên có thể giới thiệu cơ sở của bạn.")}
+                    </span>
+                  </li>
+                  <li>
+                    <strong>{t("Gửi hồ sơ trạm")}</strong>
+                    <span>
+                      {t("Đăng nhập bằng tài khoản trạm, nhập mã mời và gửi thông tin cơ sở để xét duyệt.")}
+                    </span>
+                  </li>
+                  <li>
+                    <strong>{t("Công khai dịch vụ")}</strong>
+                    <span>
+                      {t("Khi hồ sơ trạm và dịch vụ đều được duyệt, bạn có thể bật hiển thị cho cư dân trong khu vực.")}
+                    </span>
+                  </li>
+                </ol>
+                <Link className="button ghost" to={user ? startPath : "/login"}>
+                  {user ? startLabel : t("Đăng nhập trạm dịch vụ")} <Arrow />
+                </Link>
               </div>
             </div>
+          </section>
 
-            <div className="sl-rise" style={rise(360)}>
-              <MeterLedger />
+          <section className="section wrap faq" tabIndex={-1} id="hoi-dap" aria-labelledby="faq-title">
+            <div>
+              <p className="kicker">
+                <span aria-hidden="true" />
+                {t("Hỏi đáp")}
+              </p>
+              <h2 id="faq-title">
+                {t("Trước khi")}
+                <br />
+                <em>{t("bắt đầu.")}</em>
+              </h2>
             </div>
-          </div>
-
-          <ul className="sl-rise mx-5 mb-5 grid gap-px overflow-hidden rounded-2xl bg-white/10 ring-1 ring-inset ring-white/15 backdrop-blur-xl sm:mx-8 sm:grid-cols-3 lg:mx-10 lg:mb-8" style={rise(450)}>
-            {FACTS.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex items-center gap-3.5 bg-navy-950/20 px-5 py-4 text-white">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-inset ring-white/20">
-                  <Icon className="h-5 w-5 text-blue-100" strokeWidth={1.6} aria-hidden="true" />
-                </span>
-                <span>
-                  <span className="block text-[15px] font-medium">{title}</span>
-                  <span className="block text-sm text-blue-100/75">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* Who it is for */}
-      <section id="about" className="scroll-mt-20">
-        <div className="mx-auto max-w-7xl px-4 pb-8 pt-24 sm:px-6 lg:px-8">
-          <SectionHeading title="Một nền tảng, hai cách dùng" text="Cùng một website: chủ trọ quản lý trên máy tính, cư dân và kỹ thuật viên dùng trên điện thoại với tài khoản liên kết nhà trọ của bạn." />
-          <div className="mt-12 grid gap-5 lg:grid-cols-2">
-            <article className="rounded-[28px] bg-white p-8 ring-1 ring-slate-200 sm:p-10">
-              <IconBadge icon={Monitor} />
-              <h3 className="mt-6 text-2xl font-medium tracking-[-0.015em]">Cho chủ trọ, trên website</h3>
-              <CheckList items={FOR_OWNERS} />
-              {!account && (
-                <div className="mt-8">
-                  <ButtonLink to="/register" tone="primary">Đăng ký tài khoản chủ trọ</ButtonLink>
-                </div>
-              )}
-            </article>
-
-            <article className="relative isolate flex min-h-[26rem] flex-col justify-end overflow-hidden rounded-[28px] p-3 sm:p-4">
-              <img src="/assets/houses/green-tower.jpg" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />
-              <div className="rounded-[22px] bg-white/70 p-6 ring-1 ring-inset ring-white/70 backdrop-blur-xl sm:p-8">
-                <div className="flex items-center gap-4">
-                  <IconBadge icon={Smartphone} />
-                  <h3 className="text-2xl font-medium tracking-[-0.015em]">Cho cư dân và kỹ thuật viên, trên điện thoại</h3>
-                </div>
-                <CheckList items={FOR_RESIDENTS} />
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      {/* Features bento + month */}
-      <section id="features" className="scroll-mt-20">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
-          <SectionHeading title="Mọi việc của nhà trọ, ở một nơi" text="Từ lúc khai báo phòng đến lúc thu tiền cuối tháng." />
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map(({ icon: Icon, title, text, wide, dark }) => (
-              <article
-                key={title}
-                className={`rounded-[24px] p-7 ${wide ? "sm:col-span-2" : ""} ${dark ? "sm:col-span-2 lg:col-span-3 lg:flex lg:items-center lg:gap-6" : ""} ${
-                  dark ? "bg-navy-950 text-white" : "bg-white ring-1 ring-slate-200"
-                }`}
-              >
-                <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${dark ? "bg-white/10 text-teal-500" : "bg-brand-50 text-brand-600"}`}>
-                  <Icon className="h-5 w-5" strokeWidth={1.7} aria-hidden="true" />
-                </span>
-                <div className={dark ? "lg:flex lg:flex-1 lg:items-baseline lg:gap-6" : ""}>
-                  <h3 className={`mt-5 text-lg font-medium tracking-[-0.01em] ${dark ? "lg:mt-0 lg:shrink-0" : ""}`}>{title}</h3>
-                  <p className={`mt-2 max-w-md text-[15px] leading-[1.7] ${dark ? "text-blue-100/80 lg:mt-0 lg:max-w-none" : "text-slate-600"}`}>{text}</p>
-                </div>
-                {wide && (
-                  <p className="mt-6 inline-flex flex-wrap items-baseline gap-x-2 rounded-2xl bg-brand-50 px-4 py-3 text-[15px] tabular-nums text-slate-600">
-                    <span className="sr-only">Ví dụ:</span>
-                    78 kWh × {vnd(UNIT_PRICE)} =<span className="text-xl font-semibold text-brand-600">{vnd(78 * UNIT_PRICE)}</span>
-                  </p>
-                )}
-              </article>
-            ))}
-          </div>
-
-          <div className="mt-5 rounded-[28px] bg-white p-8 ring-1 ring-slate-200 sm:p-10">
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <h3 className="text-2xl font-medium tracking-[-0.015em]">Một tháng vận hành nhà trọ</h3>
-              <p className="text-sm text-slate-600">Lịch ví dụ, ngày chốt số và thu tiền do bạn đặt.</p>
-            </div>
-            <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0">
-              {MONTH.map((step, i) => (
-                <li key={step.title} className="lg:pr-8">
-                  <div className="flex items-center gap-3" aria-hidden="true">
-                    <span className={`h-3 w-3 shrink-0 rounded-full ${i === 0 ? "bg-brand-600 ring-4 ring-brand-600/15" : "border-2 border-brand-600 bg-white"}`} />
-                    <span className="hidden h-px flex-1 bg-brand-100 lg:block" />
-                  </div>
-                  <p className="mt-5 text-sm font-medium text-brand-600">{step.day}</p>
-                  <p className="mt-1 text-lg font-medium">{step.title}</p>
-                  <p className="mt-1.5 max-w-xs text-[15px] leading-[1.65] text-slate-600">{step.text}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section id="faq" className="scroll-mt-20">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)] lg:px-8">
-          <h2 className="text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-4xl">Câu hỏi thường gặp</h2>
-          <div className="rounded-[28px] bg-white px-6 ring-1 ring-slate-200 sm:px-8">
-            {FAQ.map((item, i) => (
-              <details key={item.q} className={`group ${i > 0 ? "border-t border-slate-200" : ""}`}>
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg py-6 text-[17px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
-                  {item.q}
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 transition-transform duration-300 group-open:rotate-45 motion-reduce:transition-none">
-                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                  </span>
+            <div className="faq-items">
+              <details open>
+                <summary>
+                  {t("Chủ trọ mới bắt đầu từ đâu?")}
+                  <svg aria-hidden="true">
+                    <use href="#plus" />
+                  </svg>
                 </summary>
-                <p className="max-w-[62ch] pb-6 text-base leading-[1.75] text-slate-600">{item.a}</p>
+                <p>
+                  {t("Tạo tài khoản chủ trọ bằng email, nhập mã xác thực, sau đó khai báo nhà trọ và thêm phòng đầu tiên. Bạn có thể quản lý nhiều nhà trên cùng một tài khoản.")}
+                </p>
               </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Getting started */}
-      <section id="how" className="scroll-mt-20 px-3 pb-16 pt-4 sm:px-5">
-        <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-[28px] bg-brand-600 px-6 py-14 sm:px-10 lg:px-14 lg:py-16">
-          <img src="/assets/houses/green-tower.jpg" alt="" className="absolute inset-y-0 right-0 -z-10 hidden h-full w-3/5 object-cover opacity-50 mix-blend-luminosity lg:block" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-brand-600 via-brand-600/90 to-brand-800/40" />
-          <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-            <div className="text-white">
-              <h2 className="text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-[2.75rem]">Bắt đầu trong ba bước</h2>
-              <p className="mt-4 max-w-md text-lg leading-[1.7] text-blue-50/90">Tạo tài khoản chủ trọ trong vài phút, xác thực email là dùng được ngay.</p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                {account ? (
-                  <ButtonLink to={portalHome(account.role)} tone="light">Vào trang quản lý</ButtonLink>
-                ) : (
-                  <>
-                    <ButtonLink to="/register" tone="light">Đăng ký tài khoản chủ trọ</ButtonLink>
-                    <ButtonLink to="/login" tone="glass">Tôi đã có tài khoản</ButtonLink>
-                  </>
-                )}
-              </div>
+              <details>
+                <summary>
+                  {t("Cư dân và kỹ thuật viên dùng SmartLiving thế nào?")}
+                  <svg aria-hidden="true">
+                    <use href="#plus" />
+                  </svg>
+                </summary>
+                <p>
+                  {t("Cư dân dùng tài khoản liên kết với nhà trọ để xem hóa đơn, gửi yêu cầu bảo trì và tìm dịch vụ gần nhà. Kỹ thuật viên dùng tài khoản được mời để nhận việc và cập nhật tiến độ sửa chữa.")}
+                </p>
+              </details>
+              <details>
+                <summary>
+                  {t("Tôi có tiệm dịch vụ, cần chuẩn bị gì?")}
+                  <svg aria-hidden="true">
+                    <use href="#plus" />
+                  </svg>
+                </summary>
+                <p>
+                  {t("Bạn cần tài khoản trạm dịch vụ và mã mời từ chủ trọ có nhà đã xác minh hoặc quản trị viên. Chuẩn bị tên cơ sở, số điện thoại, địa chỉ và vị trí để hoàn thiện hồ sơ sau khi đăng nhập.")}
+                </p>
+              </details>
             </div>
-            <ol className="grid gap-3 rounded-[24px] bg-white/15 p-3 ring-1 ring-inset ring-white/25 backdrop-blur-xl">
-              {SIGN_UP_STEPS.map((step, i) => (
-                <li key={step} className="flex items-center gap-4 rounded-2xl bg-white/10 px-5 py-4 text-white">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-base font-semibold tabular-nums text-brand-600">
-                    {i + 1}
-                  </span>
-                  <span className="text-[17px] font-normal">{step}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <PublicFooter />
+          <section className="wrap closing" aria-labelledby="closing-title">
+            <div>
+              <h2 id="closing-title">
+                {t("Sẵn sàng đón")} <em>{t("cư dân mới?")}</em>
+              </h2>
+              <p>{t("Bắt đầu từ căn phòng đầu tiên của bạn.")}</p>
+            </div>
+            <div className="closing-actions">
+              <Link className="button primary" to={startPath}>
+                {startLabel} <Arrow />
+              </Link>
+              <a className="textlink" href="#tram-dich-vu">
+                {t("Tôi là nhà cung cấp dịch vụ")}
+              </a>
+            </div>
+          </section>
+        </main>
+        <footer className="wrap footer" id="lien-he">
+          <a className="brand" href="#dau-trang" aria-label={t("SmartLiving, về đầu trang")}>
+            <img src="/brand/logo-mark.png" width="32" height="32" alt="" />
+            SmartLiving
+          </a>
+          <a href="#chu-tro">{t("Chủ trọ")}</a>
+          <a href="#tram-dich-vu">{t("Trạm dịch vụ")}</a>
+          <a href="#hoi-dap">{t("Hỏi đáp")}</a>
+          <span>smartlivinghome.online</span>
+        </footer>
+      </div>
     </div>
   );
 }
 
-/**
- * Month-end electricity ledger. Sample rooms with real arithmetic: the visitor can edit any new reading and the
- * units, amounts and total follow. On load the "new reading" column fills once, row by row, after the hero has
- * risen in (instantly when the visitor prefers reduced motion).
- */
 function MeterLedger() {
-  const [readings, setReadings] = useState<string[]>(() => LEDGER.map(() => ""));
-  const [lastFilled, setLastFilled] = useState<number | null>(null);
-  const timers = useRef<number[]>([]);
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setReadings(LEDGER.map((r) => String(r.next)));
-      return;
-    }
-    LEDGER.forEach((row, i) => {
-      timers.current.push(
-        window.setTimeout(() => {
-          setReadings((prev) => prev.map((v, j) => (j === i ? String(row.next) : v)));
-          setLastFilled(i);
-        }, 1000 + i * 380),
-      );
-    });
-    timers.current.push(window.setTimeout(() => setLastFilled(null), 1000 + LEDGER.length * 380 + 500));
-    return () => timers.current.forEach((t) => window.clearTimeout(t));
-  }, []);
-
-  /** The visitor takes over: finish the demo fill so every row has a value to edit. */
-  function takeOver() {
-    timers.current.forEach((t) => window.clearTimeout(t));
-    setLastFilled(null);
-    setReadings((prev) => prev.map((v, i) => v || String(LEDGER[i].next)));
-  }
-
-  const rows = LEDGER.map((r, i) => {
-    const value = readings[i];
-    const next = value === "" ? null : Number(value);
-    const invalid = next !== null && next < r.old;
-    const used = next === null || invalid ? null : next - r.old;
-    return { ...r, value, invalid, used, amount: used === null ? null : used * UNIT_PRICE };
+  const [readings, setReadings] = useState<string[]>(() => LEDGER.map((room) => String(room.next)));
+  const rows = LEDGER.map((room, index) => {
+    const reading = readings[index];
+    const invalid = reading !== "" && Number(reading) < room.old;
+    const used = invalid || reading === "" ? null : Number(reading) - room.old;
+    return { ...room, reading, invalid, used, amount: used === null ? null : used * UNIT_PRICE };
   });
-  const total = rows.reduce((sum, r) => sum + (r.amount ?? 0), 0);
-  const ready = rows.filter((r) => r.amount !== null).length;
+  const ready = rows.filter((row) => row.amount !== null).length;
+  const total = rows.reduce((sum, row) => sum + (row.amount ?? 0), 0);
 
   return (
-    <figure className="rounded-[24px] bg-white/80 p-2 shadow-[0_30px_80px_-30px_rgba(3,12,35,0.7)] ring-1 ring-inset ring-white/60 backdrop-blur-2xl">
-      <figcaption className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 pt-3">
-        <span className="flex items-center gap-2.5 text-[17px] font-medium">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white">
-            <Receipt className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          Tiền điện tháng 10
+    <figure className="sl-ledger">
+      <figcaption>
+        <span>
+          <Receipt size={18} aria-hidden="true" />
+          {t("Tiền điện tháng 10")}
         </span>
-        <span className="rounded-full bg-navy-900/[0.06] px-3 py-1 text-sm text-slate-600">{vnd(UNIT_PRICE)}/kWh</span>
+        <small>{formatMoney(UNIT_PRICE)}/kWh</small>
       </figcaption>
-
-      <div className="overflow-hidden rounded-[18px] bg-white ring-1 ring-slate-200">
-        <table className="w-full text-left text-[15px] tabular-nums">
-          <caption className="sr-only">Bảng chốt số điện mẫu, có thể sửa cột số mới</caption>
+      <div className="sl-ledger-scroll">
+        <table>
+          <caption className="sr-only">{t("Bảng chốt số điện mẫu, có thể sửa cột số mới")}</caption>
           <thead>
-            <tr className="bg-slate-50 text-[13px] text-slate-500">
-              <th scope="col" className="py-2.5 pl-4 font-normal">Phòng</th>
-              <th scope="col" className="py-2.5 pl-3 text-right font-normal">Số cũ</th>
-              <th scope="col" className="py-2.5 pl-3 text-right font-normal">Số mới</th>
-              <th scope="col" className="py-2.5 pl-3 text-right font-normal">kWh</th>
-              <th scope="col" className="py-2.5 pl-3 pr-4 text-right font-normal">Thành tiền</th>
+            <tr>
+              {[t("Phòng"), t("Số cũ"), t("Số mới"), "kWh", t("Thành tiền")].map((head) => (
+                <th key={head} scope="col">
+                  {head}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr
-                key={r.room}
-                className={`border-t border-slate-100 transition-colors duration-500 motion-reduce:transition-none ${lastFilled === i ? "bg-brand-50" : ""}`}
-              >
-                <th scope="row" className="py-2 pl-4 text-sm font-medium">{r.room}</th>
-                <td className="py-2 pl-3 text-right text-slate-400">{r.old}</td>
-                <td className="py-2 pl-3 text-right">
+            {rows.map((row, index) => (
+              <tr key={row.room}>
+                <th scope="row">{row.room}</th>
+                <td>{row.old}</td>
+                <td>
                   <input
-                    value={r.value}
-                    onFocus={takeOver}
-                    onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, "").slice(0, 5);
-                      setReadings((prev) => prev.map((v, j) => (j === i ? digits : v)));
-                    }}
+                    aria-label={t("Số mới phòng {0}", row.room)}
+                    aria-invalid={row.invalid}
+                    aria-describedby={row.invalid ? `sl-error-${index}` : undefined}
                     inputMode="numeric"
-                    aria-label={`Số mới phòng ${r.room}`}
-                    aria-invalid={r.invalid}
-                    className={`w-[4.5rem] rounded-lg border bg-transparent px-2 py-1 text-right font-medium tabular-nums outline-none transition duration-200 focus:border-brand-600 focus:bg-slate-50 focus:ring-4 focus:ring-brand-600/15 ${
-                      r.invalid ? "border-amber-500 text-amber-700" : "border-transparent hover:border-slate-200"
-                    }`}
+                    value={row.reading}
+                    onChange={(event) => {
+                      const digits = event.target.value.replace(/\D/g, "").slice(0, 5);
+                      setReadings((previous) => previous.map((value, i) => (i === index ? digits : value)));
+                    }}
                   />
                 </td>
-                <td className="py-2 pl-3 text-right">
-                  {r.invalid ? (
-                    <span className="text-xs font-medium text-amber-700">Nhỏ hơn số cũ</span>
-                  ) : r.used === null ? (
-                    <span className="text-slate-300">–</span>
+                <td>
+                  {row.invalid ? (
+                    <small className="sl-invalid" id={`sl-error-${index}`}>
+                      {t("Nhỏ hơn số cũ")}
+                    </small>
                   ) : (
-                    r.used
+                    (row.used ?? "–")
                   )}
                 </td>
-                <td className="py-2 pl-3 pr-4 text-right font-medium">
-                  {r.amount === null ? <span className="text-slate-300">–</span> : vnd(r.amount)}
-                </td>
+                <td>{row.amount === null ? "–" : formatMoney(row.amount)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-
-      <div className="flex flex-wrap items-end justify-between gap-3 px-4 pb-3 pt-4">
-        <p className="text-sm text-slate-600" aria-live="polite">
-          {ready === LEDGER.length ? (
-            <span className="inline-flex items-center gap-1.5 font-medium text-teal-600">
-              <Check className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
-              Sẵn sàng lập hoá đơn cho {ready} phòng
-            </span>
-          ) : (
-            `Đã chốt ${ready}/${LEDGER.length} phòng`
-          )}
-        </p>
-        <p className="ml-auto text-right">
-          <span className="block text-[13px] text-slate-500">Tổng tiền điện</span>
-          <span className="text-3xl font-semibold tracking-[-0.03em] text-brand-600 sm:text-[2.5rem]">{vnd(total)}</span>
+      <div className="sl-ledger-total">
+        <span aria-live="polite">
+          {ready === rows.length && <Check size={16} aria-hidden="true" />}{t("Đã chốt")} {ready}/{rows.length} {t("phòng")}
+        </span>
+        <p>
+          {t("Tổng tiền điện")}<strong>{formatMoney(total)}</strong>
         </p>
       </div>
     </figure>
-  );
-}
-
-function SectionHeading({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="max-w-2xl">
-      <h2 className="text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-[2.75rem]">{title}</h2>
-      <p className="mt-4 text-lg leading-[1.7] text-slate-600">{text}</p>
-    </div>
-  );
-}
-
-function IconBadge({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
-      <Icon className="h-6 w-6" strokeWidth={1.6} aria-hidden="true" />
-    </span>
-  );
-}
-
-function CheckList({ items }: { items: string[] }) {
-  return (
-    <ul className="mt-6 space-y-3.5">
-      {items.map((item) => (
-        <li key={item} className="flex gap-3 text-base leading-[1.6]">
-          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-600">
-            <Check className="h-3.5 w-3.5" strokeWidth={2.6} aria-hidden="true" />
-          </span>
-          {item}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const BUTTON_TONES = {
-  primary: "bg-brand-600 text-white shadow-[0_10px_30px_-10px_rgba(31,94,255,0.8)] hover:bg-brand-700 focus-visible:outline-brand-600",
-  light: "bg-white text-brand-600 hover:bg-blue-50 focus-visible:outline-white",
-  glass: "bg-white/10 text-white ring-1 ring-inset ring-white/30 backdrop-blur-md hover:bg-white/20 focus-visible:outline-white",
-} as const;
-
-function ButtonLink({ to, tone, children }: { to: string; tone: keyof typeof BUTTON_TONES; children: ReactNode }) {
-  return (
-    <Link
-      to={to}
-      className={`inline-flex items-center rounded-full px-6 py-3.5 text-[15px] font-medium transition duration-200 ease-out hover:-translate-y-px active:translate-y-0 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${BUTTON_TONES[tone]}`}
-    >
-      {children}
-    </Link>
   );
 }

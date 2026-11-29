@@ -14,7 +14,7 @@ import {
   type DepositMethod,
   type RentalContractItem,
 } from "../../domain/entities/contract";
-import { formatDate, formatDateTime } from "../../../../shared/lib/format";
+import { formatDate, formatDateTime, formatMoney } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
 
 export const field =
@@ -205,11 +205,11 @@ export function CreateContractDialog({ onClose, onCreated }: { onClose: () => vo
           </label>
           <label className="block font-medium text-slate-700">
             {t("Tiền thuê mỗi tháng (đ)")}
-            <input required type="number" min={1} step={50_000} value={monthlyRent || ""} onChange={(e) => setMonthlyRent(Number(e.target.value))} className={field} />
+            <input required type="number" min={1000} step={1000} value={monthlyRent || ""} onChange={(e) => setMonthlyRent(Number(e.target.value))} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
             {t("Tiền cọc (đ)")}
-            <input required type="number" min={0} step={50_000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
+            <input required type="number" min={0} step={1000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
             {t("Ngày đóng tiền hằng tháng")}
@@ -248,7 +248,7 @@ export function ActivateDialog({ contract, onClose, onDone }: { contract: Rental
       <form onSubmit={submit} className="space-y-4 text-sm">
         <label className="block font-medium text-slate-700">
           {t("Số tiền cọc đã nhận (đ)")}
-          <input required type="number" min={0} step={50_000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
+          <input required type="number" min={0} step={1000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block font-medium text-slate-700">
@@ -299,11 +299,11 @@ export function RenewDialog({ contract, onClose, onDone }: { contract: RentalCon
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block font-medium text-slate-700">
             {t("Tiền thuê mỗi tháng (đ)")}
-            <input required type="number" min={1} step={50_000} value={monthlyRent} onChange={(e) => setMonthlyRent(Number(e.target.value))} className={field} />
+            <input required type="number" min={1000} step={1000} value={monthlyRent} onChange={(e) => setMonthlyRent(Number(e.target.value))} className={field} />
           </label>
           <label className="block font-medium text-slate-700">
             {t("Tiền cọc (đ)")}
-            <input required type="number" min={0} step={50_000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
+            <input required type="number" min={0} step={1000} value={depositAmount} onChange={(e) => setDepositAmount(Number(e.target.value))} className={field} />
           </label>
         </div>
         <label className="block font-medium text-slate-700">
@@ -320,10 +320,20 @@ export function RenewDialog({ contract, onClose, onDone }: { contract: RentalCon
 export function TerminateDialog({ contract, onClose, onDone }: { contract: RentalContractItem; onClose: () => void; onDone: (c: RentalContractItem) => void }) {
   const { busy, error, run } = useSave();
   const [reason, setReason] = useState("");
+  // Deposit settlement (Review 3): what is returned to the resident and what is kept, with the reason for keeping it.
+  const deposit = contract.depositAmount ?? 0;
+  const [refunded, setRefunded] = useState(deposit);
+  const [deducted, setDeducted] = useState(0);
+  const [settlementNote, setSettlementNote] = useState("");
+  const overDeposit = refunded + deducted > deposit;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const done = await run((token) => contractApi.terminate(token, contract.id, reason.trim()));
+    if (overDeposit) return;
+    const settlement = deposit > 0
+      ? { depositRefunded: refunded, depositDeducted: deducted, settlementNote: settlementNote.trim() || undefined }
+      : undefined;
+    const done = await run((token) => contractApi.terminate(token, contract.id, reason.trim(), settlement));
     if (done) onDone(done);
   }
 
@@ -337,6 +347,29 @@ export function TerminateDialog({ contract, onClose, onDone }: { contract: Renta
           {t("Lý do chấm dứt")}
           <textarea required rows={3} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={field} />
         </label>
+        {deposit > 0 && (
+          <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3">
+            <legend className="px-1 font-medium text-slate-700">{t("Quyết toán tiền cọc ({0})", formatMoney(deposit))}</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block font-medium text-slate-700">
+                {t("Hoàn lại cư dân (đ)")}
+                <input type="number" min={0} max={deposit} step={1000} value={refunded} onChange={(e) => setRefunded(Number(e.target.value))} className={field} />
+              </label>
+              <label className="block font-medium text-slate-700">
+                {t("Khấu trừ (đ)")}
+                <input type="number" min={0} max={deposit} step={1000} value={deducted}
+                  onChange={(e) => { const value = Number(e.target.value); setDeducted(value); setRefunded(Math.max(0, deposit - value)); }} className={field} />
+              </label>
+            </div>
+            {deducted > 0 && (
+              <label className="block font-medium text-slate-700">
+                {t("Lý do khấu trừ")}
+                <input required type="text" maxLength={300} value={settlementNote} onChange={(e) => setSettlementNote(e.target.value)} className={field} />
+              </label>
+            )}
+            {overDeposit && <p className="text-rose-700">{t("Tổng hoàn lại và khấu trừ không được vượt quá tiền cọc.")}</p>}
+          </fieldset>
+        )}
         <ErrorText message={error} />
         <FormActions busy={busy} label={t("Chấm dứt hợp đồng")} tone="danger" onCancel={onClose} />
       </form>

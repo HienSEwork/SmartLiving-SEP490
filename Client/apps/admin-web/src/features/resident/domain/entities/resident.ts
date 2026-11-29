@@ -30,8 +30,10 @@ export const CONTRACT_STATUS_LABEL: Record<string, string> = {
 export interface ResidentItem {
   id: string;
   userId: string | null;
-  /** Email of the linked mobile-app account. */
+  /** Email of the account the owner entered; shown also while the resident has not agreed yet. */
   accountEmail: string | null;
+  /** "Pending": waiting for the resident to agree; "Linked": agreed; null: no account. */
+  accountLinkStatus?: "Pending" | "Linked" | null;
   fullName: string;
   identityNo: string;
   phone: string | null;

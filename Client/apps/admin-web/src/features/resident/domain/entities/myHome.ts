@@ -21,6 +21,18 @@ export interface MyHome {
   nextDueDate: string | null;
 }
 
+/** An owner's request to link this account with a resident record; the resident must agree before any data is shared. */
+export interface MyAccountLink {
+  residentId: string;
+  status: "Pending" | "Linked";
+  ownerName: string | null;
+  miniHouseName: string | null;
+  roomCode: string | null;
+  fullName: string;
+  maskedIdentityNo: string | null;
+  requestedAt: string | null;
+}
+
 export interface MyPayment {
   id: string;
   amount: number;
