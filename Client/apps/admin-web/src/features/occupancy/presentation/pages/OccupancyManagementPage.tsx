@@ -13,6 +13,7 @@ import {
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth";
 import { t } from "../../../../shared/i18n/language";
+import { fetchContracts } from "../../../contract/data/datasources/contractApi";
 import { todayInVietnam } from "../../../../shared/lib/format";
 
 type Tab = "ASSIGNED" | "ACTIVE" | "ENDED";
@@ -74,6 +75,8 @@ export function OccupancyManagementPage() {
   const [rooms, setRooms] = useState<RoomOption[]>([]);
   const [newRoomId, setNewRoomId] = useState("");
   const [makeRepresentative, setMakeRepresentative] = useState(false);
+  /** The contract the person leaving the room holds, so the owner is told to deal with it. */
+  const [heldContract, setHeldContract] = useState<{ stayId: string; contractNo: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -129,6 +132,17 @@ export function OccupancyManagementPage() {
     setNote(next.record.tempResidenceNote ?? "");
     setMakeRepresentative(next.kind === "transfer" ? false : next.record.isRepresentative);
     setNewRoomId("");
+    setHeldContract(null);
+    if (next.kind === "checkout" || next.kind === "transfer") {
+      const { id, roomId, residentId } = next.record;
+      token()
+        .then((value) => fetchContracts(value))
+        .then((contracts) => {
+          const held = contracts.find((c) => c.roomId === roomId && c.residentId === residentId && c.status === "ACTIVE");
+          if (held) setHeldContract({ stayId: id, contractNo: held.contractNo });
+        })
+        .catch(() => undefined); // the warning is extra help; leaving the room is still allowed
+    }
     if (next.kind === "transfer") {
       try {
         setRooms(await fetchRoomOptions(await token()));
@@ -218,6 +232,9 @@ export function OccupancyManagementPage() {
   );
 
   const record = dialog?.record;
+  const staying = record
+    ? occupancies.filter((o) => o.roomId === record.roomId && o.id !== record.id && (o.status === "ACTIVE" || o.status === "ASSIGNED")).length
+    : 0;
   const transferRooms = rooms.filter((room) => record && room.id !== record.roomId && room.status !== "Inactive");
 
   return (
@@ -540,6 +557,15 @@ export function OccupancyManagementPage() {
                   <p className="text-xs text-slate-900">
                     {t("Huỷ xếp phòng")} {record.roomCode} cho <b>{record.residentName}</b>{t("? Cư dân sẽ chuyển sang ngưng hoạt động; có thể thêm lại sau.")}
                   </p>
+                )}
+
+                {(dialog.kind === "checkout" || dialog.kind === "transfer") && heldContract?.stayId === record.id && (
+                  <div role="alert" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold text-amber-800">
+                    <p>{t("{0} đang đứng tên hợp đồng {1} còn hiệu lực. Làm xong bước này, hãy chấm dứt hợp đồng đó ở trang Hợp đồng thuê.", record.residentName, heldContract.contractNo)}{" "}
+                      <Link to="/contracts" className="underline">{t("Hợp đồng thuê")}</Link>
+                    </p>
+                    {staying > 0 && <p>{t("Phòng còn {0} người ở lại: lập hợp đồng mới cho một người trong số họ, nếu không họ ở mà không có hợp đồng.", staying)}</p>}
+                  </div>
                 )}
 
                 {dialogError && (

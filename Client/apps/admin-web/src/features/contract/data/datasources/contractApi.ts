@@ -91,10 +91,10 @@ export const contractApi = {
   },
 
   async residentOptions(token: string): Promise<ContractResidentOption[]> {
-    const residents = await request<{ id: string; fullName: string; phone: string | null; status: string }[]>("/residents?status=Active", token);
+    const residents = await request<(ContractResidentOption & { status: string })[]>("/residents?status=Active", token);
     return residents
       .filter((r) => r.status === "Active")
-      .map(({ id, fullName, phone }) => ({ id, fullName, phone }))
+      .map(({ id, fullName, phone, currentRoomId, currentRoomCode }) => ({ id, fullName, phone, currentRoomId, currentRoomCode }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, "vi"));
   },
 };

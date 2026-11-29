@@ -2618,5 +2618,13 @@
  {
   "vi": "ảnh đại diện",
   "en": "avatar"
+ },
+ {
+  "vi": "Phòng {0} đang có người ở. Người đứng tên hợp đồng phải là một trong những người ở phòng này.",
+  "en": "Room {0} has people living in it. The contract holder must be one of them."
+ },
+ {
+  "vi": "Người đứng tên đã ngưng thuê. Hãy lập hợp đồng mới cho người đang ở.",
+  "en": "The contract holder no longer rents here. Create a new contract for someone living in the room."
  }
 ]

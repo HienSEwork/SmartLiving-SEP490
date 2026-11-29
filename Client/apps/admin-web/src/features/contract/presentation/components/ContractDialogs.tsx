@@ -16,6 +16,7 @@ import {
 } from "../../domain/entities/contract";
 import { formatDate, formatDateTime, formatMoney, todayInVietnam } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
+import { fetchOccupancies } from "../../../occupancy/data/datasources/occupancyApi";
 
 export const field =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
@@ -168,10 +169,15 @@ export function CreateContractDialog({ onClose, onCreated }: { onClose: () => vo
     }
   }
 
+  // BR-19: a room with people is contracted to one of them; an empty room to whoever is about to move in.
+  const living = residents.filter((r) => r.currentRoomId === roomId);
+  const holders = living.length > 0 ? living : residents;
+  const holderId = holders.some((r) => r.id === residentId) ? residentId : "";
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     const created = await run((token) =>
-      contractApi.create(token, { roomId, residentId, startDate, endDate, monthlyRent, depositAmount, paymentDueDay, terms: terms.trim() || undefined }),
+      contractApi.create(token, { roomId, residentId: holderId, startDate, endDate, monthlyRent, depositAmount, paymentDueDay, terms: terms.trim() || undefined }),
     );
     if (created) onCreated(created);
   }
@@ -190,10 +196,20 @@ export function CreateContractDialog({ onClose, onCreated }: { onClose: () => vo
           </label>
           <label className="block font-medium text-slate-700">
             {t("Người đứng tên hợp đồng")}
-            <select required value={residentId} onChange={(e) => setResidentId(e.target.value)} className={field}>
+            <select required value={holderId} onChange={(e) => setResidentId(e.target.value)} className={field}>
               <option value="">{t("Chọn cư dân")}</option>
-              {residents.map((r) => <option key={r.id} value={r.id}>{r.fullName}{r.phone ? ` · ${r.phone}` : ""}</option>)}
+              {holders.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.fullName}{r.phone ? ` · ${r.phone}` : ""}
+                  {r.currentRoomCode && r.currentRoomId !== roomId ? ` · ${t("đang ở phòng {0}", r.currentRoomCode)}` : ""}
+                </option>
+              ))}
             </select>
+            {roomId && (
+              <span className="mt-1 block text-xs font-normal text-slate-500">
+                {living.length > 0 ? t("Phòng đang có người ở: chỉ chọn được người ở phòng này.") : t("Phòng chưa có người ở: chọn người sẽ chuyển vào.")}
+              </span>
+            )}
           </label>
           <label className="block font-medium text-slate-700">
             {t("Ngày bắt đầu")}
@@ -326,6 +342,22 @@ export function TerminateDialog({ contract, onClose, onDone }: { contract: Renta
   const [deducted, setDeducted] = useState(0);
   const [settlementNote, setSettlementNote] = useState("");
   const overDeposit = refunded + deducted > deposit;
+  // Ending the contract leaves the others in the room without one: say so before it is done.
+  const { getAccessToken } = useAuth();
+  const [others, setOthers] = useState<string[]>([]);
+  useEffect(() => {
+    let current = true;
+    getAccessToken()
+      .then((token) => (token ? fetchOccupancies(token) : []))
+      .then((stays) => {
+        if (!current) return;
+        setOthers(stays
+          .filter((s) => s.roomId === contract.roomId && s.residentId !== contract.residentId && (s.status === "ACTIVE" || s.status === "ASSIGNED"))
+          .map((s) => s.residentName));
+      })
+      .catch(() => undefined); // the warning is extra help; the server still checks the holder
+    return () => { current = false; };
+  }, [getAccessToken, contract.roomId, contract.residentId]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -343,6 +375,11 @@ export function TerminateDialog({ contract, onClose, onDone }: { contract: Renta
         <p className="text-slate-600">
           {t("Hợp đồng sẽ không còn hiệu lực và không phát sinh hoá đơn mới. Nếu cư dân còn ở phòng, hãy làm thủ tục trả phòng trước.")}
         </p>
+        {others.length > 0 && (
+          <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+            {t("Phòng còn {0} người đang ở: {1}. Chấm dứt xong họ không còn hợp đồng, hãy lập hợp đồng mới cho một người trong số họ.", others.length, others.join(", "))}
+          </p>
+        )}
         <label className="block font-medium text-slate-700">
           {t("Lý do chấm dứt")}
           <textarea required rows={3} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className={field} />
