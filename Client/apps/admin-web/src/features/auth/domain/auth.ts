@@ -28,7 +28,11 @@ export interface Session {
   user: AuthUser;
 }
 
+/** Accounts a guest can create; residents get theirs from their owner, technicians by invitation. */
+export type RegistrationRole = "OWNER" | "PROVIDER";
+
 export interface RegisterInput {
+  role: RegistrationRole;
   fullName: string;
   email: string;
   phone: string;
@@ -52,8 +56,6 @@ export const WEB_PORTAL_ROLES: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", 
 /** Roles that manage properties in the portal; every other portal role sees only its own screens. */
 export const MANAGEMENT_ROLES: readonly Role[] = ["OWNER", "ADMIN"];
 
-/** Accounts registered on the web portal are Property Owner accounts. */
-export const WEB_REGISTRATION_ROLE: Role = "OWNER";
 
 export const OTP_LENGTH = 6;
 export const OTP_RESEND_SECONDS = 60;

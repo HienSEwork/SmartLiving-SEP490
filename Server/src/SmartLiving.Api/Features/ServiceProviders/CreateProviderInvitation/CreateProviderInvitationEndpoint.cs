@@ -10,7 +10,7 @@ namespace SmartLiving.Api.Features.ServiceProviders;
 [Tags("ServiceProviders")]
 [Route("api/v1/providers")]
 [Authorize]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Admin)]
 [Produces("application/json")]
 public sealed class CreateProviderInvitationEndpoint(CreateProviderInvitationHandler handler) : ControllerBase
 {

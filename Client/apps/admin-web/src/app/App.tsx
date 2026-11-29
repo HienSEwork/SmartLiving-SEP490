@@ -37,7 +37,6 @@ import { NearbyDiscoveryPage } from "../features/discovery";
 import { BusinessProfilePage } from "../features/serviceprovider/presentation/pages/BusinessProfilePage";
 import { LocalServiceManagementPage } from "../features/serviceprovider/presentation/pages/LocalServiceManagementPage";
 import { ProviderInvitationsPage } from "../features/serviceprovider/presentation/pages/ProviderInvitationsPage";
-import { SponsoredServicesPage } from "../features/serviceprovider/presentation/pages/SponsoredServicesPage";
 import { LandingPage } from "../pages/LandingPage";
 import { DashboardPage } from "./DashboardPage";
 import { FeatureFrame } from "./FeatureFrame";
@@ -168,7 +167,6 @@ function ManagementRoutes({ groups, role }: { groups: ReturnType<typeof navForRo
     "/providers": <BusinessProfilePage />,
     "/local-services": <LocalServiceManagementPage />,
     "/provider-invitations": <ProviderInvitationsPage />,
-    "/sponsored-services": <SponsoredServicesPage />,
   };
   const items = groups.flatMap((group) => group.items.map((item) => ({ group, item })));
   return (

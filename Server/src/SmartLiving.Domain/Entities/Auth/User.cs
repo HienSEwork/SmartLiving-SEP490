@@ -15,8 +15,11 @@ public static class UserRoles
     public const string Provider = "PROVIDER";
     public const string Admin = "ADMIN";
 
-    /// <summary>Roles a guest may choose when self-registering. Technicians are added by owners; admins are provisioned.</summary>
-    public static readonly IReadOnlySet<string> SelfRegistrable = new HashSet<string> { Resident, Owner, Provider };
+    /// <summary>
+    /// Roles a guest may choose when self-registering. Residents get their account from their owner, technicians are
+    /// invited by owners and administrators are provisioned.
+    /// </summary>
+    public static readonly IReadOnlySet<string> SelfRegistrable = new HashSet<string> { Owner, Provider };
 }
 
 public sealed class User

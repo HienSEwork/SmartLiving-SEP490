@@ -148,12 +148,11 @@ test("provider navigation separates account actions from its two workspaces", ()
   assert.ok(!/<h1[^>]*>Trạm dịch vụ<\/h1>/.test(render("PROVIDER", "/providers")));
 });
 
-test("owner can invite providers and confirm sponsored services; the admin catalogue is protected", () => {
-  assertActivePage("OWNER", "/provider-invitations", "Mã mời trạm dịch vụ");
-  assertActivePage("OWNER", "/sponsored-services", "Xác nhận dịch vụ");
+test("owners manage only their own houses: station screens belong to the administrator and the station", () => {
   assertActivePage("ADMIN", "/provider-invitations", "Mã mời trạm dịch vụ");
   for (const [role, path] of [
-    ["OWNER", "/providers"], ["OWNER", "/local-services"], ["ADMIN", "/sponsored-services"],
+    ["OWNER", "/providers"], ["OWNER", "/local-services"], ["OWNER", "/provider-invitations"], ["OWNER", "/sponsored-services"],
+    ["ADMIN", "/sponsored-services"],
   ]) {
     const html = render(role, path);
     assert.ok(!portalSidebar(html).includes(`href="${path}"`));

@@ -69,13 +69,17 @@ public sealed class ProviderInvitationTests(AuthApiFactory factory) : IClassFixt
     };
 
     [Fact]
-    public async Task ProfileNeedsAValidCodeThatWorksOnceAndRecordsTheInviter()
+    public async Task AnOptionalCodeWorksOnceAndRecordsTheInviter()
     {
         var admin = await Login("admin@smartliving.local");
         var code = await Code(admin);
         Assert.Matches("^[A-Z2-9]{8}$", code);
+        // A station that registered on its own needs no code; an administrator still reviews its profile.
+        var (selfRegistered, _) = await NewUser(UserRoles.Provider);
+        using var withoutCode = await Send(HttpMethod.Post, "providers/me", selfRegistered, Profile(null, "Walk-in laundry"));
+        Assert.Equal(HttpStatusCode.Created, withoutCode.StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await Data(withoutCode)).GetProperty("invitedBy").ValueKind);
         var (provider, _) = await NewUser(UserRoles.Provider);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me", provider, Profile(null))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me", provider, Profile("ZZZZZZZZ"))).StatusCode);
         // Case and separators typed by the user are ignored.
         var typed = code[..4].ToLowerInvariant() + "-" + code[4..];
@@ -114,27 +118,11 @@ public sealed class ProviderInvitationTests(AuthApiFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task OwnerNeedsAVerifiedMiniHouseAndIsLimitedPerMonth()
+    public async Task OwnersManageOnlyTheirOwnHousesAndCannotInviteStations()
     {
         var (owner, ownerId) = await NewUser(UserRoles.Owner);
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/invitations", owner, new { note = "x" })).StatusCode);
         await VerifiedMiniHouse(ownerId);
-        for (var i = 0; i < 5; i++) await Code(owner);
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/invitations", owner, new { note = "6th" })).StatusCode);
-        Assert.Equal(5, (await Data(await Send(HttpMethod.Get, "providers/invitations", owner))).GetArrayLength());
-    }
-
-    [Fact]
-    public async Task OwnerWhoseInvitedStationIsSuspendedCannotInviteAgain()
-    {
-        var admin = await Login("admin@smartliving.local");
-        var (owner, ownerId) = await NewUser(UserRoles.Owner);
-        await VerifiedMiniHouse(ownerId);
-        var (provider, _) = await NewUser(UserRoles.Provider);
-        var id = (await Data(await Send(HttpMethod.Post, "providers/me", provider, Profile(await Code(owner))))).GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/deactivate", admin, new { reason = "Trạm giả" })).StatusCode);
-        using var refused = await Send(HttpMethod.Post, "providers/invitations", owner, new { note = "again" });
-        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Contains("đình chỉ", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "providers/invitations", owner, new { note = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "providers/invitations", owner)).StatusCode);
     }
 }

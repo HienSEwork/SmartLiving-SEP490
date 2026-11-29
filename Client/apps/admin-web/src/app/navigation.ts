@@ -104,8 +104,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/discovery", label: t("Dịch vụ gần đây"), code: "FE-15", summary: t("Tìm dịch vụ đã công khai quanh địa chỉ hoặc vị trí đã chọn."), roles: RESIDENT, customPage: true },
       { to: "/providers", label: t("Trạm dịch vụ"), code: "FE-17", summary: t("Hồ sơ trạm dịch vụ, xét duyệt và ngừng hoạt động."), roles: ADMIN, customPage: true },
-      { to: "/provider-invitations", label: t("Mã mời trạm dịch vụ"), code: "FE-17", summary: t("Tạo mã mời để cơ sở bạn biết rõ đăng ký làm trạm dịch vụ."), roles: OWNER_AND_ADMIN, customPage: true },
-      { to: "/sponsored-services", label: t("Xác nhận dịch vụ"), code: "FE-18", summary: t("Xác nhận dịch vụ của các trạm do bạn giới thiệu trước khi quản trị viên duyệt."), roles: OWNER, customPage: true },
+      { to: "/provider-invitations", label: t("Mã mời trạm dịch vụ"), code: "FE-17", summary: t("Tạo mã mời để ghi nhận cơ sở do quản trị viên giới thiệu."), roles: ADMIN, customPage: true },
       { to: "/provider-profile", label: t("Hồ sơ trạm"), code: "FE-17", summary: t("Thông tin trạm dịch vụ và trạng thái xét duyệt."), roles: PROVIDER, customPage: true },
       { to: "/local-services", label: t("Dịch vụ địa phương"), code: "FE-18", summary: t("Danh sách dịch vụ đã đăng và danh mục."), roles: ADMIN_AND_PROVIDER, customPage: true },
     ],

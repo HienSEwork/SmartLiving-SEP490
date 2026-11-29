@@ -656,15 +656,15 @@ export function LandingPage() {
                 </p>
                 <ol className="provider-steps">
                   <li>
-                    <strong>{t("Nhận mã mời")}</strong>
+                    <strong>{t("Tạo tài khoản trạm")}</strong>
                     <span>
-                      {t("Chủ trọ có nhà đã xác minh hoặc quản trị viên có thể giới thiệu cơ sở của bạn.")}
+                      {t("Chọn vai trò Trạm dịch vụ khi đăng ký và xác thực email.")}
                     </span>
                   </li>
                   <li>
                     <strong>{t("Gửi hồ sơ trạm")}</strong>
                     <span>
-                      {t("Đăng nhập bằng tài khoản trạm, nhập mã mời và gửi thông tin cơ sở để xét duyệt.")}
+                      {t("Đăng nhập bằng tài khoản trạm và gửi thông tin cơ sở để quản trị viên xét duyệt.")}
                     </span>
                   </li>
                   <li>
@@ -674,8 +674,8 @@ export function LandingPage() {
                     </span>
                   </li>
                 </ol>
-                <Link className="button ghost" to={user ? startPath : "/login"}>
-                  {user ? startLabel : t("Đăng nhập trạm dịch vụ")} <Arrow />
+                <Link className="button ghost" to={user ? startPath : "/register?role=provider"}>
+                  {user ? startLabel : t("Đăng ký trạm dịch vụ")} <Arrow />
                 </Link>
               </div>
             </div>
@@ -724,7 +724,7 @@ export function LandingPage() {
                   </svg>
                 </summary>
                 <p>
-                  {t("Bạn cần tài khoản trạm dịch vụ và mã mời từ chủ trọ có nhà đã xác minh hoặc quản trị viên. Chuẩn bị tên cơ sở, số điện thoại, địa chỉ và vị trí để hoàn thiện hồ sơ sau khi đăng nhập.")}
+                  {t("Đăng ký tài khoản với vai trò Trạm dịch vụ. Chuẩn bị tên cơ sở, số điện thoại, địa chỉ và vị trí để hoàn thiện hồ sơ sau khi đăng nhập; quản trị viên duyệt hồ sơ trước khi cư dân thấy.")}
                 </p>
               </details>
             </div>

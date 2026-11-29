@@ -1,5 +1,5 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
-import { LocalServiceError, type LocalService, type LocalServiceInput, type ServiceCategory, type CategoryInput, type ServiceNotice, type SponsoredLocalService } from "../domain/localService";
+import { LocalServiceError, type LocalService, type LocalServiceInput, type ServiceCategory, type CategoryInput, type ServiceNotice } from "../domain/localService";
 import { t } from "../../../shared/i18n/language";
 
 export function createLocalServiceApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
@@ -23,8 +23,6 @@ export function createLocalServiceApi(authFetch: (input: string, init?: RequestI
     submit: (id: string) => request<LocalService>(`/${id}/submit`, "POST"),
     publish: (id: string, published: boolean) => request<LocalService>(`/${id}/publish`, "POST", { published }),
     review: (id: string, approved: boolean, reason: string | null) => request<LocalService>(`/${id}/review`, "POST", { approved, reason }),
-    sponsored: (signal?: AbortSignal) => request<SponsoredLocalService[]>("/sponsored", "GET", undefined, signal),
-    sponsorReview: (id: string, approved: boolean, reason: string | null) => request<LocalService>(`/${id}/sponsor-review`, "POST", { approved, reason }),
     saveCategory: (id: string | null, input: CategoryInput) => request<ServiceCategory>(id ? `/categories/${id}` : "/categories", id ? "PUT" : "POST", input),
     deleteCategory: (id: string) => request<{id: string}>(`/categories/${id}`, "DELETE"),
     profile: (signal?: AbortSignal) => request<{ status: string; latitude: number | null; longitude: number | null } | null>("/me", "GET", undefined, signal, "providers"),

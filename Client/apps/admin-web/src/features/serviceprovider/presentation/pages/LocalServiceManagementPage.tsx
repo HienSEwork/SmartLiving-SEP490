@@ -8,10 +8,9 @@ import { ServiceLocationPicker, serviceLocationPayload } from "../widgets/Servic
 import { LocalServiceError, type LocalService, type ListingStatus, type ServiceCategory, type ServiceNotice } from "../../domain/localService";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { formatVnd } from "../../../minihouse";
-import { formatDateTime } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
 
-const labels: Record<ListingStatus, string> = { Draft: t("Bản nháp"), AwaitingSponsor: t("Chờ chủ trọ xác nhận"), Pending: t("Chờ duyệt"), Published: t("Đang công khai"), Unpublished: t("Đã duyệt · Đang ẩn"), Rejected: t("Bị từ chối") };
+const labels: Record<ListingStatus, string> = { Draft: t("Bản nháp"), AwaitingSponsor: t("Chờ duyệt"), Pending: t("Chờ duyệt"), Published: t("Đang công khai"), Unpublished: t("Đã duyệt · Đang ẩn"), Rejected: t("Bị từ chối") };
 const blank = { categoryId: "", name: "", description: "", priceFrom: "", priceTo: "", priceNote: "", openingHours: "", imageUrl: "", latitude: "", longitude: "" };
 const blankCategory = { code: "", name: "", icon: "", sortOrder: "0", isActive: true };
 const button = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50";
@@ -163,10 +162,6 @@ export function LocalServiceManagementPage() {
             <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-base font-semibold text-slate-900">{service.name}</h2><p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">{categoryName(service.categoryId)} <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{labels[service.publishStatus]}</span></p><p className="mt-1 text-sm text-slate-600">{money(service.priceFrom)}{service.priceTo !== null ? ` – ${money(service.priceTo)}` : ""}{service.priceNote ? ` / ${service.priceNote}` : ""}</p></div>
               <button className={button} disabled={busy} onClick={() => openService(service)}>{t("Xem chi tiết")}</button></div>
             {service.rejectReason && <p className="mt-2 text-sm text-red-700">{t("Lý do từ chối:")} {service.rejectReason}</p>}
-            {service.publishStatus === "AwaitingSponsor" && <p className="mt-2 text-sm text-amber-700">{admin
-              ? t("Chủ trọ giới thiệu trạm chưa xác nhận dịch vụ này. Bạn vẫn có thể duyệt nếu chủ trọ không phản hồi.")
-              : t("Đang chờ chủ trọ đã giới thiệu trạm của bạn xác nhận, sau đó quản trị viên mới duyệt.")}</p>}
-            {service.sponsorConfirmedAt && <p className="mt-2 text-sm text-emerald-700">{t("Chủ trọ giới thiệu đã xác nhận lúc")} {formatDateTime(service.sponsorConfirmedAt)}.</p>}
             <div className="mt-3 flex flex-wrap gap-2">
               {!admin && <>
                 <button className={button} disabled={busy || !canEdit || editing || service.publishStatus === "Pending" || service.publishStatus === "AwaitingSponsor"} onClick={() => startEdit(service)}>{t("Chỉnh sửa")}</button>

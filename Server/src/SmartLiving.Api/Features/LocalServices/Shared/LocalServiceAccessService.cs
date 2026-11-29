@@ -74,35 +74,9 @@ public sealed class LocalServiceAccessService(
             throw LocalServiceRules.Conflict($"Mỗi nhà cung cấp chỉ được có tối đa {LocalServiceRules.MaxActiveListingsPerProvider} dịch vụ đang hoạt động.");
     }
 
-    /// <summary>
-    /// The owner who must confirm this provider's listings: the owner whose FE-17 invitation code created the profile,
-    /// while that account is still an active owner. Null for stations invited by an administrator or created before
-    /// invitations; their listings go straight to the administrator.
-    /// </summary>
-    public async Task<Guid?> GetSponsorAsync(Guid providerId, CancellationToken cancellationToken)
-    {
-        var provider = await providerRepository.GetByIdAsync(providerId, cancellationToken)
-            ?? throw BusinessException.NotFound("service provider");
-        if (provider.InvitedBy is not { } inviterId) return null;
-        var inviter = await users.GetByIdAsync(inviterId, cancellationToken);
-        return inviter is { Role: UserRoles.Owner, Status: UserStatus.Active } ? inviterId : null;
-    }
-
-    /// <summary>
-    /// Routes a listing entering review: to the sponsoring owner when there is one, otherwise to the administrators.
-    /// Notifications are committed by the caller.
-    /// </summary>
+    /// <summary>Puts a listing in the administrators' review queue. Notifications are committed by the caller.</summary>
     public async Task SendToReviewAsync(LocalService entity, DateTime now, CancellationToken cancellationToken)
     {
-        if (await GetSponsorAsync(entity.ProviderId, cancellationToken) is { } sponsorId)
-        {
-            entity.AwaitSponsor(now);
-            var provider = await providerRepository.GetByIdAsync(entity.ProviderId, cancellationToken);
-            await notifications.EnqueueSystemAsync(sponsorId, "Dịch vụ chờ bạn xác nhận",
-                $"Trạm {provider?.BusinessName} do bạn giới thiệu vừa gửi dịch vụ {entity.Name}. Hãy kiểm tra và xác nhận trước khi quản trị viên duyệt.",
-                "LocalService", entity.Id, cancellationToken);
-            return;
-        }
         if (entity.PublishStatus != PublishStatus.Pending) entity.Submit(now);
         await NotifyAdminsAsync(entity, cancellationToken);
     }

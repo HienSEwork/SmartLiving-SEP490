@@ -14,7 +14,7 @@ public sealed class UpdateLocalServiceHandler(LocalServiceAccessService access, 
         await access.ValidateAsync(request, entity.ProviderId, id, cancellationToken);
         var now = clock.GetUtcNow().UtcDateTime;
         LocalServiceRules.Apply(entity, request, now);
-        // A material change to a published listing sends it back to review, through the sponsoring owner when there is one.
+        // A material change to a published listing sends it back to the administrators' review.
         if (entity.PublishStatus == PublishStatus.Pending) await access.SendToReviewAsync(entity, now, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return mapper.Map<LocalServiceResponse>(entity);

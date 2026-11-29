@@ -89,7 +89,6 @@ export function BusinessProfilePage() {
     if ((input.latitude !== null && !Number.isFinite(input.latitude)) || (input.longitude !== null && !Number.isFinite(input.longitude))) {
       setError(t("Tọa độ phải là số hợp lệ.")); return;
     }
-    if (!profile && !invitationCode.trim()) { setError(t("Vui lòng nhập mã mời do chủ trọ hoặc quản trị viên cung cấp.")); setField("invitationCode"); return; }
     void execute(() => profile ? api.update(input) : api.create(input, invitationCode.trim()), profile ? t("Đã cập nhật hồ sơ.") : t("Đã tạo hồ sơ nháp."));
   }
 
@@ -115,19 +114,19 @@ export function BusinessProfilePage() {
         <StatusBadge status={profile.status} />
         <h3 className="mt-6 border-t border-slate-200 pt-5 text-lg font-semibold text-slate-900">{t("Thông tin cơ sở")}</h3>
         <DetailList rows={[[t("Tài khoản quản lý"), user.displayName], [t("Điện thoại"), profile.phone], [t("Địa chỉ"), profile.address],
-          [t("Giờ hoạt động"), profile.operatingHours || t("Chưa bổ sung")], [t("Được giới thiệu bởi"), profile.invitedByName || t("Chưa có thông tin")]]} />
+          [t("Giờ hoạt động"), profile.operatingHours || t("Chưa bổ sung")], [t("Được giới thiệu bởi"), profile.invitedByName || t("Trạm tự đăng ký")]]} />
         {profile.description && <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{profile.description}</p>}
         <div className="mt-5"><BusinessLocationPicker value={form} onChange={() => {}} search={api.addresses} readOnly /></div>
       </section>}
       {(!profile || editing) && <section className={card} aria-busy={busy}><form onSubmit={save}>
         <h2 className="mb-4 text-base font-semibold text-slate-900">{profile ? t("Chỉnh sửa hồ sơ") : t("Tạo hồ sơ trạm dịch vụ")}</h2>
         <fieldset disabled={busy || !editable} className="grid gap-4 sm:grid-cols-2">
-          {!profile && <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="invitationCode">{t("Mã mời *")}
-            <input id="invitationCode" name="invitationCode" required maxLength={20} autoComplete="off" value={invitationCode}
+          {!profile && <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="invitationCode">{t("Mã mời (nếu có)")}
+            <input id="invitationCode" name="invitationCode" maxLength={20} autoComplete="off" value={invitationCode}
               aria-invalid={field?.toLowerCase() === "invitationcode"} placeholder={t("Ví dụ K7QH4MPZ")}
               onChange={event => { setInvitationCode(event.target.value.toUpperCase()); setField(undefined); setError(""); }}
               className={`${inputClass} font-mono tracking-widest`} />
-            <span className="mt-1 block text-xs font-normal text-slate-500">{t("Trạm mới cần được chủ trọ có nhà trọ đã xác minh hoặc quản trị viên giới thiệu. Xin mã mời từ họ; mỗi mã chỉ dùng một lần và hết hạn sau 14 ngày.")}</span>
+            <span className="mt-1 block text-xs font-normal text-slate-500">{t("Không bắt buộc. Nếu quản trị viên đã gửi mã mời cho cơ sở của bạn, hãy nhập để ghi nhận người giới thiệu. Hồ sơ nào cũng được quản trị viên duyệt trước khi cư dân thấy.")}</span>
           </label>}
           {([
             ["businessName", t("Tên trạm dịch vụ"), 150, true], ["phone", t("Số điện thoại"), 20, true],
@@ -322,7 +321,7 @@ function ProviderAdministration() {
           <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">{t("Mô tả")}</dt><dd className="text-slate-900">{profile.description || t("Chưa bổ sung")}</dd></div>
           {profile.rejectReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">{t("Lý do từ chối")}</dt><dd className="text-rose-700">{profile.rejectReason}</dd></div>}
           {profile.status === "Suspended" && profile.suspendReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">{t("Lý do đình chỉ")}</dt><dd className="text-rose-700">{profile.suspendReason}</dd></div>}
-          <div><dt className="text-xs font-medium text-slate-500">{t("Được giới thiệu bởi")}</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? t("Tài khoản đã xóa") : t("Trạm tạo trước khi có mã mời"))}</dd></div>
+          <div><dt className="text-xs font-medium text-slate-500">{t("Được giới thiệu bởi")}</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? t("Tài khoản đã xóa") : t("Trạm tự đăng ký"))}</dd></div>
         </dl>
         {selectedWarnings.length > 0 && <ul role="alert" className="mt-3 list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-800">
           {selectedWarnings.map(text => <li key={text}>{text}</li>)}</ul>}
