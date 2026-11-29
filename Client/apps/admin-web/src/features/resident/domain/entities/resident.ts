@@ -52,6 +52,15 @@ export interface ResidentItem {
   contractNo: string | null;
   contractStatus: string | null;
   createdAt: string;
+  /** Only in the answer of the save that created the resident's account. */
+  issuedAccount?: IssuedAccount | null;
+}
+
+/** A sign-in just created for a resident; the temporary password cannot be read again. */
+export interface IssuedAccount {
+  email: string;
+  temporaryPassword: string;
+  emailSent: boolean;
 }
 
 export interface ResidentStay {
@@ -101,7 +110,7 @@ export interface SaveResidentPayload {
   hometownAddress?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
-  /** Email of an existing Resident account to link. */
+  /** The resident's sign-in: a new email gets an account created, an existing Resident account is asked to link. */
   accountEmail?: string;
 }
 

@@ -18,6 +18,13 @@ public interface IEmailSender
     /// of the mailbox notices a change they did not make.
     /// </summary>
     Task SendPasswordChangedAsync(string email, string fullName, string how, DateTime changedAtUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// FE-05 UC-21: tells the mailbox that an owner created a resident account for it. Never carries the password; the
+    /// owner hands the temporary one over, or the holder sets their own with Forgot Password.
+    /// </summary>
+    Task SendResidentAccountAsync(string email, string residentName, string ownerName, string signInLink,
+        CancellationToken cancellationToken);
 }
 
 public sealed class EmailOptions
@@ -59,6 +66,17 @@ internal static class InvitationEmailTemplate
             $"{ownerName} mời bạn tạo tài khoản kỹ thuật viên trên SmartLiving để nhận và cập nhật các việc sửa chữa.\n\n" +
             $"Mở liên kết sau để tự đặt mật khẩu (dùng một lần, hết hạn lúc {expiresAt:dd/MM/yyyy HH:mm} UTC):\n{link}\n\n" +
             "Nếu bạn không biết lời mời này, hãy bỏ qua email.");
+}
+
+internal static class ResidentAccountEmailTemplate
+{
+    public static (string Subject, string Body) Build(string residentName, string ownerName, string email, string signInLink) =>
+        ("Tài khoản cư dân SmartLiving của bạn đã được tạo",
+            $"Xin chào {residentName},\n\n" +
+            $"{ownerName} đã tạo cho bạn tài khoản cư dân trên SmartLiving để xem phòng, hợp đồng, khoản thu và báo sửa chữa.\n\n" +
+            $"Đăng nhập tại {signInLink} bằng email {email} và mật khẩu tạm chủ trọ đưa cho bạn. " +
+            "Lần đăng nhập đầu tiên bạn sẽ đặt mật khẩu mới. Bạn cũng có thể dùng Quên mật khẩu để tự đặt mật khẩu.\n\n" +
+            "Nếu bạn không thuê trọ của người này, hãy dùng Quên mật khẩu để giữ quyền với tài khoản rồi gỡ liên kết trong ứng dụng.");
 }
 
 internal static class PasswordChangedEmailTemplate
@@ -119,6 +137,16 @@ public sealed partial class LogEmailSender(ILogger<LogEmailSender> logger) : IEm
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "[DEV EMAIL] Password {How} notice for {Email}")]
     private static partial void LogPasswordChanged(ILogger logger, string how, string email);
+
+    public Task SendResidentAccountAsync(string email, string residentName, string ownerName, string signInLink,
+        CancellationToken cancellationToken)
+    {
+        LogResidentAccount(logger, email);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "[DEV EMAIL] Resident account notice for {Email}")]
+    private static partial void LogResidentAccount(ILogger logger, string email);
 }
 
 public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
@@ -139,6 +167,13 @@ public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
     public Task SendPasswordChangedAsync(string email, string fullName, string how, DateTime changedAtUtc, CancellationToken cancellationToken)
     {
         var (subject, body) = PasswordChangedEmailTemplate.Build(fullName, how, changedAtUtc);
+        return SendAsync(email, subject, body, cancellationToken);
+    }
+
+    public Task SendResidentAccountAsync(string email, string residentName, string ownerName, string signInLink,
+        CancellationToken cancellationToken)
+    {
+        var (subject, body) = ResidentAccountEmailTemplate.Build(residentName, ownerName, email, signInLink);
         return SendAsync(email, subject, body, cancellationToken);
     }
 

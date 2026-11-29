@@ -116,6 +116,10 @@
   "en": "You already have an ID card waiting for the owner to verify. Please wait for the result before uploading another one."
  },
  {
+  "vi": "Bạn đang dùng mật khẩu tạm. Hãy đổi mật khẩu để tiếp tục.",
+  "en": "You are using a temporary password. Change your password to continue."
+ },
+ {
   "vi": "Bạn đã có dịch vụ cùng tên.",
   "en": "You already have a service with this name."
  },
@@ -344,6 +348,10 @@
   "en": "Owner confirmed collecting the repair cost"
  },
  {
+  "vi": "Chủ trọ",
+  "en": ""
+ },
+ {
   "vi": "Chủ trọ chưa xác nhận dịch vụ",
   "en": "Owner did not confirm the service"
  },
@@ -358,6 +366,10 @@
  {
   "vi": "Chủ trọ giới thiệu trạm của bạn chưa xác nhận dịch vụ {0}: {1}. Hãy chỉnh sửa rồi gửi duyệt lại.",
   "en": "The owner who referred your station did not confirm service {0}: {1}. Please edit it and submit again."
+ },
+ {
+  "vi": "Chủ trọ tạo tài khoản cho cư dân {0}",
+  "en": "The owner created the account of resident {0}"
  },
  {
   "vi": "Chủ trọ {0} muốn liên kết tài khoản của bạn với hồ sơ cư dân {1}{2}. ",
@@ -434,6 +446,10 @@
  {
   "vi": "Cư dân đã chuyển sang ngưng hoạt động.",
   "en": "The resident is now inactive."
+ },
+ {
+  "vi": "Cư dân đã có tài khoản đăng nhập, không tạo thêm tài khoản khác. Hãy kiểm tra lại email.",
+  "en": "This resident already has a sign-in account, so no second account is created. Check the email."
  },
  {
   "vi": "Cư dân đã gỡ liên kết tài khoản",
@@ -562,6 +578,14 @@
  {
   "vi": "Email không tồn tại: {0}",
   "en": "Email does not exist: {0}"
+ },
+ {
+  "vi": "Email này vừa có tài khoản. Hãy bấm lưu lại để gửi yêu cầu liên kết.",
+  "en": "This email has just got an account. Save again to send the link request."
+ },
+ {
+  "vi": "Email này đang dùng cho một tài khoản không phải cư dân. Hãy nhập email khác của cư dân.",
+  "en": "This email belongs to an account that is not a resident. Enter another email for the resident."
  },
  {
   "vi": "Email đã có tài khoản kỹ thuật viên nên được liên kết ngay.",
@@ -1308,6 +1332,10 @@
   "en": "If you do not know about this invitation, ignore this email."
  },
  {
+  "vi": "Nếu bạn không thuê trọ của người này, hãy dùng Quên mật khẩu để giữ quyền với tài khoản rồi gỡ liên kết trong ứng dụng.",
+  "en": ""
+ },
+ {
   "vi": "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này; mật khẩu của bạn vẫn giữ nguyên.",
   "en": "If you did not ask to reset your password, ignore this email; your password stays the same."
  },
@@ -1664,6 +1692,10 @@
   "en": "Age must be from {0} to {1}."
  },
  {
+  "vi": "Tài khoản cư dân SmartLiving của bạn đã được tạo",
+  "en": ""
+ },
+ {
   "vi": "Tài khoản của bạn được liên kết với kỹ thuật viên \"{0}\" và có thể nhận việc sửa chữa.",
   "en": "Your account is linked to technician \"{0}\" and can receive repair tasks."
  },
@@ -1994,6 +2026,10 @@
  {
   "vi": "dịch vụ",
   "en": "service"
+ },
+ {
+  "vi": "email đăng nhập của cư dân",
+  "en": "the resident's sign-in email"
  },
  {
   "vi": "giao dịch thanh toán",
@@ -2498,6 +2534,10 @@
  {
   "vi": "Đăng nhập trong thời gian tạm khoá",
   "en": "Sign-in during a temporary lock"
+ },
+ {
+  "vi": "Đăng nhập tại {0} bằng email {1} và mật khẩu tạm chủ trọ đưa cho bạn. ",
+  "en": ""
  },
  {
   "vi": "Đơn giá phải là số tiền nguyên (đồng).",

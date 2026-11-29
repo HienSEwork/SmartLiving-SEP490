@@ -34,6 +34,11 @@ public sealed class User
     public string? LockReason { get; private set; }
     public int FailedLoginAttempts { get; private set; }
     public DateTime? LockoutEndsAt { get; private set; }
+    /// <summary>
+    /// True while the password is the temporary one handed to an owner who created the account (UC-21). The holder has
+    /// to replace it before using anything else.
+    /// </summary>
+    public bool MustChangePassword { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -82,11 +87,16 @@ public sealed class User
         UpdatedAt = now;
     }
 
+    /// <summary>A password the holder chose themselves (change or reset): a temporary one is over.</summary>
     public void ChangePasswordHash(string passwordHash, DateTime now)
     {
         PasswordHash = passwordHash;
+        MustChangePassword = false;
         UpdatedAt = now;
     }
+
+    /// <summary>UC-21: an account created for someone else starts with a temporary password.</summary>
+    public void RequirePasswordChange() => MustChangePassword = true;
 
     public void RecordLogin(DateTime now)
     {

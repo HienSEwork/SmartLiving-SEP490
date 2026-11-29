@@ -5,7 +5,7 @@ import { useAuth } from "../../../auth";
 import { listOccupancies } from "../../../occupancy/data/datasources/occupancyApi";
 import { fetchResidents, residentApi } from "../../data/datasources/residentApi";
 import { CONTRACT_STATUS_LABEL, OCCUPANCY_STATUS_LABEL, RESIDENT_STATUS_LABEL, type ResidentDetail, type ResidentItem, type ResidentStatus } from "../../domain/entities/resident";
-import { formatDate, ResidentDetailDialog, ResidentFormDialog, ResidentStatusBadge } from "../components/ResidentDialogs";
+import { formatDate, IssuedAccountDialog, ResidentDetailDialog, ResidentFormDialog, ResidentStatusBadge } from "../components/ResidentDialogs";
 import { t } from "../../../../shared/i18n/language";
 
 const stayLabel = (row: ResidentItem) => row.occupancyStatus
@@ -24,6 +24,7 @@ export function ResidentManagementPage() {
   const [stayError, setStayError] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [issued, setIssued] = useState<ResidentItem | null>(null);
   const [toast, setToast] = useState("");
   const [revision, setRevision] = useState(0);
   const page = usePagination(residents, 20);
@@ -75,8 +76,15 @@ export function ResidentManagementPage() {
     waiting: residents.filter(r => r.occupancyStatus === "Assigned").length,
     linked: residents.filter(r => r.userId).length,
   }), [residents]);
-  function changed(message: string) {
+  function changed(message: string, saved?: ResidentItem) {
     setOpenId(null); setToast(message); setRevision(value => value + 1);
+    if (saved?.issuedAccount) setIssued(saved);
+  }
+  function added(resident: ResidentItem) {
+    setAdding(false); setSelectedId(resident.id);
+    changed(resident.accountLinkStatus === "Pending"
+      ? t("Đã thêm cư dân {0}. Email đã có tài khoản, cư dân cần đăng nhập và đồng ý liên kết.", resident.fullName)
+      : t("Đã thêm cư dân {0}.", resident.fullName), resident);
   }
   function choose(id: string) {
     setSelectedId(id);
@@ -112,8 +120,9 @@ export function ResidentManagementPage() {
       </aside>
     </div>
     {residents.length > 0 && <div className="record-summary"><span>{t("Đang ở")} <b>{stats.living}</b></span><span>{t("Chờ nhận phòng")} <b>{stats.waiting}</b></span><span>{t("Đã có tài khoản")} <b>{stats.linked}</b></span></div>}
-    {adding && <ResidentFormDialog onClose={() => setAdding(false)} onSaved={r => {setAdding(false);setSelectedId(r.id);changed(t("Đã thêm cư dân {0}.", r.fullName));}}/>}
+    {adding && <ResidentFormDialog onClose={() => setAdding(false)} onSaved={added}/>}
     {openId && <ResidentDetailDialog residentId={openId} onClose={() => setOpenId(null)} onChanged={changed}/>}
+    {issued?.issuedAccount && <IssuedAccountDialog name={issued.fullName} account={issued.issuedAccount} onClose={() => setIssued(null)}/>}
     {toast && <div role="status" className="fixed bottom-5 right-4 z-50 flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white"><CheckCircle2 size={16}/>{toast}</div>}
   </div>;
 }

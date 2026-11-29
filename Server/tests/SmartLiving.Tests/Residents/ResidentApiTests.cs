@@ -61,17 +61,20 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         return room.Id;
     });
 
+    private static string NewEmail() => $"{Guid.NewGuid():N}@example.com";
+
+    /// <param name="email">The resident's email; a new one by default, empty for none.</param>
     private async Task<HttpResponseMessage> Create(string token, string? identityNo = null, string fullName = "Nguyễn Thị Hồng",
         string? phone = "0912345678", string? accountEmail = null, string? gender = "Female", Guid? roomId = null,
-        string? checkInDate = "2026-11-01", bool isRepresentative = false) =>
+        string? checkInDate = "2026-11-01", bool isRepresentative = false, string? email = null) =>
         await _client.Post("/api/v1/residents", new { fullName, identityNo = identityNo ?? NewIdentity(), phone,
-            email = "hong@example.com", dateOfBirth = "2003-05-12", gender, hometownAddress = "Vĩnh Long",
+            email = email ?? NewEmail(), dateOfBirth = "2003-05-12", gender, hometownAddress = "Vĩnh Long",
             emergencyContactName = "Nguyễn Văn Bình", emergencyContactPhone = "0987654321", accountEmail,
             roomId = roomId ?? await Room(), checkInDate, isRepresentative }, token);
 
-    private async Task<Guid> NewResident(string token, string? identityNo = null, Guid? roomId = null)
+    private async Task<Guid> NewResident(string token, string? identityNo = null, Guid? roomId = null, string? email = null)
     {
-        using var response = await Create(token, identityNo, roomId: roomId);
+        using var response = await Create(token, identityNo, roomId: roomId, email: email);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await Data(response)).GetProperty("id").GetGuid();
     }
@@ -182,7 +185,8 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
     {
         var token = await Login();
         var identity = NewIdentity();
-        var first = await NewResident(token, identity);
+        var email = NewEmail();
+        var first = await NewResident(token, identity, email: email);
 
         using var duplicate = await Create(token, identity);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
@@ -196,12 +200,99 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
 
         // A removed resident who rents again keeps one record with the earlier history.
         Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/residents/{first}", token)).StatusCode);
-        using var back = await Create(token, identity, "Nguyễn Thị Hồng Nhung");
+        // They keep their sign-in: another email is refused, the same one carries on without a new password.
+        using var otherEmail = await Create(token, identity);
+        Assert.Equal("RESIDENT_HAS_ACCOUNT", await Code(otherEmail));
+        using var back = await Create(token, identity, "Nguyễn Thị Hồng Nhung", email: email);
         Assert.Equal(HttpStatusCode.Created, back.StatusCode);
         var returned = await Data(back);
         Assert.Equal(first, returned.GetProperty("id").GetGuid());
         Assert.Equal("Active", returned.GetProperty("status").GetString());
         Assert.Equal("Nguyễn Thị Hồng Nhung", returned.GetProperty("fullName").GetString());
+        Assert.Equal("Linked", returned.GetProperty("accountLinkStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, returned.GetProperty("issuedAccount").ValueKind);
+    }
+
+    [Fact]
+    public async Task AddingAResidentCreatesTheirSignInWithATemporaryPassword()
+    {
+        var token = await Login();
+        var email = NewEmail();
+        using var created = await Create(token, email: $" {email.ToUpperInvariant()} ");
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var resident = await Data(created);
+        Assert.Equal("Linked", resident.GetProperty("accountLinkStatus").GetString());
+        Assert.Equal(email, resident.GetProperty("accountEmail").GetString());
+        var issued = resident.GetProperty("issuedAccount");
+        Assert.Equal(email, issued.GetProperty("email").GetString());
+        Assert.True(issued.GetProperty("emailSent").GetBoolean());
+        var temporary = issued.GetProperty("temporaryPassword").GetString()!;
+        Assert.Equal(10, temporary.Length);
+        // Shown once: reading the resident again never returns it.
+        var detail = (await Detail(resident.GetProperty("id").GetGuid(), token)).GetProperty("resident");
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("issuedAccount").ValueKind);
+
+        // The resident signs in at once, but may only choose their own password first.
+        using var login = await _client.Post("/api/v1/auth/login", new { email, password = temporary });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var session = await Data(login);
+        Assert.Equal("RESIDENT", session.GetProperty("user").GetProperty("role").GetString());
+        Assert.True(session.GetProperty("user").GetProperty("mustChangePassword").GetBoolean());
+        var limited = session.GetProperty("accessToken").GetString()!;
+        using var blocked = await _client.Get("/api/v1/me/home", limited);
+        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        Assert.Equal("PASSWORD_CHANGE_REQUIRED", await Code(blocked));
+        Assert.Equal(HttpStatusCode.OK, (await _client.Get("/api/v1/auth/me", limited)).StatusCode);
+
+        using var changed = await _client.Put("/api/v1/auth/password/change",
+            new { currentPassword = temporary, newPassword = "MatKhauMoi2026", confirmPassword = "MatKhauMoi2026" }, limited);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        var fresh = await Data(changed);
+        Assert.False(fresh.GetProperty("user").GetProperty("mustChangePassword").GetBoolean());
+        var home = await Data(await _client.Get("/api/v1/me/home", fresh.GetProperty("accessToken").GetString()!));
+        Assert.Equal("B201", home.GetProperty("roomCode").GetString());
+        using var old = await _client.Post("/api/v1/auth/login", new { email, password = temporary });
+        Assert.Equal(HttpStatusCode.Unauthorized, old.StatusCode);
+    }
+
+    [Fact]
+    public async Task ASignInEmailIsRequiredAndAResidentKeepsOneAccount()
+    {
+        var token = await Login();
+        using var none = await Create(token, email: "");
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        Assert.Equal("accountEmail", await Field(none));
+
+        var identity = NewIdentity();
+        var email = NewEmail();
+        var id = await NewResident(token, identity, email: email);
+        using var mistyped = await _client.Put($"/api/v1/residents/{id}",
+            new { fullName = "Nguyễn Thị Hồng", identityNo = identity, accountEmail = NewEmail() }, token);
+        Assert.Equal(HttpStatusCode.Conflict, mistyped.StatusCode);
+        Assert.Equal("RESIDENT_HAS_ACCOUNT", await Code(mistyped));
+        using var same = await _client.Put($"/api/v1/residents/{id}",
+            new { fullName = "Nguyễn Thị Hồng", identityNo = identity, accountEmail = email }, token);
+        Assert.Equal(JsonValueKind.Null, (await Data(same)).GetProperty("issuedAccount").ValueKind);
+    }
+
+    [Fact]
+    public async Task EditingAResidentWithoutAnAccountCreatesOne()
+    {
+        var token = await Login();
+        var identity = NewIdentity();
+        var id = Guid.NewGuid();
+        await Db(async db =>
+        {
+            db.Set<Resident>().Add(new Resident(id, DatabaseInitializer.DemoIds.Owner, null, "Lê Văn Cũ", identity, null, null, null, DateTime.UtcNow));
+            return await db.SaveChangesAsync();
+        });
+
+        var email = NewEmail();
+        using var saved = await _client.Put($"/api/v1/residents/{id}", new { fullName = "Lê Văn Cũ", identityNo = identity, accountEmail = email }, token);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var data = await Data(saved);
+        Assert.Equal("Linked", data.GetProperty("accountLinkStatus").GetString());
+        Assert.Equal(email, data.GetProperty("issuedAccount").GetProperty("email").GetString());
     }
 
     [Fact]
@@ -232,6 +323,7 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         Assert.Equal(JsonValueKind.Null, data.GetProperty("userId").ValueKind);
         Assert.Equal("Pending", data.GetProperty("accountLinkStatus").GetString());
         Assert.Equal(accountEmail, data.GetProperty("accountEmail").GetString());
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("issuedAccount").ValueKind);   // never a password for an existing account
 
         using var again = await Create(token, accountEmail: accountEmail);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);

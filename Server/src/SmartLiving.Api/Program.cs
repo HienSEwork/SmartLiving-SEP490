@@ -26,6 +26,7 @@ if (app.Environment.IsDevelopment())
 }
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<TemporaryPasswordMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 
