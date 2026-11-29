@@ -100,7 +100,7 @@ public sealed class AuthApiTests : IClassFixture<AuthApiFactory>
     public async Task RegisteringAgainBeforeVerifyingReplacesTheAbandonedSignUp()
     {
         var email = NewEmail();
-        await Register(email, "Oldpass123", role: "resident");
+        await Register(email, "Oldpass123", role: "provider");
         _factory.Clock.Advance(TimeSpan.FromSeconds(61));      // past the OTP resend cooldown
         HttpResponseMessage again;
         try
@@ -137,6 +137,8 @@ public sealed class AuthApiTests : IClassFixture<AuthApiFactory>
     {
         Assert.Equal("MSG03", await Code(await Register("not-an-email")));
         Assert.Equal("MSG03", await Code(await Register(NewEmail(), role: UserRoles.Admin)));
+        // Residents get their account from their owner (UC-21), so a guest cannot sign up as one.
+        Assert.Equal("MSG03", await Code(await Register(NewEmail(), role: UserRoles.Resident)));
     }
 
     // ------------------------------------------------------------------ login brute-force protection

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import {
-  Bell, BookOpen, Building2, CalendarDays, ChartColumn, CheckCheck, ChevronDown,
+  Bell, BookOpen, Building2, CalendarDays, ChartColumn, ChevronDown,
   ClipboardList, Compass, CreditCard, DoorOpen, FileCheck, FileText, Gauge, HardHat,
   House, KeyRound, LayoutDashboard, MapPin, PlugZap, Receipt, ScrollText, Send,
   ShieldCheck, Store, UserRound, Users, Wallet, Wrench, X, type LucideIcon,
@@ -18,7 +18,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/billing": Receipt, "/payments": CreditCard, "/maintenance": Wrench, "/maintenance/history": BookOpen,
   "/technicians": HardHat, "/my-maintenance": ClipboardList, "/my-tasks": CalendarDays,
   "/ai": ChartColumn, "/discovery": Compass, "/providers": Store, "/provider-profile": Store,
-  "/local-services": MapPin, "/provider-invitations": Send, "/sponsored-services": CheckCheck,
+  "/local-services": MapPin, "/provider-invitations": Send,
   "/admin": ShieldCheck, "/notifications": Bell, "/profile": UserRound,
 };
 
