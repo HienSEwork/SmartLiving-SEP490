@@ -202,7 +202,7 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
           </label>
           <div className="mt-3">
             <Field label={t("Hạn mức chi phí (đ)")} hint={t("Không bắt buộc. Kỹ thuật viên thấy mức này; báo giá vượt hạn mức sẽ được cảnh báo cho bạn.")}>
-              <input type="number" min={0} step={10000} className={inputClass} value={costLimit} onChange={(e) => setCostLimit(e.target.value)} placeholder="VD: 300000" />
+              <input type="number" min={0} step={1000} className={inputClass} value={costLimit} onChange={(e) => setCostLimit(e.target.value)} placeholder="VD: 300000" />
             </Field>
           </div>
         </div>

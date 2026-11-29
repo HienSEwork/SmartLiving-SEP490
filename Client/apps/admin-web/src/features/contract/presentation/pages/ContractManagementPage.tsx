@@ -9,7 +9,7 @@ import { CONTRACT_STATUS_LABEL, daysLeft, EXPIRY_WINDOW_DAYS, type ContractStatu
 import { ContractDetail, ContractStatusBadge, CreateContractDialog, formatDate } from "../components/ContractDialogs";
 import { t } from "../../../../shared/i18n/language";
 
-const STATUS_FILTERS: ContractStatus[] = ["DRAFT", "ACTIVE", "RENEWED", "TERMINATED"];
+const STATUS_FILTERS: ContractStatus[] = ["DRAFT", "ACTIVE", "RENEWED", "TERMINATED", "EXPIRED"];
 const API_STATUS: Record<ContractStatus, string> = { DRAFT: "Draft", ACTIVE: "Active", RENEWED: "Renewed", TERMINATED: "Terminated", EXPIRED: "Expired" };
 
 /** FE-22 Rental contracts of the owner's Mini-Houses (UC-102 … UC-106). */

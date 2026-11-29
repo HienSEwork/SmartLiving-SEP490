@@ -118,13 +118,15 @@ export function OccupancyManagementPage() {
   // KPIs computed from real data.
   const occupiedRooms = new Set(byTab.ACTIVE.map((o) => o.roomId));
   const roomsWithRepresentative = new Set(byTab.ACTIVE.filter((o) => o.isRepresentative).map((o) => o.roomId));
+  // A room keeps one representative (BR-23), whether that person already moved in or is still waiting to.
+  const representedRooms = new Set([...byTab.ACTIVE, ...byTab.ASSIGNED].filter((o) => o.isRepresentative).map((o) => o.roomId));
 
   const open = async (next: Dialog) => {
     setDialog(next);
     setDialogError(null);
     setDate(today());
     setNote(next.record.tempResidenceNote ?? "");
-    setMakeRepresentative(next.record.isRepresentative);
+    setMakeRepresentative(next.kind === "transfer" ? false : next.record.isRepresentative);
     setNewRoomId("");
     if (next.kind === "transfer") {
       try {
@@ -500,7 +502,7 @@ export function OccupancyManagementPage() {
                   <>
                     <label className="block text-xs font-bold text-slate-900">
                       {t("Phòng chuyển đến *")}
-                      <select required value={newRoomId} onChange={(e) => setNewRoomId(e.target.value)} className={input}>
+                      <select required value={newRoomId} onChange={(e) => { setNewRoomId(e.target.value); setMakeRepresentative(!!e.target.value && record.isRepresentative && !representedRooms.has(e.target.value)); }} className={input}>
                         <option value="">{t("— Chọn phòng —")}</option>
                         {transferRooms.map((room) => (
                           <option key={room.id} value={room.id}>
@@ -514,9 +516,10 @@ export function OccupancyManagementPage() {
                       <input type="date" required value={date} min={record.checkInDate?.slice(0, 10)} onChange={(e) => setDate(e.target.value)} className={input} />
                     </label>
                     <label className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                      <input type="checkbox" checked={makeRepresentative} onChange={(e) => setMakeRepresentative(e.target.checked)} className="h-4 w-4" />
+                      <input type="checkbox" checked={makeRepresentative} disabled={representedRooms.has(newRoomId)} onChange={(e) => setMakeRepresentative(e.target.checked)} className="h-4 w-4" />
                       {t("Làm người đại diện ở phòng mới")}
                     </label>
+                    {representedRooms.has(newRoomId) && <p className="text-[11px] text-slate-500">{t("Phòng chuyển đến đã có người đại diện.")}</p>}
                     <label className="block text-xs font-bold text-slate-900">
                       {t("Ghi chú")}
                       <textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} className={input} />

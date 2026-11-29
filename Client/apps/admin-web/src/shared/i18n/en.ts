@@ -2,6 +2,8 @@
 // A text without an entry is shown in Vietnamese. Values are inserted at {0}, {1}, ...
 
 export const EN: Readonly<Record<string, string>> = {
+  "Phòng chuyển đến đã có người đại diện.": "The destination room already has a representative.",
+  "Nhắc sắp hết hạn": "Expiry reminder",
   " (tháng này)": " (this month)",
   " (độ tin cậy {0})": " (confidence {0})",
   " và ": " and ",

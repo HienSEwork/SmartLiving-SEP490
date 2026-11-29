@@ -146,3 +146,8 @@
   .access-form-area { align-items: start; padding: 2.75rem 1.5rem; }
   .workspace-content { padding: 1.25rem .95rem 2.5rem; }
 }
+
+/* Full-screen overlays sit inside spaced page stacks: the stack margin must not push them down. */
+.fixed.inset-0 {
+  margin: 0 !important;
+}

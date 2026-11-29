@@ -107,7 +107,7 @@ export const DUE_STATUS_STYLE: Record<string, string> = {
   Overdue: "bg-rose-50 text-rose-700",
 };
 
-export const CONTRACT_STATUS_LABEL_TEXT: Record<string, string> = { Draft: t("Chờ kích hoạt"), Active: t("Đang hiệu lực") };
+export const CONTRACT_STATUS_LABEL_TEXT: Record<string, string> = { Draft: t("Chờ kích hoạt"), Active: t("Đang hiệu lực"), Expired: t("Hết hạn") };
 
 export const PAYMENT_STATUS_LABEL: Record<string, string> = {
   Pending: t("Chờ chủ trọ xác nhận"),

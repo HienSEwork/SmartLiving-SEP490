@@ -53,6 +53,8 @@ export const HISTORY_ACTION_LABEL: Record<string, string> = {
   CONTRACT_ACTIVATED: t("Nhận cọc và kích hoạt"),
   CONTRACT_RENEWED: t("Gia hạn"),
   CONTRACT_TERMINATED: t("Chấm dứt"),
+  CONTRACT_EXPIRED: t("Hết hạn"),
+  CONTRACT_EXPIRY_REMINDED: t("Nhắc sắp hết hạn"),
 };
 
 export interface CreateContractPayload {

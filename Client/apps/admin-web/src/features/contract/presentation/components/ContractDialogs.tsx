@@ -431,12 +431,12 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
                   {t("Nhận cọc và kích hoạt")}
                 </button>
               )}
-              {contract.status === "ACTIVE" && (
+              {(contract.status === "ACTIVE" || contract.status === "EXPIRED") && (
                 <button type="button" onClick={() => setAction("renew")} className="rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white hover:bg-blue-700">
                   {t("Gia hạn")}
                 </button>
               )}
-              {(contract.status === "DRAFT" || contract.status === "ACTIVE") && (
+              {(contract.status === "DRAFT" || contract.status === "ACTIVE" || contract.status === "EXPIRED") && (
                 <button type="button" onClick={() => setAction("terminate")} className="rounded-lg border border-rose-200 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-50">
                   {t("Chấm dứt")}
                 </button>
