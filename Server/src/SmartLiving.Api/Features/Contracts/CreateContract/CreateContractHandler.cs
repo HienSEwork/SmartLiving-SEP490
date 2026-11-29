@@ -22,6 +22,7 @@ public sealed class CreateContractHandler(ContractService contracts, IContractRe
         {
             throw new BusinessException(ErrorKind.Conflict, "RESIDENT_INACTIVE", "Cư dân đã ngưng hoạt động, không thể lập hợp đồng.", "residentId");
         }
+        await contracts.EnsureHolderFitsRoomAsync(room, resident.Id, cancellationToken);
         await contracts.EnsureNoOverlapAsync(room.Id, request.StartDate, request.EndDate, null, cancellationToken);
 
         var contract = new RentalContract(Guid.NewGuid(), await contracts.NextContractNoAsync(cancellationToken), house.Id,

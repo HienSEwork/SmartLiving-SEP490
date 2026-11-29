@@ -2813,4 +2813,5 @@ export const EN: Readonly<Record<string, string>> = {
   "Đăng nhập bằng tài khoản trạm và gửi thông tin cơ sở để quản trị viên xét duyệt.": "Sign in with the station account and send your business details for review.",
   "Đăng ký trạm dịch vụ": "Register a service station",
   "Đăng ký tài khoản với vai trò Trạm dịch vụ. Chuẩn bị tên cơ sở, số điện thoại, địa chỉ và vị trí để hoàn thiện hồ sơ sau khi đăng nhập; quản trị viên duyệt hồ sơ trước khi cư dân thấy.": "Sign up as a Service station. Have your business name, phone, address and location ready to complete the profile after signing in; an administrator reviews it before residents see it.",
+
 };

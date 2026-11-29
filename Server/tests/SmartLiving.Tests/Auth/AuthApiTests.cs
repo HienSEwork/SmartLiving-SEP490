@@ -329,6 +329,7 @@ public sealed class AuthApiTests : IClassFixture<AuthApiFactory>
         var known = await RegisterAndVerify(NewEmail());
         await _client.Post("/api/v1/auth/password/forgot", new { email = unknown });
         await _client.Post("/api/v1/auth/password/forgot", new { email = known });
+        _factory.Emails.LastCode(known, OtpPurpose.PasswordReset);   // sent in the background: wait for it to arrive
         var sentBefore = _factory.Emails.Count(known);
 
         _factory.Clock.Advance(TimeSpan.FromSeconds(20));

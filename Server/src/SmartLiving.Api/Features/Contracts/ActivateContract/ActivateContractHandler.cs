@@ -55,6 +55,10 @@ public sealed class ActivateContractHandler(ContractService contracts, IContract
                 "Phòng đang có hợp đồng hiệu lực khác. Hãy chấm dứt hoặc gia hạn hợp đồng đó trước.");
         }
 
+        // The draft may be old: its holder can have left, or other people can live in the room by now.
+        ContractService.EnsureHolderStillRents(managed.Resident);
+        await contracts.EnsureHolderFitsRoomAsync(managed.Room, managed.Resident.Id, cancellationToken);
+
         contract.Activate(request.DepositAmount, contracts.Now);
         var detail = $"Nhận cọc {request.DepositAmount.ToString("N0", Vietnamese)}đ ngày {request.DepositReceivedOn:dd/MM/yyyy} bằng {method}"
             + (string.IsNullOrEmpty(note) ? "." : $". {note}");

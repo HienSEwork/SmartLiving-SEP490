@@ -78,6 +78,34 @@ public sealed class ContractService(
         return resident;
     }
 
+    /// <summary>
+    /// BR-19: a room that has people is contracted to one of them. An empty room can be contracted to any resident of
+    /// the owner: that is how someone moves in or transfers, because BR-20 needs the contract first.
+    /// </summary>
+    public async Task EnsureHolderFitsRoomAsync(Room room, Guid residentId, CancellationToken cancellationToken)
+    {
+        var occupants = await context.Set<Occupancy>()
+            .Where(o => o.RoomId == room.Id && (o.Status == OccupancyStatus.Assigned || o.Status == OccupancyStatus.Active))
+            .Select(o => o.ResidentId)
+            .ToListAsync(cancellationToken);
+        if (occupants.Count > 0 && !occupants.Contains(residentId))
+        {
+            throw new BusinessException(ErrorKind.Conflict, "HOLDER_NOT_IN_ROOM",
+                $"Phòng {room.RoomCode} đang có người ở. Người đứng tên hợp đồng phải là một trong những người ở phòng này.",
+                "residentId");
+        }
+    }
+
+    /// <summary>A contract cannot start or continue for someone who no longer rents here.</summary>
+    public static void EnsureHolderStillRents(Resident resident)
+    {
+        if (resident.Status != ActiveStatus.Active)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "RESIDENT_INACTIVE",
+                "Người đứng tên đã ngưng thuê. Hãy lập hợp đồng mới cho người đang ở.", "residentId");
+        }
+    }
+
     public static void ValidateTerms(DateOnly start, DateOnly end, decimal rent, decimal deposit, int dueDay, string? terms)
     {
         if (end <= start) throw Invalid("endDate", "Ngày kết thúc phải sau ngày bắt đầu.");

@@ -99,6 +99,9 @@ export interface ContractResidentOption {
   id: string;
   fullName: string;
   phone: string | null;
+  /** The room the resident lives in or waits to move into. */
+  currentRoomId: string | null;
+  currentRoomCode: string | null;
 }
 
 /** Days until the end date (negative once passed). */

@@ -30,6 +30,8 @@ public sealed class RenewContractHandler(ContractService contracts, IContractRep
             throw ContractService.Invalid("newEndDate", "Ngày kết thúc mới phải sau ngày kết thúc hiện tại.");
         }
         ContractService.ValidateTerms(start, request.NewEndDate, rent, deposit, dueDay, terms);
+        ContractService.EnsureHolderStillRents(managed.Resident);
+        await contracts.EnsureHolderFitsRoomAsync(managed.Room, managed.Resident.Id, cancellationToken);
         await contracts.EnsureNoOverlapAsync(current.RoomId, start, request.NewEndDate, current.Id, cancellationToken);
 
         var successor = new RentalContract(Guid.NewGuid(), await contracts.NextContractNoAsync(cancellationToken),
