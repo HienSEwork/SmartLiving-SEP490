@@ -32,6 +32,7 @@ import {
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { codeLabel, formatDateTime } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
+import { hasAllowedContent } from "../../../../shared/lib/fileType";
 
 const STATUS: Record<string, string> = { Pending: t("Chờ xử lý"), Assigned: t("Đã phân công"), Accepted: t("Thợ đã nhận"), InProgress: t("Đang sửa") };
 
@@ -248,6 +249,9 @@ function DiagnoseForm({ className, onDone, onError }: {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const found = validateDiagnose(form);
+    if (!found.image && form.image && !(await hasAllowedContent(form.image, AI_RULES.imageTypes))) {
+      found.image = t("Tệp không đúng định dạng ảnh (có thể đã bị đổi đuôi). Vui lòng chọn ảnh JPG, PNG hoặc WebP.");
+    }
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setBusy(true);

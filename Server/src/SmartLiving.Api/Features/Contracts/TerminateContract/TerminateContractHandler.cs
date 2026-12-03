@@ -79,6 +79,15 @@ public sealed class TerminateContractHandler(ContractService contracts, SmartLiv
 
         contract.Terminate(reason, contracts.Now);
         await contracts.RecordAsync(ContractAuditAction.Terminated, contract, ownerId, detail, cancellationToken);
+        // Ending a renewal also ends the contract it renewed while that one is still in force (renewed early).
+        if (contract.RenewedFromId is { } previousId
+            && await context.Set<RentalContract>().FirstOrDefaultAsync(c => c.Id == previousId, cancellationToken) is { } previous
+            && previous.Status == ContractStatus.Renewed && previous.EndDate >= contracts.Today)
+        {
+            previous.Terminate(reason, contracts.Now);
+            await contracts.RecordAsync(ContractAuditAction.Terminated, previous, ownerId,
+                $"Chấm dứt cùng hợp đồng gia hạn {contract.ContractNo}. {reason}", cancellationToken);
+        }
         await contracts.NotifyResidentAsync(managed.Resident, contract, "Hợp đồng thuê đã chấm dứt",
             $"Hợp đồng {contract.ContractNo} phòng {managed.Room.RoomCode} đã chấm dứt. Lý do: {detail}.", cancellationToken);
         await contracts.SaveAsync(cancellationToken);

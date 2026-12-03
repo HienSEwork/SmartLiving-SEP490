@@ -12,6 +12,7 @@ import {
 } from "../../data/datasources/occupancyApi";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 import { fetchContracts } from "../../../contract/data/datasources/contractApi";
 import { todayInVietnam } from "../../../../shared/lib/format";
@@ -61,6 +62,7 @@ export function OccupancyManagementPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useToastMessage(notice, () => setNotice(null));
   const [activeTab, setActiveTab] = useState<Tab>("ACTIVE");
   const [searchQuery, setSearchQuery] = useState("");
   const [houseFilter, setHouseFilter] = useState("");
@@ -235,7 +237,10 @@ export function OccupancyManagementPage() {
   const staying = record
     ? occupancies.filter((o) => o.roomId === record.roomId && o.id !== record.id && (o.status === "ACTIVE" || o.status === "ASSIGNED")).length
     : 0;
-  const transferRooms = rooms.filter((room) => record && room.id !== record.roomId && room.status !== "Inactive");
+  // Only rooms someone can move into: in use, not under repair and not already full.
+  const transferRooms = rooms.filter((room) => record && room.id !== record.roomId
+    && room.status !== "Inactive" && room.status !== "Maintenance"
+    && occupancies.filter((o) => o.roomId === room.id && (o.status === "ACTIVE" || o.status === "ASSIGNED")).length < room.capacity);
 
   return (
     <div className="space-y-6">
@@ -262,14 +267,6 @@ export function OccupancyManagementPage() {
         </div>
       </div>
 
-      {notice && (
-        <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-emerald-700 hover:underline">
-            {t("Đóng")}
-          </button>
-        </div>
-      )}
       {loadError && (
         <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
           <span>{loadError}</span>
@@ -568,11 +565,7 @@ export function OccupancyManagementPage() {
                   </div>
                 )}
 
-                {dialogError && (
-                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">
-                    {dialogError}
-                  </p>
-                )}
+                <ErrorToast message={dialogError} />
 
                 <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
                   <button type="button" onClick={close} disabled={busy} className={ghostButton}>

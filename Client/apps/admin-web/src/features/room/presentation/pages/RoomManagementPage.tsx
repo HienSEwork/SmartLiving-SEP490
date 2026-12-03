@@ -7,6 +7,7 @@ import { useAuth } from "../../../auth";
 import { createRoomApi } from "../../data/roomApi";
 import { RoomApiError, roomStatusLabels, type Room, type RoomHouse, type RoomInput, type RoomStatus } from "../../domain/room";
 import { formatDate, formatDateTime, formatMoney } from "../../../../shared/lib/format";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const money = (value: number) => formatMoney(value);
@@ -38,6 +39,7 @@ export function RoomManagementPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastMessage(notice, () => setNotice(""));
   const [view, setView] = useState<"plan" | "list">("plan");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -172,7 +174,6 @@ export function RoomManagementPage() {
       actions={<button type="button" className={primaryClass} disabled={!houseId || loadingHouses || loading || opening} onClick={() => openForm("create")}>
         <Plus className="mr-1 inline" size={16} aria-hidden="true" /> {t("Thêm phòng")}
       </button>} />
-    {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
     {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}
       <button className="ml-3 underline" onClick={() => { if (houseId) setReload((value) => value + 1); else window.location.reload(); }}>{t("Thử lại")}</button></div>}
     <div className="flex flex-wrap items-end gap-3">
@@ -230,7 +231,7 @@ export function RoomManagementPage() {
         <div className="mb-5 flex items-start justify-between gap-4"><div><h2 id="room-dialog-title" className="text-xl font-bold">{
           modal.kind === "create" ? t("Thêm phòng") : modal.kind === "edit" ? t("Sửa phòng {0}", modal.room.roomCode) : modal.kind === "delete" ? t("Xóa phòng {0}?", modal.room.roomCode) : t("Chi tiết phòng {0}", modal.room.roomCode)}</h2>
           <p className="mt-1 text-sm text-slate-500">{houseName}</p></div><button aria-label={t("Đóng")} className={buttonClass} disabled={busy} onClick={() => setModal(null)}>✕</button></div>
-        {formError && <p id="room-form-error" role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{formError}</p>}
+        <ErrorToast message={formError} />
         {(modal.kind === "create" || modal.kind === "edit") && <form onSubmit={save}>
           <div className="grid gap-4 sm:grid-cols-2">
             {field("roomCode", t("Mã phòng *"), "text", { required: true, maxLength: 30 })}

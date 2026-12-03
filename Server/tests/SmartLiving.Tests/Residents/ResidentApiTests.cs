@@ -181,6 +181,23 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task ARoomUnderRepairIsNotOfferedToNewResidents()
+    {
+        var token = await Login();
+        var room = await Room();
+        await Db(async db =>
+        {
+            (await db.Rooms.FindAsync(room))!.SetStatus(RoomStatus.Maintenance, DateTime.UtcNow);
+            return await db.SaveChangesAsync();
+        });
+
+        var rooms = await Data(await _client.Get("/api/v1/residents/rooms", token));
+        Assert.DoesNotContain(rooms.EnumerateArray(), r => r.GetProperty("roomId").GetGuid() == room);
+        using var refused = await Create(token, roomId: room);
+        Assert.Equal("ROOM_UNDER_MAINTENANCE", await Code(refused));
+    }
+
+    [Fact]
     public async Task IdentityNumberIsUniquePerOwnerAndAFormerTenantComesBack()
     {
         var token = await Login();

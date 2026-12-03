@@ -65,7 +65,7 @@ public sealed class PaymentApiTests(PaymentApiFactory factory) : IClassFixture<P
         saved.EnsureSuccessStatusCode();
     }
 
-    private static readonly byte[] Png =[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52];
+    private static readonly byte[] Png = SampleFiles.Png;
 
     /// <summary>The resident's payment report as a multipart form, with an optional receipt file.</summary>
     private async Task<HttpResponseMessage> Report(Guid dueId, string email, decimal? amount, string? method, string? reference = null,

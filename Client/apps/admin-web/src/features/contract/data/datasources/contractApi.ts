@@ -77,7 +77,7 @@ export const contractApi = {
     settlement?: { depositRefunded: number; depositDeducted: number; settlementNote?: string }) =>
     toItem(await request<ContractDto>(`/contracts/${id}/terminate`, token, post({ reason, ...settlement }))),
 
-  /** Active rooms of the owner, labelled with their Mini-House. */
+  /** Rooms of the owner that can take a tenancy (in use, not under repair), labelled with their Mini-House. */
   async roomOptions(token: string): Promise<ContractRoomOption[]> {
     const [houses, rooms] = await Promise.all([
       request<{ id: string; name: string }[]>("/rooms/houses", token),
@@ -85,7 +85,7 @@ export const contractApi = {
     ]);
     const names = new Map(houses.map((h) => [h.id, h.name]));
     return rooms
-      .filter((r) => r.status !== "Inactive")
+      .filter((r) => r.status !== "Inactive" && r.status !== "Maintenance")
       .map((r) => ({ ...r, monthlyPrice: Number(r.monthlyPrice), miniHouseName: names.get(r.miniHouseId) ?? "" }))
       .sort((a, b) => a.miniHouseName.localeCompare(b.miniHouseName, "vi") || a.roomCode.localeCompare(b.roomCode, "vi"));
   },

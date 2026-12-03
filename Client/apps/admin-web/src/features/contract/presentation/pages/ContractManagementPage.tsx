@@ -7,6 +7,7 @@ import { formatVnd } from "../../../minihouse";
 import { fetchContracts } from "../../data/datasources/contractApi";
 import { CONTRACT_STATUS_LABEL, daysLeft, EXPIRY_WINDOW_DAYS, type ContractStatus, type RentalContractItem } from "../../domain/entities/contract";
 import { ContractDetail, ContractStatusBadge, CreateContractDialog, formatDate } from "../components/ContractDialogs";
+import { useToastMessage } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const STATUS_FILTERS: ContractStatus[] = ["DRAFT", "ACTIVE", "RENEWED", "TERMINATED", "EXPIRED"];
@@ -55,11 +56,7 @@ export function ContractManagementPage() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  useToastMessage(toast, () => setToast(null));
 
   const stats = useMemo(() => {
     const active = contracts.filter((c) => c.status === "ACTIVE" && daysLeft(c) >= 0);
@@ -164,11 +161,6 @@ export function ContractManagementPage() {
       )}
       {openId && <ContractDetail contractId={openId} onClose={() => setOpenId(null)} onChanged={changed} />}
 
-      {toast && (
-        <div role="status" className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" /> {toast}
-        </div>
-      )}
     </div>
   );
 }

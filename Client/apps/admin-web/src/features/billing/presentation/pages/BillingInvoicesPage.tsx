@@ -25,6 +25,7 @@ import {
 } from "../../domain/entities/utilityBill";
 import { utilityBillApi, type AuthFetch } from "../../data/datasources/utilityBillApi";
 import { Dialog, RatePanel, errorText, field } from "../components/RatePanel";
+import { notify } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 type Tab = "generate" | "bills" | "rates";
@@ -38,13 +39,11 @@ type Toast = { kind: "success" | "error"; text: string };
 export function BillingInvoicesPage() {
   const { authFetch } = useAuth();
   const [tab, setTab] = useState<Tab>("bills");
-  const [toast, setToast] = useState<Toast | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [opened, setOpened] = useState<UtilityBill | null>(null);
 
   const showToast = useCallback((next: Toast) => {
-    setToast(next);
-    window.setTimeout(() => setToast(null), 4000);
+    notify(next.kind, next.text);
   }, []);
   const onError = useCallback((text: string) => showToast({ kind: "error", text }), [showToast]);
 
@@ -58,12 +57,6 @@ export function BillingInvoicesPage() {
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div role="status" className="fixed bottom-6 right-6 z-[70] flex max-w-md items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-          {toast.kind === "success" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" /> : <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />}
-          {toast.text}
-        </div>
-      )}
 
       <WorkspaceHeading title={t("Hóa đơn điện nước")} description={t("Đối chiếu hóa đơn theo phòng, kỳ thu và trạng thái thanh toán.")}
         actions={<button type="button" className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700" onClick={() => setTab("generate")}>{t("Lập hóa đơn")}</button>} />

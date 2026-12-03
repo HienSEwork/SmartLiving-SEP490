@@ -91,6 +91,36 @@ public sealed class MiniHouseApiTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
+    public async Task ADocumentIsStoredAndServedAsWhatItReallyIs()
+    {
+        // A real PNG named so-do.html must come back as an image, never as a web page; a forged PDF is refused.
+        var token = await Login();
+        var id = await NewHouse(token);
+        using var forged = await UploadDocument(token, id, SampleFiles.ForgedPdf, "so-do.pdf", "application/pdf");
+        Assert.Equal("INVALID_FILE_TYPE", await Code(forged));
+
+        using var uploaded = await UploadDocument(token, id, SampleFiles.Png, "so-do.html", "text/html");
+        Assert.True(uploaded.IsSuccessStatusCode, await uploaded.Content.ReadAsStringAsync());
+        var document = (await Body(uploaded)).GetProperty("data").GetProperty("id").GetGuid();
+        using var file = await _client.Get($"/api/v1/minihouses/{id}/documents/{document}/file", token);
+        Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+        Assert.Equal("image/png", file.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(SampleFiles.Png, await file.Content.ReadAsByteArrayAsync());
+    }
+
+    private async Task<HttpResponseMessage> UploadDocument(string token, Guid house, byte[] bytes, string name, string type)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent("Ownership"), "kind");
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue(type);
+        form.Add(file, "file", name);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/minihouses/{house}/documents") { Content = form };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await _client.SendAsync(request);
+    }
+
+    [Fact]
     public async Task OwnerCanCreateReadUpdateAndDeactivateMiniHouse()
     {
         var token = await Login();

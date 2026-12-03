@@ -24,7 +24,9 @@ import type { MiniHouse } from "../../domain/entities/minihouse";
 import { loadProvinces, type Province } from "../../data/adminUnits";
 import { AddressFields } from "../components/AddressFields";
 import { formatDateTime } from "../../../../shared/lib/format";
+import { useToastMessage } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
+import { hasAllowedContent } from "../../../../shared/lib/fileType";
 
 const VERIFICATION_LABEL: Record<string, string> = {
   DRAFT: t("Nháp"),
@@ -83,6 +85,7 @@ export function MiniHouseManagementPage() {
 
   // Alerts
   const [alert, setAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  useToastMessage(alert, () => setAlert(null));
 
   // Modal state (create vs edit)
   const [modalOpen, setModalOpen] = useState(false);
@@ -110,6 +113,7 @@ export function MiniHouseManagementPage() {
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [docsAlert, setDocsAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  useToastMessage(docsAlert, () => setDocsAlert(null));
 
   // Owners manage their houses; administrators only view them and review their documents.
   const isOwner = user?.role === "OWNER";
@@ -330,6 +334,14 @@ export function MiniHouseManagementPage() {
       setDocsAlert({ type: "error", text: t("Vui lòng chọn tệp tin hoặc nhập đường dẫn tài liệu.") });
       return;
     }
+    if (uploadFile && uploadFile.size > 10 * 1024 * 1024) {
+      setDocsAlert({ type: "error", text: t("Dung lượng tệp tối đa cho phép là 10 MB.") });
+      return;
+    }
+    if (uploadFile && !(await hasAllowedContent(uploadFile, ["application/pdf", "image/jpeg", "image/png", "image/webp"]))) {
+      setDocsAlert({ type: "error", text: t("Tệp không đúng định dạng (có thể đã bị đổi đuôi). Tài liệu phải là tệp PDF hoặc ảnh (JPG, PNG, WEBP).") });
+      return;
+    }
 
     setUploadBusy(true);
     setDocsAlert(null);
@@ -445,24 +457,6 @@ export function MiniHouseManagementPage() {
       {/* ━━━━━━━━━━━━━━━━━━━━
           ALERTS
           ━━━━━━━━━━━━━━━━━━━━ */}
-      {alert && (
-        <div
-          className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-semibold ${
-            alert.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-red-200 bg-red-50 text-red-800"
-          }`}
-        >
-          <span>{alert.text}</span>
-          <button
-            type="button"
-            onClick={() => setAlert(null)}
-            className="text-xs font-bold hover:underline ml-4"
-          >
-            {t("Đóng")}
-          </button>
-        </div>
-      )}
 
       {/* ━━━━━━━━━━━━━━━━━━━━
           METRIC KPI TILES
@@ -847,17 +841,6 @@ export function MiniHouseManagementPage() {
               </button>
             </div>
 
-            {docsAlert && (
-              <div
-                className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
-                  docsAlert.type === "success"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-red-200 bg-red-50 text-red-800"
-                }`}
-              >
-                {docsAlert.text}
-              </div>
-            )}
 
             {/* Document list */}
             <div className="mt-5 space-y-3">

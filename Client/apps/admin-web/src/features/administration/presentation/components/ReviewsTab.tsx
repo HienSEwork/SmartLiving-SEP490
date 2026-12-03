@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Building2, Check, ChevronDown, Clock, ExternalLink, FileText, History, Store, X } from "lucide-react";
 import { useAuth } from "../../../auth";
@@ -116,7 +117,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
   return (
     <div className="space-y-4">
       {error && <ErrorBanner message={error} onRetry={load} />}
-      {fileError && <ErrorBanner message={fileError} />}
+      <ErrorToast message={fileError} />
       {items.length === 0 && !error ? (
         <div className="rounded-2xl border border-slate-200 bg-white">
           <EmptyState>{t("Không có hồ sơ nào đang chờ duyệt.")}</EmptyState>

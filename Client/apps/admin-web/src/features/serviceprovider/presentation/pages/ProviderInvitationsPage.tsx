@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { DetailList, WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../../../auth";
@@ -71,7 +72,7 @@ export function ProviderInvitationsPage() {
     <WorkspaceHeading title={t("Mã mời trạm dịch vụ")} description={t("Tạo và theo dõi mã mời cho các cơ sở cung cấp dịch vụ quanh nhà trọ.")} actions={
       <button type="button" className={primary} aria-expanded={creating} aria-controls="invitation-create" onClick={() => setCreating(value => !value)}>{creating ? t("Đóng biểu mẫu") : t("Tạo mã mời")}</button>
     } />
-    {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+    <ErrorToast message={error} />
     {creating && <section className={card} id="invitation-create">
       <h2 className="text-base font-semibold text-slate-900">{t("Tạo mã mới")}</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">

@@ -9,7 +9,10 @@ public sealed record ResidentRoomResponse(
     Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, int Capacity, int Occupants,
     decimal MonthlyPrice, bool HasRepresentative);
 
-/// <summary>Rooms in use in the owner's active Mini-Houses, for the room picker of UC-21.</summary>
+/// <summary>
+/// Rooms in use in the owner's active Mini-Houses, for the room picker of UC-21. A room under repair is left out: nobody
+/// can move in until it is back in use.
+/// </summary>
 public sealed class ListResidentRoomsHandler(SmartLivingDbContext context)
 {
     private static readonly string[] CurrentStay = [OccupancyStatus.Assigned, OccupancyStatus.Active];
@@ -19,7 +22,8 @@ public sealed class ListResidentRoomsHandler(SmartLivingDbContext context)
         var rooms = await (
                 from room in context.Set<Room>().AsNoTracking()
                 join house in context.Set<MiniHouse>().AsNoTracking() on room.MiniHouseId equals house.Id
-                where house.OwnerId == ownerId && house.Status == ActiveStatus.Active && room.Status != RoomStatus.Inactive
+                where house.OwnerId == ownerId && house.Status == ActiveStatus.Active
+                      && room.Status != RoomStatus.Inactive && room.Status != RoomStatus.Maintenance
                 select new { room.Id, room.RoomCode, house.Name, HouseId = house.Id, room.Capacity, room.MonthlyPrice })
             .ToListAsync(cancellationToken);
         var roomIds = rooms.Select(r => r.Id).ToList();

@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CalendarClock, CircleCheck, FileSignature, RefreshCw, X, XCircle } from "lucide-react";
 import { useAuth } from "../../../auth";
@@ -105,7 +106,7 @@ function FormActions({ busy, label, tone = "primary", onCancel }: { busy: boolea
 }
 
 function ErrorText({ message }: { message?: string }) {
-  return message ? <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{message}</p> : null;
+  return <ErrorToast message={message} />;
 }
 
 /** Runs a save with the owner's token and reports the API message on failure. */

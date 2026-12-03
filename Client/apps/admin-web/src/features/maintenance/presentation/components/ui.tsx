@@ -1,4 +1,5 @@
 import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
+import { useToastMessage } from "../../../../shared/ui/Toaster";
 // Building blocks shared by the maintenance screens. Visual language follows the existing portal pages
 // (rounded-2xl/3xl cards, #18B878 primary, #102A43 text, #60758A muted, #E1E9E6 borders).
 
@@ -177,32 +178,21 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
 
 // ------------------------------------------------------------------ feedback
 export function ErrorBanner({ message, onClose }: { message: string | null; onClose?: () => void }) {
-  if (!message) return null;
+  // A dismissable error is the result of an action: popup. Without onClose it is part of the page (loading failed).
+  useToastMessage(onClose && message ? { kind: "error", text: message } : null, () => onClose?.());
+  if (!message || onClose) return null;
   return (
     <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">
       <Icon path={ICONS.alert} className="mt-0.5 h-4 w-4 shrink-0" />
       <span className="flex-1">{message}</span>
-      {onClose && (
-        <button type="button" onClick={onClose} className="font-bold text-rose-500 hover:text-rose-700" aria-label={t("Đóng")}>×</button>
-      )}
     </div>
   );
 }
 
 /** Success message that disappears by itself. */
 export function Toast({ message, onDone }: { message: string | null; onDone: () => void }) {
-  useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(onDone, 3500);
-    return () => window.clearTimeout(timer);
-  }, [message, onDone]);
-  if (!message) return null;
-  return (
-    <div className="fixed bottom-6 right-6 z-[60] flex items-center gap-2 rounded-2xl border border-brand-200 bg-white px-4 py-3 text-xs font-semibold text-brand-700 shadow-card-hover" role="status">
-      <Icon path={ICONS.check} className="h-4 w-4 text-brand-600" />
-      {message}
-    </div>
-  );
+  useToastMessage(message, onDone);
+  return null;
 }
 
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {

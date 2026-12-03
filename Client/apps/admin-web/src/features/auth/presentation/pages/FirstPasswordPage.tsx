@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useState, type FormEvent } from "react";
 import { authApi } from "../../data/authApi";
 import { AuthError } from "../../domain/auth";
@@ -65,7 +66,7 @@ export function FirstPasswordPage() {
   return (
     <AuthShell title={t("Đặt mật khẩu mới")} subtitle={t("Bạn đang dùng mật khẩu tạm. Đặt mật khẩu riêng để tiếp tục.")}>
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
-        {failure && <Alert kind="error">{failure}</Alert>}
+        <ErrorToast message={failure} />
         <p className="text-sm text-slate-600">{t("Bạn đang đăng nhập bằng")} <b>{user?.email}</b></p>
         <TextField label={t("Mật khẩu tạm")} name="currentPassword" type="password" autoComplete="current-password"
           value={current} onChange={(e) => type("currentPassword", setCurrent)(e.target.value)} error={errors.currentPassword} />

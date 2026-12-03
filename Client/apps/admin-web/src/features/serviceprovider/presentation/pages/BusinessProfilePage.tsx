@@ -8,6 +8,7 @@ import { BusinessLocationPicker } from "../widgets/BusinessLocationPicker";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { DetailList, WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { formatDate } from "../../../../shared/lib/format";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const labels = { Draft: t("Bản nháp"), Pending: t("Chờ duyệt"), Approved: t("Đã duyệt"), Rejected: t("Bị từ chối"), Inactive: t("Tạm ngưng"), Suspended: t("Bị đình chỉ") };
@@ -39,6 +40,7 @@ export function BusinessProfilePage() {
   const [error, setError] = useState("");
   const [field, setField] = useState<string>();
   const [message, setMessage] = useState("");
+  useToastMessage(message, () => setMessage(""));
   const [editing, setEditing] = useState(false);
   const [notices, setNotices] = useState<ProviderNotice[]>([]);
   const [noticeError, setNoticeError] = useState("");
@@ -102,8 +104,7 @@ export function BusinessProfilePage() {
         setEditing(true); setMessage(""); setError("");
       }} className={primary}>{t("Chỉnh sửa hồ sơ")}</button>
     } />
-    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+    <ErrorToast message={error} />
     {loading ? <div className="space-y-3">{[1, 2].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-100" />)}</div>
       : loadFailed ? <button type="button" onClick={() => setReload(value => value + 1)} className={secondary}>{t("Thử tải lại")}</button> : <>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
@@ -200,6 +201,7 @@ function ProviderAdministration() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  useToastMessage(message, () => setMessage(""));
   const [busy, setBusy] = useState<string>();
   const [reload, setReload] = useState(0);
   const [query, setQuery] = useState("");
@@ -279,7 +281,6 @@ function ProviderAdministration() {
       ))}
     </div>
     {error && <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}<button type="button" disabled={!!busy} onClick={() => setReload(value => value + 1)} className="font-semibold hover:underline">{t("Thử lại")}</button></div>}
-    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <label className="flex-1"><span className="sr-only">{t("Tìm trạm dịch vụ")}</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t("Tên trạm, số điện thoại hoặc địa chỉ")} className={`${inputClass} mt-0`} /></label>
       <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label={t("Lọc theo trạng thái")} className={`${inputClass} mt-0 sm:w-52`}><option value="all">{t("Mọi trạng thái")}</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>

@@ -151,3 +151,17 @@
 .fixed.inset-0 {
   margin: 0 !important;
 }
+
+/* Operation messages (shared/ui/Toaster.tsx): stacked at the top right, above dialogs, sliding in from the right. */
+.sl-toaster { position: fixed; top: 76px; right: 16px; z-index: 2000; display: flex; width: min(380px, calc(100vw - 32px)); flex-direction: column; gap: 10px; pointer-events: none; }
+.sl-toaster > * { pointer-events: auto; }
+.sl-toaster > :empty { display: none; }
+.sl-toast { animation: sl-toast-in 280ms cubic-bezier(.2,.9,.3,1.2) both; }
+.sl-toast-leave { animation: sl-toast-out 250ms ease-in both; }
+.sl-toast-bar { width: 100%; transform-origin: left; animation: sl-toast-bar linear both; }
+.sl-toast:hover .sl-toast-bar { animation-play-state: paused; }
+@keyframes sl-toast-in { from { opacity: 0; transform: translateX(calc(100% + 24px)); } to { opacity: 1; transform: none; } }
+@keyframes sl-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(calc(100% + 24px)); } }
+@keyframes sl-toast-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 640px) { .sl-toaster { top: 12px; right: 8px; width: calc(100vw - 16px); } }
+@media (prefers-reduced-motion: reduce) { .sl-toast, .sl-toast-leave { animation-duration: 1ms; } }

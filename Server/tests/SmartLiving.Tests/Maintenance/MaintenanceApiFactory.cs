@@ -20,6 +20,7 @@ using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
 using SmartLiving.Infrastructure.Email;
 using SmartLiving.Infrastructure.Storage;
+using SmartLiving.Infrastructure.Zalo;
 using SmartLiving.Tests.Auth;
 
 namespace SmartLiving.Tests.Maintenance;
@@ -50,6 +51,9 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
     /// <summary>Emails (invitations, OTPs) are captured instead of being sent.</summary>
     public CapturingEmailSender Emails { get; } = new();
 
+    /// <summary>Urgent Zalo alerts are captured instead of being sent.</summary>
+    public CapturingZaloSender Zalo { get; } = new();
+
     protected override void ConfigureClient(HttpClient client)
     {
         base.ConfigureClient(client);
@@ -74,6 +78,8 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IFileStorage, MemoryFileStorage>();
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(Emails);
+            services.RemoveAll<IZaloAlertSender>();
+            services.AddSingleton<IZaloAlertSender>(Zalo);
         });
     }
 
@@ -228,5 +234,16 @@ internal static class MultipartExtensions
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = form };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         return await client.SendAsync(request);
+    }
+}
+
+public sealed class CapturingZaloSender : IZaloAlertSender
+{
+    public ConcurrentQueue<string> Sent { get; } = new();
+
+    public Task SendAsync(string text, CancellationToken cancellationToken)
+    {
+        Sent.Enqueue(text);
+        return Task.CompletedTask;
     }
 }

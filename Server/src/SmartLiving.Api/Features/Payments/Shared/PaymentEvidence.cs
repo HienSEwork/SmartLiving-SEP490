@@ -1,3 +1,4 @@
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Exceptions;
 
 namespace SmartLiving.Api.Features.Payments;
@@ -56,22 +57,8 @@ public static class PaymentEvidence
     public static string ContentTypeOf(string path) =>
         Kinds.FirstOrDefault(k => path.EndsWith(k.Extension, StringComparison.OrdinalIgnoreCase)).ContentType ?? "application/octet-stream";
 
-    private static (string ContentType, string Extension)? Detect(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
-        {
-            return Kinds[0];
-        }
-        if (bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }))
-        {
-            return Kinds[1];
-        }
-        if (bytes.Length >= 5 && bytes[..5].SequenceEqual("%PDF-"u8))
-        {
-            return Kinds[2];
-        }
-        return null;
-    }
+    private static (string ContentType, string Extension)? Detect(ReadOnlySpan<byte> bytes) =>
+        FileSignature.Detect(bytes) is { } type && Kinds.Any(k => k.ContentType == type) ? Kinds.First(k => k.ContentType == type) : null;
 
     /// <summary>Thrown when no receipt is stored or the file is gone.</summary>
     public static BusinessException NotFound() => BusinessException.NotFound("receipt");
