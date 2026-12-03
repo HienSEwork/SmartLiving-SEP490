@@ -8,6 +8,7 @@ import { ServiceLocationPicker, serviceLocationPayload } from "../widgets/Servic
 import { LocalServiceError, type LocalService, type ListingStatus, type ServiceCategory, type ServiceNotice } from "../../domain/localService";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { formatVnd } from "../../../minihouse";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const labels: Record<ListingStatus, string> = { Draft: t("Bản nháp"), AwaitingSponsor: t("Chờ duyệt"), Pending: t("Chờ duyệt"), Published: t("Đang công khai"), Unpublished: t("Đã duyệt · Đang ẩn"), Rejected: t("Bị từ chối") };
@@ -34,6 +35,7 @@ export function LocalServiceManagementPage() {
   const [error, setError] = useState("");
   const [field, setField] = useState<string>();
   const [message, setMessage] = useState("");
+  useToastMessage(message, () => setMessage(""));
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -131,8 +133,7 @@ export function LocalServiceManagementPage() {
   return <div className="space-y-6">
     <WorkspaceHeading title={admin ? t("Dịch vụ địa phương") : t("Dịch vụ của trạm")} description={admin ? t("Duyệt dịch vụ do các trạm đăng và quản lý danh mục hiển thị cho cư dân.") : t("Theo dõi danh mục, giá và trạng thái hiển thị của các dịch vụ tại trạm.")}
       actions={!admin && <button className={primary} disabled={busy || !canEdit || editing} onClick={() => startEdit(null)}>{t("Tạo dịch vụ")}</button>} />
-    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
+    <ErrorToast message={error} />
     {confirmation && <section role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"><h2 id="confirm-title" className="text-lg font-bold">{t("Xác nhận thao tác")}</h2><p className="mt-3">{confirmation.text}</p><div className="mt-5 flex gap-3"><button autoFocus className={primary} onClick={() => { const action = confirmation.run; setConfirmation(null); action(); }}>{t("Xác nhận")}</button><button className={button} onClick={() => setConfirmation(null)}>{t("Hủy")}</button></div></div></section>}
     {loading ? <div className="space-y-3">{[1, 2, 3].map(i => <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100" />)}</div> : loadFailed ? <button className={button} onClick={() => setReload(v => v + 1)}>{t("Thử tải lại")}</button> : <>
       {!admin && (!profile || profile.status !== "Approved") && <section className={card}>

@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../../data/authApi";
@@ -106,7 +107,7 @@ export function LoginPage() {
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         {state.flash && <Alert kind="success">{state.flash}</Alert>}
-        {formError && <Alert>{formError}</Alert>}
+        <ErrorToast message={formError} />
         <TextField
           label="Email"
           name="email"

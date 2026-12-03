@@ -48,7 +48,9 @@ import {
 import { paymentApi, PaymentApiError, type AuthFetch } from "../../data/datasources/paymentApi";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { notify, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
+import { hasAllowedContent } from "../../../../shared/lib/fileType";
 
 export type Tab = "dues" | "history" | "accounts" | "pending";
 type Toast = { kind: "success" | "error"; text: string };
@@ -90,7 +92,6 @@ export function PaymentConfirmationPage({ initialTab }: { initialTab?: Tab } = {
     if (!isOwner && pathname !== "/payments") navigate(next === "dues" ? "/my-bills" : "/my-payments");
     setTab(next);
   };
-  const [toast, setToast] = useState<Toast | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [generating, setGenerating] = useState(false);
 
@@ -109,8 +110,7 @@ export function PaymentConfirmationPage({ initialTab }: { initialTab?: Tab } = {
   }, [linkedDue, setSearchParams]);
 
   const showToast = useCallback((next: Toast) => {
-    setToast(next);
-    window.setTimeout(() => setToast(null), 3500);
+    notify(next.kind, next.text);
   }, []);
 
   const changed = (message: string) => {
@@ -120,14 +120,6 @@ export function PaymentConfirmationPage({ initialTab }: { initialTab?: Tab } = {
 
   return (
     <div className="record-desk">
-      {toast && (
-        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-          {toast.kind === "success"
-            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
-          {toast.text}
-        </div>
-      )}
 
       <WorkspaceHeading
         title={isOwner || pathname === "/payments" ? t("Thanh toán") : tab === "history" ? t("Lịch sử thanh toán") : t("Hóa đơn cần thanh toán")}
@@ -971,6 +963,9 @@ function ReportPaymentForm({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const found = validateReportPayment(form, due.payableAmount);
+    if (!found.evidence && form.evidence && !(await hasAllowedContent(form.evidence, ["image/jpeg", "image/png", "application/pdf"]))) {
+      found.evidence = t("Tệp không đúng định dạng (có thể đã bị đổi đuôi). Biên lai phải là ảnh JPG, PNG hoặc file PDF.");
+    }
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     if (await onSubmit(form)) {
@@ -1341,7 +1336,7 @@ function DeleteDueBox({ due, busy, onDelete }: { due: Due; busy: boolean; onDele
       <p className="text-slate-600">{t("Cư dân sẽ nhận thông báo kèm lý do. Hóa đơn điện nước (nếu có) được giữ lại và sẽ cộng vào khi bạn tạo khoản thu lại.")}</p>
       <textarea value={reason} onChange={(e) => { setReason(e.target.value); setError(null); }} rows={2} maxLength={DELETE_REASON.max}
         placeholder={t("Lý do, ví dụ: tạo nhầm kỳ")} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none" />
-      {error && <p className="font-semibold text-red-600">{error}</p>}
+      <ErrorToast message={error} />
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => { setOpened(false); setReason(""); setError(null); }} className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-white">{t("Không xóa")}</button>
         <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700 disabled:opacity-60">
@@ -1500,12 +1495,7 @@ function GenerateDuesDialog({ authFetch, onClose, onDone }: { authFetch: AuthFet
                 ))}
               </ul>
             )}
-            {error && (
-              <div role="alert" className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
-              </div>
-            )}
+            <ErrorToast message={error} />
             <div className="mt-5 flex justify-end gap-3">
               <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">{t("Hủy")}</button>
               <button type="button" disabled={busy || (isPast && !pastConfirmed) || toApply.length === 0} onClick={() => void run()} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60">

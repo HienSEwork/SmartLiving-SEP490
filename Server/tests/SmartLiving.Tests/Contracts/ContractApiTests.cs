@@ -402,6 +402,41 @@ public sealed class ContractApiTests(OccupancyApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task ARenewalMadeEarlyKeepsTheRoomUnderContractUntilTheOldEndDate()
+    {
+        var token = await Login();
+        var room = await Room();
+        var holder = await Resident();
+        var roommate = await Resident();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var current = await ActiveContract(room, holder, today.AddMonths(-1), today.AddMonths(6));
+        using var renewed = await Renew(token, current, today.AddMonths(18).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(HttpStatusCode.Created, renewed.StatusCode);
+        var successor = (await Data(renewed)).GetProperty("id").GetGuid();
+
+        // Still in force today: a roommate can move in and no second contract can claim the same days.
+        var stay = await Db(async db =>
+        {
+            var o = new Occupancy(Guid.NewGuid(), room, roommate, today, false, null, null, OccupancyStatus.Assigned, DateTime.UtcNow);
+            db.Set<Occupancy>().Add(o);
+            await db.SaveChangesAsync();
+            return o.Id;
+        });
+        using var checkIn = await _client.Post($"/api/v1/occupancies/{stay}/check-in", new { checkInDate = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }, token);
+        Assert.Equal(HttpStatusCode.OK, checkIn.StatusCode);
+        using var overlapping = await Create(token, room, roommate, today.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            today.AddMonths(2).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("CONTRACT_OVERLAP", await Code(overlapping));
+
+        // Ending the renewal ends the tenancy, not only next year's part of it.
+        using var checkOut = await _client.Post($"/api/v1/occupancies/{stay}/check-out", new { }, token);
+        Assert.Equal(HttpStatusCode.OK, checkOut.StatusCode);
+        using var ended = await Terminate(token, successor);
+        Assert.Equal(HttpStatusCode.OK, ended.StatusCode);
+        Assert.Equal("Terminated", (await Data(await _client.Get($"/api/v1/contracts/{current}", token))).GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task AnonymousRequestRequiresLogin() =>
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.Get("/api/v1/contracts")).StatusCode);
 }

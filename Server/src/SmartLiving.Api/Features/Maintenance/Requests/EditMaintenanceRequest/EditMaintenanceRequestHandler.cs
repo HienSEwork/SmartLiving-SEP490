@@ -70,12 +70,14 @@ public sealed class EditMaintenanceRequestHandler(
                 $"A request can keep at most {MaintenanceRules.MaxImages} images.", "images");
         }
 
+        var previousPriority = entity.Priority;
         entity.UpdateContent(category, title, description, priority, request.PreferredTime, now);
         workflow.RemoveImages(removed);
         await workflow.StoreImagesAsync(images, entity.Id, AttachmentStage.Report, actor.UserId, null, cancellationToken);
         await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Updated, entity.Status,
             ImageChangeNote(images.Count, removed.Count), actor.UserId, cancellationToken);
         await workflow.SaveAsync(cancellationToken);
+        await workflow.AlertUrgentAsync(entity, scope.MiniHouseName, scope.RoomCode, previousPriority, cancellationToken);
         return await details.GetAsync(actor, id, cancellationToken);
     }
 

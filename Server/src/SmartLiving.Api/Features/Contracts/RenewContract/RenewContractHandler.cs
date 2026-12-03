@@ -6,7 +6,8 @@ namespace SmartLiving.Api.Features.Contracts;
 
 /// <summary>
 /// UC-105 Renew Contract: the Active contract is marked Renewed and an Active successor starts the day after it ends,
-/// with the previous terms unless edited. The resident is notified.
+/// with the previous terms unless edited. The renewed contract stays in force until its own end date, so renewing early
+/// never leaves the room without a contract. The resident is notified.
 /// </summary>
 public sealed class RenewContractHandler(ContractService contracts, IContractRepository repository)
 {

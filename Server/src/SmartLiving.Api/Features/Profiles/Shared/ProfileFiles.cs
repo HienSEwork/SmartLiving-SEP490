@@ -1,3 +1,4 @@
+using SmartLiving.Api.Common;
 using SmartLiving.Domain.Exceptions;
 
 namespace SmartLiving.Api.Features.Profiles;
@@ -64,24 +65,6 @@ internal static class ProfileFiles
         return (buffer, kind);
     }
 
-    private static FileKind? Detect(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
-        {
-            return Jpeg;
-        }
-        if (bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }))
-        {
-            return Png;
-        }
-        if (bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8))
-        {
-            return Webp;
-        }
-        if (bytes.Length >= 5 && bytes[..5].SequenceEqual("%PDF-"u8))
-        {
-            return Pdf;
-        }
-        return null;
-    }
+    private static FileKind? Detect(ReadOnlySpan<byte> bytes) =>
+        FileSignature.Detect(bytes) is { } type ? All.FirstOrDefault(k => k.ContentType == type) : null;
 }

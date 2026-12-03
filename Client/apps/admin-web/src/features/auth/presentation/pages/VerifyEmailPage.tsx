@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi } from "../../data/authApi";
@@ -77,7 +78,8 @@ export function VerifyEmailPage() {
       }
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
-        {notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
+        <ErrorToast message={notice?.kind === "error" ? notice.text : null} />
+        {notice && notice.kind !== "error" && <Alert kind={notice.kind}>{notice.text}</Alert>}
         {knownEmail && !isEditingEmail ? (
           <div className="sl-access-known-email flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
             <span>

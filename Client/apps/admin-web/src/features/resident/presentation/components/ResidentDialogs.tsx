@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { BedDouble, FileText, KeyRound, Pencil, UserMinus, UserPlus, X } from "lucide-react";
 import { useAuth } from "../../../auth";
@@ -208,7 +209,7 @@ export function ResidentFormDialog({ resident, onClose, onSaved }: {
               ? t("Để trống email đăng nhập sẽ gỡ liên kết tài khoản.")
               : t("Cư dân chưa có tài khoản. Nhập email đăng nhập để cấp tài khoản.")}
         </p>
-        {error && !error.field && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">{error.message}</p>}
+        <ErrorToast message={error && !error.field ? error.message : null} />
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">{t("Huỷ")}</button>
           <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
@@ -314,7 +315,7 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
   const r = detail?.resident;
   return (
     <Dialog title={r ? r.fullName : t("Cư dân")} onClose={onClose} wide>
-      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      <ErrorToast message={error} />
       {!detail && !error && <div className="h-40 animate-pulse rounded-xl bg-slate-100" />}
       {detail && r && (
         <div className="space-y-6 text-sm">
@@ -385,7 +386,7 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
           <p className="text-sm text-slate-600">
             {t("Phòng đang chờ của cư dân sẽ được trả lại. Cư dân đã vào ở thì cần làm thủ tục trả phòng. Lịch sử lưu trú, hoá đơn và sửa chữa vẫn được giữ lại.")}
           </p>
-          {removeError && <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{removeError}</p>}
+          <ErrorToast message={removeError} />
           <div className="mt-6 flex justify-end gap-2 text-sm">
             <button type="button" onClick={() => setConfirmRemove(false)} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">{t("Huỷ")}</button>
             <button type="button" onClick={remove} disabled={busy} className="rounded-lg bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-700 disabled:opacity-50">

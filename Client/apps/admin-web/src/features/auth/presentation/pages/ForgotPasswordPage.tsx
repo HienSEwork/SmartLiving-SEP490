@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { authApi } from "../../data/authApi";
@@ -60,7 +61,7 @@ export function ForgotPasswordPage() {
       }
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
-        {formError && <Alert>{formError}</Alert>}
+        <ErrorToast message={formError} />
         <TextField
           label={t("Email đã đăng ký")}
           placeholder="ban@example.com"

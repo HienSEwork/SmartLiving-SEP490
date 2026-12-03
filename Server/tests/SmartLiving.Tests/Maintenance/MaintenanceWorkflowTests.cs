@@ -252,6 +252,27 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     }
 
     [Fact]
+    public async Task OnlyHighAndUrgentRequestsAreAlertedOnZalo()
+    {
+        List<string> About(JsonElement request) =>
+            factory.Zalo.Sent.Where(m => m.Contains(Str(request, "requestNo") + '\n', StringComparison.Ordinal)).ToList();
+
+        var urgent = await CreateRequest("Chập điện ổ cắm", "Urgent");
+        var low = await CreateRequest("Bản lề tủ lỏng", "Low");
+
+        var alert = Assert.Single(About(urgent));
+        Assert.Contains("KHẨN CẤP", alert, StringComparison.Ordinal);
+        Assert.Contains("A101", alert, StringComparison.Ordinal);
+        Assert.DoesNotContain("Máy lạnh chạy nhưng", alert, StringComparison.Ordinal);   // only the title, not the description
+        Assert.Empty(About(low));
+
+        // Raised from Low to Urgent: alerted once; saving again at the same level does not repeat it.
+        await Data(await EditRequest(Id(low), "Bản lề tủ rơi", "Urgent"));
+        await Data(await EditRequest(Id(low), "Bản lề tủ rơi hẳn", "Urgent"));
+        Assert.Single(About(low));
+    }
+
+    [Fact]
     public async Task RequestCanBeEditedAndCancelledOnlyWhilePending()
     {
         var created = await CreateRequest("Vòi nước rò rỉ", "Low");
@@ -324,7 +345,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     [Fact]
     public async Task ImagesAreRecognisedByContentAndStoredWithTheirRealType()
     {
-        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+        var png = SampleFiles.Png;
         var webp = "RIFFabcdWEBPVP8 "u8.ToArray();
 
         // A real PNG named photo.jpg is an image; it is stored and served as PNG, not as the JPEG the client claimed.

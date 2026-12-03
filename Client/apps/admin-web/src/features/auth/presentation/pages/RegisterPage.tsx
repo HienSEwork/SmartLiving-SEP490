@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, Store } from "lucide-react";
@@ -83,7 +84,7 @@ export function RegisterPage() {
       }
     >
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
-        {formError && <Alert>{formError}</Alert>}
+        <ErrorToast message={formError} />
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">{t("Bạn đăng ký với vai trò")}</legend>
           <div className="mt-1 grid gap-2 sm:grid-cols-2">

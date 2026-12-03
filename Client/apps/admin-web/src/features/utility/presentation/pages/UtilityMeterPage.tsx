@@ -7,6 +7,7 @@ import { createUtilityApi } from "../../data/datasources/utilityApi";
 import { UTILITY_TEXT, validateElectricity, type MeterReadingItem, type ReadingHouse, type ReadingRoom, type TransferStay, type UtilityKind } from "../../domain/entities/utility";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { formatMoney, formatPeriod } from "../../../../shared/lib/format";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const todayPeriod = () => new Date().toLocaleDateString("sv-SE").slice(0, 7);
@@ -32,6 +33,7 @@ export function UtilityMeterPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useToastMessage(notice, () => setNotice(""));
   const [mode, setMode] = useState<"record" | "transfer" | null>(null);
   const [editing, setEditing] = useState<MeterReadingItem | null>(null);
   const [roomId, setRoomId] = useState("");
@@ -106,7 +108,6 @@ export function UtilityMeterPage() {
         className={`rounded-xl px-4 py-2 text-sm font-semibold ${type === row3 ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>{t("Chỉ số")} {UTILITY_TEXT[row3].name}</button>)}
     </div>
     {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error} <button className="underline" onClick={() => void reload()}>{t("Tải lại")}</button></div>}
-    {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-800">{notice}</p>}
     <section className="flex flex-wrap items-end gap-3 rounded-2xl border bg-white p-4">
       <label>{t("Kỳ ghi chỉ số")}<input aria-label={t("Kỳ ghi chỉ số")} className={control} type="month" max={todayPeriod()} value={period} onChange={e => setPeriod(e.target.value)} /></label>
       <label>{t("Nhà trọ")}<select className={control} value={house} onChange={e => { setHouse(e.target.value); setRoomFilter(""); }}><option value="">{t("Tất cả nhà trọ")}</option>{houses.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
@@ -143,7 +144,7 @@ export function UtilityMeterPage() {
     </>}
     {mode && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4"><section role="dialog" aria-modal="true" aria-labelledby="reading-title" className="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl"><h2 id="reading-title" className="text-xl font-bold">{mode === "transfer" ? t("Ghi chỉ số {0} bàn giao chuyển phòng", text.name) : editing ? t("Sửa chỉ số {0}", text.name) : t("Ghi chỉ số {0} mới", text.name)}</h2>
       <p className="my-2 text-sm text-slate-500">{t("Kỳ")} {formatPeriod(editing?.periodMonth ?? period)}{t(". Chỉ số đã lập hóa đơn không được sửa.")}</p>
-      {error && <p role="alert" className="text-red-700">{error}</p>}
+      <ErrorToast message={error} />
       <form onSubmit={save} className="space-y-3">
         {mode === "transfer" ? <><label className="block">{t("Lượt chuyển phòng đã ghi nhận ở mục lưu trú")}<select required className={control} value={stayId} onChange={e => { const target = stays.find(s => s.id === e.target.value); const source = stays.find(s => s.id === target?.transferredFromId); setStayId(e.target.value); setPrevious(source ? baseline(source.roomId)?.toString() ?? "" : ""); }}><option value="">{t("Chọn lượt chuyển phòng")}</option>{transferStays.map(s => <option key={s.id} value={s.id}>{s.residentName}: {stays.find(o => o.id === s.transferredFromId)?.roomCode ?? t("Phòng cũ")} → {s.roomCode} · {s.checkInDate}</option>)}</select></label>
           {!transferStays.length && <p className="text-sm text-amber-700">{t("Chưa có lượt chuyển phòng trong kỳ này. Thực hiện chuyển phòng ở mục lưu trú trước.")}</p>}

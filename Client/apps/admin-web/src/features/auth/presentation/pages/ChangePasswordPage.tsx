@@ -5,6 +5,7 @@ import { AuthError } from "../../domain/auth";
 import { errorMessage, useAuth } from "../AuthProvider";
 import { Alert, SubmitButton, TextField } from "../components";
 import { hasErrors, required, validateConfirmation, validatePassword, type FieldErrors } from "../validators";
+import { useToastMessage } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 type Field = "currentPassword" | "newPassword" | "confirmPassword";
@@ -17,6 +18,7 @@ export function ChangePasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState<FieldErrors<Field>>({});
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string }>();
+  useToastMessage(notice, () => setNotice(undefined));
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent) {
@@ -71,7 +73,6 @@ export function ChangePasswordPage() {
         <div className="sl-account-card sl-account-password">
           <h2>{t("Bảo mật tài khoản")}</h2>
           <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
-            {notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
             <TextField
               label={t("Mật khẩu hiện tại")}
               name="currentPassword"

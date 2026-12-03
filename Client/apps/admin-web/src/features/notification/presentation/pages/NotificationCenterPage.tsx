@@ -23,6 +23,7 @@ import { OPEN_NOTIFICATION_PARAM } from "../NewNotificationToaster";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { formatDateTime } from "../../../../shared/lib/format";
+import { notify, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 type Tab = "inbox" | "preferences" | "announce";
@@ -47,23 +48,13 @@ const formatTime = (value: string) => formatDateTime(value);
 export function NotificationCenterPage() {
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>("inbox");
-  const [toast, setToast] = useState<Toast | null>(null);
 
   const showToast = useCallback((next: Toast) => {
-    setToast(next);
-    window.setTimeout(() => setToast(null), 3500);
+    notify(next.kind, next.text);
   }, []);
 
   return (
     <div className="sl-account-page sl-notifications">
-      {toast && (
-        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-          {toast.kind === "success"
-            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
-          {toast.text}
-        </div>
-      )}
 
       <header className="sl-account-heading">
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{t("Thông báo")}</h1>
@@ -518,7 +509,7 @@ function Preferences({ showToast }: { showToast: (toast: Toast) => void }) {
           ))}
         </tbody>
       </table>
-      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+      <ErrorToast message={error} />
       <div className="flex justify-end gap-3">
         <button
           type="button"
@@ -648,7 +639,7 @@ function Announcement({ showToast }: { showToast: (toast: Toast) => void }) {
         />
         {errors.content && <span className="mt-1 block text-[11px] font-semibold text-red-600">{errors.content}</span>}
       </label>
-      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+      <ErrorToast message={error} />
       <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
         <button
           type="button"

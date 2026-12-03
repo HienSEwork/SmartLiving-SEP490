@@ -10,6 +10,7 @@ using SmartLiving.Infrastructure.Persistence.Database;
 using SmartLiving.Infrastructure.Push;
 using SmartLiving.Infrastructure.Security;
 using SmartLiving.Infrastructure.Storage;
+using SmartLiving.Infrastructure.Zalo;
 
 namespace SmartLiving.Infrastructure;
 
@@ -78,6 +79,10 @@ public static class DependencyInjection
         services.AddSingleton<IMapsClient, GoogleMapsClient>();
         services.AddSingleton<IAddressSearchClient, OpenStreetMapAddressSearchClient>();
         services.AddSingleton<IPushSender, NullPushSender>();
+        // Urgent alerts to a Zalo bot; off until Zalo:BotToken and Zalo:ChatIds are set. No HTTP logs: the URL holds the token.
+        services.AddSingleton(configuration.GetSection(ZaloOptions.Section).Get<ZaloOptions>() ?? new ZaloOptions());
+        services.AddHttpClient<IZaloAlertSender, ZaloBotAlertSender>(client => client.Timeout = TimeSpan.FromSeconds(5))
+            .RemoveAllLoggers();
         services.AddSingleton<IFileStorage>(new LocalFileStorage(configuration["Storage:RootPath"] ?? "storage"));
         return services;
     }

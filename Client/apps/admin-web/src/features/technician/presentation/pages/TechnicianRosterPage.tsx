@@ -20,6 +20,7 @@ import {
 } from "../../domain/entities/technician";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { codeLabel, formatDateTime } from "../../../../shared/lib/format";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const inputClass =
@@ -59,11 +60,7 @@ export function TechnicianRosterPage() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  useToastMessage(toast, () => setToast(null));
 
   const done = (message: string) => {
     setToast(message);
@@ -255,11 +252,6 @@ export function TechnicianRosterPage() {
       )}
       {detailId && <DetailDrawer load={() => api.get(detailId)} reloadKey={reloadKey} onClose={() => setDetailId(null)} />}
 
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[60] rounded-2xl border border-brand-200 bg-white px-4 py-3 text-xs font-semibold text-brand-700 shadow-card-hover" role="status">
-          ✔ {toast}
-        </div>
-      )}
     </div>
   );
 }
@@ -371,13 +363,8 @@ function StatePill({ status, availability }: { status: TechnicianStatus; availab
   return <AvailabilityPill availability={availability} />;
 }
 
-function Alert({ message, onClose }: { message: string; onClose?: () => void }) {
-  return (
-    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">
-      <span className="flex-1">{message}</span>
-      {onClose && <button type="button" onClick={onClose} className="font-bold" aria-label={t("Đóng")}>×</button>}
-    </div>
-  );
+function Alert({ message }: { message: string; onClose?: () => void }) {
+  return <ErrorToast message={message} />;
 }
 
 function Modal({ title, subtitle, onClose, children, footer }: {

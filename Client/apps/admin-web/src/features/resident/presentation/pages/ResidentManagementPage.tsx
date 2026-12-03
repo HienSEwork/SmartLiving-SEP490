@@ -6,6 +6,7 @@ import { listOccupancies } from "../../../occupancy/data/datasources/occupancyAp
 import { fetchResidents, residentApi } from "../../data/datasources/residentApi";
 import { CONTRACT_STATUS_LABEL, OCCUPANCY_STATUS_LABEL, RESIDENT_STATUS_LABEL, type ResidentDetail, type ResidentItem, type ResidentStatus } from "../../domain/entities/resident";
 import { formatDate, IssuedAccountDialog, ResidentDetailDialog, ResidentFormDialog, ResidentStatusBadge } from "../components/ResidentDialogs";
+import { useToastMessage } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const stayLabel = (row: ResidentItem) => row.occupancyStatus
@@ -65,11 +66,7 @@ export function ResidentManagementPage() {
     return () => { current = false; };
   }, [authFetch, revision]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 3500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  useToastMessage(toast, () => setToast(""));
 
   const stats = useMemo(() => ({
     living: residents.filter(r => r.occupancyStatus === "Active").length,
@@ -123,7 +120,6 @@ export function ResidentManagementPage() {
     {adding && <ResidentFormDialog onClose={() => setAdding(false)} onSaved={added}/>}
     {openId && <ResidentDetailDialog residentId={openId} onClose={() => setOpenId(null)} onChanged={changed}/>}
     {issued?.issuedAccount && <IssuedAccountDialog name={issued.fullName} account={issued.issuedAccount} onClose={() => setIssued(null)}/>}
-    {toast && <div role="status" className="fixed bottom-5 right-4 z-50 flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white"><CheckCircle2 size={16}/>{toast}</div>}
   </div>;
 }
 

@@ -6,6 +6,7 @@ import { useAuth } from "../../../auth";
 import { IDENTITY_REJECT_REASON, type IdentityReview } from "../../domain/entities/profile";
 import { profileApi, ProfileApiError } from "../../data/datasources/profileApi";
 import { formatDateTime } from "../../../../shared/lib/format";
+import { notify } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 type Toast = { kind: "success" | "error"; text: string };
@@ -33,15 +34,13 @@ export function IdentityReviewsPage() {
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<IdentityReview | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
   // `?doc=<id>` (from the notification) highlights that card.
   const [searchParams] = useSearchParams();
   const highlighted = searchParams.get("doc");
   const [selectedId, setSelectedId] = useState<string | null>(highlighted);
 
   const showToast = useCallback((next: Toast) => {
-    setToast(next);
-    window.setTimeout(() => setToast(null), 3500);
+    notify(next.kind, next.text);
   }, []);
 
   const load = useCallback(async () => {
@@ -80,14 +79,6 @@ export function IdentityReviewsPage() {
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-          {toast.kind === "success"
-            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
-          {toast.text}
-        </div>
-      )}
 
       <WorkspaceHeading title={t("Xác minh CCCD")} description={t("Đối chiếu giấy tờ cư dân vừa gửi với giấy tờ đang dùng trước khi xác minh.")} />
 

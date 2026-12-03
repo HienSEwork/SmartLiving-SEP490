@@ -11,6 +11,7 @@ import type {
 } from "../../domain/provider";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { formatMoney } from "../../../../shared/lib/format";
+import { notify } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 interface Props {
@@ -55,10 +56,8 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
     notes: "",
   });
 
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    notify("success", msg);
   };
 
   useEffect(() => {
@@ -127,15 +126,6 @@ export function LocalServicesHubPage({ initialTab = "services" }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl bg-slate-900 px-5 py-3.5 text-white shadow-2xl transition-all">
-          <svg className="h-5 w-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span className="text-sm font-semibold">{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

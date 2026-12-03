@@ -23,7 +23,9 @@ import {
 } from "../../domain/entities/profile";
 import { profileApi, ProfileApiError } from "../../data/datasources/profileApi";
 import { formatDate } from "../../../../shared/lib/format";
+import { notify, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
+import { hasAllowedContent } from "../../../../shared/lib/fileType";
 
 type Toast = { kind: "success" | "error"; text: string };
 
@@ -58,7 +60,6 @@ export function UserProfilePage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState<UpdateProfileInput | null>(null);
@@ -68,8 +69,7 @@ export function UserProfilePage() {
   const avatarInput = useRef<HTMLInputElement>(null);
 
   const showToast = useCallback((next: Toast) => {
-    setToast(next);
-    window.setTimeout(() => setToast(null), 3500);
+    notify(next.kind, next.text);
   }, []);
 
   const load = useCallback(async () => {
@@ -158,7 +158,8 @@ export function UserProfilePage() {
     const file = event.target.files?.[0] ?? null;
     event.target.value = ""; // choosing the same file again still triggers onChange
     if (!file) return; // AC-03: the picker was cancelled
-    const invalid = validateFile(file, AVATAR_RULE);
+    const invalid = validateFile(file, AVATAR_RULE)
+      ?? ((await hasAllowedContent(file, AVATAR_RULE.types)) ? null : t("Tệp không đúng định dạng (có thể đã bị đổi đuôi). Tệp phải là {0}.", AVATAR_RULE.label));
     if (invalid) {
       showToast({ kind: "error", text: invalid });
       return;
@@ -204,14 +205,6 @@ export function UserProfilePage() {
 
   return (
     <div className="sl-account-page">
-      {toast && (
-        <div role="status" className="fixed bottom-6 right-6 z-[70] flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-          {toast.kind === "success"
-            ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            : <AlertCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />}
-          {toast.text}
-        </div>
-      )}
 
       <header className="sl-account-heading">
         <h1>{t("Hồ sơ của tôi")}</h1>
@@ -392,7 +385,10 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
       ? t("Bạn chỉ được lưu tối đa {0} giấy tờ.", PROFILE_RULES.maxIdentityDocuments)
       : blockedByReview
         ? t("Bạn đang có một CCCD chờ chủ trọ xác minh. Vui lòng chờ kết quả trước khi tải CCCD khác.")
-        : validateFile(file, IDENTITY_DOC_RULE);
+        : validateFile(file, IDENTITY_DOC_RULE)
+          ?? (file && !(await hasAllowedContent(file, IDENTITY_DOC_RULE.types))
+            ? t("Tệp không đúng định dạng (có thể đã bị đổi đuôi). Tệp phải là {0}.", IDENTITY_DOC_RULE.label)
+            : null);
     setError(invalid);
     if (invalid || !file) return;
     setUploading(true);
@@ -460,7 +456,7 @@ function IdentityDocumentsCard({ showToast }: { showToast: (toast: Toast) => voi
           {uploading ? t("Đang tải lên...") : atLimit ? t("Đã đủ số lượng") : blockedByReview ? t("Đang chờ xác minh") : t("Tải lên")}
         </button>
       </form>
-      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+      <ErrorToast message={error} />
 
       {documents === null ? (
         <p className="text-sm text-slate-500">{t("Đang tải danh sách...")}</p>

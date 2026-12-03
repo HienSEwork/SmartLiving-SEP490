@@ -1,3 +1,4 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../../data/authApi";
@@ -55,14 +56,13 @@ export function ResetPasswordPage() {
       subtitle={t("Tạo mật khẩu mới cho tài khoản {0}.", email)}
       footer={<Link to="/login">{t("Trở về đăng nhập")}</Link>}>
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
-        {formError && (
+        <ErrorToast message={formError && !formError.expired ? formError.text : null} />
+        {formError?.expired && (
           <Alert>
             {formError.text}{" "}
-            {formError.expired && (
-              <Link to="/forgot-password" className="font-medium underline">
-                {t("Yêu cầu mã mới")}
-              </Link>
-            )}
+            <Link to="/forgot-password" className="font-medium underline">
+              {t("Yêu cầu mã mới")}
+            </Link>
           </Alert>
         )}
         <TextField

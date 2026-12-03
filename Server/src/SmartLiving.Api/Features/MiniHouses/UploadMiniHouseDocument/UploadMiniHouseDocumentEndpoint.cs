@@ -15,7 +15,7 @@ namespace SmartLiving.Api.Features.MiniHouses;
 public sealed class UploadMiniHouseDocumentEndpoint(UploadMiniHouseDocumentHandler handler) : ControllerBase
 {
     [HttpPost]
-    [RequestSizeLimit(10 * 1024 * 1024)]
+    [RequestSizeLimit(MiniHouseFiles.MaxUploadBytes)]
     [ProducesResponseType(typeof(ApiResponse<MiniHouseDocumentResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]

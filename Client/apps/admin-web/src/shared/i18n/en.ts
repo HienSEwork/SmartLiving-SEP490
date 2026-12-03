@@ -2,6 +2,12 @@
 // A text without an entry is shown in Vietnamese. Values are inserted at {0}, {1}, ...
 
 export const EN: Readonly<Record<string, string>> = {
+  "Cao": "High",
+  "Tệp không đúng định dạng ảnh (có thể đã bị đổi đuôi). Vui lòng chọn ảnh JPG, PNG hoặc WebP.": "The file is not really an image (its extension may have been changed). Please choose a JPG, PNG or WebP image.",
+  "Tệp không đúng định dạng (có thể đã bị đổi đuôi). Biên lai phải là ảnh JPG, PNG hoặc file PDF.": "The file is not what its name says (its extension may have been changed). The receipt must be a JPG or PNG image or a PDF.",
+  "Tệp không đúng định dạng (có thể đã bị đổi đuôi). Tệp phải là {0}.": "The file is not what its name says (its extension may have been changed). It must be {0}.",
+  "Tệp không đúng định dạng (có thể đã bị đổi đuôi). Tài liệu phải là tệp PDF hoặc ảnh (JPG, PNG, WEBP).": "The file is not what its name says (its extension may have been changed). The document must be a PDF or an image (JPG, PNG, WEBP).",
+  "Dung lượng tệp tối đa cho phép là 10 MB.": "The file can be at most 10 MB.",
   "Phòng chuyển đến đã có người đại diện.": "The destination room already has a representative.",
   "Nhắc sắp hết hạn": "Expiry reminder",
   " (tháng này)": " (this month)",
@@ -158,7 +164,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Dùng vị trí của trạm": "Use the station's location",
   "Dịch vụ Thiết yếu & Đối tác Địa phương": "Essential Services & Local Partners",
   "Dịch vụ dùng vị trí trong hồ sơ trạm và tự cập nhật khi vị trí trạm thay đổi.": "The service uses the location in the station profile and follows it when the station moves.",
-  "Dịch vụ gần đây": "Recent services",
+  "Dịch vụ gần đây": "Nearby services",
   "Dịch vụ không lưu vị trí riêng. Vị trí hiển thị với cư dân được lấy từ hồ sơ trạm.": "The service stores no location of its own. The location shown to residents comes from the station profile.",
   "Dịch vụ này ở đâu?": "Where is this service?",
   "Dịch vụ yêu cầu": "Requested service",

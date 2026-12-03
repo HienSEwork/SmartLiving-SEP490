@@ -5,6 +5,7 @@ using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Repositories;
 using SmartLiving.Infrastructure.Storage;
+using SmartLiving.Infrastructure.Zalo;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
@@ -34,6 +35,7 @@ public sealed partial class MaintenanceWorkflowService(
     IAuditLogRepository auditLogRepository,
     IFileStorage fileStorage,
     IUnitOfWork unitOfWork,
+    IZaloAlertSender zalo,
     IHttpContextAccessor httpContextAccessor,
     ILogger<MaintenanceWorkflowService> logger,
     TimeProvider clock)
@@ -90,6 +92,31 @@ public sealed partial class MaintenanceWorkflowService(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Notification about maintenance request {RequestId} to user {UserId} failed; the change itself was committed.")]
     private static partial void LogNotificationFailed(ILogger logger, Exception exception, Guid requestId, Guid userId);
+
+    /// <summary>
+    /// Urgent maintenance on the Zalo bot: sent when a request arrives as High or Urgent, or is raised to one of them.
+    /// No resident name or phone leaves the system. Called after the commit; sending never fails the action (CR12).
+    /// </summary>
+    public Task AlertUrgentAsync(MaintenanceRequest request, string houseName, string roomCode, string? previousPriority,
+        CancellationToken cancellationToken)
+    {
+        var rank = MaintenancePriority.Rank(request.Priority);
+        var urgentRank = MaintenancePriority.Rank(MaintenancePriority.High);
+        if (rank > urgentRank || (previousPriority is not null && MaintenancePriority.Rank(previousPriority) <= rank))
+        {
+            return Task.CompletedTask;
+        }
+        var level = request.Priority == MaintenancePriority.Urgent ? "KHẨN CẤP" : "CAO";
+        string[] lines =
+        [
+            $"SmartLiving - Yêu cầu sửa chữa mức {level}",
+            $"Mã: {request.RequestNo}",
+            $"Nhà trọ: {houseName} - Phòng {roomCode}",
+            $"Nội dung: {request.Title}",
+            "Vui lòng mở SmartLiving để phân công.",
+        ];
+        return zalo.SendAsync(string.Join('\n', lines), cancellationToken);
+    }
 
     // ---------------------------------------------------------------- images
     public async Task StoreImagesAsync(IReadOnlyList<UploadedFile> images, Guid requestId, string stage, Guid uploadedBy,

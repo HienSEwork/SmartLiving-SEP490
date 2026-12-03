@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { TOAST_SLOT_ID } from "../../../shared/ui/Toaster";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth";
@@ -68,9 +70,10 @@ export function NewNotificationToaster() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [user, check]);
-  if (popups.length === 0) return null;
-  return (
-    <div className="pointer-events-none fixed right-4 top-20 z-[80] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
+  const slot = popups.length > 0 ? document.getElementById(TOAST_SLOT_ID) : null;
+  if (!slot) return null;
+  return createPortal(
+    <div className="flex w-full flex-col gap-2" aria-live="polite">
       {popups.map((p) => (
         <PopupCard
           key={p.item.id}
@@ -82,7 +85,8 @@ export function NewNotificationToaster() {
           }}
         />
       ))}
-    </div>
+    </div>,
+    slot,
   );
 }
 function PopupCard({ popup, onClose, onOpen }: { popup: Popup; onClose: () => void; onOpen: () => void }) {

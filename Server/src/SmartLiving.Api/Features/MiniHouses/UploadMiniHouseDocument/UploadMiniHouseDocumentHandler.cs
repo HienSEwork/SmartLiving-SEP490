@@ -1,4 +1,5 @@
 using AutoMapper;
+using SmartLiving.Api.Common;
 using Microsoft.AspNetCore.Http;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
@@ -70,7 +71,8 @@ public sealed class UploadMiniHouseDocumentHandler(
             }
 
             await using var stream = file.OpenReadStream();
-            resolvedUrl = await fileStorage.StorePrivateAsync(stream, file.FileName, contentType, cancellationToken);
+            // Saved under the detected type: the extension decides the content type it is served with later.
+            resolvedUrl = await fileStorage.StorePrivateAsync(stream, "document" + FileSignature.Extension(contentType), contentType, cancellationToken);
         }
         else if (!string.IsNullOrWhiteSpace(fileUrl))
         {

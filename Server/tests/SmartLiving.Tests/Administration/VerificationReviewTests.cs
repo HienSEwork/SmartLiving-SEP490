@@ -18,7 +18,7 @@ namespace SmartLiving.Tests.Administration;
 /// <summary>FE-20 UC-95 review queue and decisions, UC-96 audit log detail and filters (owner: PhucNV).</summary>
 public sealed class VerificationReviewTests : IClassFixture<AuthApiFactory>, IDisposable
 {
-    private static readonly byte[] PdfBytes = "%PDF-1.7\n%ownership certificate\n"u8.ToArray();
+    private static readonly byte[] PdfBytes = SampleFiles.Document("ownership certificate");
 
     private readonly string _storageRoot = Path.Combine(Path.GetTempPath(), $"smartliving-tests-{Guid.NewGuid():N}");
     private readonly AuthApiFactory _base;

@@ -64,6 +64,7 @@ public sealed class SubmitMaintenanceRequestHandler(
         await workflow.DeliverAsync(entity.Id,
             [new(house.OwnerId, "Yêu cầu sửa chữa mới", $"{entity.RequestNo} - {entity.Title}, phòng {room.RoomCode}.")],
             cancellationToken);
+        await workflow.AlertUrgentAsync(entity, house.Name, room.RoomCode, previousPriority: null, cancellationToken);
 
         return await details.GetAsync(actor, entity.Id, cancellationToken);
     }
