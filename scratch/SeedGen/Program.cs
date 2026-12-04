@@ -36,7 +36,7 @@ public static class Program
         sb.AppendLine("-- 1,000 Rooms (280 Occupied with Active Contracts & Occupants, 700 Vacant, 20 Maintenance)");
         sb.AppendLine("-- Utility Tariffs, Meter Readings, Invoices, Monthly Dues, Payments");
         sb.AppendLine("-- Technicians, Service Providers, and Local Services");
-        sb.AppendLine("-- Password for all demo accounts: Demo@123");
+        sb.AppendLine("-- Password of the demo accounts: see the project documentation");
         sb.AppendLine("-- ============================================================================");
         sb.AppendLine();
 

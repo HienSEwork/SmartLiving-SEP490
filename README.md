@@ -68,9 +68,14 @@ GET  http://localhost:8088/swagger                 # Swagger UI (Development)
 
 Calling the Core API directly (`http://localhost:8080/...`) returns `403 GATEWAY_REQUIRED`.
 
-Demo login (every role, password `Demo@123`): `admin@`, `demo@` (owner),
+Demo login (every role; the password is given in Report 6 (Software User Guides), section 2.3.7): `admin@`, `demo@` (owner),
 `resident@`, `technician@`, `provider@` + `smartliving.local`. Full list in
 [DB/README.md](DB/README.md).
+
+E-mail is written to the API console by default (`Email:Provider = Log`), so verification codes can be read there.
+To send real e-mail, keep the mail password outside the repository:
+`dotnet user-secrets set "Email:Provider" "Smtp"` and `dotnet user-secrets set "Email:SmtpPassword" "<app password>"`
+in `Server/src/SmartLiving.Api`.
 
 ### AI service
 

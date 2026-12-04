@@ -376,8 +376,8 @@
   "en": "The owner still has Mini-Houses that are not deactivated. Deactivate or hand them over before changing the role."
  },
  {
-  "vi": "Chủ trọ giới thiệu trạm của bạn chưa xác nhận dịch vụ {0}: {1}. Hãy chỉnh sửa rồi gửi duyệt lại.",
-  "en": "The owner who referred your station did not confirm service {0}: {1}. Please edit it and submit again."
+  "vi": "Chủ trọ giới thiệu nhà cung cấp của bạn chưa xác nhận dịch vụ {0}: {1}. Hãy chỉnh sửa rồi gửi duyệt lại.",
+  "en": "The owner who referred your provider did not confirm service {0}: {1}. Please edit it and submit again."
  },
  {
   "vi": "Chủ trọ tạo tài khoản cho cư dân {0}",
@@ -1228,8 +1228,8 @@
   "en": "Each provider can have at most {0} active services."
  },
  {
-  "vi": "Một trạm do bạn giới thiệu vừa bị đình chỉ nên bạn tạm thời không thể tạo mã mời mới.",
-  "en": "A station you referred was just suspended, so you cannot create new invitation codes for now."
+  "vi": "Một nhà cung cấp do bạn giới thiệu vừa bị đình chỉ nên bạn tạm thời không thể tạo mã mời mới.",
+  "en": "A provider you referred was just suspended, so you cannot create new invitation codes for now."
  },
  {
   "vi": "Mở lại hoạt động nhà trọ \"{0}\"",
@@ -1664,24 +1664,24 @@
   "en": "The building was already submitted and is waiting in the review queue."
  },
  {
-  "vi": "Trạm dịch vụ bị đình chỉ",
-  "en": "Service station suspended"
+  "vi": "Nhà cung cấp dịch vụ bị đình chỉ",
+  "en": "Service provider suspended"
  },
  {
-  "vi": "Trạm dịch vụ đã tạm ngưng",
-  "en": "Service station paused"
+  "vi": "Nhà cung cấp dịch vụ đã tạm ngưng",
+  "en": "Service provider paused"
  },
  {
-  "vi": "Trạm dịch vụ đã được gỡ đình chỉ",
-  "en": "Service station reinstated"
+  "vi": "Nhà cung cấp dịch vụ đã được gỡ đình chỉ",
+  "en": "Service provider reinstated"
  },
  {
-  "vi": "Trạm {0} do bạn giới thiệu vừa gửi dịch vụ {1}. Hãy kiểm tra và xác nhận trước khi quản trị viên duyệt.",
-  "en": "Station {0} that you referred just submitted service {1}. Please check and confirm it before the administrator reviews it."
+  "vi": "Nhà cung cấp {0} do bạn giới thiệu vừa gửi dịch vụ {1}. Hãy kiểm tra và xác nhận trước khi quản trị viên duyệt.",
+  "en": "Provider {0} that you referred just submitted service {1}. Please check and confirm it before the administrator reviews it."
  },
  {
-  "vi": "Trạm đang tạm ngưng hoặc bị đình chỉ, không thể thay đổi dịch vụ.",
-  "en": "The station is paused or suspended; its services cannot be changed."
+  "vi": "Nhà cung cấp đang tạm ngưng hoặc bị đình chỉ, không thể thay đổi dịch vụ.",
+  "en": "The provider is paused or suspended; its services cannot be changed."
  },
  {
   "vi": "Trạng thái hóa đơn không hợp lệ.",

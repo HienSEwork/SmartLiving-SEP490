@@ -22,7 +22,7 @@ const date = (value: string) => formatDateTime(value);
 
 /**
  * FE-17: an owner with a verified Mini-House (or an administrator) issues one-time codes that local businesses need to
- * create their service station profile, so every station is vouched for by someone accountable.
+ * create their service provider profile, so every provider is vouched for by someone accountable.
  */
 export function ProviderInvitationsPage() {
   const { user, authFetch } = useAuth();
@@ -69,7 +69,7 @@ export function ProviderInvitationsPage() {
   const recent = items.filter(i => Date.now() - new Date(i.createdAt).getTime() < 30 * 24 * 3600 * 1000).length;
 
   return <div className="space-y-6">
-    <WorkspaceHeading title={t("Mã mời trạm dịch vụ")} description={t("Tạo và theo dõi mã mời cho các cơ sở cung cấp dịch vụ quanh nhà trọ.")} actions={
+    <WorkspaceHeading title={t("Mã mời nhà cung cấp dịch vụ")} description={t("Tạo và theo dõi mã mời cho các cơ sở cung cấp dịch vụ quanh nhà trọ.")} actions={
       <button type="button" className={primary} aria-expanded={creating} aria-controls="invitation-create" onClick={() => setCreating(value => !value)}>{creating ? t("Đóng biểu mẫu") : t("Tạo mã mời")}</button>
     } />
     <ErrorToast message={error} />
@@ -78,7 +78,7 @@ export function ProviderInvitationsPage() {
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
         <li>{t("Chỉ gửi mã cho cơ sở bạn biết rõ. Mỗi mã chỉ dùng một lần và hết hạn sau 14 ngày.")}</li>
         {!isAdmin && <li>{t("Mỗi chủ trọ được tạo tối đa 5 mã trong 30 ngày (bạn đã tạo")} {recent} {t("mã).")}</li>}
-        {!isAdmin && <li>{t("Nếu một trạm bạn giới thiệu bị đình chỉ, bạn sẽ tạm thời không tạo được mã mới trong 90 ngày.")}</li>}
+        {!isAdmin && <li>{t("Nếu một nhà cung cấp bạn giới thiệu bị đình chỉ, bạn sẽ tạm thời không tạo được mã mới trong 90 ngày.")}</li>}
       </ul>
       <form onSubmit={create} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="flex-1 text-sm font-medium text-slate-700" htmlFor="invitation-note">{t("Ghi chú (không bắt buộc)")}
@@ -112,9 +112,9 @@ export function ProviderInvitationsPage() {
         </div><Pagination state={page} unit={t("mã mời")} /></>}
     </section>
     {selected && <section id="invitation-detail" tabIndex={-1} className={`${card} min-w-0`} aria-label={t("Chi tiết mã mời")}>
-      <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">{t("Mã mời trạm dịch vụ")}</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">{t("Mã mời nhà cung cấp dịch vụ")}</p>
       <h2 className="mt-2 break-all font-mono text-2xl font-bold tracking-wider">{selected.code}</h2>
-      <DetailList rows={[[t("Tình trạng"), STATUS[selected.status][0]], [t("Ghi chú"), selected.note || t("Chưa ghi chú")], [t("Ngày cấp"), date(selected.createdAt)], [t("Hiệu lực đến"), date(selected.expiresAt)], [t("Trạm đã dùng"), selected.usedByBusinessName || t("Chưa có")], ...(selected.usedAt ? [[t("Ngày sử dụng"), date(selected.usedAt)] as const] : [])]} />
+      <DetailList rows={[[t("Tình trạng"), STATUS[selected.status][0]], [t("Ghi chú"), selected.note || t("Chưa ghi chú")], [t("Ngày cấp"), date(selected.createdAt)], [t("Hiệu lực đến"), date(selected.expiresAt)], [t("Nhà cung cấp đã dùng"), selected.usedByBusinessName || t("Chưa có")], ...(selected.usedAt ? [[t("Ngày sử dụng"), date(selected.usedAt)] as const] : [])]} />
       {selected.status === "Pending" && <button type="button" onClick={() => void copy(selected.code)} className={primary}>{copied === selected.code ? t("Đã sao chép") : t("Sao chép mã")}</button>}
     </section>}
     </div>

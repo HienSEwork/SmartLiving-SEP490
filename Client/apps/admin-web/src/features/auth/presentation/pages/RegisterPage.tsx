@@ -23,10 +23,10 @@ const EMPTY: RegisterInput = { role: "OWNER", fullName: "", email: "", phone: ""
 /** The two accounts a guest can create; each signs in to its own portal. */
 const ROLES: { value: RegistrationRole; title: string; text: string; Icon: typeof Building2 }[] = [
   { value: "OWNER", title: t("Chủ trọ"), text: t("Quản lý nhà trọ, phòng, cư dân, hợp đồng và hoá đơn của bạn."), Icon: Building2 },
-  { value: "PROVIDER", title: t("Trạm dịch vụ"), text: t("Giới thiệu dịch vụ của cơ sở bạn cho cư dân quanh đó."), Icon: Store },
+  { value: "PROVIDER", title: t("Nhà cung cấp dịch vụ"), text: t("Giới thiệu dịch vụ của cơ sở bạn cho cư dân quanh đó."), Icon: Store },
 ];
 
-/** SCR-02 Register (UC-01). Creates an owner or service station account in status Unverified. */
+/** SCR-02 Register (UC-01). Creates an owner or service provider account in status Unverified. */
 export function RegisterPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -70,7 +70,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      eyebrow={station ? t("Tạo tài khoản trạm dịch vụ") : t("Tạo tài khoản chủ trọ")}
+      eyebrow={station ? t("Tạo tài khoản nhà cung cấp dịch vụ") : t("Tạo tài khoản chủ trọ")}
       title={station ? t("Mở cửa, đón khách quanh nhà.") : t("Mở nhà, đón người mới.")}
       picture="courtyard"
       subtitle={t("Chọn loại tài khoản. Mã xác thực sẽ được gửi qua email.")}
@@ -103,7 +103,7 @@ export function RegisterPage() {
           </div>
           {errors.role && <span className="mt-1 block text-xs text-red-600">{errors.role}</span>}
         </fieldset>
-        <TextField label={station ? t("Họ và tên người quản lý trạm") : t("Họ và tên")} name="fullName" autoComplete="name" value={form.fullName}
+        <TextField label={station ? t("Họ và tên người quản lý cơ sở") : t("Họ và tên")} name="fullName" autoComplete="name" value={form.fullName}
           onChange={set("fullName")} error={errors.fullName} />
         <TextField label="Email" name="email" type="email" autoComplete="email" value={form.email}
           onChange={set("email")} error={errors.email} />

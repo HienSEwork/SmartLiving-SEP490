@@ -74,7 +74,7 @@ public sealed class ProviderInvitationTests(AuthApiFactory factory) : IClassFixt
         var admin = await Login("admin@smartliving.local");
         var code = await Code(admin);
         Assert.Matches("^[A-Z2-9]{8}$", code);
-        // A station that registered on its own needs no code; an administrator still reviews its profile.
+        // A provider that registered on its own needs no code; an administrator still reviews its profile.
         var (selfRegistered, _) = await NewUser(UserRoles.Provider);
         using var withoutCode = await Send(HttpMethod.Post, "providers/me", selfRegistered, Profile(null, "Walk-in laundry"));
         Assert.Equal(HttpStatusCode.Created, withoutCode.StatusCode);
@@ -118,7 +118,7 @@ public sealed class ProviderInvitationTests(AuthApiFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task OwnersManageOnlyTheirOwnHousesAndCannotInviteStations()
+    public async Task OwnersManageOnlyTheirOwnHousesAndCannotInviteProviders()
     {
         var (owner, ownerId) = await NewUser(UserRoles.Owner);
         await VerifiedMiniHouse(ownerId);

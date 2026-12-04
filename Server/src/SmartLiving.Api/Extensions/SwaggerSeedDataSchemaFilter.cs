@@ -18,9 +18,9 @@ public sealed class SwaggerSeedDataSchemaFilter : ISchemaFilter
             schema.Example = new OpenApiObject
             {
                 ["email"] = new OpenApiString("hiennnce160354@fpt.edu.vn"),
-                ["password"] = new OpenApiString("Demo@123"),
+                ["password"] = new OpenApiString("your-password"),
             };
-            schema.Description = "Demo Accounts (password: 'Demo@123'):\n" +
+            schema.Description = "Demo Accounts (password: see Report 6 (Software User Guides), section 2.3.7):\n" +
                                  "- hiennnce160354@fpt.edu.vn (OWNER)\n" +
                                  "- owner_01@smartliving.local .. owner_40@smartliving.local (40 OWNERS with MiniHouses & 1,000 Rooms)\n" +
                                  "- resident_001@smartliving.local .. resident_320@smartliving.local (320 RESIDENTS with Active Contracts & Occupancy)\n" +
@@ -37,8 +37,8 @@ public sealed class SwaggerSeedDataSchemaFilter : ISchemaFilter
                 ["fullName"] = new OpenApiString("Nguyễn Văn An"),
                 ["email"] = new OpenApiString("newuser@smartliving.local"),
                 ["phone"] = new OpenApiString("0901234567"),
-                ["password"] = new OpenApiString("Demo@123"),
-                ["confirmPassword"] = new OpenApiString("Demo@123"),
+                ["password"] = new OpenApiString("Example123"),
+                ["confirmPassword"] = new OpenApiString("Example123"),
                 ["role"] = new OpenApiString("OWNER"),
             };
             schema.Description = "Self-registrable roles: OWNER, RESIDENT, PROVIDER. Password must be >= 8 chars and contain letters and numbers.";
@@ -93,7 +93,7 @@ public sealed class SwaggerSeedDataSchemaFilter : ISchemaFilter
         {
             schema.Example = new OpenApiObject
             {
-                ["currentPassword"] = new OpenApiString("Demo@123"),
+                ["currentPassword"] = new OpenApiString("your-password"),
                 ["newPassword"] = new OpenApiString("NewPassword@456"),
                 ["confirmPassword"] = new OpenApiString("NewPassword@456"),
             };

@@ -112,10 +112,10 @@ function assertActivePage(role, path, heading) {
 }
 
 for (const [role, path, heading] of [
-  ["ADMIN", "/providers", "Trạm dịch vụ"],
+  ["ADMIN", "/providers", "Các nhà cung cấp dịch vụ"],
   ["ADMIN", "/local-services", "Dịch vụ địa phương"],
-  ["PROVIDER", "/provider-profile", "Hồ sơ trạm dịch vụ"],
-  ["PROVIDER", "/local-services", "Dịch vụ của trạm"],
+  ["PROVIDER", "/provider-profile", "Hồ sơ nhà cung cấp dịch vụ"],
+  ["PROVIDER", "/local-services", "Dịch vụ của nhà cung cấp"],
 ]) {
   test(`${role} ${path} retains the shared sidebar and active menu`, () => {
     assertActivePage(role, path, heading);
@@ -126,7 +126,7 @@ test("provider navigation separates account actions from its two workspaces", ()
   const links = navForRole("PROVIDER").flatMap(group => group.items);
   const sidebar = portalSidebar(render("PROVIDER", "/provider-profile"));
   assert.deepEqual(links.filter(item => !item.accountMenu).map(item => [item.to, item.label]), [
-    ["/provider-profile", "Hồ sơ trạm"], ["/local-services", "Dịch vụ địa phương"],
+    ["/provider-profile", "Hồ sơ nhà cung cấp"], ["/local-services", "Dịch vụ địa phương"],
   ]);
   const accountLinks = links.filter(item => item.accountMenu).map(item => item.to);
   assert.deepEqual(accountLinks, ["/profile", "/account/password", "/notifications"]);
@@ -145,11 +145,11 @@ test("provider navigation separates account actions from its two workspaces", ()
   assert.ok(!denied.includes('href="/rooms"'));
   assert.ok(!denied.includes("Quản lý phòng"));
   // Provider /providers is a legacy redirect. It never renders the admin station-management page.
-  assert.ok(!/<h1[^>]*>Trạm dịch vụ<\/h1>/.test(render("PROVIDER", "/providers")));
+  assert.ok(!/<h1[^>]*>Các nhà cung cấp dịch vụ<\/h1>/.test(render("PROVIDER", "/providers")));
 });
 
-test("owners manage only their own houses: station screens belong to the administrator and the station", () => {
-  assertActivePage("ADMIN", "/provider-invitations", "Mã mời trạm dịch vụ");
+test("owners manage only their own houses: provider screens belong to the administrator and the provider", () => {
+  assertActivePage("ADMIN", "/provider-invitations", "Mã mời nhà cung cấp dịch vụ");
   for (const [role, path] of [
     ["OWNER", "/providers"], ["OWNER", "/local-services"], ["OWNER", "/provider-invitations"], ["OWNER", "/sponsored-services"],
     ["ADMIN", "/sponsored-services"],

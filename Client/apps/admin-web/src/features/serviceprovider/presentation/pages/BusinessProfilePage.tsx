@@ -94,12 +94,12 @@ export function BusinessProfilePage() {
     void execute(() => profile ? api.update(input) : api.create(input, invitationCode.trim()), profile ? t("Đã cập nhật hồ sơ.") : t("Đã tạo hồ sơ nháp."));
   }
 
-  // The portal guards the route; admins review every station, a station manages its own profile.
+  // The portal guards the route; admins review every provider, a provider manages its own profile.
   if (user?.role === "ADMIN") return <ProviderAdministration />;
   if (status !== "authenticated" || user?.role !== "PROVIDER") return null;
 
   return <div className="space-y-6">
-    <WorkspaceHeading title={t("Hồ sơ trạm dịch vụ")} description={t("Quản lý thông tin cơ sở, vị trí và trạng thái xét duyệt của trạm.")} actions={
+    <WorkspaceHeading title={t("Hồ sơ nhà cung cấp dịch vụ")} description={t("Quản lý thông tin cơ sở, vị trí và trạng thái xét duyệt hồ sơ.")} actions={
       profile && editable && !editing && <button type="button" disabled={busy || loading} onClick={() => {
         setEditing(true); setMessage(""); setError("");
       }} className={primary}>{t("Chỉnh sửa hồ sơ")}</button>
@@ -110,17 +110,17 @@ export function BusinessProfilePage() {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
       {profile && !editing && <section className={card}>
-        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-700">{t("Trạm dịch vụ")}</p>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-700">{t("Nhà cung cấp dịch vụ")}</p>
         <h2 className="mb-3 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{profile.businessName}</h2>
         <StatusBadge status={profile.status} />
         <h3 className="mt-6 border-t border-slate-200 pt-5 text-lg font-semibold text-slate-900">{t("Thông tin cơ sở")}</h3>
         <DetailList rows={[[t("Tài khoản quản lý"), user.displayName], [t("Điện thoại"), profile.phone], [t("Địa chỉ"), profile.address],
-          [t("Giờ hoạt động"), profile.operatingHours || t("Chưa bổ sung")], [t("Được giới thiệu bởi"), profile.invitedByName || t("Trạm tự đăng ký")]]} />
+          [t("Giờ hoạt động"), profile.operatingHours || t("Chưa bổ sung")], [t("Được giới thiệu bởi"), profile.invitedByName || t("Nhà cung cấp tự đăng ký")]]} />
         {profile.description && <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{profile.description}</p>}
         <div className="mt-5"><BusinessLocationPicker value={form} onChange={() => {}} search={api.addresses} readOnly /></div>
       </section>}
       {(!profile || editing) && <section className={card} aria-busy={busy}><form onSubmit={save}>
-        <h2 className="mb-4 text-base font-semibold text-slate-900">{profile ? t("Chỉnh sửa hồ sơ") : t("Tạo hồ sơ trạm dịch vụ")}</h2>
+        <h2 className="mb-4 text-base font-semibold text-slate-900">{profile ? t("Chỉnh sửa hồ sơ") : t("Tạo hồ sơ nhà cung cấp dịch vụ")}</h2>
         <fieldset disabled={busy || !editable} className="grid gap-4 sm:grid-cols-2">
           {!profile && <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="invitationCode">{t("Mã mời (nếu có)")}
             <input id="invitationCode" name="invitationCode" maxLength={20} autoComplete="off" value={invitationCode}
@@ -130,7 +130,7 @@ export function BusinessProfilePage() {
             <span className="mt-1 block text-xs font-normal text-slate-500">{t("Không bắt buộc. Nếu quản trị viên đã gửi mã mời cho cơ sở của bạn, hãy nhập để ghi nhận người giới thiệu. Hồ sơ nào cũng được quản trị viên duyệt trước khi cư dân thấy.")}</span>
           </label>}
           {([
-            ["businessName", t("Tên trạm dịch vụ"), 150, true], ["phone", t("Số điện thoại"), 20, true],
+            ["businessName", t("Tên cơ sở dịch vụ"), 150, true], ["phone", t("Số điện thoại"), 20, true],
           ] as const).map(([key, label, maxLength, required]) => <label key={key} className="block text-sm font-medium text-slate-700" htmlFor={key}>
             {label}{required ? " *" : ""}<input id={key} name={key} value={form[key]} required={required} maxLength={maxLength}
               type={key === "phone" ? "tel" : "text"}
@@ -169,11 +169,11 @@ export function BusinessProfilePage() {
       <section className={`${card} space-y-4`} aria-busy={busy}>
         <h2 className="text-base font-semibold text-slate-900">{t("Trạng thái hồ sơ")}</h2>
         {profile ? <StatusBadge status={profile.status} /> : <p className="text-sm text-slate-600">{t("Chưa có hồ sơ. Tạo bản nháp rồi gửi quản trị viên xét duyệt.")}</p>}
-        {profile?.status === "Approved" && <p className="text-sm text-slate-600">{t("Cư dân có thể tìm thấy trạm. Khi bạn sửa thông tin cơ sở, hồ sơ sẽ được xét duyệt lại.")}</p>}
+        {profile?.status === "Approved" && <p className="text-sm text-slate-600">{t("Cư dân có thể tìm thấy cơ sở của bạn. Khi bạn sửa thông tin cơ sở, hồ sơ sẽ được xét duyệt lại.")}</p>}
         {profile?.status === "Draft" && <p className="text-sm text-slate-600">{t("Gửi bản nháp để quản trị viên xét duyệt trước khi công khai với cư dân.")}</p>}
         {profile?.rejectReason && <p className="text-sm text-rose-700">{t("Lý do từ chối:")} {profile.rejectReason}</p>}
-        {profile?.status === "Suspended" && <p className="text-sm text-rose-700">{t("Trạm đã bị quản trị viên đình chỉ")}{profile.suspendReason ? `: ${profile.suspendReason}` : "."} {t("Hồ sơ và dịch vụ tạm ẩn với cư dân. Liên hệ quản trị viên để được xem xét mở lại.")}</p>}
-        {profile?.status === "Inactive" && <p className="text-sm text-slate-700">{t("Hồ sơ và dịch vụ đang tạm ẩn với cư dân. Bạn có thể mở lại trạm. Nếu sửa thông tin, hồ sơ cần được xét duyệt lại.")}</p>}
+        {profile?.status === "Suspended" && <p className="text-sm text-rose-700">{t("Nhà cung cấp đã bị quản trị viên đình chỉ")}{profile.suspendReason ? `: ${profile.suspendReason}` : "."} {t("Hồ sơ và dịch vụ tạm ẩn với cư dân. Liên hệ quản trị viên để được xem xét mở lại.")}</p>}
+        {profile?.status === "Inactive" && <p className="text-sm text-slate-700">{t("Hồ sơ và dịch vụ đang tạm ẩn với cư dân. Bạn có thể mở lại cơ sở. Nếu sửa thông tin, hồ sơ cần được xét duyệt lại.")}</p>}
         {profile?.status === "Pending" && <p className="text-sm text-amber-700">{t("Đang chờ quản trị viên xét duyệt, chưa thể sửa trong thời gian này.")}</p>}
         {profile && <div className="flex flex-wrap gap-3">
           {(profile.status === "Draft" || profile.status === "Rejected") && <>
@@ -181,10 +181,10 @@ export function BusinessProfilePage() {
             {!providerPoint(form) && <p className="w-full text-sm text-amber-700">{t("Chọn vị trí trên bản đồ trong phần chỉnh sửa và lưu hồ sơ trước khi gửi duyệt.")}</p>}
           </>}
           {profile.status === "Approved" && <button type="button" disabled={busy} onClick={() => {
-            if (window.confirm(t("Tạm ngưng trạm dịch vụ? Trạm và dịch vụ sẽ tạm ẩn với cư dân; bạn có thể mở lại bất cứ lúc nào.")))
-              void execute(api.deactivate, t("Đã tạm ngưng trạm dịch vụ."));
+            if (window.confirm(t("Tạm ngưng nhà cung cấp dịch vụ? Nhà cung cấp và dịch vụ sẽ tạm ẩn với cư dân; bạn có thể mở lại bất cứ lúc nào.")))
+              void execute(api.deactivate, t("Đã tạm ngưng nhà cung cấp dịch vụ."));
           }} className={danger}>{t("Tạm ngưng hoạt động")}</button>}
-          {profile.status === "Inactive" && <button type="button" disabled={busy || dirty} onClick={() => void execute(api.resume, t("Trạm đã hoạt động trở lại."))} className={primary}>{t("Mở lại trạm")}</button>}
+          {profile.status === "Inactive" && <button type="button" disabled={busy || dirty} onClick={() => void execute(api.resume, t("Cơ sở đã hoạt động trở lại."))} className={primary}>{t("Mở lại cơ sở")}</button>}
           <Link to="/local-services" className={secondary}>{t("Quản lý dịch vụ")}</Link>
           {dirty && <p className="w-full text-sm text-amber-700">{t("Vui lòng lưu thay đổi trước khi gửi duyệt.")}</p>}
         </div>}
@@ -219,24 +219,24 @@ function ProviderAdministration() {
   }, [api, reload]);
   async function deactivate(profile: BusinessProfile) {
     if (busy) return;
-    const reason = window.prompt(t("Lý do đình chỉ trạm {0} (bắt buộc, tối đa 300 ký tự). Lý do sẽ được gửi cho trạm.", profile.businessName))?.trim();
+    const reason = window.prompt(t("Lý do đình chỉ nhà cung cấp {0} (bắt buộc, tối đa 300 ký tự). Lý do sẽ được gửi cho nhà cung cấp.", profile.businessName))?.trim();
     if (reason === undefined) return;
     if (!reason || reason.length > 300) { setError(t("Nhập lý do đình chỉ, tối đa 300 ký tự.")); return; }
     setBusy(profile.id); setError(""); setMessage("");
     try {
       const updated = await api.suspend(profile.id, reason);
       setProfiles(value => value.map(item => item.id === updated.id ? updated : item));
-      setMessage(t("Đã đình chỉ trạm {0}.", updated.businessName));
+      setMessage(t("Đã đình chỉ nhà cung cấp {0}.", updated.businessName));
     } catch (e) { setError(e instanceof Error ? e.message : t("Không thể đình chỉ hồ sơ.")); }
     finally { setBusy(undefined); }
   }
   async function reinstate(profile: BusinessProfile) {
-    if (busy || !window.confirm(t("Gỡ đình chỉ trạm {0}? Hồ sơ chuyển về bản nháp; trạm phải gửi duyệt lại trước khi hiển thị với cư dân.", profile.businessName))) return;
+    if (busy || !window.confirm(t("Gỡ đình chỉ nhà cung cấp {0}? Hồ sơ chuyển về bản nháp; nhà cung cấp phải gửi duyệt lại trước khi hiển thị với cư dân.", profile.businessName))) return;
     setBusy(profile.id); setError(""); setMessage("");
     try {
       const updated = await api.reinstate(profile.id);
       setProfiles(value => value.map(item => item.id === updated.id ? updated : item));
-      setMessage(t("Đã gỡ đình chỉ trạm {0}. Trạm cần gửi duyệt lại.", updated.businessName));
+      setMessage(t("Đã gỡ đình chỉ nhà cung cấp {0}. Nhà cung cấp cần gửi duyệt lại.", updated.businessName));
     } catch (e) { setError(e instanceof Error ? e.message : t("Không thể gỡ đình chỉ hồ sơ.")); }
     finally { setBusy(undefined); }
   }
@@ -266,14 +266,14 @@ function ProviderAdministration() {
     return 6371000 * 2 * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
   };
   const warnings = (profile: BusinessProfile) => profiles.filter(other => other.id !== profile.id && other.status !== "Suspended").flatMap(other => [
-    ...(normalizePhone(other.phone) === normalizePhone(profile.phone) ? [t("Trùng số điện thoại với trạm \"{0}\" ({1}).", other.businessName, labels[other.status as keyof typeof labels] ?? other.status)] : []),
-    ...(metersBetween(profile, other) < 30 ? [t("Ghim cách trạm \"{0}\" chưa tới 30 m.", other.businessName)] : []),
+    ...(normalizePhone(other.phone) === normalizePhone(profile.phone) ? [t("Trùng số điện thoại với nhà cung cấp \"{0}\" ({1}).", other.businessName, labels[other.status as keyof typeof labels] ?? other.status)] : []),
+    ...(metersBetween(profile, other) < 30 ? [t("Ghim cách cơ sở \"{0}\" chưa tới 30 m.", other.businessName)] : []),
   ]);
   const selectedWarnings = profile?.status === "Pending" ? warnings(profile) : [];
   return <div className="space-y-6">
-    <WorkspaceHeading title={t("Trạm dịch vụ")} description={t("Xét duyệt hồ sơ trạm dịch vụ và theo dõi trạng thái hoạt động của các cơ sở.")} />
-    <div className="flex flex-wrap gap-2" aria-label={t("Danh sách trạm theo trạng thái")}>
-      {([["all", t("Danh sách trạm"), profiles.length], ["Pending", t("Hồ sơ chờ duyệt"), profiles.filter(item => item.status === "Pending").length]] as const).map(([value, label, count]) => (
+    <WorkspaceHeading title={t("Các nhà cung cấp dịch vụ")} description={t("Xét duyệt hồ sơ nhà cung cấp dịch vụ và theo dõi trạng thái hoạt động của các cơ sở.")} />
+    <div className="flex flex-wrap gap-2" aria-label={t("Danh sách nhà cung cấp theo trạng thái")}>
+      {([["all", t("Danh sách nhà cung cấp"), profiles.length], ["Pending", t("Hồ sơ chờ duyệt"), profiles.filter(item => item.status === "Pending").length]] as const).map(([value, label, count]) => (
         <button key={value} type="button" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}
           className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold ${statusFilter === value ? "bg-blue-100 text-blue-800" : "text-slate-600 hover:bg-slate-100"}`}>
           {label} <span className="ml-1 text-xs">{count}</span>
@@ -282,17 +282,17 @@ function ProviderAdministration() {
     </div>
     {error && <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}<button type="button" disabled={!!busy} onClick={() => setReload(value => value + 1)} className="font-semibold hover:underline">{t("Thử lại")}</button></div>}
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-      <label className="flex-1"><span className="sr-only">{t("Tìm trạm dịch vụ")}</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t("Tên trạm, số điện thoại hoặc địa chỉ")} className={`${inputClass} mt-0`} /></label>
+      <label className="flex-1"><span className="sr-only">{t("Tìm nhà cung cấp dịch vụ")}</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t("Tên cơ sở, số điện thoại hoặc địa chỉ")} className={`${inputClass} mt-0`} /></label>
       <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label={t("Lọc theo trạng thái")} className={`${inputClass} mt-0 sm:w-52`}><option value="all">{t("Mọi trạng thái")}</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       <button type="button" disabled={!!busy} onClick={() => setReload(value => value + 1)} className={secondary}>{t("Làm mới")}</button>
     </div>
     {loading ? <div className="space-y-3">{[1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-100" />)}</div>
-      : visible.length === 0 ? <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center text-sm text-slate-500">{t("Không có trạm dịch vụ phù hợp.")}</div> :
+      : visible.length === 0 ? <div className="rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center text-sm text-slate-500">{t("Không có nhà cung cấp dịch vụ phù hợp.")}</div> :
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white" aria-labelledby="station-list-title">
-          <h2 id="station-list-title" className="px-4 py-4 text-lg font-bold text-slate-900 sm:px-5">{t("Danh sách trạm")}</h2>
+          <h2 id="station-list-title" className="px-4 py-4 text-lg font-bold text-slate-900 sm:px-5">{t("Danh sách nhà cung cấp")}</h2>
           <div aria-hidden="true" className="hidden grid-cols-[1.45fr_1.15fr_1fr_1fr] gap-3 border-t border-slate-200 bg-slate-50 px-5 py-2.5 text-xs font-semibold text-slate-500 md:grid">
-            <span>{t("Tên trạm")}</span><span>{t("Địa chỉ")}</span><span>{t("Ngày tạo")}</span><span>{t("Trạng thái")}</span>
+            <span>{t("Tên cơ sở")}</span><span>{t("Địa chỉ")}</span><span>{t("Ngày tạo")}</span><span>{t("Trạng thái")}</span>
           </div>
           <div role="group" aria-labelledby="station-list-title" className="border-t border-slate-200">
             {profilePage.items.map(item => <button type="button" key={item.id} aria-pressed={profile.id === item.id}
@@ -309,10 +309,10 @@ function ProviderAdministration() {
               <span><StatusBadge status={item.status} /></span>
             </button>)}
           </div>
-          <div className="px-4 sm:px-5"><Pagination state={profilePage} unit={t("trạm")} /></div>
+          <div className="px-4 sm:px-5"><Pagination state={profilePage} unit={t("nhà cung cấp")} /></div>
         </section>
         <article id="station-detail" tabIndex={-1} aria-labelledby="station-name" className={card}>
-        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-700">{t("Hồ sơ trạm dịch vụ")}</p>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-700">{t("Hồ sơ nhà cung cấp dịch vụ")}</p>
         <h2 id="station-name" className="mb-3 break-words text-xl font-bold text-slate-900">{profile.businessName}</h2><StatusBadge status={profile.status} />
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
           <div><dt className="text-xs font-medium text-slate-500">{t("Điện thoại")}</dt><dd className="text-slate-900">{profile.phone}</dd></div>
@@ -322,7 +322,7 @@ function ProviderAdministration() {
           <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">{t("Mô tả")}</dt><dd className="text-slate-900">{profile.description || t("Chưa bổ sung")}</dd></div>
           {profile.rejectReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">{t("Lý do từ chối")}</dt><dd className="text-rose-700">{profile.rejectReason}</dd></div>}
           {profile.status === "Suspended" && profile.suspendReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">{t("Lý do đình chỉ")}</dt><dd className="text-rose-700">{profile.suspendReason}</dd></div>}
-          <div><dt className="text-xs font-medium text-slate-500">{t("Được giới thiệu bởi")}</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? t("Tài khoản đã xóa") : t("Trạm tự đăng ký"))}</dd></div>
+          <div><dt className="text-xs font-medium text-slate-500">{t("Được giới thiệu bởi")}</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? t("Tài khoản đã xóa") : t("Nhà cung cấp tự đăng ký"))}</dd></div>
         </dl>
         {selectedWarnings.length > 0 && <ul role="alert" className="mt-3 list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-800">
           {selectedWarnings.map(text => <li key={text}>{text}</li>)}</ul>}

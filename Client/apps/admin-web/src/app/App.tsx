@@ -116,7 +116,7 @@ function PortalLayout() {
 }
 
 /**
- * Residents and technicians see only their own maintenance screens (FE-10, FE-12), service stations their profile
+ * Residents and technicians see only their own maintenance screens (FE-10, FE-12), service providers their profile
  * and services (FE-17, FE-18); everyone also has their account (FE-01, FE-02, FE-19).
  */
 function SelfServiceRoutes({ role }: { role: Role | undefined }) {

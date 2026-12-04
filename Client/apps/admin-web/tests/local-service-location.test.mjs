@@ -43,12 +43,12 @@ test("create/edit form replaces the legacy coordinate entry with the service map
   assert.match(page, /setUseStation\(!service \|\| \(service.latitude === null && service.longitude === null\)\)/);
 });
 
-test("station inheritance previews a read-only map without manual coordinates", () => {
+test("provider inheritance previews a read-only map without manual coordinates", () => {
   const html = render(props);
-  assert.match(html, /Dùng vị trí của trạm/);
+  assert.match(html, /Dùng vị trí của cơ sở/);
   assert.match(html, /Chọn vị trí riêng cho dịch vụ/);
   assert.match(html, /Bản đồ vị trí dịch vụ/);
-  assert.match(html, /tự cập nhật khi vị trí trạm thay đổi/);
+  assert.match(html, /tự cập nhật khi vị trí cơ sở thay đổi/);
   assert.doesNotMatch(html, /10\.0305|105\.7679|type="number"|Dùng vị trí hiện tại/);
 });
 
@@ -56,11 +56,11 @@ test("custom location offers lookup, GPS and a map without a required address or
   const html = render({ ...props, useStation: false });
   for (const label of ["Tìm địa điểm dịch vụ", "Tìm địa điểm", "Dùng vị trí hiện tại", "Bản đồ vị trí dịch vụ", "Bấm bản đồ hoặc kéo ghim"]) assert.ok(html.includes(label));
   assert.doesNotMatch(html, /type="number"|name="address"|required=""|<form|Vĩ độ|Kinh độ/);
-  assert.match(html, /địa chỉ liên hệ vẫn theo hồ sơ trạm/);
+  assert.match(html, /địa chỉ liên hệ vẫn theo hồ sơ nhà cung cấp/);
 });
 
-test("missing station location is explicit and custom/read-only controls respect locking", () => {
-  assert.match(render({ ...props, station: null }), /Chưa có vị trí trạm/);
+test("missing business location is explicit and custom/read-only controls respect locking", () => {
+  assert.match(render({ ...props, station: null }), /Chưa có vị trí cơ sở/);
   const disabled = render({ ...props, useStation: false, disabled: true });
   assert.match(disabled, /<fieldset disabled=""/);
   assert.match(disabled, /id="service-location-query"[^>]*disabled=""/);
@@ -68,7 +68,7 @@ test("missing station location is explicit and custom/read-only controls respect
   assert.doesNotMatch(readOnly, /type="radio"|Dùng vị trí hiện tại|service-location-query/);
 });
 
-test("station payload clears any previous override rather than copying station coordinates", () => {
+test("provider payload clears any previous override rather than copying provider coordinates", () => {
   assert.deepEqual(serviceLocationPayload({ ...empty, latitude: "10", longitude: "105" }, true), { latitude: null, longitude: null });
 });
 

@@ -41,7 +41,7 @@ public sealed class ServiceProviderAccessService(
                 ? "Hồ sơ đang bị quản trị viên đình chỉ."
                 : "Chỉ hồ sơ đã được duyệt mới có thể tạm ngưng hoạt động.");
         entity.Pause(clock.GetUtcNow().UtcDateTime);
-        await notifications.EnqueueSystemAsync(entity.UserId, "Trạm dịch vụ đã tạm ngưng",
+        await notifications.EnqueueSystemAsync(entity.UserId, "Nhà cung cấp dịch vụ đã tạm ngưng",
             $"Hồ sơ {entity.BusinessName} đã tạm ngưng. Hồ sơ và dịch vụ tạm ẩn với cư dân cho đến khi bạn mở lại.",
             "ServiceProvider", entity.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -68,7 +68,7 @@ public sealed class ServiceProviderAccessService(
         if (entity.Status != ProviderStatus.Suspended)
             throw ServiceProviderRules.Conflict("Chỉ hồ sơ đang bị đình chỉ mới có thể gỡ đình chỉ.");
         entity.LiftSuspension(clock.GetUtcNow().UtcDateTime);
-        await notifications.EnqueueSystemAsync(entity.UserId, "Trạm dịch vụ đã được gỡ đình chỉ",
+        await notifications.EnqueueSystemAsync(entity.UserId, "Nhà cung cấp dịch vụ đã được gỡ đình chỉ",
             $"Hồ sơ {entity.BusinessName} đã được gỡ đình chỉ và chuyển về bản nháp. Hãy kiểm tra lại thông tin rồi gửi duyệt để hiển thị lại với cư dân.",
             "ServiceProvider", entity.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -85,7 +85,7 @@ public sealed class ServiceProviderAccessService(
             ?? throw BusinessException.NotFound("service provider");
         if (entity.Status == ProviderStatus.Suspended) return mapper.Map<ServiceProviderResponse>(entity);
         entity.Suspend(text, administratorId, clock.GetUtcNow().UtcDateTime);
-        await notifications.EnqueueSystemAsync(entity.UserId, "Trạm dịch vụ bị đình chỉ",
+        await notifications.EnqueueSystemAsync(entity.UserId, "Nhà cung cấp dịch vụ bị đình chỉ",
             $"Hồ sơ {entity.BusinessName} đã bị quản trị viên đình chỉ: {text}. Hồ sơ và dịch vụ không còn hiển thị với cư dân.",
             "ServiceProvider", entity.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);

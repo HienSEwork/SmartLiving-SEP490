@@ -137,7 +137,7 @@ function Header({ account }: { account?: { name: string; path: string } }) {
       >
         {[
           ["chu-tro", t("Dành cho chủ trọ")],
-          ["tram-dich-vu", t("Trạm dịch vụ")],
+          ["nha-cung-cap", t("Các nhà cung cấp dịch vụ")],
           ["hoi-dap", t("Hỏi đáp")],
         ].map(([id, label]) => (
           <a
@@ -626,7 +626,7 @@ export function LandingPage() {
           <section
             className="section wrap providers"
             tabIndex={-1}
-            id="tram-dich-vu"
+            id="nha-cung-cap"
             aria-labelledby="provider-title"
           >
             <div className="provider-top">
@@ -656,26 +656,26 @@ export function LandingPage() {
                 </p>
                 <ol className="provider-steps">
                   <li>
-                    <strong>{t("Tạo tài khoản trạm")}</strong>
+                    <strong>{t("Tạo tài khoản nhà cung cấp")}</strong>
                     <span>
-                      {t("Chọn vai trò Trạm dịch vụ khi đăng ký và xác thực email.")}
+                      {t("Chọn vai trò Nhà cung cấp dịch vụ khi đăng ký và xác thực email.")}
                     </span>
                   </li>
                   <li>
-                    <strong>{t("Gửi hồ sơ trạm")}</strong>
+                    <strong>{t("Gửi hồ sơ nhà cung cấp")}</strong>
                     <span>
-                      {t("Đăng nhập bằng tài khoản trạm và gửi thông tin cơ sở để quản trị viên xét duyệt.")}
+                      {t("Đăng nhập bằng tài khoản nhà cung cấp và gửi thông tin cơ sở để quản trị viên xét duyệt.")}
                     </span>
                   </li>
                   <li>
                     <strong>{t("Công khai dịch vụ")}</strong>
                     <span>
-                      {t("Khi hồ sơ trạm và dịch vụ đều được duyệt, bạn có thể bật hiển thị cho cư dân trong khu vực.")}
+                      {t("Khi hồ sơ nhà cung cấp và dịch vụ đều được duyệt, bạn có thể bật hiển thị cho cư dân trong khu vực.")}
                     </span>
                   </li>
                 </ol>
                 <Link className="button ghost" to={user ? startPath : "/register?role=provider"}>
-                  {user ? startLabel : t("Đăng ký trạm dịch vụ")} <Arrow />
+                  {user ? startLabel : t("Đăng ký nhà cung cấp dịch vụ")} <Arrow />
                 </Link>
               </div>
             </div>
@@ -724,7 +724,7 @@ export function LandingPage() {
                   </svg>
                 </summary>
                 <p>
-                  {t("Đăng ký tài khoản với vai trò Trạm dịch vụ. Chuẩn bị tên cơ sở, số điện thoại, địa chỉ và vị trí để hoàn thiện hồ sơ sau khi đăng nhập; quản trị viên duyệt hồ sơ trước khi cư dân thấy.")}
+                  {t("Đăng ký tài khoản với vai trò Nhà cung cấp dịch vụ. Chuẩn bị tên cơ sở, số điện thoại, địa chỉ và vị trí để hoàn thiện hồ sơ sau khi đăng nhập; quản trị viên duyệt hồ sơ trước khi cư dân thấy.")}
                 </p>
               </details>
             </div>
@@ -741,7 +741,7 @@ export function LandingPage() {
               <Link className="button primary" to={startPath}>
                 {startLabel} <Arrow />
               </Link>
-              <a className="textlink" href="#tram-dich-vu">
+              <a className="textlink" href="#nha-cung-cap">
                 {t("Tôi là nhà cung cấp dịch vụ")}
               </a>
             </div>
@@ -753,7 +753,7 @@ export function LandingPage() {
             SmartLiving
           </a>
           <a href="#chu-tro">{t("Chủ trọ")}</a>
-          <a href="#tram-dich-vu">{t("Trạm dịch vụ")}</a>
+          <a href="#nha-cung-cap">{t("Các nhà cung cấp dịch vụ")}</a>
           <a href="#hoi-dap">{t("Hỏi đáp")}</a>
           <span>smartlivinghome.online</span>
         </footer>

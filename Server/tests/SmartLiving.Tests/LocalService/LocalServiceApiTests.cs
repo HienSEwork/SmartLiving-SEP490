@@ -233,13 +233,13 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = false, reason = "Chờ duyệt hồ sơ" })).StatusCode);
     }
     [Fact]
-    public async Task ListingOfAStationAnOwnerInvitedEarlierGoesStraightToTheAdministrators()
+    public async Task ListingOfAProviderAnOwnerInvitedEarlierGoesStraightToTheAdministrators()
     {
         var admin = await Login("admin@smartliving.local"); var category = await Category(admin);
         var owner = await Owner(); var provider = await Provider(invitedBy: owner.UserId);
         var id = await Create(provider.Token, category);
         Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token))).GetProperty("publishStatus").GetString());
-        // Owners have no say over stations' listings: the old confirmation routes are gone.
+        // Owners have no say over providers' listings: the old confirmation routes are gone.
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "local-services/sponsored", owner.Token)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"local-services/{id}/sponsor-review", owner.Token, new { approved = true })).StatusCode);
         using var scope = factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
@@ -247,7 +247,7 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         Assert.Equal("Unpublished", (await Data(await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true }))).GetProperty("publishStatus").GetString());
     }
     [Fact]
-    public async Task StationInvitedByAnAdministratorGoesStraightToTheAdministrators()
+    public async Task ProviderInvitedByAnAdministratorGoesStraightToTheAdministrators()
     {
         var admin = await Login("admin@smartliving.local"); var category = await Category(admin);
         var provider = await Provider(invitedBy: DatabaseInitializer.DemoIds.Admin);

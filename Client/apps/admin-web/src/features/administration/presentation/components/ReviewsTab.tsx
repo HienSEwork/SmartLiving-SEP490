@@ -7,7 +7,7 @@ import { AUDIT_ACTION_LABEL, DOCUMENT_KIND_LABEL, type AuditLogItem, type Pendin
 import { ConfirmDialog, EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
 import { t } from "../../../../shared/i18n/language";
 
-const KIND_LABEL = { minihouse: t("Nhà trọ"), provider: t("Trạm dịch vụ") } as const;
+const KIND_LABEL = { minihouse: t("Nhà trọ"), provider: t("Nhà cung cấp dịch vụ") } as const;
 type Loaded<T> = T | "loading" | { error: string };
 
 /** UC-95 Review Property and Provider Verification: approve or reject what is waiting, oldest first. */

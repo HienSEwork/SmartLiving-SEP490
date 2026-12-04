@@ -94,7 +94,7 @@ export function BusinessLocationPicker(props: Props) {
     </>}
     <p role="status" className={`text-sm ${point ? "text-brand-700" : "text-amber-800"}`}>{point ? t("Đã có ghim vị trí trên bản đồ") : t("Chưa chọn vị trí trên bản đồ")}</p>
     <ProviderPinMap point={point} readOnly={locked} onPick={pick} service={service} />
-    {!props.readOnly && <p className="text-xs leading-relaxed text-slate-600">{service ? t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Tên địa điểm chỉ hỗ trợ chọn ghim; địa chỉ liên hệ vẫn theo hồ sơ trạm.") : t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Thao tác này không tự đổi địa chỉ chi tiết. Khi sửa địa chỉ, hãy chọn lại ghim. Có thể lưu nháp khi chưa chọn vị trí; cần chọn vị trí trước khi gửi duyệt.")}</p>}
+    {!props.readOnly && <p className="text-xs leading-relaxed text-slate-600">{service ? t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Tên địa điểm chỉ hỗ trợ chọn ghim; địa chỉ liên hệ vẫn theo hồ sơ nhà cung cấp.") : t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Thao tác này không tự đổi địa chỉ chi tiết. Khi sửa địa chỉ, hãy chọn lại ghim. Có thể lưu nháp khi chưa chọn vị trí; cần chọn vị trí trước khi gửi duyệt.")}</p>}
     {feedback && <p role="status" className="rounded-xl border border-slate-300 bg-white p-3 text-sm">{feedback}</p>}
   </section>;
 }

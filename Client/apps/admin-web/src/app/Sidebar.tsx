@@ -24,11 +24,11 @@ const NAV_ICONS: Record<string, LucideIcon> = {
 
 export const ROLE_LABEL: Record<string, string> = {
   OWNER: t("Chủ trọ"), ADMIN: t("Quản trị viên"), RESIDENT: t("Cư dân"),
-  TECHNICIAN: t("Kỹ thuật viên"), PROVIDER: t("Trạm dịch vụ"),
+  TECHNICIAN: t("Kỹ thuật viên"), PROVIDER: t("Nhà cung cấp dịch vụ"),
 };
 
 export const PORTAL_NAME: Record<string, string> = {
-  OWNER: t("Cổng chủ trọ"), ADMIN: t("Quản trị"), PROVIDER: t("Cổng trạm dịch vụ"),
+  OWNER: t("Cổng chủ trọ"), ADMIN: t("Quản trị"), PROVIDER: t("Cổng nhà cung cấp dịch vụ"),
   RESIDENT: t("Cổng cư dân"), TECHNICIAN: t("Cổng kỹ thuật viên"),
 };
 

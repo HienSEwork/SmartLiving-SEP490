@@ -105,7 +105,7 @@ Protect a controller with `[Authorize]` (or `[Authorize(Roles = "OWNER,ADMIN")]`
 
 ## Local development
 
-- Demo accounts (DEMO ONLY, password `Demo@123`), seeded by `DB/seeds/V1_Demo_Accounts.sql`: `demo@smartliving.local`
+- Demo accounts (DEMO ONLY; password in Report 6 (Software User Guides), section 2.3.7), seeded by `DB/seeds/V1_Demo_Accounts.sql`: `demo@smartliving.local`
   (OWNER), `resident@…`, `technician@…`, `provider@…`, `admin@smartliving.local`, plus `unverified@…` and `locked@…`
   for the EMAIL_NOT_VERIFIED / ACCOUNT_LOCKED paths. Full list in [DB/README.md](../../DB/README.md).
 - Development sends real mail (`Email:Provider = Smtp`) through the team account `smartlivingnoreply@gmail.com`

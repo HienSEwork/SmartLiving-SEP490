@@ -92,7 +92,7 @@ payment confirmation status, and the audit/actor columns above.
 
 ## Demo accounts (seeds, DEMO ONLY)
 
-Password for every account: `Demo@123`.
+The password of these accounts is given in Report 6 (Software User Guides), section 2.3.7.
 
 | Email | Role | Notes |
 |---|---|---|

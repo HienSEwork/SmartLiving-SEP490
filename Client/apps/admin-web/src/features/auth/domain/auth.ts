@@ -49,7 +49,7 @@ export interface RegisterResult {
 
 /**
  * Roles allowed into the web portal. Property Owners and Administrators manage everything; Residents and
- * Technicians get only their maintenance screens (FE-10, FE-12); service stations manage their profile and services.
+ * Technicians get only their maintenance screens (FE-10, FE-12); service providers manage their profile and services.
  */
 export const WEB_PORTAL_ROLES: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHNICIAN", "PROVIDER"];
 

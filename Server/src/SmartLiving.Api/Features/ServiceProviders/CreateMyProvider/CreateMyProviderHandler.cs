@@ -17,8 +17,8 @@ public sealed class CreateMyProviderHandler(
         ServiceProviderRules.Validate(request);
         if (await serviceProviderRepository.AnyAsync(p => p.UserId == userId, cancellationToken)) throw ServiceProviderRules.Duplicate();
         var now = clock.GetUtcNow().UtcDateTime;
-        // A station registers on its own and is checked by an administrator before anyone sees it. A code from an
-        // administrator is optional and only records who referred the station.
+        // A provider registers on its own and is checked by an administrator before anyone sees it. A code from an
+        // administrator is optional and only records who referred the provider.
         var code = new string((request.InvitationCode ?? string.Empty).Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
         ProviderInvitation? invitation = null;
         if (code.Length > 0)

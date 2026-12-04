@@ -15,8 +15,8 @@ public sealed record ProviderInvitationResponse(Guid Id, string Code, string? No
     DateTime ExpiresAt, DateTime? UsedAt, string? UsedByBusinessName);
 
 /// <summary>
-/// FE-17: an administrator issues a one-time code that records who referred a station when it creates its profile.
-/// Owners manage only their own houses and do not invite stations.
+/// FE-17: an administrator issues a one-time code that records who referred a provider when it creates its profile.
+/// Owners manage only their own houses and do not invite providers.
 /// </summary>
 public sealed class CreateProviderInvitationHandler(
     IGenericRepository<ProviderInvitation> invitations,

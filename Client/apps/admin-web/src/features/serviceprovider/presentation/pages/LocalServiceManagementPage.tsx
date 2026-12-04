@@ -122,27 +122,27 @@ export function LocalServiceManagementPage() {
   const categoryName = (id: string) => categories.find(c => c.id === id)?.name ?? t("Danh mục đã ngừng sử dụng");
   const servicePage = usePagination(visible, 10);
   const preview = detailClosed ? null : servicePage.items.find(service => service.id === selected?.id) ?? servicePage.items[0];
-  // Paused by the station itself or suspended by an administrator: services cannot be changed until it is active again.
+  // Paused by the provider itself or suspended by an administrator: services cannot be changed until it is active again.
   const suspended = profile?.status === "Suspended" || profile?.status === "Inactive";
   const canEdit = !admin && !!profile && !suspended;
   const stationPoint = profile?.latitude != null && profile.longitude != null ? { latitude: profile.latitude, longitude: profile.longitude } : null;
 
-  // The portal guards the route and only gives it to admins and service stations.
+  // The portal guards the route and only gives it to admins and service providers.
   if (status !== "authenticated" || (!admin && user?.role !== "PROVIDER")) return null;
 
   return <div className="space-y-6">
-    <WorkspaceHeading title={admin ? t("Dịch vụ địa phương") : t("Dịch vụ của trạm")} description={admin ? t("Duyệt dịch vụ do các trạm đăng và quản lý danh mục hiển thị cho cư dân.") : t("Theo dõi danh mục, giá và trạng thái hiển thị của các dịch vụ tại trạm.")}
+    <WorkspaceHeading title={admin ? t("Dịch vụ địa phương") : t("Dịch vụ của nhà cung cấp")} description={admin ? t("Duyệt dịch vụ do các nhà cung cấp đăng và quản lý danh mục hiển thị cho cư dân.") : t("Theo dõi danh mục, giá và trạng thái hiển thị của các dịch vụ tại cơ sở.")}
       actions={!admin && <button className={primary} disabled={busy || !canEdit || editing} onClick={() => startEdit(null)}>{t("Tạo dịch vụ")}</button>} />
     <ErrorToast message={error} />
     {confirmation && <section role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"><h2 id="confirm-title" className="text-lg font-bold">{t("Xác nhận thao tác")}</h2><p className="mt-3">{confirmation.text}</p><div className="mt-5 flex gap-3"><button autoFocus className={primary} onClick={() => { const action = confirmation.run; setConfirmation(null); action(); }}>{t("Xác nhận")}</button><button className={button} onClick={() => setConfirmation(null)}>{t("Hủy")}</button></div></div></section>}
     {loading ? <div className="space-y-3">{[1, 2, 3].map(i => <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100" />)}</div> : loadFailed ? <button className={button} onClick={() => setReload(v => v + 1)}>{t("Thử tải lại")}</button> : <>
       {!admin && (!profile || profile.status !== "Approved") && <section className={card}>
-        {!profile ? <p className="mt-2 text-sm">{t("Bạn cần")} <Link to="/provider-profile" className="font-semibold text-blue-700 hover:underline">{t("tạo hồ sơ trạm dịch vụ")}</Link> {t("trước.")}</p>
-          : suspended ? <p className="mt-2 text-sm text-rose-700">{t("Trạm đã ngừng hoạt động. Bạn có thể xem lịch sử và ẩn dịch vụ đang công khai.")}</p>
-          : profile.status !== "Approved" && <p className="mt-2 text-sm text-amber-700">{t("Hồ sơ trạm chưa được duyệt; bạn có thể soạn bản nháp nhưng chưa thể gửi duyệt hay công khai dịch vụ.")}</p>}
+        {!profile ? <p className="mt-2 text-sm">{t("Bạn cần")} <Link to="/provider-profile" className="font-semibold text-blue-700 hover:underline">{t("tạo hồ sơ nhà cung cấp dịch vụ")}</Link> {t("trước.")}</p>
+          : suspended ? <p className="mt-2 text-sm text-rose-700">{t("Cơ sở đã ngừng hoạt động. Bạn có thể xem lịch sử và ẩn dịch vụ đang công khai.")}</p>
+          : profile.status !== "Approved" && <p className="mt-2 text-sm text-amber-700">{t("Hồ sơ nhà cung cấp chưa được duyệt; bạn có thể soạn bản nháp nhưng chưa thể gửi duyệt hay công khai dịch vụ.")}</p>}
       </section>}
       <div className="flex flex-wrap gap-2" aria-label={t("Lọc nhanh dịch vụ")}>
-        {([["",admin ? t("Tất cả dịch vụ") : t("Dịch vụ của trạm")],["Pending",t("Chờ duyệt")],["Published",t("Đang công khai")]] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
+        {([["",admin ? t("Tất cả dịch vụ") : t("Dịch vụ của nhà cung cấp")],["Pending",t("Chờ duyệt")],["Published",t("Đang công khai")]] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
           className={`rounded-lg px-3.5 py-2.5 text-sm font-semibold ${filter === value ? "bg-blue-100 text-blue-800" : "text-slate-600 hover:bg-slate-100"}`}>{label}</button>)}
         {admin && <a href="#service-categories" className="rounded-lg px-3.5 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50">{t("Danh mục")}</a>}
       </div>
@@ -170,16 +170,16 @@ export function LocalServiceManagementPage() {
                 {service.publishStatus === "Unpublished" && <button className={primary} disabled={busy || profile?.status !== "Approved" || editing} onClick={() => setConfirmation({ text: t("Công khai dịch vụ {0}?", service.name), run: () => { void execute(() => api.publish(service.id, true), t("Dịch vụ đã được công khai.")); } })}>{t("Công khai")}</button>}
                 {service.publishStatus === "Published" && <button className={button} disabled={busy || editing} onClick={() => setConfirmation({ text: t("Ẩn dịch vụ {0} khỏi danh sách công khai?", service.name), run: () => { void execute(() => api.publish(service.id, false), t("Đã ẩn dịch vụ.")); } })}>{t("Ẩn dịch vụ")}</button>}
               </>}
-              {admin && (service.publishStatus === "Pending" || service.publishStatus === "AwaitingSponsor") && <><button className={primary} disabled={busy} onClick={() => setConfirmation({ text: t("Duyệt dịch vụ {0}? Sau khi duyệt, dịch vụ ở trạng thái \"Đã duyệt · Đang ẩn\" cho đến khi trạm tự bấm Công khai.", service.name), run: () => { void execute(() => api.review(service.id, true, null), t("Đã duyệt dịch vụ; trạm có thể công khai.")); } })}>{t("Duyệt dịch vụ")}</button>
+              {admin && (service.publishStatus === "Pending" || service.publishStatus === "AwaitingSponsor") && <><button className={primary} disabled={busy} onClick={() => setConfirmation({ text: t("Duyệt dịch vụ {0}? Sau khi duyệt, dịch vụ ở trạng thái \"Đã duyệt · Đang ẩn\" cho đến khi nhà cung cấp tự bấm Công khai.", service.name), run: () => { void execute(() => api.review(service.id, true, null), t("Đã duyệt dịch vụ; nhà cung cấp có thể công khai.")); } })}>{t("Duyệt dịch vụ")}</button>
                 <button className={button} disabled={busy} onClick={() => { setRejectId(service.id); setReason(""); }}>{t("Từ chối")}</button></>}
             </div>
-            {rejectId === service.id && <form className="mt-3" onSubmit={e => { e.preventDefault(); void execute(() => api.review(service.id, false, reason.trim()), t("Đã từ chối và thông báo cho trạm dịch vụ.")); }}><label className="text-sm">{t("Lý do từ chối")}<textarea required maxLength={300} className={inputClass} value={reason} onChange={e => setReason(e.target.value)} /></label><div className="mt-2 flex gap-2"><button className={primary} disabled={busy || !reason.trim()}>{t("Xác nhận từ chối")}</button><button type="button" className={button} disabled={busy} onClick={() => setRejectId(null)}>{t("Hủy")}</button></div></form>}
+            {rejectId === service.id && <form className="mt-3" onSubmit={e => { e.preventDefault(); void execute(() => api.review(service.id, false, reason.trim()), t("Đã từ chối và thông báo cho nhà cung cấp dịch vụ.")); }}><label className="text-sm">{t("Lý do từ chối")}<textarea required maxLength={300} className={inputClass} value={reason} onChange={e => setReason(e.target.value)} /></label><div className="mt-2 flex gap-2"><button className={primary} disabled={busy || !reason.trim()}>{t("Xác nhận từ chối")}</button><button type="button" className={button} disabled={busy} onClick={() => setRejectId(null)}>{t("Hủy")}</button></div></form>}
           </article>)}<Pagination state={servicePage} unit={t("dịch vụ")} /></>}
         </div>
       </section>
       {(preview || editing) && <section id="service-panel" tabIndex={-1} className={`${card} min-w-0`} aria-label={t("Chi tiết dịch vụ")}><h2 className="text-lg font-bold text-slate-900">{editing ? selected ? t("Chỉnh sửa dịch vụ") : t("Tạo dịch vụ mới") : preview?.name}</h2>
         {editing ? <form onSubmit={save} className="mt-4 space-y-4"><fieldset disabled={busy} className="space-y-4">
-          <p className="text-sm text-slate-600">{t("Chỉ dịch vụ và trạm đã duyệt, thuộc danh mục đang hoạt động, mới hiển thị với cư dân. Khi bạn sửa dịch vụ đã duyệt, dịch vụ sẽ ẩn để xét duyệt lại.")}</p>
+          <p className="text-sm text-slate-600">{t("Chỉ dịch vụ và nhà cung cấp đã duyệt, thuộc danh mục đang hoạt động, mới hiển thị với cư dân. Khi bạn sửa dịch vụ đã duyệt, dịch vụ sẽ ẩn để xét duyệt lại.")}</p>
           <label className="block text-sm">{t("Tên dịch vụ *")}<input required maxLength={150} className={inputClass} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
           <label className="block text-sm">{t("Danh mục *")}<select required className={inputClass} value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })}><option value="">{t("Chọn danh mục")}</option>{categories.filter(c => c.isActive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}{form.categoryId && !categories.some(c => c.id === form.categoryId && c.isActive) && <option value={form.categoryId} disabled>{t("Danh mục đã ngừng sử dụng — hãy chọn lại")}</option>}</select></label>
           <label className="block text-sm">{t("Mô tả")}<textarea maxLength={2000} className={inputClass} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>

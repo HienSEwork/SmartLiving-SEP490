@@ -4,7 +4,7 @@ import { t } from "../shared/i18n/language";
 const EVERY_PORTAL_ROLE: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHNICIAN", "PROVIDER"];
 
 // Access follows the Permission Matrix of the backlog. The web app serves property owners and administrators
-// (Report 3, UI-2); residents, technicians and service stations use the mobile app, so their web screens stay minimal.
+// (Report 3, UI-2); residents, technicians and service providers use the mobile app, so their web screens stay minimal.
 const OWNER: readonly Role[] = ["OWNER"];
 const ADMIN: readonly Role[] = ["ADMIN"];
 const PROVIDER: readonly Role[] = ["PROVIDER"];
@@ -99,13 +99,13 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "external",
-    title: t("Trạm dịch vụ"),
-    description: t("Trạm dịch vụ và dịch vụ đăng trên hệ thống."),
+    title: t("Các nhà cung cấp dịch vụ"),
+    description: t("Nhà cung cấp dịch vụ và dịch vụ đăng trên hệ thống."),
     items: [
       { to: "/discovery", label: t("Dịch vụ gần đây"), code: "FE-15", summary: t("Tìm dịch vụ đã công khai quanh địa chỉ hoặc vị trí đã chọn."), roles: RESIDENT, customPage: true },
-      { to: "/providers", label: t("Trạm dịch vụ"), code: "FE-17", summary: t("Hồ sơ trạm dịch vụ, xét duyệt và ngừng hoạt động."), roles: ADMIN, customPage: true },
-      { to: "/provider-invitations", label: t("Mã mời trạm dịch vụ"), code: "FE-17", summary: t("Tạo mã mời để ghi nhận cơ sở do quản trị viên giới thiệu."), roles: ADMIN, customPage: true },
-      { to: "/provider-profile", label: t("Hồ sơ trạm"), code: "FE-17", summary: t("Thông tin trạm dịch vụ và trạng thái xét duyệt."), roles: PROVIDER, customPage: true },
+      { to: "/providers", label: t("Các nhà cung cấp dịch vụ"), code: "FE-17", summary: t("Hồ sơ nhà cung cấp dịch vụ, xét duyệt và ngừng hoạt động."), roles: ADMIN, customPage: true },
+      { to: "/provider-invitations", label: t("Mã mời nhà cung cấp dịch vụ"), code: "FE-17", summary: t("Tạo mã mời để ghi nhận cơ sở do quản trị viên giới thiệu."), roles: ADMIN, customPage: true },
+      { to: "/provider-profile", label: t("Hồ sơ nhà cung cấp"), code: "FE-17", summary: t("Thông tin nhà cung cấp dịch vụ và trạng thái xét duyệt."), roles: PROVIDER, customPage: true },
       { to: "/local-services", label: t("Dịch vụ địa phương"), code: "FE-18", summary: t("Danh sách dịch vụ đã đăng và danh mục."), roles: ADMIN_AND_PROVIDER, customPage: true },
     ],
   },

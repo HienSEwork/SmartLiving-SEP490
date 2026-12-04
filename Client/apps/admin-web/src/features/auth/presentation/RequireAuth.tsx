@@ -22,7 +22,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return (
       <AuthShell
         title={t("Tài khoản chưa dùng được")}
-        subtitle={t("Cổng web dành cho chủ trọ, quản trị viên, cư dân, kỹ thuật viên và trạm dịch vụ.")}
+        subtitle={t("Cổng web dành cho chủ trọ, quản trị viên, cư dân, kỹ thuật viên và nhà cung cấp dịch vụ.")}
       >
         <p className="text-sm text-slate-600">
           {t("Bạn đang đăng nhập bằng")} <b>{user.email}</b>{t(". Tài khoản này chưa dùng được trên cổng web, vui lòng liên hệ quản trị viên.")}
