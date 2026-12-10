@@ -15,6 +15,7 @@ import {
 } from "../../domain/entities/maintenance";
 import { AssessmentModal } from "../components/modals";
 import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import { OwnerCostControls } from "../components/OwnerCostControls";
 import {
   Button,
   Card,
@@ -256,6 +257,9 @@ export function MaintenanceHistoryPage() {
               <Button size="sm" onClick={() => setAssessTarget(d)}>{t("Đánh giá chi phí")}</Button>
             ) : undefined
           }
+          costActions={isOwner ? (cost, d) => (
+            <OwnerCostControls cost={cost} detail={d} onDone={(message) => { setToast(message); load(); setReloadKey((k) => k + 1); }} />
+          ) : undefined}
         />
       )}
       {assessTarget && (
@@ -263,9 +267,11 @@ export function MaintenanceHistoryPage() {
           detail={assessTarget}
           onClose={() => setAssessTarget(null)}
           onSubmit={async (input) => {
-            await api.assess(assessTarget.id, input);
+            const result = await api.assess(assessTarget.id, input);
             setAssessTarget(null);
-            setToast(t("Đã đánh giá chi phí và đóng hồ sơ {0}.", assessTarget.requestNo));
+            setToast(result.status === "Closed"
+              ? t("Đã đánh giá chi phí và đóng hồ sơ {0}.", assessTarget.requestNo)
+              : t("Đã gửi chi phí {0} cho cư dân xác nhận.", assessTarget.requestNo));
             setReloadKey((k) => k + 1);
             load();
           }}

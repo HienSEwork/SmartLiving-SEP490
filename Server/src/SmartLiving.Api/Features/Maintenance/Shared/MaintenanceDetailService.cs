@@ -37,9 +37,21 @@ public sealed class MaintenanceDetailService(
         var assignmentDtos = mapper.Map<List<MaintenanceAssignmentResponse>>(assignments)
             .Select(a => isResident ? a with { CostLimit = null } : a)
             .ToList();
-        var quotes = isResident
-            ? []
-            : mapper.Map<List<MaintenanceQuoteResponse>>(await quoteRepository.ListForRequestAsync(id, cancellationToken));
+        // BR-38: the resident sees the quotes they were asked to pay part of, without the owner's decision note.
+        var quotes = mapper.Map<List<MaintenanceQuoteResponse>>(await quoteRepository.ListForRequestAsync(id, cancellationToken));
+        if (isResident)
+        {
+            // Only the latest approved quote of each assignment is in force; an unanswered one lapses with its assignment.
+            var active = assignments.Where(a => a.Status == AssignmentStatus.Active).Select(a => a.Id).ToHashSet();
+            quotes = quotes.Where(q => q.Status == QuoteStatus.Approved)
+                .GroupBy(q => q.AssignmentId)
+                .Select(g => g.OrderBy(q => q.DecidedAt).Last())
+                .Where(q => q.ResidentConsent != ResidentConsent.NotNeeded
+                            && (active.Contains(q.AssignmentId) || !ResidentConsent.BlocksWork(q.ResidentConsent)))
+                .OrderBy(q => q.SubmittedAt)
+                .Select(q => q with { DecisionNote = null })
+                .ToList();
+        }
         var editable = MaintenanceRules.IsResidentOf(scope, actor) && request.Status == MaintenanceRequestStatus.Pending;
         return new MaintenanceRequestDetailResponse(
             request.Id, request.RequestNo, request.Category, request.Title, request.Description, request.Priority,

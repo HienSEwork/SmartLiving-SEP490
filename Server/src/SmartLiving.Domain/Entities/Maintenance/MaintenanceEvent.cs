@@ -18,10 +18,20 @@ public static class MaintenanceEventAction
     public const string QuoteRejected = "QuoteRejected";
     public const string ShareCollected = "ShareCollected";
     public const string ShareWaived = "ShareWaived";
+    /// <summary>BR-38: the owner asks the resident to agree to pay part of the cost.</summary>
+    public const string ConsentRequested = "ConsentRequested";
+    public const string ResidentAgreed = "ResidentAgreed";
+    public const string ResidentDisagreed = "ResidentDisagreed";
+    /// <summary>The owner went ahead without the resident's agreement (urgent work, a refusal or no answer in time).</summary>
+    public const string OwnerDecided = "OwnerDecided";
+    /// <summary>The owner turned the request down with a reason.</summary>
+    public const string Rejected = "Rejected";
+    public const string PriorityChanged = "PriorityChanged";
 
     public static readonly IReadOnlyList<string> All =
         [Created, Updated, Cancelled, Assigned, Reassigned, AssignmentCancelled, Accepted, Progress, Completed, Failed, Assessed,
-         QuoteSubmitted, QuoteApproved, QuoteRejected, ShareCollected, ShareWaived];
+         QuoteSubmitted, QuoteApproved, QuoteRejected, ShareCollected, ShareWaived, ConsentRequested, ResidentAgreed,
+         ResidentDisagreed, OwnerDecided, Rejected, PriorityChanged];
 
     /// <summary>Price agreement between owner and technician; hidden from the resident.</summary>
     public static bool IsQuote(string action) => action is QuoteSubmitted or QuoteApproved or QuoteRejected;

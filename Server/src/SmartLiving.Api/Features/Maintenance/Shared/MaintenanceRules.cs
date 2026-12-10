@@ -101,4 +101,55 @@ internal static class MaintenanceRules
 
     public static BusinessException InvalidStatus(string action, string status) =>
         new(ErrorKind.Conflict, "INVALID_STATUS", $"The request cannot be {action} while it is {status}.");
+
+    /// <summary>Who pays (required): Owner, Resident or Shared.</summary>
+    public static string CostPartyOf(string? value) =>
+        OneOf(value, [CostParty.Owner, CostParty.Resident, CostParty.Shared], "costParty")
+        ?? throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("cost responsibility"), "costParty");
+
+    /// <summary>
+    /// The resident's part of <paramref name="total"/>: nothing (Owner), all of it (Resident), or for Shared a part above
+    /// zero and below the total.
+    /// </summary>
+    public static decimal ResidentPart(string costParty, decimal? residentShare, decimal total) => costParty switch
+    {
+        CostParty.Owner => 0m,
+        CostParty.Resident => total,
+        _ => residentShare is null
+            ? throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("resident share"), "residentShare")
+            : total <= 0 ? throw Invalid("laborCost")
+            : residentShare is > 0 && residentShare < total ? residentShare.Value : throw Invalid("residentShare"),
+    };
+
+    /// <summary>
+    /// BR-38 answer from the resident: <c>Agree</c> or <c>Disagree</c> (a reason is required). <paramref name="expectedShare"/>
+    /// is the amount the resident saw; COST_CHANGED when the owner changed it meanwhile.
+    /// </summary>
+    public static (bool Agreed, string? Note) ResidentAnswer(string? decision, string? note, decimal? expectedShare, decimal currentShare)
+    {
+        var answer = OneOf(decision, ["Agree", "Disagree"], "decision")
+                     ?? throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("decision"), "decision");
+        var agreed = answer == "Agree";
+        var text = Optional(note, "note", 300);
+        if (!agreed && text is null)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("reason"), "note");
+        }
+        if (expectedShare is { } seen && seen != currentShare)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "COST_CHANGED",
+                "The amount was changed by the owner. Reload and check the new amount.");
+        }
+        return (agreed, text);
+    }
+
+    public static string Money(decimal amount) => string.Create(Vietnamese, $"{amount:#,0} đ");
+
+    public static string PriorityText(string priority) => priority switch
+    {
+        MaintenancePriority.Urgent => "Khẩn cấp",
+        MaintenancePriority.High => "Cao",
+        MaintenancePriority.Low => "Thấp",
+        _ => "Trung bình",
+    };
 }

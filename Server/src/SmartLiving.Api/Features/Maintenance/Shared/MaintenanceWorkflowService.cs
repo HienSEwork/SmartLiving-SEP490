@@ -13,11 +13,14 @@ namespace SmartLiving.Api.Features.Maintenance;
 public static class MaintenanceAuditAction
 {
     public const string RequestCancelled = "MAINTENANCE_REQUEST_CANCELLED";
+    public const string RequestRejected = "MAINTENANCE_REQUEST_REJECTED";
     public const string AssignmentCancelled = "MAINTENANCE_ASSIGNMENT_CANCELLED";
     public const string QuoteApproved = "MAINTENANCE_QUOTE_APPROVED";
     public const string QuoteRejected = "MAINTENANCE_QUOTE_REJECTED";
     public const string ShareCollected = "MAINTENANCE_RESIDENT_SHARE_COLLECTED";
     public const string ShareWaived = "MAINTENANCE_RESIDENT_SHARE_WAIVED";
+    /// <summary>BR-38: the owner went ahead, or closed the record, without the resident's agreement.</summary>
+    public const string CostOwnerDecided = "MAINTENANCE_COST_OWNER_DECIDED";
 }
 
 /// <summary>Notification about a request, sent by <see cref="MaintenanceWorkflowService.DeliverAsync"/>; skipped when <see cref="UserId"/> is null (no login).</summary>

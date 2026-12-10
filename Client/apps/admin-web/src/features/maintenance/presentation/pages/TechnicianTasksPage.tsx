@@ -15,7 +15,7 @@ import {
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
 import { CompleteModal, ProgressModal, QuoteModal } from "../components/modals";
-import { QuoteCard, RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import { QuoteCard, RequestDetailDrawer, quoteInForce } from "../components/RequestDetailDrawer";
 import {
   AiDiagnosisCard,
   AttachmentList,
@@ -175,7 +175,7 @@ export function TechnicianTasksPage() {
                 <tbody>{taskPage.items.map(task => <tr key={task.id} data-selected={task.id === selected?.id} onClick={() => selectTask(task.id)}>
                   <td><button type="button" aria-pressed={task.id === selected?.id} onClick={e => {e.stopPropagation();selectTask(task.id);}}>{task.title}</button>
                     <small>{task.roomCode} · {task.miniHouseName}</small></td><td className="record-desktop">{formatDateTime(task.scheduledAt)}</td>
-                  <td><ProgressBadge progress={task.progress}/>{task.hasPendingQuote && <small>{t("Báo giá chờ duyệt")}</small>}</td>
+                  <td><ProgressBadge progress={task.progress}/>{task.hasPendingQuote && <small>{t("Báo giá chờ duyệt")}</small>}{task.awaitingResident && <small className="text-amber-600">{t("Chờ cư dân đồng ý")}</small>}</td>
                 </tr>)}</tbody></table>}
             <div className="record-pages"><Pagination state={taskPage} unit={t("công việc")}/></div>
           </section>
@@ -229,7 +229,6 @@ export function TechnicianTasksPage() {
           {!profile && <option value="">{t("Đang tải…")}</option>}{(["Available","Busy","Off"] as Availability[]).map(a => <option key={a} value={a}>{AVAILABILITY_LABEL[a]}</option>)}
         </select></label>
       </section>
-      {tasks && <div className="record-summary"><span>{t("Chờ nhận")} <b>{counts.waiting}</b></span><span>{t("Đang làm")} <b>{counts.working}</b></span><span>{t("Đã kết thúc")} <b>{counts.finished}</b></span></div>}
 
       {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={closeTask} onChanged={done} />}
       {historyRequestId && (
@@ -300,7 +299,11 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
   const approvedQuote = task?.quotes.some((q) => q.status === "Approved") ?? false;
   const pendingQuote = task?.quotes.some((q) => q.status === "Pending") ?? false;
   const lastRejected = [...(task?.quotes ?? [])].reverse().find((q) => q.status === "Rejected");
-  const locked = !!task?.quoteRequired && !approvedQuote;
+  // BR-38: the latest approved quote may still wait for the resident to agree to their part.
+  const latestApproved = [...(task?.quotes ?? [])].filter((q) => q.status === "Approved")
+    .sort((a, b) => (a.decidedAt ?? "").localeCompare(b.decidedAt ?? "")).pop();
+  const waitingResident = !!latestApproved && (latestApproved.residentConsent === "Pending" || latestApproved.residentConsent === "Disagreed");
+  const locked = (!!task?.quoteRequired && !approvedQuote) || waitingResident;
   return (
     <Drawer
       onClose={onClose}
@@ -315,10 +318,14 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
                 <>
                   {!pendingQuote && <Button size="sm" variant="secondary" onClick={() => setModal("quote")}>{t("Gửi báo giá")}</Button>}
                   <Button size="sm" variant="secondary" disabled={locked} onClick={() => setModal("progress")}>{t("Cập nhật tiến độ")}</Button>
-                  <Button size="sm" disabled={locked} onClick={() => setModal("complete")}>{t("Hoàn thành")}</Button>
+                  {locked
+                    ? <Button size="sm" variant="danger" onClick={() => setModal("complete")}>{t("Báo không sửa được")}</Button>
+                    : <Button size="sm" onClick={() => setModal("complete")}>{t("Hoàn thành")}</Button>}
                   {locked && (
                     <span className="basis-full text-[11px] font-semibold text-amber-700">
-                      {pendingQuote ? t("Báo giá đang chờ chủ nhà duyệt — bạn chỉ sửa được sau khi báo giá được duyệt.") : t("Chủ nhà yêu cầu báo giá được duyệt trước khi sửa. Hãy gửi báo giá.")}
+                      {waitingResident
+                        ? t("Báo giá đã duyệt nhưng cư dân chưa đồng ý phần chi phí — chờ chủ nhà báo bắt đầu sửa.")
+                        : pendingQuote ? t("Báo giá đang chờ chủ nhà duyệt — bạn chỉ sửa được sau khi báo giá được duyệt.") : t("Chủ nhà yêu cầu báo giá được duyệt trước khi sửa. Hãy gửi báo giá.")}
                     </span>
                   )}
                 </>
@@ -381,7 +388,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
                 </p>
               )}
               <div className="space-y-2">
-                {task.quotes.map((q) => <QuoteCard key={q.id} quote={q} costLimit={task.costLimit} />)}
+                {task.quotes.map((q) => <QuoteCard key={q.id} quote={q} costLimit={task.costLimit} inForce={quoteInForce(q, task.quotes, task.assignmentStatus === "Active")} />)}
               </div>
             </section>
           )}
@@ -436,6 +443,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
       {task && modal === "complete" && (
         <CompleteModal
           requestNo={task.requestNo}
+          failedOnly={locked}
           onClose={() => setModal(null)}
           onSubmit={async (input, images) => {
             setTask(await api.completeTask(task.id, input, images));

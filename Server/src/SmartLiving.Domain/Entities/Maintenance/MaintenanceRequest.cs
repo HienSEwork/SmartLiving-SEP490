@@ -97,6 +97,31 @@ public sealed class MaintenanceRequest
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// The technician could not repair: the issue is still there, so the request waits for another technician (history,
+    /// photos and timeline are kept on the same record).
+    /// </summary>
+    public void ReturnToPending(DateTime now)
+    {
+        Status = MaintenanceRequestStatus.Pending;
+        UpdatedAt = now;
+    }
+
+    /// <summary>The owner turns down a request that is not theirs to handle (duplicate, not a fault, not their duty).</summary>
+    public void Reject(string reason, DateTime now)
+    {
+        Status = MaintenanceRequestStatus.Rejected;
+        CancelReason = reason;
+        UpdatedAt = now;
+    }
+
+    /// <summary>The owner corrects the priority the resident chose.</summary>
+    public void ChangePriority(string priority, DateTime now)
+    {
+        Priority = priority;
+        UpdatedAt = now;
+    }
+
     /// <summary>BR-37: the owner's cost assessment closes the record.</summary>
     public void Close(DateTime now)
     {

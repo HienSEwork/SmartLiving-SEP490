@@ -35,7 +35,25 @@ export interface RequestSummary {
   hasPendingQuote: boolean;
   /** Resident share of the cost not collected or waived yet. */
   residentShareDue: number | null;
+  /** BR-38: the resident has to agree (WaitingResident) or the owner has to answer a refusal (ResidentDisagreed). */
+  costConsent: CostConsent | null;
 }
+
+export type CostConsent = "WaitingResident" | "ResidentDisagreed" | "Unagreed";
+
+/** BR-38 resident agreement to pay part of an approved quote before the repair. */
+export type ResidentConsent = "NotNeeded" | "Pending" | "Agreed" | "Disagreed" | "OwnerDecided";
+
+/** Days the owner waits for the resident before deciding alone (same as the API). */
+export const CONSENT_WAIT_DAYS = 3;
+
+export const RESIDENT_CONSENT_LABEL: Record<ResidentConsent, string> = {
+  NotNeeded: t("Cư dân không phải trả"),
+  Pending: t("Chờ cư dân đồng ý"),
+  Agreed: t("Cư dân đã đồng ý"),
+  Disagreed: t("Cư dân không đồng ý"),
+  OwnerDecided: t("Chủ nhà quyết định sửa"),
+};
 
 export interface Attachment {
   id: string;
@@ -84,7 +102,10 @@ export interface Assignment {
 
 export type QuoteStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
 
-/** Price the technician proposes before the repair and the owner's decision (not visible to the resident). */
+/**
+ * Price the technician proposes before the repair and the owner's decision. The resident sees only the quotes they are asked
+ * to pay part of (BR-38).
+ */
 export interface Quote {
   id: string;
   assignmentId: string;
@@ -100,6 +121,14 @@ export interface Quote {
   decidedByName: string | null;
   decidedAt: string | null;
   decisionNote: string | null;
+  /** Who pays, set when approved (null on older quotes). */
+  costParty: CostParty | null;
+  residentShare: number | null;
+  residentConsent: ResidentConsent;
+  consentRequestedAt: string | null;
+  residentNote: string | null;
+  residentRespondedAt: string | null;
+  consentRevisions: number;
 }
 
 export interface TimelineEvent {
@@ -134,9 +163,13 @@ export interface Assessment {
   /** The monthly due (FE-23) the share was added to, and when. */
   monthlyDueId: string | null;
   billedAt: string | null;
+  /** BR-38 resident answer when the share needed their confirmation, and the owner's re-assessments (at most 1). */
+  residentNote: string | null;
+  residentRespondedAt: string | null;
+  revisions: number;
 }
 
-export type ShareStatus = "None" | "Pending" | "Billed" | "Collected" | "Waived";
+export type ShareStatus = "None" | "Pending" | "Billed" | "Collected" | "Waived" | "Awaiting" | "Disputed" | "Unagreed";
 
 export const SHARE_STATUS_LABEL: Record<ShareStatus, string> = {
   None: t("Không có"),
@@ -144,6 +177,9 @@ export const SHARE_STATUS_LABEL: Record<ShareStatus, string> = {
   Billed: t("Đã cộng vào khoản thu tháng"),
   Collected: t("Đã thu"),
   Waived: t("Đã miễn"),
+  Awaiting: t("Chờ cư dân xác nhận"),
+  Disputed: t("Cư dân phản đối"),
+  Unagreed: t("Đóng khi chưa đồng ý (không tự thu)"),
 };
 
 export interface RequestDetail {
@@ -192,6 +228,8 @@ export interface TaskSummary {
   completedAt: string | null;
   /** The technician's quote waits for the owner's decision. */
   hasPendingQuote: boolean;
+  /** BR-38: the approved quote waits for the resident to agree; the work cannot start. */
+  awaitingResident?: boolean;
 }
 
 export interface TaskDetail {
@@ -318,6 +356,13 @@ export interface AssessmentForm {
   note?: string;
 }
 
+/** BR-38 who pays an approved quote; <c>proceedNow</c> lets urgent work start before the resident agrees. */
+export interface CostShareForm {
+  costParty: CostParty;
+  residentShare?: number;
+  proceedNow?: boolean;
+}
+
 export interface HistoryFilter {
   miniHouseId?: string;
   roomId?: string;
@@ -385,12 +430,18 @@ export const EVENT_LABEL: Record<string, string> = {
   Progress: t("Cập nhật tiến độ"),
   Completed: t("Hoàn thành sửa chữa"),
   Failed: t("Sửa chữa không thành công"),
-  Assessed: t("Đánh giá chi phí & đóng hồ sơ"),
+  Assessed: t("Chủ nhà đánh giá chi phí"),
   QuoteSubmitted: t("Kỹ thuật viên gửi báo giá"),
   QuoteApproved: t("Chủ nhà duyệt báo giá"),
   QuoteRejected: t("Chủ nhà từ chối báo giá"),
   ShareCollected: t("Chủ nhà đã thu phần cư dân chịu"),
   ShareWaived: t("Chủ nhà miễn phần cư dân chịu"),
+  ConsentRequested: t("Đề nghị cư dân chịu chi phí"),
+  ResidentAgreed: t("Cư dân đồng ý chi phí"),
+  ResidentDisagreed: t("Cư dân không đồng ý chi phí"),
+  OwnerDecided: t("Chủ nhà quyết định"),
+  Rejected: t("Chủ nhà từ chối yêu cầu"),
+  PriorityChanged: t("Chủ nhà đổi mức ưu tiên"),
 };
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -474,6 +525,10 @@ const CODE_MESSAGE: Record<string, string> = {
   QUOTE_REQUIRED: t("Chủ nhà yêu cầu báo giá được duyệt trước khi sửa. Hãy gửi báo giá trước."),
   QUOTE_NOT_APPROVED: t("Chủ nhà chưa duyệt báo giá của bạn. Hãy chờ quyết định hoặc gửi báo giá mới."),
   QUOTE_PENDING: t("Báo giá trước của bạn đang chờ chủ nhà duyệt. Hãy chờ quyết định."),
+  RESIDENT_CONSENT_PENDING: t("Cư dân chưa đồng ý phần chi phí của báo giá. Hãy chờ chủ nhà báo bắt đầu sửa."),
+  COST_CHANGED: t("Chủ nhà vừa thay đổi số tiền. Vui lòng tải lại và xem số tiền mới."),
+  REVISION_LIMIT: t("Đã điều chỉnh 1 lần. Bạn chỉ có thể tự chịu chi phí hoặc quyết định tiếp tục."),
+  TOO_EARLY: t("Cư dân vẫn còn thời gian trả lời (3 ngày)."),
   NETWORK: t("Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy."),
   HTTP_401: t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
   HTTP_403: t("Bạn không có quyền thực hiện thao tác này."),

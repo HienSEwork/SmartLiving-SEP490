@@ -11,7 +11,7 @@ import {
   type RequestSummary,
 } from "../../domain/entities/maintenance";
 import { ReasonModal, RequestFormModal } from "../components/modals";
-import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import { RequestDetailDrawer, type PendingCost } from "../components/RequestDetailDrawer";
 import {
   Button,
   Card,
@@ -34,12 +34,13 @@ import {
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { t } from "../../../../shared/i18n/language";
 
-type Tab = "pending" | "progress" | "charges" | "history" | "room";
-type CardTab = "pending" | "progress" | "charges";
+type Tab = "confirm" | "pending" | "progress" | "charges" | "history" | "room";
+type CardTab = "confirm" | "pending" | "progress" | "charges";
 const IN_PROGRESS: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
-const FINISHED: RequestStatus[] = ["Completed", "Closed", "Cancelled"];
+const FINISHED: RequestStatus[] = ["Completed", "Closed", "Rejected", "Cancelled"];
 
 const EMPTY_TAB: Record<CardTab, { title: string; hint: string }> = {
+  confirm: { title: t("Không có chi phí nào cần bạn xác nhận"), hint: t("Khi chủ nhà đề nghị bạn chịu một phần chi phí sửa chữa, yêu cầu sẽ ở đây để bạn đồng ý hoặc không đồng ý.") },
   pending: { title: t("Không có yêu cầu nào chờ phân công"), hint: t("Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng.") },
   progress: { title: t("Không có yêu cầu nào đang xử lý"), hint: t("Yêu cầu đã có kỹ thuật viên phụ trách sẽ ở đây.") },
   charges: { title: t("Bạn không có khoản chi phí nào cần trả"), hint: t("Khi chủ nhà đánh giá bạn chịu một phần chi phí sửa chữa, khoản đó sẽ ở đây đến khi được cộng vào khoản thu tháng của bạn hoặc chủ nhà xác nhận đã thu.") },
@@ -72,6 +73,13 @@ export function ResidentMaintenancePage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editTarget, setEditTarget] = useState<RequestDetail | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RequestDetail | null>(null);
+  // BR-38: the resident's answer to the cost they are asked to pay (before or after the repair).
+  const [disagreeTarget, setDisagreeTarget] = useState<{ cost: PendingCost; detail: RequestDetail } | null>(null);
+  const [answering, setAnswering] = useState(false);
+  const answer = async (cost: PendingCost, detail: RequestDetail, agree: boolean, note?: string) => {
+    if (cost.quote) await api.answerQuoteShare(cost.quote.id, agree, cost.residentShare, note);
+    else await api.answerAssessment(detail.id, agree, cost.residentShare, note);
+  };
 
   const load = useCallback(() => {
     api.listRequests().then(setRequests).catch((e) => {
@@ -101,15 +109,29 @@ export function ResidentMaintenancePage() {
   const queues = useMemo(() => {
     const list = requests ?? [];
     return {
+      // BR-38: costs the resident has to agree to (before the repair) or confirm (after it).
+      confirm: list.filter((r) => r.costConsent === "WaitingResident"),
       pending: list.filter((r) => r.status === "Pending"),
       progress: list.filter((r) => IN_PROGRESS.includes(r.status)),
       charges: list.filter((r) => r.residentShareDue != null),
     };
   }, [requests]);
-  const visible = tab === "pending" || tab === "progress" || tab === "charges" ? queues[tab] : [];
+  const isCardTab = tab === "confirm" || tab === "pending" || tab === "progress" || tab === "charges";
+  const visible = isCardTab ? queues[tab] : [];
+  // Open on the costs to confirm when there are any, so the resident does not miss them.
+  const [autoTab, setAutoTab] = useState(false);
+  useEffect(() => {
+    if (!autoTab && requests) {
+      setAutoTab(true);
+      if (queues.confirm.length > 0) setTab("confirm");
+    }
+  }, [autoTab, requests, queues.confirm.length]);
   const requestPage = usePagination(visible, 10);
   const ownRequestIds = useMemo(() => new Set((requests ?? []).map((r) => r.id)), [requests]);
-  const owed = queues.charges.reduce((sum, r) => sum + (r.residentShareDue ?? 0), 0);
+  const confirmIds = useMemo(() => new Set(queues.confirm.map((r) => r.id)), [queues.confirm]);
+  // A share closed without the resident's agreement (BR-38) is listed but is not a debt: kept out of the total.
+  const owed = queues.charges.filter((r) => r.costConsent !== "Unagreed").reduce((sum, r) => sum + (r.residentShareDue ?? 0), 0);
+  const unagreed = queues.charges.filter((r) => r.costConsent === "Unagreed").reduce((sum, r) => sum + (r.residentShareDue ?? 0), 0);
 
   return (
     <div className="space-y-6">
@@ -137,6 +159,9 @@ export function ResidentMaintenancePage() {
           value={tab}
           onChange={setTab}
           items={[
+            ...(queues.confirm.length > 0 || tab === "confirm"
+              ? [{ value: "confirm" as Tab, label: t("Cần bạn xác nhận"), count: queues.confirm.length }]
+              : []),
             { value: "pending", label: t("Chờ phân công"), count: requests ? queues.pending.length : undefined },
             { value: "progress", label: t("Đang xử lý"), count: requests ? queues.progress.length : undefined },
             { value: "charges", label: t("Chi phí cần trả"), count: requests ? queues.charges.length : undefined },
@@ -145,11 +170,14 @@ export function ResidentMaintenancePage() {
           ]}
         />
         {tab === "charges" && queues.charges.length > 0 && (
-          <span className="text-xs text-slate-500">{t("Tổng cần trả chủ nhà:")} <b className="text-amber-700">{formatMoney(owed)}</b></span>
+          <span className="text-xs text-slate-500">
+            {t("Tổng cần trả chủ nhà:")} <b className="text-amber-700">{formatMoney(owed)}</b>
+            {unagreed > 0 && <> • {t("Chưa thống nhất:")} <b>{formatMoney(unagreed)}</b></>}
+          </span>
         )}
       </Card>
 
-      {tab === "pending" || tab === "progress" || tab === "charges" ? (
+      {isCardTab ? (
         requests === null ? (
           <Card><Loading /></Card>
         ) : visible.length === 0 ? (
@@ -168,11 +196,21 @@ export function ResidentMaintenancePage() {
                   <div>
                     <div className="font-mono text-[11px] font-bold text-slate-500">{r.requestNo} {t("• Phòng")} {r.roomCode}</div>
                     <div className="mt-1 line-clamp-2 text-sm font-bold text-slate-900" title={r.title}>{r.title}</div>
+                    {r.costConsent === "WaitingResident" && (
+                      <div className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t("Cần bạn xác nhận chi phí")}</div>
+                    )}
                     <div className="mt-0.5 text-[11px] text-slate-500">{categoryLabel(r.category)}</div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <StatusBadge status={r.status} />
-                    {r.residentShareDue != null && <span className="text-[10px] font-bold text-amber-700">{t("Cần trả")} {formatMoney(r.residentShareDue)}</span>}
+                    {r.residentShareDue != null && (r.costConsent === "Unagreed" ? (
+                      <span className="text-right text-[10px] font-bold text-slate-500" title={t("Bạn chưa đồng ý khoản này nên nó không tự cộng vào tiền tháng. Hãy trao đổi trực tiếp với chủ nhà.")}>
+                        {t("Chưa thống nhất")} {formatMoney(r.residentShareDue)}
+                        <span className="block font-normal">{t("Không tự cộng vào tiền tháng")}</span>
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-amber-700">{t("Cần trả")} {formatMoney(r.residentShareDue)}</span>
+                    ))}
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
@@ -213,7 +251,10 @@ export function ResidentMaintenancePage() {
                     <td className="px-4 py-3"><b className="line-clamp-2" title={h.title}>{h.title}</b><div className="text-[11px] text-slate-500">{t("Phòng")} {h.roomCode}</div></td>
                     <td className="px-4 py-3">{h.technicianName ?? "—"}</td>
                     <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-slate-500">{h.result}</div>}</td>
-                    <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={h.status} />
+                      {confirmIds.has(h.id) && <div className="mt-1 text-[10px] font-bold text-amber-500">{t("Cần bạn xác nhận chi phí")}</div>}
+                    </td>
                     <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="secondary" onClick={() => setDetailId(h.id)}>{t("Chi tiết")}</Button></td>
                   </tr>
                 ))}
@@ -240,6 +281,49 @@ export function ResidentMaintenancePage() {
               <span className="text-[11px] italic text-slate-500">{t("Yêu cầu đã được tiếp nhận xử lý nên không thể chỉnh sửa hoặc huỷ.")}</span>
             )
           }
+          costActions={(cost, d) => cost.state === "WaitingResident" ? (
+            <>
+              <Button
+                size="sm"
+                busy={answering}
+                onClick={async () => {
+                  setAnswering(true);
+                  try {
+                    await answer(cost, d, true);
+                    done(cost.stage === "Quote"
+                      ? t("Bạn đã đồng ý chi phí. Kỹ thuật viên sẽ bắt đầu sửa.")
+                      : t("Bạn đã xác nhận chi phí. Hồ sơ đã đóng."));
+                  } catch (e) {
+                    setError(describeError(e));
+                  } finally {
+                    setAnswering(false);
+                  }
+                }}
+              >
+                {cost.stage === "Quote" ? t("Đồng ý trả {0}", formatMoney(cost.residentShare)) : t("Xác nhận trả {0}", formatMoney(cost.residentShare))}
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => setDisagreeTarget({ cost, detail: d })}>{t("Không đồng ý")}</Button>
+            </>
+          ) : (
+            <span className="text-[11px] italic text-slate-600">{t("Bạn đã gửi ý kiến. Đang chờ chủ nhà phản hồi.")}</span>
+          )}
+        />
+      )}
+
+      {disagreeTarget && (
+        <ReasonModal
+          danger
+          required
+          title={t("Không đồng ý chi phí")}
+          subtitle={t("{0} • phần bạn được đề nghị chịu: {1}", disagreeTarget.detail.requestNo, formatMoney(disagreeTarget.cost.residentShare))}
+          label={t("Lý do (chủ nhà sẽ thấy)")}
+          confirmText={t("Gửi ý kiến")}
+          onClose={() => setDisagreeTarget(null)}
+          onSubmit={async (reason) => {
+            await answer(disagreeTarget.cost, disagreeTarget.detail, false, reason);
+            setDisagreeTarget(null);
+            done(t("Đã gửi ý kiến cho chủ nhà."));
+          }}
         />
       )}
 
