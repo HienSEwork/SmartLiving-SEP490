@@ -7,6 +7,7 @@ import {
   type AssessmentForm,
   type Availability,
   type CompleteForm,
+  type CostShareForm,
   type HistoryFilter,
   type HistoryItem,
   type Priority,
@@ -136,6 +137,10 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         preferredTime: input.preferredTime,
         removeAttachmentIds: input.removeAttachmentIds,
       }, images, "PUT")),
+    /** FE-11 the owner turns a pending request down (a reason is required, the resident sees it). */
+    rejectRequest: (id: string, reason: string) => post<RequestDetail>(`/maintenance/requests/${id}/reject`, { reason }),
+    /** FE-11 the owner corrects the priority while the request is open. */
+    changePriority: (id: string, priority: Priority) => post<RequestDetail>(`/maintenance/requests/${id}/priority`, { priority }),
     cancelRequest: (id: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/requests/${id}/cancel`, { reason: reason || null }),
 
@@ -161,8 +166,29 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         costLimit: body.costLimit ?? null,
       }),
     /** UC-52/53 extension: the owner approves or rejects the technician's quote (a reason is required to reject). */
-    decideQuote: (quoteId: string, decision: "Approve" | "Reject", note?: string) =>
-      post<RequestDetail>(`/maintenance/quotes/${quoteId}/decision`, { decision, note: note || null }),
+    decideQuote: (quoteId: string, decision: "Approve" | "Reject", note?: string, share?: CostShareForm) =>
+      post<RequestDetail>(`/maintenance/quotes/${quoteId}/decision`, {
+        decision,
+        note: note || null,
+        costParty: share?.costParty ?? null,
+        residentShare: share?.residentShare ?? null,
+        proceedNow: !!share?.proceedNow,
+      }),
+    /** BR-38 the resident agrees or disagrees to pay their part of an approved quote (the amount they saw is checked). */
+    answerQuoteShare: (quoteId: string, agree: boolean, residentShare: number | null, note?: string) =>
+      post<RequestDetail>(`/maintenance/quotes/${quoteId}/resident-response`, {
+        decision: agree ? "Agree" : "Disagree",
+        note: note || null,
+        residentShare,
+      }),
+    /** BR-38 the owner revises the split once after a refusal, or lets the repair go ahead. */
+    resolveQuoteShare: (quoteId: string, action: "Revise" | "Proceed", share?: CostShareForm, note?: string) =>
+      post<RequestDetail>(`/maintenance/quotes/${quoteId}/cost-share`, {
+        action,
+        costParty: share?.costParty ?? null,
+        residentShare: share?.residentShare ?? null,
+        note: note || null,
+      }),
     cancelAssignment: (assignmentId: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/assignments/${assignmentId}/cancel`, { reason: reason || null }),
 
@@ -201,6 +227,16 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         residentShare: input.residentShare ?? null,
         note: input.note || null,
       }),
+    /** BR-38 the resident confirms or disputes a cost assessed above what they agreed. */
+    answerAssessment: (id: string, agree: boolean, residentShare: number, note?: string) =>
+      post<RequestDetail>(`/maintenance/history/${id}/assessment/resident-response`, {
+        decision: agree ? "Agree" : "Disagree",
+        note: note || null,
+        residentShare,
+      }),
+    /** BR-38 the owner closes without the resident's agreement (after a dispute or 3 days); nothing is billed automatically. */
+    closeUnagreed: (id: string, note?: string) =>
+      post<RequestDetail>(`/maintenance/history/${id}/assessment/close`, { note: note || null }),
     technicians: () => get<TechnicianOption[]>("/technicians"),
   };
 }

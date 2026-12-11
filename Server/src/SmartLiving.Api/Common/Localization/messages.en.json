@@ -1,5 +1,25 @@
 [
  {
+  "vi": "Yêu cầu sửa chữa bị từ chối",
+  "en": "Maintenance request rejected"
+ },
+ {
+  "vi": "Sửa chữa không thành công, cần giao thợ khác",
+  "en": "Repair failed, assign another technician"
+ },
+ {
+  "vi": "{0}. Yêu cầu đã quay về Chờ phân công.",
+  "en": "{0}. The request is back to Pending."
+ },
+ {
+  "vi": "{0}. Chủ nhà sẽ sắp xếp kỹ thuật viên khác.",
+  "en": "{0}. The owner will arrange another technician."
+ },
+ {
+  "vi": "{0} - {1}: sau khi xem ý kiến của bạn, chủ nhà chịu toàn bộ chi phí. Hồ sơ đã đóng.",
+  "en": "{0} - {1}: after reading your comment, the owner pays the whole cost. The record is closed."
+ },
+ {
   "vi": "Chủ nhà chịu",
   "en": "Owner pays"
  },
@@ -2626,5 +2646,93 @@
  {
   "vi": "Người đứng tên đã ngưng thuê. Hãy lập hợp đồng mới cho người đang ở.",
   "en": "The contract holder no longer rents here. Create a new contract for someone living in the room."
+ },
+ {
+  "vi": "Báo giá đã duyệt, chờ cư dân đồng ý",
+  "en": "Quote approved, waiting for the resident's agreement"
+ },
+ {
+  "vi": "{0} - {1}: {2}. Chưa bắt đầu sửa cho đến khi cư dân đồng ý phần chi phí.",
+  "en": "{0} - {1}: {2}. Do not start the repair until the resident agrees to their part of the cost."
+ },
+ {
+  "vi": "Xác nhận chi phí sửa chữa",
+  "en": "Confirm the repair cost"
+ },
+ {
+  "vi": "{0} - {1}: bạn được đề nghị chịu {2} trên tổng {3}. Vui lòng đồng ý hoặc không đồng ý trong {4} ngày.",
+  "en": "{0} - {1}: you are asked to pay {2} of the total {3}. Please agree or disagree within {4} days."
+ },
+ {
+  "vi": "{0} - {1}: chủ nhà đề nghị bạn chịu {2} trên tổng {3}. Vui lòng xác nhận hoặc phản đối trong {4} ngày.",
+  "en": "{0} - {1}: the owner asks you to pay {2} of the total {3}. Please confirm or dispute it within {4} days."
+ },
+ {
+  "vi": "Cư dân đồng ý chi phí sửa chữa",
+  "en": "The resident agreed to the repair cost"
+ },
+ {
+  "vi": "Cư dân không đồng ý chi phí sửa chữa",
+  "en": "The resident disagreed with the repair cost"
+ },
+ {
+  "vi": "{0} - {1}: cư dân đồng ý chịu {2}. Kỹ thuật viên có thể bắt đầu sửa.",
+  "en": "{0} - {1}: the resident agreed to pay {2}. The technician can start the repair."
+ },
+ {
+  "vi": "{0} - {1}: cư dân không đồng ý chịu {2}. Lý do: {3}",
+  "en": "{0} - {1}: the resident does not agree to pay {2}. Reason: {3}"
+ },
+ {
+  "vi": "Có thể bắt đầu sửa",
+  "en": "You can start the repair"
+ },
+ {
+  "vi": "{0} - {1}: cư dân đã đồng ý phần chi phí của báo giá.",
+  "en": "{0} - {1}: the resident agreed to their part of the quote."
+ },
+ {
+  "vi": "{0} - {1}: chủ nhà cho phép bắt đầu sửa.",
+  "en": "{0} - {1}: the owner lets you start the repair."
+ },
+ {
+  "vi": "Chủ nhà điều chỉnh chi phí sửa chữa",
+  "en": "The owner changed the repair cost"
+ },
+ {
+  "vi": "Chủ nhà chịu toàn bộ chi phí sửa chữa",
+  "en": "The owner pays the whole repair cost"
+ },
+ {
+  "vi": "{0} - {1}: phần bạn chịu đổi thành {2}. Vui lòng xác nhận lại.",
+  "en": "{0} - {1}: your part is now {2}. Please answer again."
+ },
+ {
+  "vi": "{0} - {1}: bạn không phải trả chi phí sửa chữa này.",
+  "en": "{0} - {1}: you do not have to pay for this repair."
+ },
+ {
+  "vi": "Cư dân xác nhận chi phí sửa chữa",
+  "en": "The resident confirmed the repair cost"
+ },
+ {
+  "vi": "Cư dân phản đối chi phí sửa chữa",
+  "en": "The resident disputed the repair cost"
+ },
+ {
+  "vi": "{0} - {1}: cư dân xác nhận chịu {2}. Hồ sơ đã đóng.",
+  "en": "{0} - {1}: the resident confirmed paying {2}. The record is closed."
+ },
+ {
+  "vi": "{0} - {1}: cư dân phản đối khoản {2}. Lý do: {3}",
+  "en": "{0} - {1}: the resident disputes {2}. Reason: {3}"
+ },
+ {
+  "vi": "Chủ nhà đã đóng hồ sơ sửa chữa",
+  "en": "The owner closed the repair record"
+ },
+ {
+  "vi": "{0} - {1}: hồ sơ đã đóng. Khoản {2} chưa được bạn đồng ý nên không tự cộng vào khoản thu; chủ nhà sẽ trao đổi trực tiếp với bạn.",
+  "en": "{0} - {1}: the record is closed. You did not agree to {2}, so it is not added to your dues; the owner will talk to you directly."
  }
 ]

@@ -5,12 +5,14 @@ namespace SmartLiving.Api.Features.Maintenance;
 /// <summary>
 /// Row of a request list (UC-46, UC-50); <see cref="ReportImageCount"/> = photos the resident attached,
 /// <see cref="HasPendingQuote"/> = a technician quote waits for the owner's decision (always false for residents),
-/// <see cref="ResidentShareDue"/> = the resident's part of the cost not collected or waived yet.
+/// <see cref="ResidentShareDue"/> = the resident's part of the cost not collected or waived yet,
+/// <see cref="CostConsent"/> = BR-38 WaitingResident / ResidentDisagreed / Unagreed, or null.
 /// </summary>
 public sealed record MaintenanceRequestSummaryResponse(
     Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, string ResidentName,
     string Category, string Title, string Priority, string Status, Guid? TechnicianId, string? TechnicianName,
-    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue);
+    DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue,
+    string? CostConsent = null);
 
 /// <summary>Full request (UC-47, UC-61): report, images, AI diagnosis, assignments, timeline and assessment.</summary>
 public sealed record MaintenanceRequestDetailResponse(
@@ -42,12 +44,14 @@ public sealed record MaintenanceAssignmentResponse(
 
 /// <summary>
 /// Price the technician proposed before the repair and the owner's decision. Visible to the owner, administrators and the
-/// technician of the assignment, never to the resident.
+/// technician of the assignment. The resident sees only the quotes they were asked to agree to pay part of (BR-38):
+/// <see cref="ResidentConsent"/> NotNeeded, Pending, Agreed, Disagreed or OwnerDecided.
 /// </summary>
 public sealed record MaintenanceQuoteResponse(
     Guid Id, Guid AssignmentId, decimal MaterialCost, decimal LaborCost, decimal TotalCost, string Note, string Status,
     Guid SubmittedBy, string SubmittedByName, DateTime SubmittedAt, Guid? DecidedBy, string? DecidedByName, DateTime? DecidedAt,
-    string? DecisionNote);
+    string? DecisionNote, string? CostParty, decimal? ResidentShare, string ResidentConsent, DateTime? ConsentRequestedAt,
+    string? ResidentNote, DateTime? ResidentRespondedAt, int ConsentRevisions);
 
 /// <summary>Timeline entry with its actor (BR-36) and the photos uploaded with it.</summary>
 public sealed record MaintenanceEventResponse(
@@ -56,19 +60,20 @@ public sealed record MaintenanceEventResponse(
 
 /// <summary>
 /// UC-64 assessment; <see cref="MaterialCost"/> and <see cref="LaborCost"/> are null on records assessed before the breakdown existed.
-/// <see cref="ShareStatus"/>: None, Pending, Billed, Collected or Waived (collection of <see cref="ResidentShare"/>);
+/// <see cref="ShareStatus"/>: None, Pending, Billed, Collected, Waived, or (BR-38) Awaiting / Disputed / Unagreed;
 /// <see cref="MonthlyDueId"/> / <see cref="BilledAt"/> = the monthly due (FE-23) it was added to.
 /// </summary>
 public sealed record MaintenanceAssessmentResponse(
     Guid Id, string CostParty, decimal? MaterialCost, decimal? LaborCost, decimal TotalCost, decimal ResidentShare, string? Note,
     Guid AssessedBy, DateTime AssessedAt, string ShareStatus, DateTime? SettledAt, string? SettlementNote,
-    Guid? MonthlyDueId, DateTime? BilledAt);
+    Guid? MonthlyDueId, DateTime? BilledAt, string? ResidentNote, DateTime? ResidentRespondedAt, int Revisions);
 
 /// <summary>Row of a technician's task list (UC-55) and of a technician's open assignments (UC-66).</summary>
 public sealed record MaintenanceTaskSummaryResponse(
     Guid Id, Guid AssignmentId, string AssignmentStatus, Guid RequestId, string RequestNo, string Category, string Title,
     string Priority, string Progress, string RequestStatus, string RoomCode, string MiniHouseName, string Address,
-    DateTime AssignedAt, DateTime? ScheduledAt, DateTime? CompletedAt, bool HasPendingQuote = false);
+    DateTime AssignedAt, DateTime? ScheduledAt, DateTime? CompletedAt, bool HasPendingQuote = false,
+    bool AwaitingResident = false);
 
 /// <summary>Task details for the technician (UC-56): request content, images, AI diagnosis, location and progress notes.</summary>
 public sealed record MaintenanceTaskDetailResponse(

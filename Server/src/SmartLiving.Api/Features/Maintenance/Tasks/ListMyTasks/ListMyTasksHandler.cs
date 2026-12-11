@@ -32,10 +32,17 @@ public sealed class ListMyTasksHandler(
 
         // Tasks whose quote waits for the owner: the technician cannot start the repair yet.
         var assignmentIds = filtered.Select(r => r.AssignmentId).ToList();
-        var waiting = (await quoteRepository.FindAsync(q => assignmentIds.Contains(q.AssignmentId) && q.Status == QuoteStatus.Pending,
-            cancellationToken)).Select(q => q.AssignmentId).ToHashSet();
+        var quotes = await quoteRepository.FindAsync(q => assignmentIds.Contains(q.AssignmentId)
+            && (q.Status == QuoteStatus.Pending || q.Status == QuoteStatus.Approved), cancellationToken);
+        var waiting = quotes.Where(q => q.Status == QuoteStatus.Pending).Select(q => q.AssignmentId).ToHashSet();
+        // BR-38: the latest approved quote still waits for the resident (or was refused): the work is blocked too.
+        var resident = quotes.Where(q => q.Status == QuoteStatus.Approved)
+            .GroupBy(q => q.AssignmentId)
+            .Where(g => ResidentConsent.BlocksWork(g.OrderByDescending(q => q.DecidedAt).First().ResidentConsent))
+            .Select(g => g.Key)
+            .ToHashSet();
         return mapper.Map<List<MaintenanceTaskSummaryResponse>>(filtered)
-            .Select(s => waiting.Contains(s.AssignmentId) ? s with { HasPendingQuote = true } : s)
+            .Select(s => s with { HasPendingQuote = waiting.Contains(s.AssignmentId), AwaitingResident = resident.Contains(s.AssignmentId) })
             .ToList();
     }
 }

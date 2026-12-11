@@ -14,8 +14,9 @@ import {
   type RequestStatus,
   type RequestSummary,
 } from "../../domain/entities/maintenance";
-import { AssignModal, AssessmentModal, ReasonModal } from "../components/modals";
+import { AssignModal, AssessmentModal, CostShareModal, PriorityModal, ReasonModal } from "../components/modals";
 import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import { OwnerCostControls } from "../components/OwnerCostControls";
 import {
   Button,
   Card,
@@ -38,7 +39,7 @@ import {
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { t } from "../../../../shared/i18n/language";
 
-type Tab = "progress" | "board" | "quotes" | "assess" | "charges" | "all";
+type Tab = "progress" | "board" | "quotes" | "assess" | "consent" | "charges" | "all";
 const ACTIVE: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
 
 /** FE-10 (owner view of requests) and FE-11 Maintenance Assignment Management (UC-50, UC-52 … UC-54). */
@@ -81,6 +82,10 @@ export function MaintenanceManagementPage() {
   const [rejectQuote, setRejectQuote] = useState<{ quote: Quote; detail: RequestDetail } | null>(null);
   const [decidingQuote, setDecidingQuote] = useState<string | null>(null);
   const [settleTarget, setSettleTarget] = useState<{ detail: RequestDetail; outcome: "Collected" | "Waived" } | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<RequestDetail | null>(null);
+  const [priorityTarget, setPriorityTarget] = useState<RequestDetail | null>(null);
+  // BR-38: who pays an approved quote, the owner's answer to a resident's refusal, closing without agreement.
+  const [shareTarget, setShareTarget] = useState<{ quote: Quote; detail: RequestDetail; mode: "approve" } | null>(null);
 
   const loadAll = useCallback(() => {
     api.listRequests().then(setRequests).catch((e) => setError(describeError(e)));
@@ -119,7 +124,6 @@ export function MaintenanceManagementPage() {
     return {
       pending: list.filter((r) => r.status === "Pending").length,
       active: list.filter((r) => ACTIVE.includes(r.status)).length,
-      completed: list.filter((r) => r.status === "Completed").length,
       closed: list.filter((r) => r.status === "Closed").length,
     };
   }, [requests]);
@@ -131,8 +135,14 @@ export function MaintenanceManagementPage() {
   );
   // Completed work waits for the cost assessment that closes the record (BR-37); oldest completion first.
   const assessQueue = useMemo(
-    () => requests && requests.filter((r) => r.status === "Completed")
+    () => requests && requests.filter((r) => r.status === "Completed" && !r.costConsent)
       .sort((a, b) => (a.completedAt ?? a.updatedAt).localeCompare(b.completedAt ?? b.updatedAt)),
+    [requests],
+  );
+  // BR-38: the cost waits for the resident, or the resident refused and the owner has to answer (those come first).
+  const consentQueue = useMemo(
+    () => requests && requests.filter((r) => r.costConsent === "WaitingResident" || r.costConsent === "ResidentDisagreed")
+      .sort((a, b) => Number(b.costConsent === "ResidentDisagreed") - Number(a.costConsent === "ResidentDisagreed") || a.updatedAt.localeCompare(b.updatedAt)),
     [requests],
   );
   // Resident shares the owner still has to collect (or waive), oldest first.
@@ -150,7 +160,7 @@ export function MaintenanceManagementPage() {
     );
   }, [requests, status, search]);
 
-  const rows = tab === "board" ? board : tab === "quotes" ? quoteQueue : tab === "assess" ? assessQueue : tab === "charges" ? chargeQueue : requests && filtered;
+  const rows = tab === "board" ? board : tab === "quotes" ? quoteQueue : tab === "assess" ? assessQueue : tab === "consent" ? consentQueue : tab === "charges" ? chargeQueue : requests && filtered;
   const rowPage = usePagination(rows ?? [], 15);
 
   return (
@@ -175,7 +185,7 @@ export function MaintenanceManagementPage() {
         <KpiCard label={t("Chờ phân công")} value={counts.pending} hint={t("Yêu cầu chưa có kỹ thuật viên")} tone="blue" icon={ICONS.inbox} />
         <KpiCard label={t("Chờ duyệt báo giá")} value={quoteQueue?.length ?? 0} hint={t("Thợ chờ bạn duyệt giá để sửa")} tone="rose" icon={ICONS.money} />
         <KpiCard label={t("Đang xử lý")} value={counts.active} hint={t("Đã giao, đã nhận hoặc đang sửa")} tone="amber" icon={ICONS.clock} />
-        <KpiCard label={t("Chờ đánh giá")} value={counts.completed} hint={t("Đã sửa xong, chờ đánh giá chi phí")} tone="purple" icon={ICONS.money} />
+        <KpiCard label={t("Chờ đánh giá")} value={assessQueue?.length ?? 0} hint={t("Đã sửa xong, chờ đánh giá chi phí")} tone="purple" icon={ICONS.money} />
         <KpiCard label={t("Đã đóng")} value={counts.closed} hint={t("Đã đánh giá chi phí")} tone="emerald" icon={ICONS.check} />
       </div>}
 
@@ -188,11 +198,12 @@ export function MaintenanceManagementPage() {
             onChange={setTab}
             items={[
               { value: "progress", label: t("Tiến độ") },
-              { value: "board", label: t("Bảng chờ phân công"), count: board?.length },
-              { value: "quotes", label: t("Chờ duyệt báo giá"), count: quoteQueue?.length },
-              { value: "assess", label: t("Chờ đánh giá chi phí"), count: assessQueue?.length },
-              { value: "charges", label: t("Phí cư dân chờ thu"), count: chargeQueue?.length },
-              { value: "all", label: t("Tất cả yêu cầu"), count: requests?.length },
+              { value: "board", label: t("Chờ phân công"), count: board?.length },
+              { value: "quotes", label: t("Duyệt báo giá"), count: quoteQueue?.length },
+              { value: "assess", label: t("Chờ đánh giá"), count: assessQueue?.length },
+              { value: "consent", label: t("Chờ cư dân"), count: consentQueue?.length },
+              { value: "charges", label: t("Phí chờ thu"), count: chargeQueue?.length },
+              { value: "all", label: t("Tất cả"), count: requests?.length },
             ]}
           />
           <Button variant="secondary" size="sm" onClick={() => { loadAll(); loadBoard(); }}>
@@ -231,15 +242,17 @@ export function MaintenanceManagementPage() {
           <p className="text-[11px] text-slate-500">{t("Kỹ thuật viên chỉ được sửa sau khi bạn duyệt báo giá. Bấm vào yêu cầu để xem và duyệt hoặc từ chối; báo giá gửi sớm nhất ở trên cùng.")}</p>
         ) : tab === "assess" ? (
           <p className="text-[11px] text-slate-500">{t("Kỹ thuật viên đã báo hoàn thành. Bấm vào yêu cầu để đánh giá chi phí và đóng hồ sơ; việc xong sớm nhất ở trên cùng.")}</p>
+        ) : tab === "consent" ? (
+          <p className="text-[11px] text-slate-500">{t("Chi phí đang chờ cư dân đồng ý hoặc xác nhận. Dòng cư dân không đồng ý cần bạn xử lý và được xếp lên đầu.")}</p>
         ) : tab === "charges" ? (
-          <p className="text-[11px] text-slate-500">{t("Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Khoản này tự cộng vào khoản thu tháng mới tiếp theo của cư dân. Nếu đã thu trực tiếp, bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.")}</p>
+          <p className="text-[11px] text-slate-500">{t("Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Khoản đã thống nhất tự cộng vào khoản thu tháng mới tiếp theo; khoản “Chưa thống nhất” thì không. Nếu đã thu trực tiếp, bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.")}</p>
         ) : (
           // One status dropdown instead of eight pills, which wrapped onto three lines.
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[16rem_minmax(0,1fr)]">
             <label className="text-[11px] font-bold text-slate-500">{t("Trạng thái")}
               <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as RequestStatus | "ALL")}>
                 <option value="ALL">{t("Tất cả")} ({requests?.length ?? 0})</option>
-                {(["Pending", "Assigned", "Accepted", "InProgress", "Completed", "Closed", "Cancelled"] as RequestStatus[]).map((s) => (
+                {(["Pending", "Assigned", "Accepted", "InProgress", "Completed", "Closed", "Rejected", "Cancelled"] as RequestStatus[]).map((s) => (
                   <option key={s} value={s}>{STATUS_LABEL[s]} ({requests?.filter((r) => r.status === s).length ?? 0})</option>
                 ))}
               </select>
@@ -261,8 +274,8 @@ export function MaintenanceManagementPage() {
           <Loading />
         ) : rows.length === 0 ? (
           <EmptyState
-            title={tab === "quotes" ? t("Không có báo giá nào chờ duyệt") : tab === "assess" ? t("Không có yêu cầu nào chờ đánh giá chi phí") : tab === "charges" ? t("Không có khoản phí nào chờ thu") : tab === "board" && !miniHouseId && !boardPriority ? t("Không có yêu cầu nào đang chờ phân công") : MSG01}
-            hint={tab === "quotes" ? t("Báo giá kỹ thuật viên gửi sẽ xuất hiện ở đây.") : tab === "assess" ? t("Việc kỹ thuật viên sửa xong sẽ xuất hiện ở đây.") : tab === "charges" ? t("Khi bạn chọn cư dân chịu hoặc chia sẻ chi phí, khoản đó sẽ ở đây đến khi thu xong.") : tab === "board" && !miniHouseId && !boardPriority ? t("Yêu cầu mới của cư dân sẽ xuất hiện ở đây.") : t("Thử đổi bộ lọc hoặc từ khoá tìm kiếm.")}
+            title={tab === "quotes" ? t("Không có báo giá nào chờ duyệt") : tab === "assess" ? t("Không có yêu cầu nào chờ đánh giá chi phí") : tab === "consent" ? t("Không có chi phí nào chờ cư dân") : tab === "charges" ? t("Không có khoản phí nào chờ thu") : tab === "board" && !miniHouseId && !boardPriority ? t("Không có yêu cầu nào đang chờ phân công") : MSG01}
+            hint={tab === "quotes" ? t("Báo giá kỹ thuật viên gửi sẽ xuất hiện ở đây.") : tab === "assess" ? t("Việc kỹ thuật viên sửa xong sẽ xuất hiện ở đây.") : tab === "consent" ? t("Khi bạn đề nghị cư dân chịu chi phí, yêu cầu sẽ ở đây đến khi họ trả lời.") : tab === "charges" ? t("Khi bạn chọn cư dân chịu hoặc chia sẻ chi phí, khoản đó sẽ ở đây đến khi thu xong.") : tab === "board" && !miniHouseId && !boardPriority ? t("Yêu cầu mới của cư dân sẽ xuất hiện ở đây.") : t("Thử đổi bộ lọc hoặc từ khoá tìm kiếm.")}
           />
         ) : (
           <>
@@ -301,7 +314,13 @@ export function MaintenanceManagementPage() {
                     <td className="px-4 py-3">
                       <StatusBadge status={r.status} />
                       {r.hasPendingQuote && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Báo giá chờ duyệt")}</div>}
-                      {r.residentShareDue != null && <div className="mt-1 text-[10px] font-bold text-amber-700">{t("Chờ thu")} {formatMoney(r.residentShareDue)}</div>}
+                      {r.residentShareDue != null && (
+                        <div className={`mt-1 text-[10px] font-bold ${r.costConsent === "Unagreed" ? "text-slate-500" : "text-amber-700"}`}>
+                          {r.costConsent === "Unagreed" ? t("Chưa thống nhất") : t("Chờ thu")} {formatMoney(r.residentShareDue)}
+                        </div>
+                      )}
+                      {r.costConsent === "WaitingResident" && <div className="mt-1 text-[10px] font-bold text-amber-700">{t("Chờ cư dân đồng ý chi phí")}</div>}
+                      {r.costConsent === "ResidentDisagreed" && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Cư dân không đồng ý chi phí")}</div>}
                     </td>
                     <td className="px-4 py-3 text-[11px] text-slate-500">
                       <div>{formatDateTime(r.createdAt)}</div>
@@ -328,29 +347,16 @@ export function MaintenanceManagementPage() {
           load={() => api.getRequest(detailId)}
           reloadKey={reloadKey}
           onClose={closeDetail}
-          quoteActions={isOwner ? (quote, detail) => (
+          quoteActions={isOwner ? (quote, detail) => quote.status === "Pending" && (
             <>
-              <Button
-                size="sm"
-                busy={decidingQuote === quote.id}
-                onClick={async () => {
-                  setDecidingQuote(quote.id);
-                  try {
-                    await api.decideQuote(quote.id, "Approve");
-                    done(t("Đã duyệt báo giá {0}. Kỹ thuật viên được thông báo.", detail.requestNo));
-                  } catch (e) {
-                    setError(describeError(e));
-                  } finally {
-                    setDecidingQuote(null);
-                  }
-                }}
-              >
+              <Button size="sm" busy={decidingQuote === quote.id} onClick={() => setShareTarget({ quote, detail, mode: "approve" })}>
                 {t("Duyệt báo giá")}
               </Button>
               <Button size="sm" variant="danger" onClick={() => setRejectQuote({ quote, detail })}>{t("Từ chối")}</Button>
             </>
           ) : undefined}
-          actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} onSettle={(outcome) => setSettleTarget({ detail: d, outcome })} />}
+          costActions={isOwner ? (cost, detail) => <OwnerCostControls cost={cost} detail={detail} onDone={done} /> : undefined}
+          actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} onSettle={(outcome) => setSettleTarget({ detail: d, outcome })} onReject={() => setRejectTarget(d)} onPriority={() => setPriorityTarget(d)} />}
         />
       )}
 
@@ -433,9 +439,60 @@ export function MaintenanceManagementPage() {
           detail={assessTarget}
           onClose={() => setAssessTarget(null)}
           onSubmit={async (input) => {
-            await api.assess(assessTarget.id, input);
+            const result = await api.assess(assessTarget.id, input);
             setAssessTarget(null);
-            done(t("Đã đánh giá chi phí và đóng hồ sơ {0}.", assessTarget.requestNo));
+            done(result.status === "Closed"
+              ? t("Đã đánh giá chi phí và đóng hồ sơ {0}.", assessTarget.requestNo)
+              : t("Đã gửi chi phí {0} cho cư dân xác nhận.", assessTarget.requestNo));
+          }}
+        />
+      )}
+      {shareTarget && (
+        <CostShareModal
+          quote={shareTarget.quote}
+          requestNo={shareTarget.detail.requestNo}
+          mode={shareTarget.mode}
+          onClose={() => setShareTarget(null)}
+          onSubmit={async (share) => {
+            setDecidingQuote(shareTarget.quote.id);
+            try {
+              await api.decideQuote(shareTarget.quote.id, "Approve", undefined, share);
+            } finally {
+              setDecidingQuote(null);
+            }
+            setShareTarget(null);
+            done((share.costParty === "Owner" || share.proceedNow)
+              ? t("Đã duyệt báo giá {0}. Kỹ thuật viên được thông báo.", shareTarget.detail.requestNo)
+              : t("Đã gửi cư dân đồng ý phần chi phí của {0}. Kỹ thuật viên chờ đến khi cư dân đồng ý.", shareTarget.detail.requestNo));
+          }}
+        />
+      )}
+
+      {rejectTarget && (
+        <ReasonModal
+          danger
+          required
+          title={t("Từ chối yêu cầu")}
+          subtitle={`${rejectTarget.requestNo} • ${rejectTarget.title}`}
+          label={t("Lý do từ chối (cư dân sẽ thấy)")}
+          confirmText={t("Từ chối yêu cầu")}
+          onClose={() => setRejectTarget(null)}
+          onSubmit={async (reason) => {
+            await api.rejectRequest(rejectTarget.id, reason);
+            setRejectTarget(null);
+            done(t("Đã từ chối {0}. Cư dân được thông báo.", rejectTarget.requestNo));
+          }}
+        />
+      )}
+      {priorityTarget && (
+        <PriorityModal
+          requestNo={priorityTarget.requestNo}
+          current={priorityTarget.priority}
+          onClose={() => setPriorityTarget(null)}
+          onSubmit={async (priority) => {
+            await api.changePriority(priorityTarget.id, priority);
+            setPriorityTarget(null);
+            done(t("Đã đổi mức ưu tiên {0}.", priorityTarget.requestNo));
           }}
         />
       )}
@@ -453,20 +510,28 @@ function toSummary(d: RequestDetail): RequestSummary {
     technicianName: null, createdAt: d.createdAt, updatedAt: d.updatedAt, completedAt: d.completedAt,
     reportImageCount: d.attachments.filter((a) => a.stage === "Report").length,
     hasPendingQuote: d.quotes.some((q) => q.status === "Pending"),
-    residentShareDue: d.assessment?.shareStatus === "Pending" ? d.assessment.residentShare : null,
+    residentShareDue: d.assessment?.shareStatus === "Pending" || d.assessment?.shareStatus === "Unagreed" ? d.assessment.residentShare : null,
+    costConsent: null,
   };
 }
 
 /** Owner actions allowed by the request state (completed work cannot be reassigned or cancelled). */
-export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess, onSettle }: {
+export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess, onSettle, onReject, onPriority }: {
   detail: RequestDetail; onAssign: () => void; onReassign: () => void; onCancel: () => void; onAssess: () => void;
   onSettle?: (outcome: "Collected" | "Waived") => void;
+  onReject?: () => void;
+  onPriority?: () => void;
 }) {
-  const shareDue = detail.assessment?.shareStatus === "Pending";
+  // A share closed without the resident's agreement (BR-38) is not billed; the owner records it collected or waives it.
+  const shareDue = detail.assessment?.shareStatus === "Pending" || detail.assessment?.shareStatus === "Unagreed";
   const open = detail.currentAssignment?.status === "Active";
   return (
     <>
       {detail.status === "Pending" && <Button size="sm" onClick={onAssign}>{t("Phân công kỹ thuật viên")}</Button>}
+      {onPriority && ["Pending", "Assigned", "Accepted", "InProgress"].includes(detail.status) && (
+        <Button size="sm" variant="secondary" onClick={onPriority}>{t("Đổi mức ưu tiên")}</Button>
+      )}
+      {onReject && detail.status === "Pending" && <Button size="sm" variant="danger" onClick={onReject}>{t("Từ chối yêu cầu")}</Button>}
       {open && <Button size="sm" variant="secondary" onClick={onReassign}>{t("Giao lại")}</Button>}
       {open && <Button size="sm" variant="danger" onClick={onCancel}>{t("Huỷ phân công")}</Button>}
       {detail.status === "Completed" && !detail.assessment && <Button size="sm" onClick={onAssess}>{t("Đánh giá chi phí")}</Button>}

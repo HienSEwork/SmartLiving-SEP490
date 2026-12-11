@@ -11,6 +11,7 @@ import {
   type AssessmentForm,
   type CompleteForm,
   type CostParty,
+  type CostShareForm,
   type Priority,
   type Quote,
   type QuoteForm,
@@ -256,6 +257,136 @@ export function ReasonModal({ title, subtitle, label, confirmText, danger, requi
   );
 }
 
+// ------------------------------------------------------------------ FE-11 owner corrects the priority
+export function PriorityModal({ requestNo, current, onClose, onSubmit }: {
+  requestNo: string;
+  current: Priority;
+  onClose: () => void;
+  onSubmit: (priority: Priority) => Promise<void>;
+}) {
+  const [priority, setPriority] = useState<Priority>(current);
+  const { busy, error, setError, run } = useSubmit();
+  return (
+    <Modal
+      title={t("Đổi mức ưu tiên")}
+      subtitle={requestNo}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
+          <Button busy={busy} onClick={() => void run(() => onSubmit(priority))}>{t("Lưu")}</Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {(["Urgent", "High", "Medium", "Low"] as Priority[]).map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => setPriority(p)}
+            className={`rounded-xl border p-2.5 text-xs font-bold ${priority === p ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-500 hover:bg-slate-50"}`}
+          >
+            {PRIORITY_LABEL[p]}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-500">{t("Nâng lên Cao hoặc Khẩn cấp sẽ gửi cảnh báo khẩn như một yêu cầu khẩn mới.")}</p>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ FE-11 quote approval with cost share (BR-38)
+/**
+ * Approve a quote (`mode="approve"`) saying who pays, or change the split once after the resident disagreed (`"revise"`).
+ * A resident share waits for the resident's agreement; urgent work may start first.
+ */
+export function CostShareModal({ quote, requestNo, mode, onClose, onSubmit }: {
+  quote: Quote;
+  requestNo: string;
+  mode: "approve" | "revise";
+  onClose: () => void;
+  onSubmit: (share: CostShareForm, note: string) => Promise<void>;
+}) {
+  const [costParty, setCostParty] = useState<CostParty>(mode === "revise" ? quote.costParty ?? "Owner" : "Owner");
+  const [residentShare, setResidentShare] = useState(mode === "revise" && quote.costParty === "Shared" && quote.residentShare ? String(quote.residentShare) : "");
+  const [proceedNow, setProceedNow] = useState(false);
+  const [note, setNote] = useState("");
+  const { busy, error, setError, run } = useSubmit();
+  const share = costParty === "Owner" ? 0 : costParty === "Resident" ? quote.totalCost : Number(residentShare || 0);
+
+  const submit = () => {
+    if (costParty === "Shared" && !(share > 0 && share < quote.totalCost)) {
+      setError(t("Phần cư dân chịu phải lớn hơn 0 và nhỏ hơn tổng báo giá."));
+      return;
+    }
+    void run(() => onSubmit({ costParty, residentShare: costParty === "Shared" ? share : undefined, proceedNow }, note.trim()));
+  };
+
+  return (
+    <Modal
+      title={mode === "approve" ? t("Duyệt báo giá") : t("Điều chỉnh phần cư dân chịu (lần cuối)")}
+      subtitle={`${requestNo} • ${formatMoney(quote.totalCost)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
+          <Button busy={busy} onClick={submit}>
+            {share > 0 && !proceedNow ? t("Duyệt và gửi cư dân đồng ý") : mode === "approve" ? t("Duyệt báo giá") : t("Lưu")}
+          </Button>
+        </>
+      }
+    >
+      <ErrorBanner message={error} onClose={() => setError(null)} />
+      {mode === "revise" && quote.residentNote && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+          {t("Cư dân không đồng ý:")} “{quote.residentNote}”. {t("Bạn chỉ được điều chỉnh 1 lần.")}
+        </div>
+      )}
+      <div>
+        <span className="text-xs font-bold text-slate-900">{t("Ai trả chi phí sửa chữa?")} <span className="text-rose-500">*</span></span>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {(["Owner", "Resident", "Shared"] as CostParty[]).map((party) => (
+            <button
+              key={party}
+              type="button"
+              onClick={() => setCostParty(party)}
+              className={`rounded-xl border p-2.5 text-xs font-bold ${costParty === party ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 text-slate-500 hover:bg-slate-50"}`}
+            >
+              {COST_PARTY_LABEL[party]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {costParty === "Shared" && (
+        <Field label={t("Phần cư dân chịu (đ)")} required hint={t("Lớn hơn 0 và nhỏ hơn tổng báo giá.")}>
+          <input type="number" min={0} step={1000} className={inputClass} value={residentShare} onChange={(e) => setResidentShare(e.target.value)} />
+        </Field>
+      )}
+      <div className="rounded-2xl border border-slate-200 p-3 text-xs">
+        {t("Cư dân chịu")} <b className="text-rose-700">{formatMoney(Number.isFinite(share) ? share : 0)}</b> {t("• chủ nhà chịu")}{" "}
+        <b>{formatMoney(Number.isFinite(quote.totalCost - share) ? quote.totalCost - share : 0)}</b>
+      </div>
+      {share > 0 && mode === "approve" && (
+        <label className="flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-xs text-amber-900">
+          <input type="checkbox" className="mt-0.5" checked={proceedNow} onChange={(e) => setProceedNow(e.target.checked)} />
+          <span>
+            <b>{t("Việc khẩn cấp: cho sửa ngay")}</b> — {t("không chờ cư dân đồng ý trước; cư dân sẽ xác nhận chi phí sau khi sửa.")}
+          </span>
+        </label>
+      )}
+      {share > 0 && !proceedNow && (
+        <p className="text-[11px] text-slate-500">{t("Kỹ thuật viên chỉ được bắt đầu sửa khi cư dân đồng ý. Cư dân có 3 ngày để trả lời.")}</p>
+      )}
+      {mode === "revise" && (
+        <Field label={t("Ghi chú cho cư dân")}>
+          <textarea rows={2} maxLength={300} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      )}
+    </Modal>
+  );
+}
+
 // ------------------------------------------------------------------ FE-13 assessment (UC-64)
 export function AssessmentModal({ detail, onClose, onSubmit }: {
   detail: RequestDetail;
@@ -265,12 +396,19 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
   const completed = [...detail.assignments].reverse().find((a) => a.status === "Completed");
   // Both amounts default to the approved quote of the completed assignment (older records may carry the technician's figures).
   const approved = [...detail.quotes].reverse().find((q) => q.assignmentId === completed?.id && q.status === "Approved");
-  const startMaterial = approved?.materialCost ?? completed?.materialCost ?? 0;
-  const startLabor = approved?.laborCost ?? completed?.laborCost ?? 0;
-  const [costParty, setCostParty] = useState<CostParty>("Owner");
+  // A re-assessment after a dispute (BR-38) starts from the disputed figures.
+  const previous = detail.assessment;
+  const startMaterial = previous?.materialCost ?? approved?.materialCost ?? completed?.materialCost ?? 0;
+  const startLabor = previous?.laborCost ?? approved?.laborCost ?? completed?.laborCost ?? 0;
+  // What the resident agreed to pay before the repair; a larger share waits for their confirmation.
+  const agreed = [...detail.quotes].reverse().find((q) => q.assignmentId === completed?.id && q.status === "Approved" && q.residentConsent === "Agreed");
+  const agreedShare = agreed?.residentShare ?? 0;
+  const [costParty, setCostParty] = useState<CostParty>(previous?.costParty ?? approved?.costParty ?? "Owner");
   const [materialCost, setMaterialCost] = useState(String(startMaterial));
   const [laborCost, setLaborCost] = useState(startLabor ? String(startLabor) : "");
-  const [residentShare, setResidentShare] = useState("");
+  const [residentShare, setResidentShare] = useState(
+    previous?.costParty === "Shared" ? String(previous.residentShare) : approved?.costParty === "Shared" && approved.residentShare ? String(approved.residentShare) : "",
+  );
   const [note, setNote] = useState("");
   const { busy, error, setError, run } = useSubmit();
 
@@ -280,6 +418,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
   const share = costParty === "Owner" ? 0 : costParty === "Resident" ? total : Number(residentShare || 0);
 
   const differs = !!approved && (material !== approved.materialCost || labor !== approved.laborCost);
+  const needsConfirmation = share > agreedShare;
   const submit = () => {
     if (differs && !note.trim()) {
       setError(t("Số tiền khác báo giá đã duyệt: vui lòng ghi chú lý do để hai bên đối chiếu."));
@@ -298,17 +437,22 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
 
   return (
     <Modal
-      title={t("Đánh giá chi phí sửa chữa")}
-      subtitle={t("{0} • {1} — ghi nhận xong hồ sơ sẽ chuyển sang “Đã đóng”.", detail.requestNo, detail.title)}
+      title={previous ? t("Đánh giá lại chi phí (lần cuối)") : t("Đánh giá chi phí sửa chữa")}
+      subtitle={`${detail.requestNo} • ${detail.title}`}
       onClose={onClose}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t("Huỷ")}</Button>
-          <Button busy={busy} onClick={submit}>{t("Lưu và đóng hồ sơ")}</Button>
+          <Button busy={busy} onClick={submit}>{needsConfirmation ? t("Gửi cư dân xác nhận") : t("Lưu và đóng hồ sơ")}</Button>
         </>
       }
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
+      {previous?.residentNote && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+          {t("Cư dân phản đối khoản")} <b>{formatMoney(previous.residentShare)}</b>: “{previous.residentNote}”. {t("Bạn chỉ được đánh giá lại 1 lần.")}
+        </div>
+      )}
       <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">
         {approved ? (
           <>
@@ -357,6 +501,11 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
         <b className="text-rose-700">{formatMoney(Number.isFinite(share) ? share : 0)}</b> {t("• chủ nhà chịu")}{" "}
         <b>{formatMoney(Number.isFinite(total - share) ? total - share : 0)}</b>
       </div>
+      <p className={`rounded-2xl p-3 text-xs ${needsConfirmation ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}>
+        {needsConfirmation
+          ? t("Cư dân đã đồng ý trước khi sửa: {0}. Phần cư dân chịu cao hơn mức này nên hồ sơ sẽ chờ cư dân xác nhận (tối đa 3 ngày) rồi mới đóng.", formatMoney(agreedShare))
+          : t("Phần cư dân chịu không vượt mức đã đồng ý: hồ sơ sẽ đóng ngay.")}
+      </p>
     </Modal>
   );
 }
@@ -583,6 +732,9 @@ export function QuoteModal({ requestNo, costLimit, previous, onClose, onSubmit }
       }
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
+      <p className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-800">
+        {t("Ghi tổng chi phí của cả việc sửa. Nếu đã có báo giá được duyệt, báo giá này sẽ thay thế báo giá đó (không cộng dồn).")}
+      </p>
       {costLimit !== null && (
         <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">
           {t("Chủ nhà mong muốn chi phí trong hạn mức")} <b className="text-slate-900">{formatMoney(costLimit)}</b>.
@@ -648,18 +800,24 @@ export function ProgressModal({ requestNo, onClose, onSubmit }: {
 }
 
 // ------------------------------------------------------------------ FE-12 complete (UC-59)
-export function CompleteModal({ requestNo, onClose, onSubmit }: {
+export function CompleteModal({ requestNo, failedOnly = false, onClose, onSubmit }: {
   requestNo: string;
+  /** The repair may not start yet (quote or resident agreement missing): only "could not repair" can be reported. */
+  failedOnly?: boolean;
   onClose: () => void;
   onSubmit: (input: CompleteForm, images: File[]) => Promise<void>;
 }) {
-  const [outcome, setOutcome] = useState<CompleteForm["outcome"]>("Success");
+  const [outcome, setOutcome] = useState<CompleteForm["outcome"]>(failedOnly ? "Failed" : "Success");
   const [result, setResult] = useState("");
   const [failureReason, setFailureReason] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const { busy, error, setError, run } = useSubmit();
 
   const submit = () => {
+    if (outcome === "Success" && images.length === 0) {
+      setError(t("Vui lòng đính kèm ít nhất một ảnh sau khi sửa xong."));
+      return;
+    }
     if (!result.trim()) {
       setError(t("Vui lòng nhập kết quả xử lý."));
       return;
@@ -695,7 +853,7 @@ export function CompleteModal({ requestNo, onClose, onSubmit }: {
     >
       <ErrorBanner message={error} onClose={() => setError(null)} />
       <div className="grid grid-cols-2 gap-2">
-        {(["Success", "Failed"] as const).map((value) => (
+        {(failedOnly ? (["Failed"] as const) : (["Success", "Failed"] as const)).map((value) => (
           <button
             key={value}
             type="button"

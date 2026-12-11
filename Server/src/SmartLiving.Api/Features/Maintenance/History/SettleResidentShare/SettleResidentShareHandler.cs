@@ -37,7 +37,7 @@ public sealed class SettleResidentShareHandler(
 
         var assessment = await assessmentRepository.GetForRequestAsync(id, cancellationToken)
                          ?? throw BusinessException.NotFound("maintenance assessment");
-        if (!assessment.IsSharePending)
+        if (assessment.ShareStatus is not (ResidentShareStatus.Pending or ResidentShareStatus.Unagreed))
         {
             throw new BusinessException(ErrorKind.Conflict, "INVALID_STATUS",
                 $"The resident share cannot be settled while it is {assessment.ShareStatus}.");

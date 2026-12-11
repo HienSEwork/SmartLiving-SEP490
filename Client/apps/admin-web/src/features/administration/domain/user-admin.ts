@@ -136,6 +136,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   MAINTENANCE_QUOTE_REJECTED: t("Từ chối báo giá sửa chữa"),
   MAINTENANCE_RESIDENT_SHARE_COLLECTED: t("Thu phần chi phí của cư dân"),
   MAINTENANCE_RESIDENT_SHARE_WAIVED: t("Miễn phần chi phí của cư dân"),
+  MAINTENANCE_REQUEST_REJECTED: t("Chủ nhà từ chối yêu cầu sửa chữa"),
+  MAINTENANCE_COST_OWNER_DECIDED: t("Chủ nhà tự quyết chi phí khi cư dân chưa đồng ý"),
   TECHNICIAN_INVITED: t("Mời kỹ thuật viên"),
   TECHNICIAN_INVITATION_ACCEPTED: t("Kỹ thuật viên nhận lời mời"),
   TECHNICIAN_INVITATION_REVOKED: t("Thu hồi lời mời kỹ thuật viên"),

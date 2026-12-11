@@ -86,8 +86,15 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                 ReportImageCount = Context.MaintenanceAttachments.Count(a => a.RequestId == x.r.Id && a.Stage == AttachmentStage.Report),
                 HasPendingQuote = Context.Set<MaintenanceQuote>().Any(q => q.RequestId == x.r.Id && q.Status == QuoteStatus.Pending),
                 ResidentShareDue = Context.Set<MaintenanceAssessment>()
-                    .Where(a => a.RequestId == x.r.Id && a.ShareStatus == ResidentShareStatus.Pending)
+                    .Where(a => a.RequestId == x.r.Id && (a.ShareStatus == ResidentShareStatus.Pending || a.ShareStatus == ResidentShareStatus.Unagreed))
                     .Select(a => (decimal?)a.ResidentShare).FirstOrDefault(),
+                // BR-38: what the resident has to agree to (approved quote of the active assignment, or the assessment).
+                QuoteConsent = Context.Set<MaintenanceQuote>()
+                    .Where(q => q.RequestId == x.r.Id && q.Status == QuoteStatus.Approved
+                                && Context.MaintenanceAssignments.Any(a => a.Id == q.AssignmentId && a.Status == AssignmentStatus.Active))
+                    .OrderByDescending(q => q.DecidedAt)              // only the latest approved quote counts
+                    .Select(q => q.ResidentConsent).FirstOrDefault(),
+                ShareStatus = Context.Set<MaintenanceAssessment>().Where(a => a.RequestId == x.r.Id).Select(a => a.ShareStatus).FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
         if (requests.Count == 0)
@@ -123,8 +130,20 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                 return new MaintenanceRequestRow(r.Id, r.RequestNo, r.RoomId, r.RoomCode, r.MiniHouseId, r.MiniHouseName,
                     r.ResidentId, r.ResidentName, r.Category, r.Title, r.Description, r.Priority, r.Status, r.PreferredTime,
                     r.CreatedAt, r.UpdatedAt, r.CompletedAt, r.ClosedAt,
-                    a?.TechnicianId, a?.FullName, a?.Progress, a?.Result, a?.FailureReason, r.ReportImageCount, r.HasPendingQuote, r.ResidentShareDue);
+                    a?.TechnicianId, a?.FullName, a?.Progress, a?.Result, a?.FailureReason, r.ReportImageCount, r.HasPendingQuote, r.ResidentShareDue,
+                    CostConsentOf(r.QuoteConsent, r.ShareStatus));
             })
             .ToList();
     }
+
+    /// <summary>
+    /// BR-38 state for list badges: <c>WaitingResident</c> (the resident has to agree to a quote share or confirm the
+    /// assessed cost), <c>ResidentDisagreed</c> (the owner has to answer a refusal), <c>Unagreed</c> (closed without the
+    /// resident's agreement; the share is not billed), otherwise null.
+    /// </summary>
+    private static string? CostConsentOf(string? quoteConsent, string? shareStatus) =>
+        shareStatus == ResidentShareStatus.Awaiting || quoteConsent == ResidentConsent.Pending ? "WaitingResident"
+        : shareStatus == ResidentShareStatus.Disputed || quoteConsent == ResidentConsent.Disagreed ? "ResidentDisagreed"
+        : shareStatus == ResidentShareStatus.Unagreed ? "Unagreed"
+        : null;
 }

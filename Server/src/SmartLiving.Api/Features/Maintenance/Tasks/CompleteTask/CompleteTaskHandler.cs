@@ -28,11 +28,19 @@ public sealed class CompleteTaskHandler(
             ? null
             : MaintenanceRules.Required(request.FailureReason, "failureReason", "failure reason", 500);
         MaintenanceRules.ValidateImages(images, "images");
+        if (succeeded && images.Count == 0)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02", "Attach at least one photo of the finished repair.", "images");
+        }
 
         var row = await tasks.GetMyTaskAsync(actor, taskId, cancellationToken);
         var (task, entity) = await tasks.LoadOpenTaskAsync(row, cancellationToken);
         TaskAccessService.EnsureAccepted(task, "completed");
-        await quotes.EnsureApprovedWhenRequiredAsync(row.AssignmentId, row.QuoteRequired, cancellationToken);
+        // The price gate (quote approved, resident agreed) applies to a repair; "could not repair" can always be reported.
+        if (succeeded)
+        {
+            await quotes.EnsureApprovedWhenRequiredAsync(row.AssignmentId, row.QuoteRequired, cancellationToken);
+        }
         var assignment = await assignmentRepository.GetByIdAsync(row.AssignmentId, cancellationToken)
                          ?? throw BusinessException.NotFound("assignment");
         var scope = await workflow.GetScopeAsync(entity.Id, cancellationToken);
@@ -41,7 +49,14 @@ public sealed class CompleteTaskHandler(
         var from = entity.Status;
         task.Finish(succeeded, result, failureReason, now);
         assignment.Close(AssignmentStatus.Completed, now);
-        entity.Complete(now);
+        if (succeeded)
+        {
+            entity.Complete(now);
+        }
+        else
+        {
+            entity.ReturnToPending(now);
+        }
         var entry = await workflow.AddEventAsync(entity, assignment.Id,
             succeeded ? MaintenanceEventAction.Completed : MaintenanceEventAction.Failed, from,
             succeeded ? result : $"{result}. Lý do: {failureReason}", actor.UserId, cancellationToken);
@@ -52,8 +67,12 @@ public sealed class CompleteTaskHandler(
         // CR12 (AC-05): notify only once the result is committed; a failure is only logged.
         var title = succeeded ? "Yêu cầu sửa chữa đã hoàn thành" : "Sửa chữa không thành công";
         var message = $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}: {(succeeded ? result : failureReason)}";
-        await workflow.DeliverAsync(entity.Id, [new(scope.OwnerId, title, message), new(scope.ResidentUserId, title, message)],
-            cancellationToken);
+        await workflow.DeliverAsync(entity.Id,
+        [
+            new(scope.OwnerId, succeeded ? title : "Sửa chữa không thành công, cần giao thợ khác",
+                succeeded ? message : $"{message}. Yêu cầu đã quay về Chờ phân công."),
+            new(scope.ResidentUserId, title, succeeded ? message : $"{message}. Chủ nhà sẽ sắp xếp kỹ thuật viên khác."),
+        ], cancellationToken);
 
         return await tasks.ReloadAsync(taskId, cancellationToken);
     }
