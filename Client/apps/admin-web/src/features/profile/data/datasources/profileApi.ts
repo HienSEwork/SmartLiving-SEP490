@@ -86,6 +86,7 @@ export const profileApi = {
         dateOfBirth: input.dateOfBirth || null,
         gender: input.gender || null,
         address: collapseSpaces(input.address) || null,
+        specialty: collapseSpaces(input.specialty) || null,
       }),
     }),
 

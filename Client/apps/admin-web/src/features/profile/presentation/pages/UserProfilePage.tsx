@@ -22,7 +22,7 @@ import {
   type UserProfile,
 } from "../../domain/entities/profile";
 import { profileApi, ProfileApiError } from "../../data/datasources/profileApi";
-import { formatDate } from "../../../../shared/lib/format";
+import { codeLabel, formatDate } from "../../../../shared/lib/format";
 import { notify, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 import { hasAllowedContent } from "../../../../shared/lib/fileType";
@@ -43,6 +43,7 @@ function toInput(profile: UserProfile): UpdateProfileInput {
     dateOfBirth: profile.dateOfBirth ?? "",
     gender: profile.gender ?? "",
     address: profile.address ?? "",
+    specialty: profile.specialty ?? "",
   };
 }
 
@@ -236,6 +237,7 @@ export function UserProfilePage() {
               <Info label={t("Họ và tên")} value={profile.displayName} />
               <Info label={t("Địa chỉ email")} value={profile.email} />
               <Info label={t("Số điện thoại")} value={profile.phone ?? "—"} />
+              {profile.specialty != null && <Info label={t("Chuyên môn")} value={codeLabel(profile.specialty)} />}
               <Info label={t("Ngày sinh")} value={formatDate(profile.dateOfBirth)} />
               <Info label={t("Giới tính")} value={profile.gender ? GENDER_LABELS[profile.gender] : "—"} />
               <Info label={t("Địa chỉ thường trú")} value={profile.address ?? "—"} />
@@ -264,7 +266,7 @@ export function UserProfilePage() {
                   className={`${inputClass} ${fieldErrors.displayName ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
                 />
               </Field>
-              <Field label={t("Số điện thoại")} error={fieldErrors.phone}>
+              <Field label={profile?.specialty != null ? t("Số điện thoại *") : t("Số điện thoại")} error={fieldErrors.phone}>
                 <input
                   type="tel"
                   maxLength={20}
@@ -274,6 +276,24 @@ export function UserProfilePage() {
                   className={`${inputClass} ${fieldErrors.phone ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
                 />
               </Field>
+              {profile?.specialty != null && (
+                <Field label={t("Chuyên môn")} error={fieldErrors.specialty}>
+                  <input
+                    type="text"
+                    list="profile-specialties"
+                    maxLength={80}
+                    value={form.specialty}
+                    onChange={(e) => edit("specialty", e.target.value)}
+                    className={`${inputClass} ${fieldErrors.specialty ? "border-red-400" : "border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
+                  />
+                  <datalist id="profile-specialties">
+                    {["Electrical", "Plumbing", "AirConditioner", "Appliance", "Furniture", "Internet", "General"].map((s) => <option key={s} value={s} />)}
+                  </datalist>
+                </Field>
+              )}
+              {profile?.specialty != null && (
+                <p className="-mt-2 text-[11px] text-slate-400">{t("Họ tên, số điện thoại và chuyên môn hiển thị cho mọi chủ nhà bạn làm việc cùng.")}</p>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t("Ngày sinh")} error={fieldErrors.dateOfBirth}>
                   <input

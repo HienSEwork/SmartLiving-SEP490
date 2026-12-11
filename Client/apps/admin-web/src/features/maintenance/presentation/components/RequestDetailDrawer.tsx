@@ -123,6 +123,11 @@ function DetailBody({ detail, quoteActions, costActions }: {
 
       <section>
         <SectionTitle>{t("Phân công hiện tại")}</SectionTitle>
+        {current?.scheduleConflict && (
+          <p role="alert" className="mb-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            {t("Trùng lịch: kỹ thuật viên đã nhận việc khác vào giờ hẹn này nên không thể nhận việc này. Vui lòng giao cho kỹ thuật viên khác hoặc huỷ phân công để hẹn lại giờ.")}
+          </p>
+        )}
         {current ? <AssignmentCard assignment={current} /> : <p className="text-xs italic text-slate-500">{t("Chưa có kỹ thuật viên phụ trách.")}</p>}
       </section>
 

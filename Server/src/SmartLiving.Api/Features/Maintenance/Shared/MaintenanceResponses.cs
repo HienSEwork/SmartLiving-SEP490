@@ -12,7 +12,7 @@ public sealed record MaintenanceRequestSummaryResponse(
     Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, string ResidentName,
     string Category, string Title, string Priority, string Status, Guid? TechnicianId, string? TechnicianName,
     DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue,
-    string? CostConsent = null);
+    string? CostConsent = null, bool ScheduleConflict = false);
 
 /// <summary>Full request (UC-47, UC-61): report, images, AI diagnosis, assignments, timeline and assessment.</summary>
 public sealed record MaintenanceRequestDetailResponse(
@@ -40,7 +40,7 @@ public sealed record MaintenanceAssignmentResponse(
     Guid Id, Guid TechnicianId, string TechnicianName, string TechnicianPhone, string Specialty, DateTime AssignedAt,
     DateTime? ScheduledAt, string? Note, string Status, DateTime UpdatedAt, Guid? TaskId, string? TaskProgress,
     string? Result, string? FailureReason, decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt,
-    DateTime? CompletedAt, bool QuoteRequired, decimal? CostLimit);
+    DateTime? CompletedAt, bool QuoteRequired, decimal? CostLimit, bool ScheduleConflict = false);
 
 /// <summary>
 /// Price the technician proposed before the repair and the owner's decision. Visible to the owner, administrators and the
@@ -73,7 +73,7 @@ public sealed record MaintenanceTaskSummaryResponse(
     Guid Id, Guid AssignmentId, string AssignmentStatus, Guid RequestId, string RequestNo, string Category, string Title,
     string Priority, string Progress, string RequestStatus, string RoomCode, string MiniHouseName, string Address,
     DateTime AssignedAt, DateTime? ScheduledAt, DateTime? CompletedAt, bool HasPendingQuote = false,
-    bool AwaitingResident = false);
+    bool AwaitingResident = false, bool ScheduleConflict = false);
 
 /// <summary>Task details for the technician (UC-56): request content, images, AI diagnosis, location and progress notes.</summary>
 public sealed record MaintenanceTaskDetailResponse(

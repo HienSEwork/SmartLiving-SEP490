@@ -53,9 +53,9 @@ public sealed class ListRoomMaintenanceHistoryHandler(
                 return residentIds.Count > 0 && await occupancyRepository.AnyAsync(
                     o => o.RoomId == room.Id && residentIds.Contains(o.ResidentId) && o.Status == OccupancyStatus.Active, cancellationToken);
             case AppRoles.Technician:
-                var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken);
-                return technician is not null && (await requestRepository.SearchAsync(
-                    new MaintenanceRequestFilter { RoomId = room.Id, TechnicianId = technician.Id }, cancellationToken)).Count > 0;
+                var mine = (await technicianRepository.ListByUserIdAsync(actor.UserId, cancellationToken)).Select(t => t.Id).ToList();
+                return mine.Count > 0 && (await requestRepository.SearchAsync(
+                    new MaintenanceRequestFilter { RoomId = room.Id, TechnicianIds = mine }, cancellationToken)).Count > 0;
             default:
                 return false;
         }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AssignBody } from "../../data/datasources/maintenanceApi";
 import {
   AVAILABILITY_LABEL,
@@ -64,9 +64,128 @@ function toLocalInput(value: string | null | undefined): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+// ------------------------------------------------------------------ FE-11 appointment time
+/** Same rules as the server: 2 hours of work plus 30 minutes to travel and rest, so appointments start 2h30 apart. */
+const BOOKED_MS = 150 * 60 * 1000;
+/** Working hours: appointments start from 07:00 to 19:30; urgent work may also start in the evening until 21:30. */
+const FIRST_SLOT = 7 * 60;
+const LAST_SLOT = 19 * 60 + 30;
+const LAST_URGENT_SLOT = 21 * 60 + 30;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const dayKey = (date: Date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+
+/**
+ * Appointment picker: a day, then a 30-minute slot. Slots in the past and slots that overlap work the technician has
+ * already accepted (with this or any other owner) are locked. Urgent requests also get evening slots. The value is a
+ * `datetime-local` string, or "" for none.
+ */
+function ScheduleField({ technicianId, urgent, value, onChange }: {
+  technicianId: string; urgent: boolean; value: string; onChange: (value: string) => void;
+}) {
+  const api = useMaintenanceApi();
+  const [day, setDay] = useState(value ? value.slice(0, 10) : "");
+  const [busy, setBusy] = useState<{ start: number; end: number }[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    if (!technicianId || !day) {
+      setBusy(null);
+      return;
+    }
+    let cancelled = false;
+    setBusy(null);
+    setLoadError("");
+    const from = new Date(`${day}T00:00`);
+    const to = new Date(from.getTime() + 24 * 60 * 60 * 1000);
+    api.technicianBusySlots(technicianId, from, to)
+      .then((rows) => !cancelled && setBusy(rows.map((row) => ({
+        start: parseApiDate(row.start)?.getTime() ?? 0,
+        end: parseApiDate(row.end)?.getTime() ?? 0,
+      }))))
+      .catch((e) => {
+        if (cancelled) return;
+        setBusy([]);
+        setLoadError(describeError(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, technicianId, day]);
+
+  const slots = useMemo(() => {
+    if (!day) return [];
+    const list: { value: string; label: string; at: number; evening: boolean }[] = [];
+    for (let minutes = FIRST_SLOT; minutes <= (urgent ? LAST_URGENT_SLOT : LAST_SLOT); minutes += 30) {
+      const label = `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+      list.push({ value: `${day}T${label}`, label, at: new Date(`${day}T${label}`).getTime(), evening: minutes > LAST_SLOT });
+    }
+    return list;
+  }, [day, urgent]);
+
+  // The busy slot already includes the rest after the work; a new appointment must also end (with its rest) before it.
+  const locked = (at: number) => busy?.some((b) => at > b.start - BOOKED_MS && at < b.end) ?? false;
+  const past = (at: number) => at <= Date.now();
+
+  // Another technician or fresh data can lock the time already chosen.
+  useEffect(() => {
+    if (!value || busy === null) return;
+    const at = new Date(value).getTime();
+    if (busy.some((b) => at > b.start - BOOKED_MS && at < b.end)) onChange("");
+  }, [busy, value, onChange]);
+
+  return (
+    <div>
+      <span className="text-xs font-bold text-slate-900">{t("Lịch hẹn")}</span>
+      <p className="text-[11px] text-slate-500">
+        {t("Không bắt buộc. Giờ làm việc từ 07:00 đến 19:30. Mỗi lịch hẹn tính 2 giờ làm và 30 phút nghỉ; giờ bị khoá là giờ đã qua hoặc trùng với việc kỹ thuật viên đã nhận.")}
+      </p>
+      {urgent && (
+        <p className="mt-1 text-[11px] text-amber-700">
+          {t("Việc khẩn cấp được hẹn thêm buổi tối đến 21:30 (ô màu cam). Kỹ thuật viên có thể không nhận việc ngoài giờ.")}
+        </p>
+      )}
+      <div className="mt-1 flex items-center gap-2">
+        <input type="date" className={`${inputClass} max-w-[12rem]`} min={dayKey(new Date())} value={day}
+          onChange={(e) => { setDay(e.target.value); onChange(""); }} aria-label={t("Ngày hẹn")} />
+        {value && <Button size="sm" variant="secondary" onClick={() => onChange("")}>{t("Bỏ chọn giờ")}</Button>}
+      </div>
+      {loadError && <p role="alert" className="mt-2 text-[11px] text-rose-600">{loadError}</p>}
+      {!technicianId ? (
+        <p className="mt-2 text-[11px] text-slate-500">{t("Chọn kỹ thuật viên để xem các giờ còn trống.")}</p>
+      ) : !day ? (
+        <p className="mt-2 text-[11px] text-slate-500">{t("Chọn ngày để xem các giờ còn trống.")}</p>
+      ) : busy === null ? (
+        <Loading text={t("Đang tải lịch của kỹ thuật viên...")} />
+      ) : (
+        <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-7" role="radiogroup" aria-label={t("Giờ hẹn")}>
+          {slots.map((slot) => {
+            const isLocked = locked(slot.at);
+            const disabled = isLocked || past(slot.at);
+            const selected = value === slot.value;
+            return (
+              <button key={slot.value} type="button" role="radio" aria-checked={selected} disabled={disabled}
+                title={isLocked ? t("Kỹ thuật viên đã có lịch hẹn vào giờ này") : slot.evening ? t("Ngoài giờ làm việc") : undefined}
+                onClick={() => onChange(selected ? "" : slot.value)}
+                className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                  selected ? "border-brand-600 bg-brand-600 text-white"
+                    : isLocked ? "cursor-not-allowed border-rose-200 bg-rose-50 text-rose-400 line-through"
+                      : disabled ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-300"
+                        : slot.evening ? "border-amber-300 bg-amber-50 text-amber-800 hover:border-amber-500"
+                          : "border-slate-200 text-slate-700 hover:border-brand-600"}`}>
+                {slot.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ FE-11 assign / reassign (UC-51 … UC-53)
 export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRequired = false, initialCostLimit = null, onClose, onSubmit }: {
-  request: { requestNo: string; title: string; roomCode: string; category: string };
+  request: { requestNo: string; title: string; roomCode: string; category: string; priority: Priority };
   mode: "assign" | "reassign";
   currentTechnicianId?: string;
   /** Reassigning pre-fills the settings of the assignment being replaced. */
@@ -183,14 +302,10 @@ export function AssignModal({ request, mode, currentTechnicianId, initialQuoteRe
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={t("Lịch hẹn")} hint={t("Không bắt buộc, phải là thời điểm trong tương lai.")}>
-            <input type="datetime-local" className={inputClass} value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
-          </Field>
-          <Field label={t("Ghi chú cho kỹ thuật viên")}>
-            <input className={inputClass} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Mang theo ron 21mm" />
-          </Field>
-        </div>
+        <ScheduleField technicianId={technicianId} urgent={request.priority === "Urgent"} value={scheduledAt} onChange={setScheduledAt} />
+        <Field label={t("Ghi chú cho kỹ thuật viên")}>
+          <input className={inputClass} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Mang theo ron 21mm" />
+        </Field>
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <label className="flex cursor-pointer items-start gap-3 text-xs">
             <input type="checkbox" checked={quoteRequired} onChange={(e) => setQuoteRequired(e.target.checked)} className="mt-0.5 accent-brand-600" />

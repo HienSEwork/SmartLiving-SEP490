@@ -17,6 +17,7 @@ public sealed class MaintenanceDetailService(
     IAiDiagnosisRepository aiDiagnosisRepository,
     IMaintenanceQuoteRepository quoteRepository,
     ITechnicianRepository technicianRepository,
+    TechnicianScheduleService schedule,
     MaintenanceWorkflowService workflow,
     IMapper mapper)
 {
@@ -34,8 +35,11 @@ public sealed class MaintenanceDetailService(
 
         // The price agreed between owner and technician (quotes, cost limit) is not shown to the resident.
         var isResident = actor.Role == AppRoles.Resident;
+        // "Trùng lịch" is for the owner and the technician: the booking clashes with work the technician already accepted.
+        var clash = !isResident && (await schedule.FindClashesAsync([id], cancellationToken)).Contains(id);
         var assignmentDtos = mapper.Map<List<MaintenanceAssignmentResponse>>(assignments)
             .Select(a => isResident ? a with { CostLimit = null } : a)
+            .Select(a => clash && a.Status == AssignmentStatus.Active ? a with { ScheduleConflict = true } : a)
             .ToList();
         // BR-38: the resident sees the quotes they were asked to pay part of, without the owner's decision note.
         var quotes = mapper.Map<List<MaintenanceQuoteResponse>>(await quoteRepository.ListForRequestAsync(id, cancellationToken));
@@ -96,8 +100,8 @@ public sealed class MaintenanceDetailService(
             case AppRoles.Resident:
                 return MaintenanceRules.IsResidentOf(scope, actor);
             case AppRoles.Technician:
-                var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken);
-                return technician is not null && assignments.Any(a => a.TechnicianId == technician.Id);
+                var mine = (await technicianRepository.ListByUserIdAsync(actor.UserId, cancellationToken)).Select(t => t.Id).ToHashSet();
+                return assignments.Any(a => mine.Contains(a.TechnicianId));
             default:
                 return false;
         }

@@ -10,11 +10,11 @@ public sealed class MaintenanceTaskRepository(SmartLivingDbContext context)
     public Task<MaintenanceTask?> GetByAssignmentAsync(Guid assignmentId, CancellationToken cancellationToken) =>
         Set.FirstOrDefaultAsync(t => t.AssignmentId == assignmentId, cancellationToken);
 
-    public async Task<IReadOnlyList<MaintenanceTaskRow>> ListForTechnicianAsync(Guid technicianId, DateTime finishedSince,
+    public async Task<IReadOnlyList<MaintenanceTaskRow>> ListForTechnicianAsync(IReadOnlyCollection<Guid> technicianIds, DateTime finishedSince,
         CancellationToken cancellationToken)
     {
         var rows = await Project(Joined()
-                .Where(x => x.Assignment.TechnicianId == technicianId
+                .Where(x => technicianIds.Contains(x.Assignment.TechnicianId)
                             && (x.Assignment.Status == AssignmentStatus.Active
                                 || (x.Assignment.Status == AssignmentStatus.Completed && x.Task.CompletedAt >= finishedSince))))
             .ToListAsync(cancellationToken);

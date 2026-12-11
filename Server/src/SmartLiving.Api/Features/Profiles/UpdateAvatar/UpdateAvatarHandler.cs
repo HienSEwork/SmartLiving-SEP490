@@ -23,7 +23,7 @@ public sealed class UpdateAvatarHandler(
             var profile = await store.GetOrCreateProfileAsync(userId, now, cancellationToken);
             profile.Update(path, profile.DateOfBirth, profile.Gender, profile.Address, now);
             await unitOfWork.SaveChangesAsync(cancellationToken);
-            return mapper.Map<ProfileResponse>(new UserWithProfile(user, profile));
+            return mapper.Map<ProfileResponse>(new UserWithProfile(user, profile, await store.SpecialtyOfAsync(user, cancellationToken)));
         }
     }
 }

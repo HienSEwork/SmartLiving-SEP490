@@ -73,7 +73,11 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
     if (item.referenceType === "AiAnomalyAlert") return "/ai?tab=anomalies";
     return item.referenceType === "MonthlyDue" ? `/payments${due}` : null;
   }
-  if (role === "TECHNICIAN") return item.referenceType === "MaintenanceRequest" ? `/my-tasks${request}` : null;
+  if (role === "TECHNICIAN") {
+    if (item.referenceType === "MaintenanceRequest") return `/my-tasks${request}`;
+    // FE-14: an owner's invitation to join their team is answered on the tasks page.
+    return item.referenceType === "TechnicianInvitation" ? "/my-tasks" : null;
+  }
   switch (item.referenceType) {
     case "IdentityDocument":
       // FE-02: a resident's new ID card waiting for the owner's verification.
@@ -90,6 +94,10 @@ export function actionUrl(item: NotificationItem, role?: string): string | null 
       return "/billing";
     case "Contract":
       return "/contracts";
+    case "Technician":
+    case "TechnicianInvitation":
+      // FE-14: a technician accepted or declined the owner's invitation.
+      return "/technicians";
     case "MiniHouse":
       // Opens the Mini-House's documents & verification dialog.
       return item.referenceId ? `/minihouses?house=${encodeURIComponent(item.referenceId)}` : "/minihouses";

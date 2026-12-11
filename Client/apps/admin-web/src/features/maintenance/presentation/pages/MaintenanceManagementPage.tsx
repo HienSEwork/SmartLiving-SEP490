@@ -313,6 +313,7 @@ export function MaintenanceManagementPage() {
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={r.status} />
+                      {r.scheduleConflict && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Trùng lịch")}</div>}
                       {r.hasPendingQuote && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Báo giá chờ duyệt")}</div>}
                       {r.residentShareDue != null && (
                         <div className={`mt-1 text-[10px] font-bold ${r.costConsent === "Unagreed" ? "text-slate-500" : "text-amber-700"}`}>

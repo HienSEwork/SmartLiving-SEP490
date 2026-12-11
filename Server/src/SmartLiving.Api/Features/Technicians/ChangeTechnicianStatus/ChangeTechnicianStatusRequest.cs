@@ -1,4 +1,4 @@
 namespace SmartLiving.Api.Features.Technicians;
 
-/// <summary>UC-69. Reactivation (Active) requires the reviewed <see cref="Phone"/> and <see cref="Specialty"/>.</summary>
-public sealed record ChangeTechnicianStatusRequest(string? Status, string? Phone, string? Specialty);
+/// <summary>UC-69: Active or Inactive. The profile is the technician's own, so reactivation needs nothing else.</summary>
+public sealed record ChangeTechnicianStatusRequest(string? Status);

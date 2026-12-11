@@ -14,12 +14,15 @@ public sealed class ReassignTechnicianHandler(
     ITechnicianRepository technicianRepository,
     QuoteService quotes,
     AssignmentSupportService assignments,
+    TechnicianScheduleService schedule,
     MaintenanceWorkflowService workflow,
     MaintenanceDetailService details)
 {
     /// <exception cref="BusinessException">
     /// NOT_FOUND outside the owner's scope, ASSIGNMENT_COMPLETED / INVALID_STATUS when the assignment is closed (BR-32),
-    /// MSG02/MSG03 invalid input or the same technician, TECHNICIAN_INACTIVE / UNAVAILABLE / NO_ACCOUNT (BR-33).
+    /// MSG02/MSG03 invalid input or the same technician, TECHNICIAN_INACTIVE / UNAVAILABLE / NO_ACCOUNT (BR-33),
+    /// TECHNICIAN_TIME_CONFLICT when the new technician already has accepted work at that time (with any owner),
+    /// SCHEDULE_OUTSIDE_HOURS outside working hours (evenings only for urgent requests).
     /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid assignmentId,
         ReassignTechnicianRequest request, CancellationToken cancellationToken)
@@ -35,11 +38,14 @@ public sealed class ReassignTechnicianHandler(
         }
 
         var entity = await workflow.GetRequestAsync(current.RequestId, cancellationToken);
+        TechnicianScheduleService.EnsureWorkingHours(scheduledAt, entity.Priority);
         var currentTask = await taskRepository.GetByAssignmentAsync(current.Id, cancellationToken);
         var previous = await technicianRepository.GetByIdAsync(current.TechnicianId, cancellationToken);
         var technician = await assignments.GetAssignableTechnicianAsync(request.TechnicianId!.Value, scope.OwnerId, cancellationToken);
-
         var from = entity.Status;
+        // The schedule check and the save run under the new technician's lock (see TechnicianScheduleService.LockAsync).
+        using var booking = await TechnicianScheduleService.LockAsync(technician.UserId, cancellationToken);
+        await schedule.EnsureFreeAsync(technician.UserId, scheduledAt, null, cancellationToken);
         await workflow.InTransactionAsync(async ct =>
         {
             // The unique "one active assignment per request" index requires closing the old one first.

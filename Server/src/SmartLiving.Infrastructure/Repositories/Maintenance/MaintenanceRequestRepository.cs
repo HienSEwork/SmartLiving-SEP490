@@ -41,6 +41,10 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
         {
             query = query.Where(x => x.resident.UserId == residentUserId);
         }
+        if (filter.TechnicianIds is { } technicianIds)
+        {
+            query = query.Where(x => Context.MaintenanceAssignments.Any(a => a.RequestId == x.r.Id && technicianIds.Contains(a.TechnicianId)));
+        }
         if (filter.TechnicianId is { } technicianId)
         {
             query = query.Where(x => Context.MaintenanceAssignments.Any(a => a.RequestId == x.r.Id && a.TechnicianId == technicianId));

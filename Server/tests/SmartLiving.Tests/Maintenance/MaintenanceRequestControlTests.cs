@@ -49,12 +49,14 @@ public sealed class MaintenanceRequestControlTests(MaintenanceApiFactory factory
     private async Task<(Guid TaskId, string Technician)> AssignAndAccept(Guid requestId)
     {
         var email = await factory.CreateUserAsync(UserRoles.Technician);
-        var technician = await Data(await _client.Post("/api/v1/technicians",
-            new { fullName = "Thợ nước", phone = "09" + Random.Shared.Next(10_000_000, 99_999_999), specialty = "Plumbing", userEmail = email },
-            _owner), HttpStatusCode.Created);
         var token = await factory.TokenAsync(_client, email);
+        // FE-14: the owner invites the account by email and the technician accepts after signing in.
+        await Data(await _client.Post("/api/v1/technicians", new { email }, _owner), HttpStatusCode.Created);
+        var invitation = (await Data(await _client.Get("/api/v1/technician-invitations/mine", token))).EnumerateArray().First();
+        var technicianId = (await Data(await _client.Post($"/api/v1/technician-invitations/{invitation.GetProperty("id").GetGuid()}/accept",
+            new { phone = "09" + Random.Shared.Next(10_000_000, 99_999_999), specialty = "Plumbing" }, token))).GetProperty("technicianId").GetGuid();
         var assigned = await Data(await _client.Post($"/api/v1/maintenance/requests/{requestId}/assign",
-            new { technicianId = Id(technician.GetProperty("technician")) }, _owner));
+            new { technicianId }, _owner));
         var taskId = Id(assigned.GetProperty("currentAssignment"), "taskId");
         await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, token));
         return (taskId, token);

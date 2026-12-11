@@ -3,6 +3,7 @@ namespace SmartLiving.Api.Features.Profiles;
 /// <summary>
 /// FE-02 profile of the signed-in user (account fields + personal profile). <see cref="AvatarUrl"/> is either an
 /// absolute URL or a path relative to the API base (<c>profile/avatar?v=…</c>) that needs the bearer token.
+/// <see cref="Specialty"/> is set only for a technician in at least one owner's team (FE-14).
 /// </summary>
 public sealed record ProfileResponse(
     Guid Id,
@@ -13,7 +14,8 @@ public sealed record ProfileResponse(
     string? AvatarUrl,
     DateOnly? DateOfBirth,
     string? Gender,
-    string? Address);
+    string? Address,
+    string? Specialty = null);
 
 /// <summary>UC-10 identity document of the signed-in resident. The private file path is never exposed.</summary>
 public sealed record IdentityDocumentResponse(

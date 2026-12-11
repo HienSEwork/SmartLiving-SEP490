@@ -62,9 +62,10 @@ internal static class InvitationEmailTemplate
 {
     public static (string Subject, string Body) Build(string technicianName, string ownerName, string link, DateTime expiresAt) =>
         ("Lời mời tham gia SmartLiving với vai trò kỹ thuật viên",
-            $"Xin chào {technicianName},\n\n" +
+            (string.IsNullOrWhiteSpace(technicianName) ? "Xin chào,\n\n" : $"Xin chào {technicianName},\n\n") +
             $"{ownerName} mời bạn tạo tài khoản kỹ thuật viên trên SmartLiving để nhận và cập nhật các việc sửa chữa.\n\n" +
-            $"Mở liên kết sau để tự đặt mật khẩu (dùng một lần, hết hạn lúc {expiresAt:dd/MM/yyyy HH:mm} UTC):\n{link}\n\n" +
+            "Mở liên kết sau để nhập họ tên, số điện thoại, chuyên môn và tự đặt mật khẩu " +
+            $"(dùng một lần, hết hạn lúc {expiresAt:dd/MM/yyyy HH:mm} UTC):\n{link}\n\n" +
             "Nếu bạn không biết lời mời này, hãy bỏ qua email.");
 }
 
