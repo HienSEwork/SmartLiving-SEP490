@@ -10,11 +10,12 @@ import {
   SPECIALTY_SUGGESTIONS,
   STATUS_LABEL,
   describeTechnicianError,
+  type InviteResult,
+  type OwnerInvitation,
   type Technician,
   type TechnicianAccountStatus,
   type TechnicianAvailability,
   type TechnicianDetail,
-  type TechnicianInput,
   type TechnicianQuery,
   type TechnicianStatus,
 } from "../../domain/entities/technician";
@@ -28,7 +29,19 @@ const inputClass =
 const primaryBtn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-700 disabled:opacity-50";
 const secondaryBtn = "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 transition-all hover:bg-slate-50 disabled:opacity-50";
 
-/** FE-14 Technician Management (UC-65 … UC-67, UC-69). */
+/** What the owner is told after an invitation went out. */
+function inviteMessage(email: string, result: InviteResult): string {
+  return result.existingAccount
+    ? t("{0} đã có tài khoản kỹ thuật viên. Lời mời đã được gửi trong ứng dụng và đang chờ kỹ thuật viên chấp nhận.", email)
+    : result.emailSent
+      ? t("Đã gửi lời mời tới {0}. Liên kết có hiệu lực 7 ngày.", email)
+      : t("Đã tạo lời mời nhưng chưa gửi được email tới {0}. Hãy bấm \"Gửi lại lời mời\".", email);
+}
+
+/**
+ * FE-14 Technician Management (UC-65, UC-66, UC-69). The owner adds a technician by email only; the technician
+ * enters and later edits their own profile (UC-67), so the owner cannot change it here.
+ */
 export function TechnicianRosterPage() {
   const { authFetch, user } = useAuth();
   const api = useMemo(() => createTechnicianApi(authFetch), [authFetch]);
@@ -36,13 +49,15 @@ export function TechnicianRosterPage() {
 
   const [query, setQuery] = useState<TechnicianQuery>({});
   const [technicians, setTechnicians] = useState<Technician[] | null>(null);
+  const [invitations, setInvitations] = useState<OwnerInvitation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [editTarget, setEditTarget] = useState<Technician | null>(null);
   const [statusTarget, setStatusTarget] = useState<Technician | null>(null);
   const [inviteTarget, setInviteTarget] = useState<Technician | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<Technician | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OwnerInvitation | null>(null);
+  const [resending, setResending] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -53,6 +68,13 @@ export function TechnicianRosterPage() {
       setError(describeTechnicianError(e));
     });
   }, [api, query]);
+
+  const loadInvitations = useCallback(() => {
+    if (!isOwner) return;
+    api.invitations().then(setInvitations).catch((e) => setError(describeTechnicianError(e)));
+  }, [api, isOwner]);
+
+  useEffect(loadInvitations, [loadInvitations]);
 
   // Debounce typing in the search box.
   useEffect(() => {
@@ -65,7 +87,19 @@ export function TechnicianRosterPage() {
   const done = (message: string) => {
     setToast(message);
     load();
+    loadInvitations();
     setReloadKey((k) => k + 1);
+  };
+
+  const resend = async (invitation: OwnerInvitation) => {
+    setResending(invitation.id);
+    try {
+      done(inviteMessage(invitation.email, await api.add(invitation.email)));
+    } catch (e) {
+      setError(describeTechnicianError(e));
+    } finally {
+      setResending(null);
+    }
   };
 
   const list = technicians ?? [];
@@ -121,6 +155,37 @@ export function TechnicianRosterPage() {
 
       {error && <Alert message={error} onClose={() => setError(null)} />}
 
+      {isOwner && invitations.length > 0 && (
+        <section className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm">
+          <h3 className="text-sm font-bold text-slate-900">{t("Lời mời đang chờ")} ({invitations.length})</h3>
+          <p className="mt-0.5 text-xs text-slate-500">{t("Kỹ thuật viên sẽ xuất hiện trong danh sách sau khi chấp nhận lời mời.")}</p>
+          <ul className="mt-3 divide-y divide-sky-100">
+            {invitations.map((invitation) => (
+              <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                <div>
+                  <b className="text-slate-900">{invitation.email}</b>
+                  <span className={`ml-2 ${invitation.expired ? "font-semibold text-rose-700" : "text-slate-500"}`}>
+                    {invitation.expired
+                      ? t("Lời mời đã hết hạn, hãy gửi lại")
+                      : t("Gửi lúc {0} • hết hạn {1}", formatDate(invitation.createdAt), formatDate(invitation.expiresAt))}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" disabled={resending === invitation.id} onClick={() => void resend(invitation)}
+                    className="rounded-xl border border-brand-600 bg-white px-3 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-50">
+                    {resending === invitation.id ? t("Đang gửi...") : t("Gửi lại lời mời")}
+                  </button>
+                  <button type="button" onClick={() => setCancelTarget(invitation)}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                    {t("Thu hồi lời mời")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {technicians === null ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{t("Đang tải danh sách kỹ thuật viên...")}</div>
       ) : list.length === 0 ? (
@@ -167,13 +232,12 @@ export function TechnicianRosterPage() {
                   <>
                     {row4.status === "Active" && row4.accountStatus !== "Linked" && (
                       <button type="button" onClick={() => setInviteTarget(row4)} className="rounded-xl border border-brand-600 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-100">
-                        {row4.accountStatus === "None" ? t("Mời tạo tài khoản") : t("Gửi lại lời mời")}
+                        {row4.accountStatus === "None" ? t("Gửi lời mời") : t("Gửi lại lời mời")}
                       </button>
                     )}
                     {row4.accountStatus === "Invited" && (
                       <button type="button" onClick={() => setRevokeTarget(row4)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">{t("Thu hồi lời mời")}</button>
                     )}
-                    <button type="button" onClick={() => setEditTarget(row4)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-50">{t("Sửa")}</button>
                     <button
                       type="button"
                       onClick={() => setStatusTarget(row4)}
@@ -192,23 +256,23 @@ export function TechnicianRosterPage() {
       )}
 
       {adding && (
-        <TechnicianFormModal
+        <InviteModal
           onClose={() => setAdding(false)}
-          onSubmit={async (input) => {
-            const created = await api.create(input);
+          onSubmit={async (email) => {
+            const result = await api.add(email);
             setAdding(false);
-            done(t("Đã thêm {0}.", created.technician.fullName));
+            done(inviteMessage(email, result));
           }}
         />
       )}
-      {editTarget && (
-        <TechnicianFormModal
-          initial={editTarget}
-          onClose={() => setEditTarget(null)}
-          onSubmit={async (input) => {
-            await api.update(editTarget.id, input);
-            setEditTarget(null);
-            done(t("Đã cập nhật {0}. Lịch sử phân công vẫn được giữ nguyên.", input.fullName));
+      {cancelTarget && (
+        <RevokeInvitationModal
+          email={cancelTarget.email}
+          onClose={() => setCancelTarget(null)}
+          onSubmit={async () => {
+            await api.cancelInvitation(cancelTarget.id);
+            setCancelTarget(null);
+            done(t("Đã thu hồi lời mời gửi tới {0}. Liên kết cũ không còn dùng được.", cancelTarget.email));
           }}
         />
       )}
@@ -216,9 +280,9 @@ export function TechnicianRosterPage() {
         <StatusModal
           technician={statusTarget}
           onClose={() => setStatusTarget(null)}
-          onSubmit={async (review) => {
+          onSubmit={async () => {
             const next: TechnicianStatus = statusTarget.status === "Active" ? "Inactive" : "Active";
-            await api.changeStatus(statusTarget.id, next, review);
+            await api.changeStatus(statusTarget.id, next);
             setStatusTarget(null);
             done(next === "Active" ? t("Đã kích hoạt lại {0}.", statusTarget.fullName) : t("{0} đã ngưng hoạt động.", statusTarget.fullName));
           }}
@@ -231,17 +295,14 @@ export function TechnicianRosterPage() {
           onSubmit={async (email) => {
             const result = await api.invite(inviteTarget.id, email);
             setInviteTarget(null);
-            done(result.linked
-              ? t("{0} đã có tài khoản kỹ thuật viên nên được liên kết ngay với {1}.", email, inviteTarget.fullName)
-              : result.emailSent
-                ? t("Đã gửi lời mời tới {0}. Liên kết có hiệu lực 7 ngày.", email)
-                : t("Đã tạo lời mời nhưng chưa gửi được email tới {0}. Hãy bấm \"Gửi lại lời mời\".", email));
+            done(inviteMessage(email, result));
           }}
         />
       )}
       {revokeTarget && (
         <RevokeInvitationModal
-          technician={revokeTarget}
+          email={revokeTarget.invitedEmail ?? ""}
+          subtitle={revokeTarget.fullName}
           onClose={() => setRevokeTarget(null)}
           onSubmit={async () => {
             await api.revokeInvitation(revokeTarget.id);
@@ -264,15 +325,18 @@ const ACCOUNT_TONE: Record<TechnicianAccountStatus, string> = {
   None: "text-amber-700",
 };
 
-/** Invite (or invite again): the technician gets a one-time link to set their own password. */
+/**
+ * UC-65 Add Technician by email, or invite the technician of an old entry without a login (`technician`).
+ * A new technician gets a one-time link to enter their own profile and password.
+ */
 function InviteModal({ technician, onClose, onSubmit }: {
-  technician: Technician;
+  technician?: Technician;
   onClose: () => void;
   onSubmit: (email: string) => Promise<void>;
 }) {
-  const [email, setEmail] = useState(technician.invitedEmail ?? "");
+  const [email, setEmail] = useState(technician?.invitedEmail ?? "");
   const { busy, error, setError, run } = useSubmit();
-  const again = technician.accountStatus !== "None";
+  const again = technician !== undefined && technician.accountStatus !== "None";
   const submit = () => {
     const value = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
@@ -283,8 +347,8 @@ function InviteModal({ technician, onClose, onSubmit }: {
   };
   return (
     <Modal
-      title={again ? t("Gửi lại lời mời") : t("Mời tạo tài khoản")}
-      subtitle={`${technician.fullName} • ${technician.phone}`}
+      title={!technician ? t("Thêm kỹ thuật viên") : again ? t("Gửi lại lời mời") : t("Gửi lời mời")}
+      subtitle={technician ? `${technician.fullName} • ${technician.phone}` : t("Chỉ cần nhập email của kỹ thuật viên.")}
       onClose={onClose}
       footer={
         <>
@@ -295,7 +359,7 @@ function InviteModal({ technician, onClose, onSubmit }: {
     >
       {error && <Alert message={error} onClose={() => setError(null)} />}
       <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
-        {t("Kỹ thuật viên nhận email có liên kết dùng một lần, hiệu lực 7 ngày, để tự đặt mật khẩu. Bạn không đặt và không biết mật khẩu của họ. Nếu email đã là tài khoản kỹ thuật viên, hệ thống liên kết ngay mà không gửi email.")}
+        {t("Kỹ thuật viên sẽ nhận email chứa liên kết dùng một lần, hiệu lực 7 ngày để tự nhập họ tên, số điện thoại, chuyên môn và đặt mật khẩu. Nếu email đã thuộc một tài khoản kỹ thuật viên, lời mời sẽ được gửi trong ứng dụng để kỹ thuật viên xác nhận. Kỹ thuật viên chỉ vào danh sách của bạn sau khi chấp nhận lời mời.")}
         {again && t(" Gửi lại sẽ làm liên kết cũ hết hiệu lực.")}
       </p>
       <label className="block text-xs font-bold text-slate-900">
@@ -306,8 +370,9 @@ function InviteModal({ technician, onClose, onSubmit }: {
   );
 }
 
-function RevokeInvitationModal({ technician, onClose, onSubmit }: {
-  technician: Technician;
+function RevokeInvitationModal({ email, subtitle, onClose, onSubmit }: {
+  email: string;
+  subtitle?: string;
   onClose: () => void;
   onSubmit: () => Promise<void>;
 }) {
@@ -315,7 +380,7 @@ function RevokeInvitationModal({ technician, onClose, onSubmit }: {
   return (
     <Modal
       title={t("Thu hồi lời mời")}
-      subtitle={technician.fullName}
+      subtitle={subtitle}
       onClose={onClose}
       footer={
         <>
@@ -329,7 +394,7 @@ function RevokeInvitationModal({ technician, onClose, onSubmit }: {
     >
       {error && <Alert message={error} onClose={() => setError(null)} />}
       <p className="text-xs text-slate-500">
-        {t("Liên kết đã gửi tới")} <b className="text-slate-900">{technician.invitedEmail}</b> {t("sẽ không dùng được nữa. Bạn có thể mời lại bất cứ lúc nào.")}
+        {t("Liên kết đã gửi tới")} <b className="text-slate-900">{email}</b> {t("sẽ không dùng được nữa. Bạn có thể mời lại bất cứ lúc nào.")}
       </p>
     </Modal>
   );
@@ -401,65 +466,11 @@ function useSubmit() {
   return { busy, error, setError, run };
 }
 
-/** UC-65 Add Technician / UC-67 Update Technician Information. */
-function TechnicianFormModal({ initial, onClose, onSubmit }: {
-  initial?: Technician; onClose: () => void; onSubmit: (input: TechnicianInput) => Promise<void>;
-}) {
-  const [fullName, setFullName] = useState(initial?.fullName ?? "");
-  const [phone, setPhone] = useState(initial?.phone ?? "");
-  const [specialty, setSpecialty] = useState(initial?.specialty ?? "");
-  const [userEmail, setUserEmail] = useState("");
-  const { busy, error, setError, run } = useSubmit();
-  const submit = () => {
-    if (!fullName.trim() || !phone.trim() || !specialty.trim()) {
-      setError(t("Vui lòng nhập họ tên, số điện thoại và chuyên môn."));
-      return;
-    }
-    void run(() => onSubmit({ fullName: fullName.trim(), phone: phone.trim(), specialty: specialty.trim(), userEmail: userEmail.trim() || undefined }));
-  };
-  return (
-    <Modal
-      title={initial ? t("Cập nhật kỹ thuật viên") : t("Thêm kỹ thuật viên")}
-      subtitle={initial ? t("Thay đổi chỉ áp dụng cho thông tin liên hệ và chuyên môn; lịch sử phân công được giữ nguyên.") : t("Kỹ thuật viên sẽ được thêm vào đội ngũ của bạn.")}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className={secondaryBtn} onClick={onClose}>{t("Huỷ")}</button>
-          <button type="button" className={primaryBtn} disabled={busy} onClick={submit}>{busy ? t("Đang lưu...") : t("Lưu")}</button>
-        </>
-      }
-    >
-      {error && <Alert message={error} />}
-      <label className="block text-xs font-bold text-slate-900">{t("Họ và tên *")}
-        <input className={inputClass} maxLength={150} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={t("VD: Phạm Văn Sơn")} />
-      </label>
-      <label className="block text-xs font-bold text-slate-900">{t("Số điện thoại *")}
-        <input className={inputClass} maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="VD: 0912345678" />
-        <span className="mt-1 block text-[11px] font-normal text-slate-500">{t("8–15 chữ số, không trùng với kỹ thuật viên khác của bạn.")}</span>
-      </label>
-      <label className="block text-xs font-bold text-slate-900">{t("Chuyên môn *")}
-        <input className={inputClass} list="specialty-options" maxLength={80} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder={t("VD: Điện")} />
-        <datalist id="specialty-options">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s}>{codeLabel(s)}</option>)}</datalist>
-      </label>
-      {!initial && (
-        <label className="block text-xs font-bold text-slate-900">{t("Email tài khoản SmartLiving (tuỳ chọn)")}
-          <input type="email" className={inputClass} value={userEmail} onChange={(e) => setUserEmail(e.target.value)} placeholder="VD: technician@smartliving.local" />
-          <span className="mt-1 block text-[11px] font-normal text-slate-500">
-            {t("Tài khoản phải được quản trị viên cấp vai trò Kỹ thuật viên trước. Nếu chưa liên kết tài khoản, kỹ thuật viên sẽ chưa thể nhận việc.")}
-          </span>
-        </label>
-      )}
-    </Modal>
-  );
-}
-
-/** UC-69: deactivation is blocked by open work; reactivation needs the reviewed phone and specialty. */
+/** UC-69: deactivation is blocked by open work; the profile is the technician's own, so reactivation asks nothing else. */
 function StatusModal({ technician, onClose, onSubmit }: {
-  technician: Technician; onClose: () => void; onSubmit: (review?: { phone: string; specialty: string }) => Promise<void>;
+  technician: Technician; onClose: () => void; onSubmit: () => Promise<void>;
 }) {
   const activating = technician.status === "Inactive";
-  const [phone, setPhone] = useState(technician.phone);
-  const [specialty, setSpecialty] = useState(technician.specialty);
   const { busy, error, run } = useSubmit();
   return (
     <Modal
@@ -472,7 +483,7 @@ function StatusModal({ technician, onClose, onSubmit }: {
           <button
             type="button"
             disabled={busy}
-            onClick={() => void run(() => onSubmit(activating ? { phone: phone.trim(), specialty: specialty.trim() } : undefined))}
+            onClick={() => void run(onSubmit)}
             className={activating ? primaryBtn : "inline-flex items-center rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"}
           >
             {busy ? t("Đang lưu...") : activating ? t("Xác nhận kích hoạt") : t("Ngưng hoạt động")}
@@ -482,16 +493,9 @@ function StatusModal({ technician, onClose, onSubmit }: {
     >
       {error && <Alert message={error} />}
       {activating ? (
-        <>
-          <p className="text-xs text-slate-500">{t("Hãy xác nhận lại liên hệ và chuyên môn trước khi cho kỹ thuật viên nhận việc trở lại.")}</p>
-          <label className="block text-xs font-bold text-slate-900">{t("Số điện thoại đã xác minh *")}
-            <input className={inputClass} value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </label>
-          <label className="block text-xs font-bold text-slate-900">{t("Chuyên môn đã xác minh *")}
-            <input className={inputClass} list="specialty-review" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
-            <datalist id="specialty-review">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s}>{codeLabel(s)}</option>)}</datalist>
-          </label>
-        </>
+        <p className="text-xs text-slate-500">
+          {t("Kỹ thuật viên sẽ xuất hiện lại trong danh sách phân công. Thông tin liên hệ và chuyên môn do kỹ thuật viên tự cập nhật.")}
+        </p>
       ) : (
         <p className="text-xs text-slate-500">
           {t("Kỹ thuật viên sẽ bị ẩn khỏi danh sách phân công. Không thể ngưng hoạt động khi còn việc chưa hoàn thành (hiện có")} <b>{technician.openTaskCount}</b> {t("việc đang mở).")}

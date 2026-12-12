@@ -17,6 +17,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-057d | POST | `/maintenance/requests/{id}/priority` | Owner | `{ priority }` correct the priority while Pending … InProgress; raising it to High/Urgent sends the urgent alert |
 | API-058 | GET | `/maintenance/board?miniHouseId=&priority=&sortBy=priority\|createdAt&sortDirection=asc\|desc` | Owner, Admin | UC-50 unassigned requests (`priority asc` = Urgent first, then oldest), each with `reportImageCount` |
 | API-059 | GET | `/technicians/available?specialty=` | Owner | UC-51 active + available technicians, least busy first |
+| API-059b | GET | `/maintenance/technicians/{id}/busy-slots?from=&to=` | Owner | `[{ start, end }]` times one of the owner's technicians is booked with **any** owner (accepted or in-progress work; each appointment counts as 2 hours of work plus 30 minutes of rest, so `end = start + 2h30`), without saying whose work it is. Range at most 31 days. The assign screen locks these times |
 | API-060 | POST | `/maintenance/requests/{id}/assign` | Owner | UC-52 `{ technicianId, scheduledAt?, note?, quoteRequired?, costLimit? }` (`quoteRequired`: the technician must have a quote approved before working; `costLimit`: expected maximum, VND) |
 | API-061 | POST | `/maintenance/assignments/{id}/reassign` | Owner | UC-53 `{ technicianId, scheduledAt?, note?, reason?, quoteRequired?, costLimit? }` |
 | API-062 | POST | `/maintenance/assignments/{id}/cancel` | Owner | UC-54 `{ reason? }`; request returns to Pending |
@@ -37,15 +38,16 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-072c | POST | `/maintenance/history/{id}/assessment/resident-response` | Resident | BR-38 `{ decision: Agree\|Disagree, note?, residentShare? }` confirm or dispute a cost assessed above what was agreed before the repair; agreeing closes the record |
 | API-072d | POST | `/maintenance/history/{id}/assessment/close` | Owner | BR-38 `{ note? }` close without the resident's agreement after a dispute or 3 days without answer; the share becomes `Unagreed` (never billed automatically) |
 | API-072b | POST | `/maintenance/history/{id}/resident-share` | Owner | `{ outcome: Collected\|Waived, note? }` record that the resident's cost share was collected, or waive it (`note` required to waive), also for an `Unagreed` share; the resident is notified |
-| API-073 | POST | `/technicians` | Owner | UC-65 `{ fullName, phone, specialty, userEmail? }` |
+| API-073 | POST, GET, DELETE | `/technicians`, `/technicians/invitations`, `/technicians/invitations/{invitationId}` | Owner | UC-65 `{ email }` only: invites the technician and returns `{ invitation, existingAccount, emailSent }` (201). A new email gets a one-time link (7 days) to enter their own name, phone, specialty and password (API-077e); an email of a technician account gets an in-app invitation instead (API-077f). The roster entry is created only when the technician accepts, from their own profile. Sending again to the same email replaces the link. `GET` lists the pending invitations to new technicians (`{ id, email, technicianId, createdAt, expiresAt, expired }`, expired ones kept so they can be sent again); `DELETE` withdraws one |
 | API-074 | GET | `/technicians?search=&specialty=&status=&availability=`, `/technicians/{id}` | Owner, Admin | UC-66 list (with open-task count) and details (with open assignments) |
-| API-075 | PUT | `/technicians/{id}` | Owner | UC-67 `{ fullName, phone, specialty }` |
-| API-076 | PUT | `/technicians/me/availability` | Technician | UC-68 `{ availability: Available\|Busy\|Off }` |
-| API-077 | POST | `/technicians/{id}/status` | Owner | UC-69 `{ status: Active\|Inactive, phone?, specialty? }` (phone + specialty required to reactivate) |
-| API-077b | POST | `/technicians/{id}/invitation` | Owner | FE-14 `{ email }` invite the technician to create their own login (one-time link, 7 days; sending again replaces the link). An email that already belongs to a free technician account is linked at once (`linked: true`) |
-| API-077c | DELETE | `/technicians/{id}/invitation` | Owner | FE-14 withdraw the pending invitation |
-| API-077d | POST | `/technician-invitations/preview` | Public | FE-14 `{ token }` technician name, owner name, masked email, expiry (rate limited) |
-| API-077e | POST | `/technician-invitations/accept` | Public | FE-14 `{ token, password, confirmPassword }` creates an active Technician login linked to the roster entry (rate limited) |
+| API-075 | PUT | `/profile` | Technician | UC-08 `{ displayName, phone, specialty }` (see profile API). A technician in at least one team edits name, phone and specialty on My profile; the account and every owner roster entry are updated together. Phone is required while in a team; an empty specialty keeps the current one. `GET /profile` returns `specialty` for these accounts. Owners cannot edit it (there is no `PUT /technicians/{id}`) |
+| API-076 | GET, PUT | `/technicians/me`, `/technicians/me/availability` | Technician | UC-68 `{ availability: Available\|Busy\|Off }`. Returns `{ fullName, email, phone, specialty, availability, openTaskCount, teams[] }`, one team per owner the login works for; profile and availability are the same for all of them (`specialty` is null while the account is in no team) |
+| API-077 | POST | `/technicians/{id}/status` | Owner | UC-69 `{ status: Active\|Inactive }`. Deactivation is refused while work is open (BR-32); reactivation needs nothing else because the profile is the technician's own |
+| API-077b | POST | `/technicians/{id}/invitation` | Owner | FE-14 `{ email }` for a roster entry added before invitations worked by email only (shown as "Chưa có tài khoản"). Same answers as API-073; on acceptance that entry is linked and takes the technician's profile, so its history is kept |
+| API-077c | DELETE | `/technicians/{id}/invitation` | Owner | FE-14 withdraw the pending invitation of such an old entry |
+| API-077d | POST | `/technician-invitations/preview` | Public | FE-14 `{ token }` owner name, masked email, expiry; for an old entry also the name, phone and specialty the owner had, to fill the form in (rate limited) |
+| API-077e | POST | `/technician-invitations/accept` | Public | FE-14 `{ token, fullName, phone, specialty, password, confirmPassword }` creates an active Technician login with that profile and adds it to the owner's roster (rate limited) |
+| API-077f | GET, POST | `/technician-invitations/mine`, `/technician-invitations/{id}/accept`, `/technician-invitations/{id}/decline` | Technician | FE-14 pending invitations sent to the signed-in technician's email (`{ id, ownerName, createdAt, expiresAt }`). Accepting `{ phone?, specialty? }` joins that owner's team with the account's own profile and returns `{ technicianId, profile }`; phone and specialty are asked only when the account has none yet. Declining adds nobody. The technician cannot leave a team; only the owner deactivates the entry (API-077) |
 
 Images: at most 5 per call, JPEG / PNG / WebP, 5 MB each. The type is recognised from the **file content** (signature bytes), not from the file
 name or the client's content type: a document renamed to `photo.jpg` is rejected with `MSG03`, and an accepted image is stored and
@@ -124,6 +126,8 @@ Progress and completion photos are attached to their timeline entry.
 | `REQUEST_LOCKED` | 409 | edit after assignment |
 | `INVALID_STATUS` | 409 | action not allowed in the current request / task / technician status |
 | `TECHNICIAN_INACTIVE`, `TECHNICIAN_UNAVAILABLE`, `TECHNICIAN_NO_ACCOUNT` | 409 | technician cannot take the assignment |
+| `TECHNICIAN_TIME_CONFLICT` | 409 | assign / reassign at, or accept a task scheduled at, a time less than 2h30 (2 hours of work + 30 minutes of rest) from work the technician already accepted (with any owner). When a technician accepts a task, the owners of their other bookings within 2h30 that are still waiting are notified ("Lịch hẹn bị trùng"), and those requests carry `scheduleConflict: true` (owner list, request details' assignment, technician's task list) until the owner reassigns or cancels |
+| `SCHEDULE_OUTSIDE_HOURS` | 400 | appointment outside working hours, Vietnam time: it must start 07:00–19:30, or until 21:30 for an Urgent request (no night appointments) |
 | `ASSIGNMENT_COMPLETED` | 409 | reassign / cancel completed work |
 | `TASK_NOT_ASSIGNED_TO_YOU` | 403 | another technician's task |
 | `TASK_NOT_ACCEPTED` | 409 | progress / complete before accepting |
@@ -136,9 +140,11 @@ Progress and completion photos are attached to their timeline entry.
 | `TOO_EARLY` | 409 | the owner decides alone before the resident's 3 days are over |
 | `TASK_CLOSED` | 409 | the task's assignment was reassigned or cancelled |
 | `TECHNICIAN_HAS_OPEN_TASKS` | 409 | deactivate with incomplete assignments |
-| `TECHNICIAN_ROLE_REQUIRED` | 400 | linked account is not a Technician (BR-16) |
 | `TECHNICIAN_ALREADY_LINKED` | 409 | inviting a technician that already has a login |
-| `EMAIL_IN_USE` | 409 | the invited email belongs to an account with another role, or already has an account when accepting |
-| `INVITATION_INVALID` | 400 | unknown, used, revoked or expired invitation link (one answer for all) |
+| `EMAIL_IN_USE` | 409 | the invited email belongs to an account with another role, or already has an account when using the email link |
+| `ACCOUNT_LOCKED` | 409 | the invited email belongs to a locked technician account |
+| `MSG04` | 409 | this owner already has another roster entry for the same technician login |
+| `TECHNICIAN_IN_ROSTER_INACTIVE` | 409 | API-073: the invited technician is already in the owner's roster but inactive; reactivate them (API-077) instead of inviting again |
+| `INVITATION_INVALID` | 400 | unknown, used, revoked, declined or expired invitation, or one sent to another email (one answer for all) |
 | `PASSWORD_POLICY`, `PASSWORD_MISMATCH` | 400 | invitation password: 8–128 characters with letters and numbers; confirmation differs |
 | `CONCURRENCY_CONFLICT` | 409 | the request was changed at the same time by someone else |

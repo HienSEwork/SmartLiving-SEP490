@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AVAILABILITY_LABEL,
+  MaintenanceApiError,
   EVENT_LABEL,
   PRIORITY_LABEL,
   categoryLabel,
   describeError,
   type Availability,
   type HistoryItem,
+  type MyTechnicianInvitation,
+  type MyTechnicianProfile,
   type Priority,
   type TaskDetail,
   type TaskProgress,
   type TaskSummary,
-  type TechnicianOption,
 } from "../../domain/entities/maintenance";
 import { CompleteModal, ProgressModal, QuoteModal } from "../components/modals";
+import { TechnicianProfileModal } from "../components/TechnicianProfileModal";
 import { QuoteCard, RequestDetailDrawer, quoteInForce } from "../components/RequestDetailDrawer";
 import {
   AiDiagnosisCard,
@@ -82,7 +85,10 @@ export function TechnicianTasksPage() {
   const [historyRequestId, setHistoryRequestId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const historyPage = usePagination(history ?? [], 15);
-  const [profile, setProfile] = useState<TechnicianOption | null>(null);
+  const [profile, setProfile] = useState<MyTechnicianProfile | null>(null);
+  const [invitations, setInvitations] = useState<MyTechnicianInvitation[]>([]);
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [joinTarget, setJoinTarget] = useState<MyTechnicianInvitation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [listError, setListError] = useState("");
@@ -121,12 +127,44 @@ export function TechnicianTasksPage() {
     api.myProfile().then(row => { if (current) setProfile(row); }).catch(e => {
       if (current) setError(describeError(e));
     });
+    api.myInvitations().then(rows => { if (current) setInvitations(rows); }).catch(e => {
+      if (current) setError(describeError(e));
+    });
     return () => { current = false; };
   }, [api, reloadKey]);
 
   const done = (message: string) => {
     setToast(message);
     setReloadKey((k) => k + 1);
+  };
+
+  // The owner sees the technician's own profile. An account without a phone or specialty gives them once, when joining.
+  const needsDetails = !profile?.phone || !profile?.specialty;
+
+  // An owner's invitation: accepting joins their team with this profile, declining adds nobody.
+  const answerInvitation = async (invitation: MyTechnicianInvitation, accept: boolean) => {
+    if (accept && needsDetails) {
+      setJoinTarget(invitation);
+      return;
+    }
+    setAnswering(invitation.id);
+    try {
+      if (accept) {
+        setProfile((await api.acceptMyInvitation(invitation.id)).profile);
+        done(t("Đã tham gia đội kỹ thuật của {0}. Bạn có thể nhận việc từ chủ nhà này.", invitation.ownerName));
+      } else {
+        await api.declineMyInvitation(invitation.id);
+        done(t("Đã từ chối lời mời của {0}.", invitation.ownerName));
+      }
+    } catch (e) {
+      // MSG04 here: the technician is already on this owner's team through another invitation.
+      setError(e instanceof MaintenanceApiError && e.code === "MSG04"
+        ? t("Bạn đã ở trong đội kỹ thuật của {0}.", invitation.ownerName)
+        : describeError(e));
+      setReloadKey((k) => k + 1);
+    } finally {
+      setAnswering(null);
+    }
   };
 
   const changeAvailability = async (availability: Availability) => {
@@ -157,6 +195,27 @@ export function TechnicianTasksPage() {
     <div className="record-desk">
       <header className="record-title"><div><h1>{t("Công việc của tôi")}</h1><p>{t("Nhận việc, theo dõi lịch hẹn và cập nhật tiến độ sửa chữa.")}</p></div></header>
       <ErrorBanner message={error} onClose={() => setError(null)} />
+      {invitations.length > 0 && (
+        <section className="record-card" aria-label={t("Lời mời tham gia đội")}>
+          <div className="record-card-heading"><h2>{t("Lời mời tham gia đội")}</h2><span>{invitations.length} {t("mục")}</span></div>
+          <ul className="divide-y divide-slate-200">
+            {invitations.map((inv) => (
+              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                <div>
+                  <b>{inv.ownerName}</b> {t("mời bạn tham gia đội kỹ thuật.")}
+                  <div className="text-[11px] text-slate-500">
+                    {t("Chủ nhà sẽ thấy hồ sơ của bạn (họ tên, số điện thoại, chuyên môn).")} · {t("Hết hạn lúc {0}", formatDateTime(inv.expiresAt))}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="secondary" disabled={answering !== null} onClick={() => void answerInvitation(inv, false)}>{t("Từ chối")}</Button>
+                  <Button size="sm" disabled={answering !== null} onClick={() => void answerInvitation(inv, true)}>{answering === inv.id ? t("Đang xử lý…") : t("Chấp nhận")}</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="record-filter"><nav aria-label={t("Trạng thái công việc")}>
         {([["waiting",t("Chờ nhận"),queues.waiting.length],["working",t("Đang thực hiện"),queues.working.length],["quotes",t("Báo giá"),queues.quotes.length],["history",t("Lịch sử"),history?.length]] as const).map(([key,label,count]) =>
           <button key={key} type="button" className="record-tab" aria-pressed={tab === key} onClick={() => {setTab(key);taskPage.setPage(1);}}>
@@ -175,7 +234,7 @@ export function TechnicianTasksPage() {
                 <tbody>{taskPage.items.map(task => <tr key={task.id} data-selected={task.id === selected?.id} onClick={() => selectTask(task.id)}>
                   <td><button type="button" aria-pressed={task.id === selected?.id} onClick={e => {e.stopPropagation();selectTask(task.id);}}>{task.title}</button>
                     <small>{task.roomCode} · {task.miniHouseName}</small></td><td className="record-desktop">{formatDateTime(task.scheduledAt)}</td>
-                  <td><ProgressBadge progress={task.progress}/>{task.hasPendingQuote && <small>{t("Báo giá chờ duyệt")}</small>}{task.awaitingResident && <small className="text-amber-600">{t("Chờ cư dân đồng ý")}</small>}</td>
+                  <td><ProgressBadge progress={task.progress}/>{task.hasPendingQuote && <small>{t("Báo giá chờ duyệt")}</small>}{task.awaitingResident && <small className="text-amber-600">{t("Chờ cư dân đồng ý")}</small>}{task.scheduleConflict && <small className="text-rose-600">{t("Trùng lịch với việc đã nhận")}</small>}</td>
                 </tr>)}</tbody></table>}
             <div className="record-pages"><Pagination state={taskPage} unit={t("công việc")}/></div>
           </section>
@@ -223,13 +282,48 @@ export function TechnicianTasksPage() {
         </Card>
       )}
 
+      <section className="record-card record-availability"><div><strong>{t("Hồ sơ của tôi")}</strong>
+        <p>{!profile ? t("Đang tải hồ sơ kỹ thuật viên…")
+          : [profile.fullName, profile.phone, profile.specialty && codeLabel(profile.specialty)].filter(Boolean).join(" · ")}</p>
+        <p className="text-[11px] text-slate-500">{t("Thông tin này hiển thị cho mọi chủ nhà bạn làm việc cùng.")}</p></div>
+        <Link to="/profile" className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-900 hover:bg-slate-50">{t("Sửa hồ sơ")}</Link>
+      </section>
+
       <section className="record-card record-availability"><div><strong>{t("Trạng thái nhận việc")}</strong>
-        <p>{profile ? profile.fullName + " · " + codeLabel(profile.specialty) + " · " + profile.openTaskCount + t(" việc đang mở") : t("Đang tải hồ sơ kỹ thuật viên…")}</p></div>
-        <label className="record-filter"><span className="sr-only">{t("Trạng thái nhận việc")}</span><select value={profile?.availability ?? ""} disabled={!profile} onChange={e => void changeAvailability(e.target.value as Availability)}>
+        <p>{!profile ? t("Đang tải hồ sơ kỹ thuật viên…")
+          : profile.teams.length === 0 ? t("Bạn chưa thuộc đội kỹ thuật nào. Lời mời của chủ nhà sẽ hiển thị ở đầu trang này.")
+          : profile.fullName + " · " + profile.openTaskCount + t(" việc đang mở") + " · " + t("Áp dụng cho mọi đội bạn tham gia.")}</p>
+        {profile && profile.teams.length > 0 && (
+          <ul className="mt-2 space-y-1 text-[11px] text-slate-600">
+            {profile.teams.map((team) => (
+              <li key={team.technicianId}>
+                <b className="text-slate-900">{team.ownerName}</b> · {codeLabel(team.specialty)} · {team.openTaskCount}{t(" việc đang mở")}
+                {team.status === "Inactive" && <span className="ml-1 text-amber-600">({t("Chủ nhà đã ngưng hoạt động")})</span>}
+              </li>
+            ))}
+          </ul>
+        )}</div>
+        <label className="record-filter"><span className="sr-only">{t("Trạng thái nhận việc")}</span><select value={profile?.availability ?? ""} disabled={!profile || profile.teams.length === 0} onChange={e => void changeAvailability(e.target.value as Availability)}>
           {!profile && <option value="">{t("Đang tải…")}</option>}{(["Available","Busy","Off"] as Availability[]).map(a => <option key={a} value={a}>{AVAILABILITY_LABEL[a]}</option>)}
         </select></label>
       </section>
 
+      {joinTarget && (
+        <TechnicianProfileModal
+          title={t("Chấp nhận lời mời")}
+          subtitle={t("Tài khoản của bạn chưa có số điện thoại hoặc chuyên môn. Vui lòng bổ sung để {0} liên hệ khi giao việc.", joinTarget.ownerName)}
+          initial={{ fullName: profile?.fullName ?? "", phone: profile?.phone ?? "", specialty: profile?.specialty ?? "" }}
+          askName={false}
+          submitLabel={t("Chấp nhận")}
+          onClose={() => setJoinTarget(null)}
+          onSubmit={async ({ phone, specialty }) => {
+            setProfile((await api.acceptMyInvitation(joinTarget.id, { phone, specialty })).profile);
+            const owner = joinTarget.ownerName;
+            setJoinTarget(null);
+            done(t("Đã tham gia đội kỹ thuật của {0}. Bạn có thể nhận việc từ chủ nhà này.", owner));
+          }}
+        />
+      )}
       {taskId && <TaskDrawer taskId={taskId} reloadKey={reloadKey} onClose={closeTask} onChanged={done} />}
       {historyRequestId && (
         <RequestDetailDrawer load={() => api.getRequest(historyRequestId)} reloadKey={reloadKey} onClose={() => setHistoryRequestId(null)} />

@@ -37,6 +37,8 @@ export interface RequestSummary {
   residentShareDue: number | null;
   /** BR-38: the resident has to agree (WaitingResident) or the owner has to answer a refusal (ResidentDisagreed). */
   costConsent: CostConsent | null;
+  /** The technician accepted other work at that time; the owner should reassign or cancel and book another time. */
+  scheduleConflict?: boolean;
 }
 
 export type CostConsent = "WaitingResident" | "ResidentDisagreed" | "Unagreed";
@@ -98,6 +100,8 @@ export interface Assignment {
   quoteRequired: boolean;
   /** Amount (VND) the owner expects the repair to stay within; hidden from the resident. */
   costLimit: number | null;
+  /** The technician accepted other work at that time, so this booking cannot be accepted. */
+  scheduleConflict?: boolean;
 }
 
 export type QuoteStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
@@ -230,6 +234,8 @@ export interface TaskSummary {
   hasPendingQuote: boolean;
   /** BR-38: the approved quote waits for the resident to agree; the work cannot start. */
   awaitingResident?: boolean;
+  /** Clashes with work the technician already accepted (with any owner); it cannot be accepted. */
+  scheduleConflict?: boolean;
 }
 
 export interface TaskDetail {
@@ -318,6 +324,52 @@ export interface TechnicianOption {
   status: "Active" | "Inactive";
   userId: string | null;
   openTaskCount: number;
+}
+
+/** A time the technician is already booked (with any owner); no detail of whose work it is. */
+export interface TechnicianBusySlot {
+  start: string;
+  end: string;
+}
+
+/** One owner's roster entry for the signed-in technician (one login can work for several owners). */
+export interface MyTechnicianTeam {
+  technicianId: string;
+  ownerId: string;
+  ownerName: string;
+  fullName: string;
+  phone: string;
+  specialty: string;
+  status: "Active" | "Inactive";
+  openTaskCount: number;
+}
+
+/**
+ * The signed-in technician. Name, phone, specialty and availability are their own and the same for every team;
+ * `specialty` (and possibly `phone`) is null while the account is in no team yet.
+ */
+export interface MyTechnicianProfile {
+  fullName: string;
+  availability: Availability;
+  openTaskCount: number;
+  teams: MyTechnicianTeam[];
+  email: string;
+  phone: string | null;
+  specialty: string | null;
+}
+
+/** A pending invitation to join an owner's team, shown to an existing technician account. */
+export interface MyTechnicianInvitation {
+  id: string;
+  ownerName: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** Accepting an invitation: the roster entry the technician now has with that owner. */
+export interface JoinedTeam {
+  technicianId: string;
+  profile: MyTechnicianProfile;
 }
 
 // ------------------------------------------------------------------ inputs
@@ -513,6 +565,8 @@ const CODE_MESSAGE: Record<string, string> = {
   INVALID_STATUS: t("Thao tác không hợp lệ với trạng thái hiện tại."),
   TECHNICIAN_INACTIVE: t("Kỹ thuật viên đã ngưng hoạt động."),
   TECHNICIAN_UNAVAILABLE: t("Kỹ thuật viên hiện không sẵn sàng nhận việc mới."),
+  TECHNICIAN_TIME_CONFLICT: t("Kỹ thuật viên đã có lịch hẹn khác trong khoảng thời gian này. Vui lòng chọn giờ khác."),
+  SCHEDULE_OUTSIDE_HOURS: t("Lịch hẹn phải bắt đầu trong giờ làm việc 07:00–19:30. Chỉ việc khẩn cấp mới được hẹn buổi tối, đến 21:30."),
   TECHNICIAN_NO_ACCOUNT: t("Kỹ thuật viên chưa có tài khoản SmartLiving nên không thể nhận việc. Hãy mời họ tạo tài khoản ở trang Kỹ thuật viên."),
   ASSIGNMENT_COMPLETED: t("Công việc đã hoàn thành, không thể giao lại hoặc huỷ."),
   TASK_NOT_ASSIGNED_TO_YOU: t("Công việc này được giao cho kỹ thuật viên khác."),

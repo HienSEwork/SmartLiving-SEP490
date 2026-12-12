@@ -10,7 +10,7 @@ public sealed record MaintenanceTaskQuery(string? Status, string? Priority);
 
 public sealed class ListMyTasksHandler(
     IMaintenanceTaskRepository taskRepository, IMaintenanceQuoteRepository quoteRepository, TaskAccessService tasks,
-    MaintenanceWorkflowService workflow, IMapper mapper)
+    TechnicianScheduleService schedule, MaintenanceWorkflowService workflow, IMapper mapper)
 {
     /// <summary>How long a finished task stays in "my tasks".</summary>
     public static readonly TimeSpan RecentlyFinished = TimeSpan.FromDays(30);
@@ -20,9 +20,14 @@ public sealed class ListMyTasksHandler(
     {
         var progress = MaintenanceRules.OneOf(query.Status, TaskProgress.All, "status");
         var priority = MaintenanceRules.OneOf(query.Priority, MaintenancePriority.All, "priority");
-        var technician = await tasks.GetMyProfileAsync(actor, cancellationToken);
+        // One login can be in the rosters of several owners: the list holds the tasks of all of them.
+        var mine = await tasks.GetMyTechnicianIdsAsync(actor, cancellationToken);
+        if (mine.Count == 0)
+        {
+            return [];
+        }
 
-        var rows = await taskRepository.ListForTechnicianAsync(technician.Id, workflow.Now - RecentlyFinished, cancellationToken);
+        var rows = await taskRepository.ListForTechnicianAsync(mine, workflow.Now - RecentlyFinished, cancellationToken);
         var filtered = rows
             .Where(r => (progress is null || r.Progress == progress) && (priority is null || r.Priority == priority))
             .OrderBy(r => TaskProgress.IsFinished(r.Progress))                 // open tasks first
@@ -41,8 +46,15 @@ public sealed class ListMyTasksHandler(
             .Where(g => ResidentConsent.BlocksWork(g.OrderByDescending(q => q.DecidedAt).First().ResidentConsent))
             .Select(g => g.Key)
             .ToHashSet();
+        // A booking that clashes with work the technician already accepted (with any owner) cannot be accepted.
+        var clashes = await schedule.FindClashesAsync(
+            filtered.Where(r => r.Progress == TaskProgress.Assigned).Select(r => r.RequestId).ToList(), cancellationToken);
         return mapper.Map<List<MaintenanceTaskSummaryResponse>>(filtered)
-            .Select(s => s with { HasPendingQuote = waiting.Contains(s.AssignmentId), AwaitingResident = resident.Contains(s.AssignmentId) })
+            .Select(s => s with
+            {
+                HasPendingQuote = waiting.Contains(s.AssignmentId), AwaitingResident = resident.Contains(s.AssignmentId),
+                ScheduleConflict = s.AssignmentStatus == AssignmentStatus.Active && clashes.Contains(s.RequestId),
+            })
             .ToList();
     }
 }

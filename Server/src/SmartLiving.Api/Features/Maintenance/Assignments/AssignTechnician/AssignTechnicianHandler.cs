@@ -12,12 +12,15 @@ public sealed record AssignTechnicianRequest(
 public sealed class AssignTechnicianHandler(
     IMaintenanceAssignmentRepository assignmentRepository,
     AssignmentSupportService assignments,
+    TechnicianScheduleService schedule,
     MaintenanceWorkflowService workflow,
     MaintenanceDetailService details)
 {
     /// <exception cref="BusinessException">
     /// NOT_FOUND outside the owner's scope or unknown technician, MSG02/MSG03 invalid input, INVALID_STATUS unless Pending
-    /// and unassigned (BR-32), TECHNICIAN_INACTIVE, TECHNICIAN_UNAVAILABLE, TECHNICIAN_NO_ACCOUNT (BR-33).
+    /// and unassigned (BR-32), TECHNICIAN_INACTIVE, TECHNICIAN_UNAVAILABLE, TECHNICIAN_NO_ACCOUNT (BR-33),
+    /// TECHNICIAN_TIME_CONFLICT when the technician already has accepted work at that time (with any owner),
+    /// SCHEDULE_OUTSIDE_HOURS outside working hours (evenings only for urgent requests).
     /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid requestId,
         AssignTechnicianRequest request, CancellationToken cancellationToken)
@@ -31,19 +34,24 @@ public sealed class AssignTechnicianHandler(
             request.CostLimit);
 
         var entity = await workflow.GetRequestAsync(requestId, cancellationToken);
+        TechnicianScheduleService.EnsureWorkingHours(scheduledAt, entity.Priority);
         if (entity.Status != MaintenanceRequestStatus.Pending
             || await assignmentRepository.GetActiveForRequestAsync(requestId, cancellationToken) is not null)
         {
             throw MaintenanceRules.InvalidStatus("assigned", entity.Status);
         }
         var technician = await assignments.GetAssignableTechnicianAsync(request.TechnicianId!.Value, scope.OwnerId, cancellationToken);
-
-        var from = entity.Status;
-        var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note,
-            request.QuoteRequired, costLimit, cancellationToken);
-        await workflow.AddEventAsync(entity, assignment.Id, MaintenanceEventAction.Assigned, from,
-            AssignmentSupportService.WithNote($"Giao cho {technician.FullName}", note), actor.UserId, cancellationToken);
-        await workflow.SaveAsync(cancellationToken);
+        // The schedule check and the save run under the technician's lock (see TechnicianScheduleService.LockAsync).
+        using (await TechnicianScheduleService.LockAsync(technician.UserId, cancellationToken))
+        {
+            await schedule.EnsureFreeAsync(technician.UserId, scheduledAt, null, cancellationToken);
+            var from = entity.Status;
+            var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note,
+                request.QuoteRequired, costLimit, cancellationToken);
+            await workflow.AddEventAsync(entity, assignment.Id, MaintenanceEventAction.Assigned, from,
+                AssignmentSupportService.WithNote($"Giao cho {technician.FullName}", note), actor.UserId, cancellationToken);
+            await workflow.SaveAsync(cancellationToken);
+        }
 
         // CR12: the assignment is committed first; a notification failure is only logged.
         await workflow.DeliverAsync(entity.Id,

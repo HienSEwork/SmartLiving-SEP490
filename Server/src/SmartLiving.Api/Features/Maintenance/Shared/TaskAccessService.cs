@@ -17,16 +17,16 @@ public sealed class TaskAccessService(
     MaintenanceWorkflowService workflow,
     IMapper mapper)
 {
-    public async Task<Technician> GetMyProfileAsync(Actor actor, CancellationToken cancellationToken) =>
-        await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken)
-        ?? throw BusinessException.NotFound("technician profile");
+    /// <summary>Ids of the signed-in technician's roster entries: one per owner they work for, empty when they are in no roster.</summary>
+    public async Task<IReadOnlyList<Guid>> GetMyTechnicianIdsAsync(Actor actor, CancellationToken cancellationToken) =>
+        (await technicianRepository.ListByUserIdAsync(actor.UserId, cancellationToken)).Select(t => t.Id).ToList();
 
-    /// <summary>BR-34: a technician works only on tasks assigned to them.</summary>
+    /// <summary>BR-34: a technician works only on tasks assigned to them, whichever owner assigned them.</summary>
     public async Task<MaintenanceTaskRow> GetMyTaskAsync(Actor actor, Guid taskId, CancellationToken cancellationToken)
     {
-        var technician = await GetMyProfileAsync(actor, cancellationToken);
+        var mine = await GetMyTechnicianIdsAsync(actor, cancellationToken);
         var row = await taskRepository.GetRowAsync(taskId, cancellationToken) ?? throw BusinessException.NotFound("task");
-        return row.TechnicianId == technician.Id
+        return mine.Contains(row.TechnicianId)
             ? row
             : throw new BusinessException(ErrorKind.Forbidden, "TASK_NOT_ASSIGNED_TO_YOU", "This task is assigned to another technician.");
     }

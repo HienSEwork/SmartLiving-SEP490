@@ -5,6 +5,7 @@ import {
   TechnicianApiError,
   type InvitationPreview,
   type InviteResult,
+  type OwnerInvitation,
   type Technician,
   type TechnicianDetail,
   type TechnicianInput,
@@ -47,15 +48,15 @@ export function createTechnicianApi(authFetch: AuthFetch) {
       return send<Technician[]>(authFetch, `/technicians${text ? `?${text}` : ""}`);
     },
     get: (id: string) => send<TechnicianDetail>(authFetch, `/technicians/${id}`),
-    create: (input: TechnicianInput) =>
-      send<TechnicianDetail>(authFetch, "/technicians", json("POST", { ...input, userEmail: input.userEmail || null })),
-    update: (id: string, input: TechnicianInput) =>
-      send<TechnicianDetail>(authFetch, `/technicians/${id}`, json("PUT", {
-        fullName: input.fullName, phone: input.phone, specialty: input.specialty,
-      })),
-    changeStatus: (id: string, status: TechnicianStatus, review?: { phone: string; specialty: string }) =>
-      send<TechnicianDetail>(authFetch, `/technicians/${id}/status`, json("POST", { status, ...review })),
-    /** Invite the technician to create their own login; sending again replaces the earlier link. */
+    /** UC-65: invite by email only; the technician enters their own profile. Sending again replaces the earlier link. */
+    add: (email: string) => send<InviteResult>(authFetch, "/technicians", json("POST", { email })),
+    /** Invitations to new technicians that are not answered yet (expired ones included). */
+    invitations: () => send<OwnerInvitation[]>(authFetch, "/technicians/invitations"),
+    cancelInvitation: (invitationId: string) =>
+      send<null>(authFetch, `/technicians/invitations/${invitationId}`, { method: "DELETE" }),
+    changeStatus: (id: string, status: TechnicianStatus) =>
+      send<TechnicianDetail>(authFetch, `/technicians/${id}/status`, json("POST", { status })),
+    /** Invite the technician of an old entry that has no login yet; sending again replaces the earlier link. */
     invite: (id: string, email: string) => send<InviteResult>(authFetch, `/technicians/${id}/invitation`, json("POST", { email })),
     revokeInvitation: (id: string) => send<TechnicianDetail>(authFetch, `/technicians/${id}/invitation`, { method: "DELETE" }),
   };
@@ -66,8 +67,9 @@ export function createInvitationApi() {
   const anonymous: AuthFetch = (input, init) => fetch(input, init);
   return {
     preview: (token: string) => send<InvitationPreview>(anonymous, "/technician-invitations/preview", json("POST", { token })),
-    accept: (token: string, password: string, confirmPassword: string) =>
-      send<{ email: string }>(anonymous, "/technician-invitations/accept", json("POST", { token, password, confirmPassword })),
+    accept: (token: string, profile: TechnicianInput, password: string, confirmPassword: string) =>
+      send<{ email: string }>(anonymous, "/technician-invitations/accept",
+        json("POST", { token, ...profile, password, confirmPassword })),
   };
 }
 

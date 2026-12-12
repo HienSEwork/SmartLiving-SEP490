@@ -7,8 +7,8 @@ namespace SmartLiving.Infrastructure.Repositories;
 public sealed class TechnicianRepository(SmartLivingDbContext context)
     : GenericRepository<Technician>(context), ITechnicianRepository
 {
-    public Task<Technician?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken) =>
-        Set.FirstOrDefaultAsync(t => t.UserId == userId, cancellationToken);
+    public async Task<IReadOnlyList<Technician>> ListByUserIdAsync(Guid userId, CancellationToken cancellationToken) =>
+        await Set.Where(t => t.UserId == userId).OrderBy(t => t.CreatedAt).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Technician>> SearchAsync(TechnicianFilter filter, CancellationToken cancellationToken)
     {
@@ -46,9 +46,6 @@ public sealed class TechnicianRepository(SmartLivingDbContext context)
 
     public Task<bool> IsAccountActiveAsync(Guid userId, CancellationToken cancellationToken) =>
         Context.Set<User>().AnyAsync(u => u.Id == userId && u.Status == UserStatus.Active, cancellationToken);
-
-    public Task<bool> PhoneExistsAsync(Guid ownerId, string phone, Guid? exceptTechnicianId, CancellationToken cancellationToken) =>
-        Set.AnyAsync(t => t.OwnerId == ownerId && t.Phone == phone && t.Id != exceptTechnicianId, cancellationToken);
 
     private static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal)

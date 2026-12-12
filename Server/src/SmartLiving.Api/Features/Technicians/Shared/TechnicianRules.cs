@@ -1,4 +1,7 @@
 using System.Net.Mail;
+using Microsoft.EntityFrameworkCore;
+using SmartLiving.Api.Common;
+using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 
@@ -11,16 +14,80 @@ internal static class TechnicianRules
     public static string Msg02(string label) => $"Vui lòng nhập {label}.";
     public const string Msg03 = "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.";
     public const string Msg04 = "Dữ liệu này đã tồn tại.";
+    public const int MaxSpecialtyLength = 80;
 
+    /// <summary>
+    /// Saves. The checks run before saving, so a request at the same moment (two tabs) can still hit a unique index: the
+    /// same login twice in one owner's roster becomes MSG04, any other duplicate (two pending invitations, the same
+    /// account created twice) CONCURRENCY_CONFLICT, instead of a server error.
+    /// </summary>
+    public static async Task SaveAsync(IUnitOfWork unitOfWork, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsDuplicate(exception))
+        {
+            throw Duplicate(exception);
+        }
+    }
+
+    public static bool IsDuplicate(DbUpdateException exception)
+    {
+        var message = exception.InnerException?.Message ?? string.Empty;
+        return message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("UNIQUE constraint", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static BusinessException Duplicate(DbUpdateException exception)
+    {
+        var message = exception.InnerException?.Message ?? string.Empty;
+        // SQL Server names the index; SQLite (tests) names the columns.
+        return message.Contains("UX_Technicians_OwnerId_UserId", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("Technicians.UserId", StringComparison.OrdinalIgnoreCase)
+            ? new BusinessException(ErrorKind.Conflict, "MSG04", Msg04, "email")
+            : new BusinessException(ErrorKind.Conflict, "CONCURRENCY_CONFLICT",
+                "Dữ liệu vừa được thay đổi bởi một thao tác khác. Vui lòng tải lại trang và thử lại.");
+    }
+
+    /// <summary>
+    /// The profile a new technician enters on the invitation page. Name and phone follow the UC-08 rules of My profile
+    /// (<see cref="PersonInfoRules"/>), so the technician can later save My profile without changing them.
+    /// </summary>
     public static (string FullName, string Phone, string Specialty) ValidateInfo(string? fullName, string? phone, string? specialty)
     {
-        var name = Required(fullName, "fullName", "full name", 150);
-        var number = Required(phone, "phone", "phone", 20);
-        if (!IsValidPhone(number))
+        var name = PersonInfoRules.CollapseSpaces(fullName);
+        if (string.IsNullOrEmpty(name))
         {
-            throw Invalid("phone");
+            throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("họ tên"), "fullName");
         }
-        return (name, number, Required(specialty, "specialty", "specialty", 80));
+        if (PersonInfoRules.NameProblem(name, "Họ tên") is { } problem)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG03", problem, "fullName");
+        }
+        return (name, ValidatePhone(phone), ValidateSpecialty(specialty));
+    }
+
+    /// <summary>Normalized Vietnamese phone (UC-08 rule); MSG02 when missing, MSG03 when invalid.</summary>
+    public static string ValidatePhone(string? phone)
+    {
+        var number = PersonInfoRules.NormalizePhone(phone)
+            ?? throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("số điện thoại"), "phone");
+        return PersonInfoRules.IsValidPhone(number)
+            ? number
+            : throw new BusinessException(ErrorKind.Validation, "MSG03", PersonInfoRules.InvalidPhoneMessage, "phone");
+    }
+
+    /// <summary>Specialty with spaces collapsed, at most 80 characters; MSG02 when missing, MSG03 when too long.</summary>
+    public static string ValidateSpecialty(string? specialty)
+    {
+        var value = PersonInfoRules.CollapseSpaces(specialty);
+        if (string.IsNullOrEmpty(value))
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02("chuyên môn"), "specialty");
+        }
+        return value.Length <= MaxSpecialtyLength ? value : throw Invalid("specialty");
     }
 
     public static string? OneOf(string? value, IReadOnlyList<string> allowed, string field)
@@ -72,20 +139,6 @@ internal static class TechnicianRules
         new(ErrorKind.Validation, "INVITATION_INVALID",
             "The invitation link is invalid, already used or expired. Ask the owner to send a new invitation.", "token");
 
-    public static BusinessException DuplicatePhone() => new(ErrorKind.Conflict, "MSG04", Msg04, "phone");
-
     public static BusinessException Invalid(string field) => new(ErrorKind.Validation, "MSG03", Msg03, field);
 
-    private static bool IsValidPhone(string phone) =>
-        phone.Length is >= 8 and <= 15 && phone.Select((c, i) => char.IsDigit(c) || (i == 0 && c == '+')).All(ok => ok);
-
-    private static string Required(string? value, string field, string label, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new BusinessException(ErrorKind.Validation, "MSG02", Msg02(label), field);
-        }
-        var trimmed = value.Trim();
-        return trimmed.Length > maxLength ? throw Invalid(field) : trimmed;
-    }
 }

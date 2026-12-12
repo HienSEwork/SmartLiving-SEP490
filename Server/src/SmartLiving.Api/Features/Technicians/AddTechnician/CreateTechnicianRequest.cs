@@ -1,4 +1,4 @@
 namespace SmartLiving.Api.Features.Technicians;
 
-/// <summary>UC-65. <see cref="UserEmail"/> optionally links an existing account that already has the Technician role (BR-33).</summary>
-public sealed record CreateTechnicianRequest(string? FullName, string? Phone, string? Specialty, string? UserEmail);
+/// <summary>UC-65: only the technician's email; the technician enters the rest of their profile themselves.</summary>
+public sealed record CreateTechnicianRequest(string? Email);

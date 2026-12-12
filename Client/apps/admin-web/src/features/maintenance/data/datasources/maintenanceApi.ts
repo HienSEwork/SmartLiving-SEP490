@@ -10,6 +10,9 @@ import {
   type CostShareForm,
   type HistoryFilter,
   type HistoryItem,
+  type JoinedTeam,
+  type MyTechnicianInvitation,
+  type MyTechnicianProfile,
   type Priority,
   type QuoteForm,
   type ReportableRoom,
@@ -20,6 +23,7 @@ import {
   type TaskDetail,
   type TaskProgress,
   type TaskSummary,
+  type TechnicianBusySlot,
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
 import { t } from "../../../../shared/i18n/language";
@@ -148,6 +152,8 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
     board: (query: { miniHouseId?: string; priority?: Priority | ""; sortBy?: string; sortDirection?: string } = {}) =>
       get<RequestSummary[]>("/maintenance/board", query),
     availableTechnicians: (specialty?: string) => get<TechnicianOption[]>("/technicians/available", { specialty }),
+    technicianBusySlots: (technicianId: string, from: Date, to: Date) =>
+      get<TechnicianBusySlot[]>(`/maintenance/technicians/${technicianId}/busy-slots`, { from: from.toISOString(), to: to.toISOString() }),
     assign: (requestId: string, body: AssignBody) =>
       post<RequestDetail>(`/maintenance/requests/${requestId}/assign`, {
         technicianId: body.technicianId,
@@ -207,9 +213,14 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
       postForm<TaskDetail>(`/maintenance/tasks/${id}/progress`, { note }, images),
     completeTask: (id: string, input: CompleteForm, images: File[]) =>
       postForm<TaskDetail>(`/maintenance/tasks/${id}/complete`, { ...input }, images),
-    myProfile: () => get<TechnicianOption>("/technicians/me"),
+    myProfile: () => get<MyTechnicianProfile>("/technicians/me"),
     setMyAvailability: (availability: Availability) =>
-      put<TechnicianOption>("/technicians/me/availability", { availability }),
+      put<MyTechnicianProfile>("/technicians/me/availability", { availability }),
+    myInvitations: () => get<MyTechnicianInvitation[]>("/technician-invitations/mine"),
+    /** `details` is needed only while the account has no phone or specialty yet. */
+    acceptMyInvitation: (id: string, details?: { phone: string; specialty: string }) =>
+      post<JoinedTeam>(`/technician-invitations/${id}/accept`, details ? { ...details } : undefined),
+    declineMyInvitation: (id: string) => post<null>(`/technician-invitations/${id}/decline`),
 
     // FE-13 history
     history: (filter: HistoryFilter = {}) => get<HistoryItem[]>("/maintenance/history", { ...filter }),

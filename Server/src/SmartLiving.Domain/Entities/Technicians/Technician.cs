@@ -9,7 +9,12 @@ public static class TechnicianAvailability
     public static readonly IReadOnlyList<string> All = [Available, Busy, Off];
 }
 
-/// <summary>Technician in an owner's roster, optionally linked to a login (FE-14).</summary>
+/// <summary>
+/// Technician in one owner's roster (FE-14), created when the technician accepts the owner's invitation and linked to their login.
+/// One login can be in the rosters of several owners (at most one entry per owner). Name, phone, specialty and availability belong
+/// to the technician and are kept the same on every entry; each owner keeps only the status. Entries added before invitations
+/// worked this way may still have no login.
+/// </summary>
 public sealed class Technician
 {
     public Guid Id { get; private set; }
@@ -37,14 +42,14 @@ public sealed class Technician
     /// <summary>BR-33: active and currently accepting new work.</summary>
     public bool CanTakeNewAssignment => IsActive && Availability == TechnicianAvailability.Available;
 
-    /// <summary>UC-67: operational fields only; assignments reference the technician by id, so history is kept.</summary>
+    /// <summary>UC-67: the technician's own profile, copied to every entry; assignments reference the entry by id, so history is kept.</summary>
     public void UpdateInfo(string fullName, string phone, string specialty, DateTime now)
     {
         FullName = fullName; Phone = phone; Specialty = specialty;
         UpdatedAt = now;
     }
 
-    /// <summary>Links the technician's own login: after they accept an invitation, or an existing technician account (US-065).</summary>
+    /// <summary>Links the technician's own login once they accept an invitation (new login or an existing technician account).</summary>
     public void LinkAccount(Guid userId, DateTime now)
     {
         UserId = userId;

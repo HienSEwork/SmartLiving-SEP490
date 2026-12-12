@@ -1,5 +1,6 @@
 // FE-02 Profile Management — domain types and client-side validation (the Core API re-checks everything).
 
+import { collapseSpaces, nameProblem, normalizePhone, phoneProblem } from "../../../../shared/lib/personInfo";
 import { t } from "../../../../shared/i18n/language";
 
 export type Gender = "Male" | "Female" | "Other";
@@ -17,6 +18,8 @@ export interface UserProfile {
   dateOfBirth: string | null; // yyyy-MM-dd
   gender: Gender | null;
   address: string | null;
+  /** FE-14: set only for a technician in at least one owner's team; every owner sees it. */
+  specialty?: string | null;
 }
 
 export interface UpdateProfileInput {
@@ -25,6 +28,8 @@ export interface UpdateProfileInput {
   dateOfBirth: string;
   gender: Gender | "";
   address: string;
+  /** Technicians only; left empty, the current specialty is kept. */
+  specialty: string;
 }
 
 export interface IdentityDocument {
@@ -93,18 +98,7 @@ export const PROFILE_RULES = {
   maxIdentityDocuments: 10,
 } as const;
 
-/** Trims and collapses runs of whitespace, like the Core API does before saving. */
-export function collapseSpaces(value: string): string {
-  return value.trim().replace(/\s+/g, " ");
-}
-
-/** Removes the separators people commonly type in phone numbers (spaces, dots, dashes). */
-export function normalizePhone(value: string): string {
-  return value.replace(/[\s.-]/g, "");
-}
-
-const NAME_PATTERN = /^[\p{L}\p{M}\p{Nd} .,'()&-]+$/u;
-const PHONE_PATTERN = /^(0\d{9}|\+84\d{9})$/;
+export { collapseSpaces, normalizePhone };
 
 function yearsAgo(today: Date, years: number): Date {
   return new Date(today.getFullYear() - years, today.getMonth(), today.getDate());
@@ -113,17 +107,14 @@ function yearsAgo(today: Date, years: number): Date {
 /** BR-07: same rules as ProfileService.UpdateAsync. */
 export function validateProfile(input: UpdateProfileInput, today = new Date()): FieldErrors {
   const errors: FieldErrors = {};
-  const { name, address, age } = PROFILE_RULES;
+  const { address, age } = PROFILE_RULES;
 
   const displayName = collapseSpaces(input.displayName);
-  if (!displayName) errors.displayName = t("Vui lòng nhập tên hiển thị.");
-  else if (displayName.length < name.min || displayName.length > name.max)
-    errors.displayName = t("Tên hiển thị phải từ {0} đến {1} ký tự.", name.min, name.max);
-  else if (!NAME_PATTERN.test(displayName) || !/\p{L}/u.test(displayName))
-    errors.displayName = t("Tên chỉ gồm chữ, số, khoảng trắng và các ký tự . , ' ( ) & -");
+  const badName = displayName ? nameProblem(displayName, t("Tên hiển thị")) : t("Vui lòng nhập tên hiển thị.");
+  if (badName) errors.displayName = badName;
 
-  const phone = normalizePhone(input.phone);
-  if (phone && !PHONE_PATTERN.test(phone)) errors.phone = t("Số điện thoại Việt Nam: 0 hoặc +84 theo sau là 9 chữ số.");
+  const badPhone = normalizePhone(input.phone) ? phoneProblem(input.phone) : null;
+  if (badPhone) errors.phone = badPhone;
 
   if (input.dateOfBirth) {
     const dob = new Date(`${input.dateOfBirth}T00:00:00`);
@@ -139,6 +130,7 @@ export function validateProfile(input: UpdateProfileInput, today = new Date()): 
     if (addr.length < address.min || addr.length > address.max) errors.address = t("Địa chỉ thường trú phải từ {0} đến {1} ký tự.", address.min, address.max);
     else if (/[<>]/.test(addr)) errors.address = t("Địa chỉ thường trú không được chứa ký tự < hoặc >.");
   }
+  if (collapseSpaces(input.specialty).length > 80) errors.specialty = t("Chuyên môn tối đa {0} ký tự.", 80);
   return errors;
 }
 
@@ -149,7 +141,8 @@ export function isUnchanged(profile: UserProfile, input: UpdateProfileInput): bo
     (normalizePhone(input.phone) || null) === profile.phone &&
     (input.dateOfBirth || null) === profile.dateOfBirth &&
     (input.gender || null) === profile.gender &&
-    (collapseSpaces(input.address) || null) === profile.address
+    (collapseSpaces(input.address) || null) === profile.address &&
+    (collapseSpaces(input.specialty) || null) === (profile.specialty ?? null)
   );
 }
 

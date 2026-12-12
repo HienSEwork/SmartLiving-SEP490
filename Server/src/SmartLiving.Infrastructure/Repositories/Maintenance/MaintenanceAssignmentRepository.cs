@@ -41,4 +41,77 @@ public sealed class MaintenanceAssignmentRepository(SmartLivingDbContext context
             .GroupBy(a => a.TechnicianId)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken);
+
+    public async Task<IReadOnlyList<DateTime>> ListTakenAppointmentsAsync(Guid technicianUserId, DateTime after, DateTime before,
+        Guid? exceptAssignmentId, CancellationToken cancellationToken)
+    {
+        var times = await (
+                from a in Set.AsNoTracking()
+                join t in Context.Technicians on a.TechnicianId equals t.Id
+                join task in Context.MaintenanceTasks on a.Id equals task.AssignmentId
+                where t.UserId == technicianUserId
+                      && a.Status == AssignmentStatus.Active
+                      && (task.Progress == TaskProgress.Accepted || task.Progress == TaskProgress.InProgress)
+                      && a.ScheduledAt != null && a.ScheduledAt > after && a.ScheduledAt < before
+                      && (exceptAssignmentId == null || a.Id != exceptAssignmentId)
+                select a.ScheduledAt!.Value)
+            .ToListAsync(cancellationToken);
+        return times.Order().ToList();
+    }
+
+    public async Task<IReadOnlyList<WaitingAppointmentRow>> ListWaitingAppointmentsAsync(Guid technicianUserId, DateTime after,
+        DateTime before, Guid exceptAssignmentId, CancellationToken cancellationToken) =>
+        await (
+                from a in Set.AsNoTracking()
+                join t in Context.Technicians on a.TechnicianId equals t.Id
+                join task in Context.MaintenanceTasks on a.Id equals task.AssignmentId
+                where t.UserId == technicianUserId
+                      && a.Status == AssignmentStatus.Active
+                      && task.Progress == TaskProgress.Assigned
+                      && a.ScheduledAt != null && a.ScheduledAt > after && a.ScheduledAt < before
+                      && a.Id != exceptAssignmentId
+                select new WaitingAppointmentRow(a.Id, a.RequestId, t.FullName))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlySet<Guid>> FindScheduleClashesAsync(IReadOnlyCollection<Guid> requestIds, TimeSpan appointmentLength,
+        CancellationToken cancellationToken)
+    {
+        if (requestIds.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+        var waiting = await (
+                from a in Set.AsNoTracking()
+                join t in Context.Technicians on a.TechnicianId equals t.Id
+                join task in Context.MaintenanceTasks on a.Id equals task.AssignmentId
+                where requestIds.Contains(a.RequestId)
+                      && a.Status == AssignmentStatus.Active
+                      && task.Progress == TaskProgress.Assigned
+                      && a.ScheduledAt != null && t.UserId != null
+                select new { a.RequestId, UserId = t.UserId!.Value, At = a.ScheduledAt!.Value })
+            .ToListAsync(cancellationToken);
+        if (waiting.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var users = waiting.Select(w => w.UserId).Distinct().ToList();
+        var after = waiting.Min(w => w.At) - appointmentLength;
+        var before = waiting.Max(w => w.At) + appointmentLength;
+        var taken = await (
+                from a in Set.AsNoTracking()
+                join t in Context.Technicians on a.TechnicianId equals t.Id
+                join task in Context.MaintenanceTasks on a.Id equals task.AssignmentId
+                where t.UserId != null && users.Contains(t.UserId.Value)
+                      && a.Status == AssignmentStatus.Active
+                      && (task.Progress == TaskProgress.Accepted || task.Progress == TaskProgress.InProgress)
+                      && a.ScheduledAt != null && a.ScheduledAt > after && a.ScheduledAt < before
+                select new { UserId = t.UserId!.Value, At = a.ScheduledAt!.Value })
+            .ToListAsync(cancellationToken);
+
+        return waiting
+            .Where(w => taken.Exists(x => x.UserId == w.UserId && x.At > w.At - appointmentLength && x.At < w.At + appointmentLength))
+            .Select(w => w.RequestId)
+            .ToHashSet();
+    }
 }

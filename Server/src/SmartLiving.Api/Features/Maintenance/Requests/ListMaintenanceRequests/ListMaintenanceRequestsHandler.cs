@@ -10,7 +10,8 @@ namespace SmartLiving.Api.Features.Maintenance;
 /// <summary>UC-46 filter.</summary>
 public sealed record MaintenanceRequestQuery(string? Status, string? Priority);
 
-public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository requestRepository, IMapper mapper)
+public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository requestRepository,
+    TechnicianScheduleService schedule, IMapper mapper)
 {
     public async Task<IReadOnlyList<MaintenanceRequestSummaryResponse>> HandleAsync(Actor actor,
         MaintenanceRequestQuery query, CancellationToken cancellationToken)
@@ -31,6 +32,13 @@ public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository
         var rows = await requestRepository.SearchAsync(filter, cancellationToken);
         var summaries = mapper.Map<List<MaintenanceRequestSummaryResponse>>(rows.OrderByDescending(r => r.UpdatedAt));
         // Quotes are between the owner and the technician; residents never learn that one is waiting.
-        return actor.Role == AppRoles.Resident ? summaries.Select(s => s with { HasPendingQuote = false }).ToList() : summaries;
+        if (actor.Role == AppRoles.Resident)
+        {
+            return summaries.Select(s => s with { HasPendingQuote = false }).ToList();
+        }
+        // "Trùng lịch": the technician accepted other work at that time, so the owner must rearrange this one.
+        var assigned = summaries.Where(s => s.Status == MaintenanceRequestStatus.Assigned).Select(s => s.Id).ToList();
+        var clashes = await schedule.FindClashesAsync(assigned, cancellationToken);
+        return summaries.Select(s => clashes.Contains(s.Id) ? s with { ScheduleConflict = true } : s).ToList();
     }
 }

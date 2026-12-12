@@ -17,7 +17,7 @@ namespace SmartLiving.Api.Features.Technicians;
 public sealed class UpdateMyAvailabilityEndpoint(UpdateMyAvailabilityHandler handler) : ControllerBase
 {
     [HttpPut("me/availability")]
-    [ProducesResponseType(typeof(ApiResponse<TechnicianResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<MyTechnicianProfileResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(UpdateAvailabilityRequest request, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), request, cancellationToken),
             "Đã cập nhật lịch trống."));

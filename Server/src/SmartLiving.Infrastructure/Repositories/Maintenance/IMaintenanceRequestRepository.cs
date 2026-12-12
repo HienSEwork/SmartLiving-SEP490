@@ -28,6 +28,9 @@ public sealed record MaintenanceRequestFilter
     /// <summary>Only requests that this technician has ever been assigned to.</summary>
     public Guid? TechnicianId { get; init; }
 
+    /// <summary>Only requests that any of these roster entries (one technician login, several owners) has been assigned to.</summary>
+    public IReadOnlyCollection<Guid>? TechnicianIds { get; init; }
+
     public Guid? MiniHouseId { get; init; }
     public Guid? RoomId { get; init; }
     public IReadOnlyCollection<string>? Statuses { get; init; }

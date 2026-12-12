@@ -20,20 +20,20 @@ public sealed class ListMyMaintenanceHistoryHandler(
             return mapper.Map<List<MaintenanceHistoryItemResponse>>(own);
         }
 
-        var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken);
-        if (technician is null)
+        var mine = (await technicianRepository.ListByUserIdAsync(actor.UserId, cancellationToken)).Select(t => t.Id).ToHashSet();
+        if (mine.Count == 0)
         {
             return [];
         }
         var items = mapper.Map<List<MaintenanceHistoryItemResponse>>(
-            await requestRepository.SearchAsync(new MaintenanceRequestFilter { TechnicianId = technician.Id }, cancellationToken));
+            await requestRepository.SearchAsync(new MaintenanceRequestFilter { TechnicianIds = mine }, cancellationToken));
 
         // A technician sees the outcome of their own work only, not the later work of whoever replaced them.
         var result = new List<MaintenanceHistoryItemResponse>(items.Count);
         foreach (var item in items)
         {
             var own = (await assignmentRepository.ListForRequestAsync(item.Id, cancellationToken))
-                .LastOrDefault(a => a.TechnicianId == technician.Id);
+                .LastOrDefault(a => mine.Contains(a.TechnicianId));
             result.Add(own is null || item.TechnicianId == own.TechnicianId
                 ? item
                 : item with
