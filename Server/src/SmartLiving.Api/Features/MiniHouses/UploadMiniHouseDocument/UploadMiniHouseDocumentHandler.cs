@@ -76,7 +76,7 @@ public sealed class UploadMiniHouseDocumentHandler(
         }
         else if (!string.IsNullOrWhiteSpace(fileUrl))
         {
-            resolvedUrl = fileUrl.Trim();
+            resolvedUrl = MiniHouseFiles.RequireWebLink(fileUrl);
         }
         else
         {

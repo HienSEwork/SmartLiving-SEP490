@@ -23,6 +23,10 @@ public sealed class OccupancyRepository(SmartLivingDbContext context)
             && (o.Status == OccupancyStatus.Assigned || o.Status == OccupancyStatus.Active)
             && (!excludeOccupancyId.HasValue || o.Id != excludeOccupancyId.Value), cancellationToken);
 
+    public Task<bool> HasCurrentForMiniHouseAsync(Guid miniHouseId, CancellationToken cancellationToken) =>
+        Set.AnyAsync(o => (o.Status == OccupancyStatus.Assigned || o.Status == OccupancyStatus.Active)
+            && Context.Set<Room>().Any(r => r.Id == o.RoomId && r.MiniHouseId == miniHouseId), cancellationToken);
+
     public async Task<IReadOnlyList<Occupancy>> ListByRoomAsync(Guid roomId, CancellationToken cancellationToken) =>
         await Set.AsNoTracking()
             .Where(o => o.RoomId == roomId)

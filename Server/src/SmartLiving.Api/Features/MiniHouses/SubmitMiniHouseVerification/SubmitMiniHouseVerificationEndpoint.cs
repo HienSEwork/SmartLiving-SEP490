@@ -9,7 +9,7 @@ namespace SmartLiving.Api.Features.MiniHouses;
 [ApiController]
 [Tags("MiniHouses")]
 [Route("api/v1/minihouses/{id:guid}/submit-verification")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class SubmitMiniHouseVerificationEndpoint(SubmitMiniHouseVerificationHandler handler) : ControllerBase
 {

@@ -19,6 +19,7 @@ public sealed class SubmitMiniHouseVerificationHandler(
         CancellationToken cancellationToken)
     {
         var house = await access.GetManagedHouseAsync(miniHouseId, actorId, isAdmin, cancellationToken);
+        house.EnsureActive();
 
         if (house.VerificationStatus == VerificationStatus.Pending)
         {
@@ -36,8 +37,8 @@ public sealed class SubmitMiniHouseVerificationHandler(
                 "Toà nhà này đã được xác thực thành công.");
         }
 
-        var docCount = await documentRepository.CountByMiniHouseAsync(miniHouseId, cancellationToken);
-        if (docCount == 0)
+        // "Other" files only support the legal ones; alone they prove nothing the administrator can verify.
+        if (!await documentRepository.AnyAsync(d => d.MiniHouseId == miniHouseId && d.Kind != MiniHouseDocumentKind.Other, cancellationToken))
         {
             throw new BusinessException(
                 ErrorKind.Validation,

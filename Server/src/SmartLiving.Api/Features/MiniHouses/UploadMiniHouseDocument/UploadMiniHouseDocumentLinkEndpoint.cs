@@ -11,7 +11,7 @@ public sealed record UploadDocumentRequest(string? Kind, string? FileUrl);
 [ApiController]
 [Tags("MiniHouses")]
 [Route("api/v1/minihouses/{id:guid}/documents/json")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class UploadMiniHouseDocumentLinkEndpoint(UploadMiniHouseDocumentHandler handler) : ControllerBase
 {
