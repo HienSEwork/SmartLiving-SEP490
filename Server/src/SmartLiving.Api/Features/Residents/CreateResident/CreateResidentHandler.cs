@@ -49,8 +49,12 @@ public sealed class CreateResidentHandler(
                 input.Gender, input.HometownAddress, input.EmergencyContactName, input.EmergencyContactPhone, now);
             resident.Reactivate(now);
         }
-        await residents.RecordAsync(returning is null ? ResidentHistory.Added : ResidentHistory.Returned, resident,
-            await residents.DescribeRoomAsync(room.Id, cancellationToken), cancellationToken);
+        var place = await residents.DescribeRoomAsync(room.Id, cancellationToken);
+        await residents.RecordAsync(returning is null ? ResidentHistory.Added : ResidentHistory.Returned, resident, place, cancellationToken);
+        if (isRepresentative)
+        {
+            await residents.RecordAsync(ResidentHistory.RepresentativeGiven, resident, place, cancellationToken);
+        }
         IssuedAccountResponse? issued = null;
         if (input.NewAccountEmail is { } signIn)
         {

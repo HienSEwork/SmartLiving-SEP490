@@ -17,4 +17,15 @@ public static class ResidentHistory
     public const string LinkAccepted = "RESIDENT_LINK_ACCEPTED";
     public const string LinkDeclined = "RESIDENT_LINK_DECLINED";
     public const string LinkRemoved = "RESIDENT_LINK_REMOVED";
+
+    // FE-06: the stays
+    public const string Assigned = "RESIDENT_ASSIGNED";
+    public const string AssignmentChanged = "RESIDENT_ASSIGNMENT_CHANGED";
+    public const string AssignmentCancelled = "RESIDENT_ASSIGNMENT_CANCELLED";
+    public const string CheckedIn = "RESIDENT_CHECKED_IN";
+    public const string CheckedOut = "RESIDENT_CHECKED_OUT";
+    public const string Transferred = "RESIDENT_TRANSFERRED";
+    public const string RepresentativeGiven = "RESIDENT_REPRESENTATIVE_GIVEN";
+    public const string RepresentativeEnded = "RESIDENT_REPRESENTATIVE_ENDED";
+    public const string TempResidenceUpdated = "RESIDENT_TEMP_RESIDENCE_UPDATED";
 }

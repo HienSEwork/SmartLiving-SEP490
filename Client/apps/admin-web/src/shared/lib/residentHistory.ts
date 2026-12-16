@@ -11,4 +11,13 @@ export const RESIDENT_EVENT_LABEL: Record<string, string> = {
   RESIDENT_LINK_ACCEPTED: t("Cư dân đồng ý liên kết tài khoản"),
   RESIDENT_LINK_DECLINED: t("Cư dân từ chối liên kết tài khoản"),
   RESIDENT_LINK_REMOVED: t("Gỡ liên kết tài khoản"),
+  RESIDENT_ASSIGNED: t("Xếp vào phòng"),
+  RESIDENT_ASSIGNMENT_CHANGED: t("Đổi phòng trước khi vào ở"),
+  RESIDENT_ASSIGNMENT_CANCELLED: t("Huỷ xếp phòng"),
+  RESIDENT_CHECKED_IN: t("Nhận phòng"),
+  RESIDENT_CHECKED_OUT: t("Trả phòng"),
+  RESIDENT_TRANSFERRED: t("Chuyển phòng"),
+  RESIDENT_REPRESENTATIVE_GIVEN: t("Trở thành người đại diện phòng"),
+  RESIDENT_REPRESENTATIVE_ENDED: t("Thôi làm người đại diện phòng"),
+  RESIDENT_TEMP_RESIDENCE_UPDATED: t("Cập nhật thông tin tạm trú"),
 };

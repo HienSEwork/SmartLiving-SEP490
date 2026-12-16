@@ -44,8 +44,14 @@ public sealed class DeactivateResidentHandler(ResidentService residents, SmartLi
             context.Set<Occupancy>().Remove(waiting);
         }
         resident.Deactivate(residents.Now);
-        await residents.RecordAsync(ResidentHistory.Removed, resident,
-            waiting is null ? null : await residents.DescribeRoomAsync(waiting.RoomId, cancellationToken), cancellationToken);
+        var place = waiting is null ? null : await residents.DescribeRoomAsync(waiting.RoomId, cancellationToken);
+        await residents.RecordAsync(ResidentHistory.Removed, resident, place, cancellationToken);
+        if (successor is not null)
+        {
+            var next = await context.Set<Resident>().FirstAsync(r => r.Id == successor.ResidentId, cancellationToken);
+            await residents.RecordAsync(ResidentHistory.RepresentativeEnded, resident, $"{place} → {next.FullName}", cancellationToken);
+            await residents.RecordAsync(ResidentHistory.RepresentativeGiven, next, place, cancellationToken);
+        }
         await residents.SaveInOrderAsync(() => successor?.SetRepresentative(true, residents.Now), cancellationToken);
         return await residents.ToResponseAsync(resident, cancellationToken);
     }

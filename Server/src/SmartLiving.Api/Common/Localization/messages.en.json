@@ -2794,5 +2794,85 @@
  {
   "vi": "Chủ trọ đã thêm bạn trở lại phòng {0}. Tài khoản và lịch sử thuê trước đây được dùng tiếp.",
   "en": "The owner added you back to room {0}. Your account and earlier rental history carry on."
+ },
+ {
+  "vi": "Ngày nhận phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã đến ở.",
+  "en": "The move-in date cannot be after today. Record it once the resident has arrived."
+ },
+ {
+  "vi": "Ngày trả phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã rời phòng.",
+  "en": "The move-out date cannot be after today. Record it once the resident has left."
+ },
+ {
+  "vi": "Ngày chuyển phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã chuyển.",
+  "en": "The transfer date cannot be after today. Record it once the resident has moved."
+ },
+ {
+  "vi": "Người đứng tên hợp đồng {0} không còn ở phòng {1}. Hãy chuyển hợp đồng sang người đang ở trước khi nhận thêm người.",
+  "en": "The holder of contract {0} no longer lives in room {1}. Move the contract to someone living there before anyone else moves in."
+ },
+ {
+  "vi": "Phòng {0} đang có người ở nên luôn cần một người đại diện. Hãy đặt người khác làm đại diện thay thế.",
+  "en": "Room {0} is occupied, so it always needs a representative. Designate someone else instead."
+ },
+ {
+  "vi": "Phòng {0} đang có người ở. Người đại diện phải là người đã nhận phòng.",
+  "en": "People live in room {0}. Its representative must be someone who has moved in."
+ },
+ {
+  "vi": "Người đại diện mới phải là người đang ở phòng này.",
+  "en": "The new representative must be someone living in this room."
+ },
+ {
+  "vi": "Cư dân chưa nhận phòng nên không thể trả phòng. Hãy huỷ xếp phòng.",
+  "en": "The resident has not moved in, so they cannot check out. Cancel the assignment instead."
+ },
+ {
+  "vi": "Lượt lưu trú này đã kết thúc trước đó.",
+  "en": "This stay already ended."
+ },
+ {
+  "vi": "Đã cập nhật thông tin tạm trú.",
+  "en": "Temporary residence updated."
+ },
+ {
+  "vi": "Thay đổi người đại diện phòng {0}",
+  "en": "Representative of room {0} changed"
+ },
+ {
+  "vi": "{0} thay bạn làm người đại diện phòng {1}.",
+  "en": "{0} replaces you as the representative of room {1}."
+ },
+ {
+  "vi": "Bạn là người đại diện phòng {0}",
+  "en": "You represent room {0}"
+ },
+ {
+  "vi": "Chủ trọ ghi nhận bạn là người đại diện phòng {0}. Hoá đơn điện nước của phòng sẽ ghi tên bạn.",
+  "en": "The owner recorded you as the representative of room {0}. The room's utility bills will be in your name."
+ },
+ {
+  "vi": "Đã huỷ xếp phòng {0}",
+  "en": "Assignment to room {0} cancelled"
+ },
+ {
+  "vi": "Chủ trọ đã huỷ việc xếp bạn vào phòng {0} · {1}.",
+  "en": "The owner cancelled your assignment to room {0} · {1}."
+ },
+ {
+  "vi": "Bạn đã trả phòng {0}",
+  "en": "You moved out of room {0}"
+ },
+ {
+  "vi": "Chủ trọ ghi nhận bạn trả phòng {0} ngày {1}. Tài khoản của bạn vẫn dùng được để xem hoá đơn cũ và thanh toán khoản còn nợ.",
+  "en": "The owner recorded that you moved out of room {0} on {1}. Your account still works to see earlier bills and pay what you owe."
+ },
+ {
+  "vi": "Bạn được chuyển sang phòng {0}",
+  "en": "You were moved to room {0}"
+ },
+ {
+  "vi": "Chủ trọ ghi nhận bạn chuyển từ phòng {0} sang phòng {1} ngày {2}.",
+  "en": "The owner recorded your move from room {0} to room {1} on {2}."
  }
 ]
