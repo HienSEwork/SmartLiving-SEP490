@@ -16,14 +16,13 @@ public sealed class ContractRepository(SmartLivingDbContext context)
     public Task<bool> HasActiveForRoomAsync(Guid roomId, CancellationToken cancellationToken) =>
         Set.AnyAsync(c => c.RoomId == roomId && c.Status == ContractStatus.Active, cancellationToken);
 
-    public Task<bool> HasActiveCoveringAsync(Guid roomId, DateOnly day, CancellationToken cancellationToken) =>
-        Set.AnyAsync(c => c.RoomId == roomId && (c.Status == ContractStatus.Active || c.Status == ContractStatus.Renewed)
-            && c.StartDate <= day && c.EndDate >= day, cancellationToken);
-
     public Task<RentalContract?> FindCoveringAsync(Guid roomId, DateOnly day, CancellationToken cancellationToken) =>
         Set.AsNoTracking()
             .Where(c => c.RoomId == roomId && (c.Status == ContractStatus.Active || c.Status == ContractStatus.Renewed)
-                && c.StartDate <= day && c.EndDate >= day)
+                && c.EndDate >= day
+                // Taken over from another holder: until the new one starts paying, the days belong to the contract it replaced.
+                && (c.StartDate <= day || Set.Any(old => old.Id == c.RenewedFromId && old.Status == ContractStatus.Terminated
+                    && old.StartDate <= day && old.EndDate >= day)))
             .OrderByDescending(c => c.StartDate)
             .FirstOrDefaultAsync(cancellationToken);
 

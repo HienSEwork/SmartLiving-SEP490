@@ -1,6 +1,6 @@
 import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CalendarClock, CircleCheck, FileSignature, RefreshCw, X, XCircle } from "lucide-react";
+import { CalendarClock, CircleCheck, FileSignature, RefreshCw, UserRoundCheck, X, XCircle } from "lucide-react";
 import { useAuth } from "../../../auth";
 import { formatVnd } from "../../../minihouse";
 import { contractApi } from "../../data/datasources/contractApi";
@@ -13,6 +13,7 @@ import {
   type ContractRoomOption,
   type ContractStatus,
   type DepositMethod,
+  type HolderChange,
   type RentalContractItem,
 } from "../../domain/entities/contract";
 import { formatDate, formatDateTime, formatMoney, todayInVietnam } from "../../../../shared/lib/format";
@@ -50,6 +51,7 @@ export function ContractStatusBadge({ contract }: { contract: RentalContractItem
       {contract.status === "ACTIVE" && left >= 0 && left <= 30 && (
         <span className="text-xs font-medium text-amber-700">{t("Còn")} {left} {t("ngày")}</span>
       )}
+      {contract.holderLeft && <span className="text-xs font-medium text-rose-700">{t("Người đứng tên đã rời đi")}</span>}
     </span>
   );
 }
@@ -378,7 +380,9 @@ export function TerminateDialog({ contract, onClose, onDone }: { contract: Renta
         </p>
         {others.length > 0 && (
           <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
-            {t("Phòng còn {0} người đang ở: {1}. Chấm dứt xong họ không còn hợp đồng, hãy lập hợp đồng mới cho một người trong số họ.", others.length, others.join(", "))}
+            {contract.status === "ACTIVE"
+              ? t("Phòng còn {0} người đang ở: {1}. Nếu họ tiếp tục thuê, hãy dùng Đổi người đứng tên thay vì chấm dứt.", others.length, others.join(", "))
+              : t("Phòng còn {0} người đang ở: {1}. Chấm dứt xong họ không còn hợp đồng, hãy lập hợp đồng mới cho một người trong số họ.", others.length, others.join(", "))}
           </p>
         )}
         <label className="block font-medium text-slate-700">
@@ -415,9 +419,85 @@ export function TerminateDialog({ contract, onClose, onDone }: { contract: Renta
   );
 }
 
+/** The contract goes on under someone else of the room: the holder left suddenly, or hands it over. */
+export function ChangeHolderDialog({ contract, onClose, onDone }: { contract: RentalContractItem; onClose: () => void; onDone: (c: RentalContractItem) => void }) {
+  const { busy, error, run, getAccessToken } = useSave();
+  const [plan, setPlan] = useState<HolderChange | null>(null);
+  const [loadError, setLoadError] = useState<string>();
+  const [residentId, setResidentId] = useState("");
+  const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    getAccessToken()
+      .then((token) => (token ? contractApi.previewHolderChange(token, contract.id) : null))
+      .then((p) => {
+        if (!current || !p) return;
+        setPlan(p);
+        setResidentId(p.candidates[0]?.residentId ?? "");
+      })
+      .catch((e: Error) => current && setLoadError(e.message));
+    return () => { current = false; };
+  }, [getAccessToken, contract.id]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const done = await run((token) => contractApi.changeHolder(token, contract.id, residentId, reason.trim()));
+    if (done) onDone(done);
+  }
+
+  return (
+    <Dialog title={t("Đổi người đứng tên {0}", contract.contractNo)} icon={<UserRoundCheck className="h-5 w-5 text-blue-600" />} onClose={onClose}>
+      {loadError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{loadError}</p>}
+      {!plan && !loadError && <div className="h-32 animate-pulse rounded-xl bg-slate-100" />}
+      {plan && plan.candidates.length === 0 && (
+        <p className="text-sm text-slate-600">{t("Không còn ai khác ở phòng {0}. Hãy chấm dứt hợp đồng này; khi có người thuê mới, lập hợp đồng mới.", contract.roomCode)}</p>
+      )}
+      {plan && plan.candidates.length > 0 && (
+        <form onSubmit={submit} className="space-y-4 text-sm">
+          <p className="text-slate-600">
+            {plan.holderLeftOn
+              ? t("{0} đã rời phòng ngày {1}.", plan.currentHolderName, formatDate(plan.holderLeftOn))
+              : t("{0} đang đứng tên hợp đồng này.", plan.currentHolderName)}
+          </p>
+          <label className="block font-medium text-slate-700">
+            {t("Người đứng tên mới")}
+            <select required value={residentId} onChange={(e) => setResidentId(e.target.value)} className={field}>
+              {plan.candidates.map((c) => (
+                <option key={c.residentId} value={c.residentId}>
+                  {c.fullName}{c.isRepresentative ? ` · ${t("Đại diện phòng")}` : ""}{c.isLiving ? "" : ` · ${t("Chờ nhận phòng")}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <dl className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+            <Info label={t("Thời hạn hợp đồng mới")} value={`${formatDate(plan.startDate)} – ${formatDate(plan.endDate)}`} />
+            <Info label={t("Giữ nguyên")} value={`${t("{0}/tháng", formatVnd(contract.monthlyRent))} · ${t("cọc {0}", formatVnd(contract.depositAmount))}`} />
+          </dl>
+          {/* Only when the billed month is what moved the start past the day the holder left (or today). */}
+          {plan.billedUntil && plan.billedUntil > (plan.holderLeftOn ?? todayIso()) && (
+            <p className="text-slate-600">{t("Đã lập khoản thu cho {0} đến hết ngày {1}, nên người mới không bị tính lại các ngày đó.", plan.currentHolderName, formatDate(plan.billedUntil))}</p>
+          )}
+          {plan.unpaidCount > 0 && (
+            <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+              {t("{0} còn nợ {1} khoản, tổng {2}. Khoản nợ vẫn thuộc {0}, không chuyển sang người mới.", plan.currentHolderName, plan.unpaidCount, formatVnd(plan.unpaidAmount))}
+            </p>
+          )}
+          <label className="block font-medium text-slate-700">
+            {t("Lý do đổi")}
+            <textarea required rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Ví dụ: người đứng tên chuyển đi đột ngột, tiền cọc đã thoả thuận lại giữa hai bên")} className={field} />
+          </label>
+          <ErrorText message={error} />
+          <FormActions busy={busy} label={t("Đổi người đứng tên")} onCancel={onClose} />
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
 // ---------------------------------------------------------------- UC-103 detail and history
 
-type Action = "activate" | "renew" | "terminate";
+type Action = "activate" | "renew" | "terminate" | "holder";
 
 export function ContractDetail({ contractId, onClose, onChanged }: {
   contractId: string;
@@ -474,6 +554,11 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
                   {t("Gia hạn")}
                 </button>
               )}
+              {contract.status === "ACTIVE" && (
+                <button type="button" onClick={() => setAction("holder")} className="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">
+                  {t("Đổi người đứng tên")}
+                </button>
+              )}
               {(contract.status === "DRAFT" || contract.status === "ACTIVE" || contract.status === "EXPIRED") && (
                 <button type="button" onClick={() => setAction("terminate")} className="rounded-lg border border-rose-200 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-50">
                   {t("Chấm dứt")}
@@ -481,6 +566,12 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
               )}
             </div>
           </div>
+
+          {contract.holderLeft && (
+            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+              {t("{0} không còn ở phòng {1}. Nếu còn người ở lại, hãy đổi người đứng tên để hợp đồng tiếp tục; nếu phòng trống, hãy chấm dứt hợp đồng.", contract.residentName, contract.roomCode)}
+            </p>
+          )}
 
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <Info label={t("Nhà trọ")} value={contract.miniHouseName} />
@@ -521,6 +612,7 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
 
       {contract && action === "activate" && <ActivateDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, t("Hợp đồng {0} đã có hiệu lực.", c.contractNo))} />}
       {contract && action === "renew" && <RenewDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, t("Đã gia hạn bằng hợp đồng {0}.", c.contractNo))} />}
+      {contract && action === "holder" && <ChangeHolderDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, t("{0} đứng tên hợp đồng {1}.", c.residentName, c.contractNo))} />}
       {contract && action === "terminate" && <TerminateDialog contract={contract} onClose={() => setAction(null)} onDone={(c) => done(c, t("Đã chấm dứt hợp đồng {0}.", c.contractNo))} />}
     </Dialog>
   );

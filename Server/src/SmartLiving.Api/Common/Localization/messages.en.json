@@ -2636,8 +2636,8 @@
   "en": "Room {0} has people living in it. The contract holder must be one of them."
  },
  {
-  "vi": "Người đứng tên đã ngưng thuê. Hãy lập hợp đồng mới cho người đang ở.",
-  "en": "The contract holder no longer rents here. Create a new contract for someone living in the room."
+  "vi": "Người đứng tên đã ngưng thuê. Hãy đổi người đứng tên hoặc lập hợp đồng mới cho người đang ở.",
+  "en": "The contract holder no longer rents here. Change the contract holder or create a new contract for someone living in the room."
  },
  {
   "vi": "Báo giá đã duyệt, chờ cư dân đồng ý",
@@ -2874,5 +2874,49 @@
  {
   "vi": "Chủ trọ ghi nhận bạn chuyển từ phòng {0} sang phòng {1} ngày {2}.",
   "en": "The owner recorded your move from room {0} to room {1} on {2}."
+ },
+ {
+  "vi": "Chỉ đổi được người đứng tên của hợp đồng đang hiệu lực.",
+  "en": "Only the holder of an active contract can be changed."
+ },
+ {
+  "vi": "Hợp đồng {0} kết thúc ngày {1}, không còn thời hạn để chuyển. Hãy chấm dứt và lập hợp đồng mới cho người đang ở.",
+  "en": "Contract {0} ends on {1}, no term is left to hand over. End it and create a new contract for someone living in the room."
+ },
+ {
+  "vi": "Vui lòng nhập lý do đổi người đứng tên.",
+  "en": "Enter the reason for changing the holder."
+ },
+ {
+  "vi": "Người này đang đứng tên hợp đồng. Hãy chọn người khác.",
+  "en": "This person already holds the contract. Choose someone else."
+ },
+ {
+  "vi": "Người đứng tên mới phải là người đang ở phòng {0}.",
+  "en": "The new holder must live in room {0}."
+ },
+ {
+  "vi": "Hợp đồng thuê đã đổi người đứng tên",
+  "en": "Your rental contract changed holder"
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} được chuyển sang {2} từ ngày {3}. Bạn còn {4} chưa thanh toán theo hợp đồng cũ.",
+  "en": "Contract {0} of room {1} moved to {2} from {3}. You still owe {4} under the earlier contract."
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} được chuyển sang {2} từ ngày {3}.",
+  "en": "Contract {0} of room {1} moved to {2} from {3}."
+ },
+ {
+  "vi": "Bạn đứng tên hợp đồng phòng {0}",
+  "en": "You hold the contract of room {0}"
+ },
+ {
+  "vi": "Bạn đứng tên hợp đồng {0} phòng {1} từ {2} đến {3}, tiền thuê {4} mỗi tháng. Khoản nợ trước đó vẫn thuộc người đứng tên cũ.",
+  "en": "You hold contract {0} of room {1} from {2} to {3}, rent {4} per month. Earlier debts stay with the previous holder."
+ },
+ {
+  "vi": "Đã đổi người đứng tên hợp đồng.",
+  "en": "Contract holder changed."
  }
 ]

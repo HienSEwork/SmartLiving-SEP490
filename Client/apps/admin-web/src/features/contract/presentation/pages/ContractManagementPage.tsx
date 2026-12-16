@@ -1,5 +1,6 @@
 import { WorkspaceHeading, DetailList } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, FilePlus2, Search } from "lucide-react";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth";
@@ -23,7 +24,14 @@ export function ContractManagementPage() {
   const [status, setStatus] = useState<ContractStatus | "">("");
   const [view, setView] = useState<"contracts" | "deposits">("contracts");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // `?contract=<id>` (e.g. from the occupancy screen) opens that contract.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedId = searchParams.get("contract");
+  const [openId, setOpenId] = useState<string | null>(linkedId);
+  const closeDetail = () => {
+    setOpenId(null);
+    if (linkedId) setSearchParams({}, { replace: true });
+  };
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const rows = useMemo(() => view === "deposits" ? contracts.filter((contract) => contract.depositAmount > 0) : contracts, [contracts, view]);
@@ -65,12 +73,13 @@ export function ContractManagementPage() {
       expiring: active.filter((c) => daysLeft(c) <= EXPIRY_WINDOW_DAYS).length,
       drafts: contracts.filter((c) => c.status === "DRAFT").length,
       deposits: active.reduce((sum, c) => sum + c.depositAmount, 0),
+      holderLeft: contracts.filter((c) => c.holderLeft).length,
     };
   }, [contracts]);
 
   function changed(contract: RentalContractItem, message: string) {
     setSelectedId(contract.id);
-    setOpenId(null);
+    closeDetail();
     setToast(message);
     load();
   }
@@ -144,6 +153,7 @@ export function ContractManagementPage() {
       </div>
       {!loading && !error && <div className="record-summary">
         <span>{t("Đang hiệu lực")} <b>{stats.active}</b></span><span>{t("Hết hạn trong")} {EXPIRY_WINDOW_DAYS} {t("ngày")} <b>{stats.expiring}</b></span>
+        {stats.holderLeft > 0 && <span>{t("Người đứng tên đã rời đi")} <b>{stats.holderLeft}</b></span>}
         <span>{t("Nháp chờ nhận cọc")} <b>{stats.drafts}</b></span><span>{t("Tiền cọc đang giữ")} <b>{formatVnd(stats.deposits)}</b></span>
       </div>}
 
@@ -159,7 +169,7 @@ export function ContractManagementPage() {
           }}
         />
       )}
-      {openId && <ContractDetail contractId={openId} onClose={() => setOpenId(null)} onChanged={changed} />}
+      {openId && <ContractDetail contractId={openId} onClose={closeDetail} onChanged={changed} />}
 
     </div>
   );

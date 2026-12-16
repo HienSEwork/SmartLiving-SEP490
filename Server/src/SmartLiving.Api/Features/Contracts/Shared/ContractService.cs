@@ -18,8 +18,9 @@ public static class ContractAuditAction
     public const string Terminated = "CONTRACT_TERMINATED";
     public const string Expired = "CONTRACT_EXPIRED";
     public const string ExpiryReminded = "CONTRACT_EXPIRY_REMINDED";
+    public const string HolderChanged = "CONTRACT_HOLDER_CHANGED";
 
-    public static readonly IReadOnlyList<string> All = [Created, Activated, Renewed, Terminated, Expired, ExpiryReminded];
+    public static readonly IReadOnlyList<string> All = [Created, Activated, Renewed, Terminated, Expired, ExpiryReminded, HolderChanged];
 }
 
 /// <summary>A contract loaded inside the owner's scope, with the records shown alongside it.</summary>
@@ -102,7 +103,7 @@ public sealed class ContractService(
         if (resident.Status != ActiveStatus.Active)
         {
             throw new BusinessException(ErrorKind.Conflict, "RESIDENT_INACTIVE",
-                "Người đứng tên đã ngưng thuê. Hãy lập hợp đồng mới cho người đang ở.", "residentId");
+                "Người đứng tên đã ngưng thuê. Hãy đổi người đứng tên hoặc lập hợp đồng mới cho người đang ở.", "residentId");
         }
     }
 
@@ -124,10 +125,53 @@ public sealed class ContractService(
         }
     }
 
-    public async Task<string> NextContractNoAsync(CancellationToken cancellationToken)
+    public async Task<string> NextContractNoAsync(CancellationToken cancellationToken) =>
+        (await NextContractNosAsync(1, cancellationToken))[0];
+
+    public async Task<IReadOnlyList<string>> NextContractNosAsync(int count, CancellationToken cancellationToken)
     {
         var year = Today.Year;
-        return $"HD-{year}-{await contracts.MaxSequenceForYearAsync(year, cancellationToken) + 1:D4}";
+        var last = await contracts.MaxSequenceForYearAsync(year, cancellationToken);
+        return Enumerable.Range(last + 1, count).Select(n => $"HD-{year}-{n:D4}").ToList();
+    }
+
+    /// <summary>
+    /// Active contracts whose holder left the room (or no longer rents here): the contract has to be moved to someone
+    /// who stays, or ended. A holder who signed but has not arrived yet is not counted.
+    /// </summary>
+    public async Task<HashSet<Guid>> HolderLeftAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken)
+    {
+        var holders = await (
+                from contract in context.Set<RentalContract>().AsNoTracking()
+                join resident in context.Set<Resident>().AsNoTracking() on contract.ResidentId equals resident.Id
+                where contractIds.Contains(contract.Id) && contract.Status == ContractStatus.Active
+                select new { contract.Id, contract.RoomId, contract.ResidentId, StillRents = resident.Status == ActiveStatus.Active })
+            .ToListAsync(cancellationToken);
+        var residentIds = holders.Select(h => h.ResidentId).ToList();
+        var stays = (await context.Set<Occupancy>().AsNoTracking()
+                .Where(o => residentIds.Contains(o.ResidentId))
+                .Select(o => new { o.RoomId, o.ResidentId, o.Status })
+                .ToListAsync(cancellationToken))
+            .ToLookup(o => (o.RoomId, o.ResidentId), o => o.Status);
+        return holders
+            .Where(h =>
+            {
+                var here = stays[(h.RoomId, h.ResidentId)].ToList();
+                return !here.Exists(s => s is OccupancyStatus.Active or OccupancyStatus.Assigned) && (here.Count > 0 || !h.StillRents);
+            })
+            .Select(h => h.Id)
+            .ToHashSet();
+    }
+
+    /// <summary>What is still owed under these contracts. Summed in memory: SQLite (tests) cannot SUM decimals.</summary>
+    public async Task<(int Count, decimal Amount)> OwingAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken)
+    {
+        var rows = await context.Set<MonthlyDue>().AsNoTracking()
+            .Where(d => contractIds.Contains(d.ContractId) && (d.Status == MonthlyDueStatus.Unpaid
+                || d.Status == MonthlyDueStatus.PartiallyPaid || d.Status == MonthlyDueStatus.Overdue))
+            .Select(d => d.TotalAmount - d.PaidAmount)
+            .ToListAsync(cancellationToken);
+        return (rows.Count, rows.Sum());
     }
 
     public async Task RecordAsync(string action, RentalContract contract, Guid actorId, string? detail, CancellationToken cancellationToken)

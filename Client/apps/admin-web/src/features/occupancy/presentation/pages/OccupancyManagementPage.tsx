@@ -603,10 +603,12 @@ export function OccupancyManagementPage() {
                 )}
                 {leaving?.heldContract && leaving.heldContract.status === "Active" && (
                   <div role="alert" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold text-amber-800">
-                    <p>{t("{0} đang đứng tên hợp đồng {1} còn hiệu lực. Làm xong bước này, hãy chấm dứt hợp đồng đó ở trang Hợp đồng thuê.", record.residentName, leaving.heldContract.contractNo)}{" "}
-                      <Link to="/contracts" className="underline">{t("Hợp đồng thuê")}</Link>
+                    <p>
+                      {leaving.stayingCount > 0
+                        ? t("{0} đang đứng tên hợp đồng {1}. Phòng còn {2} người ở lại: làm xong bước này, hãy mở hợp đồng và đổi người đứng tên để họ tiếp tục thuê.", record.residentName, leaving.heldContract.contractNo, leaving.stayingCount)
+                        : t("{0} đang đứng tên hợp đồng {1} còn hiệu lực. Làm xong bước này, hãy mở hợp đồng để chấm dứt và quyết toán cọc.", record.residentName, leaving.heldContract.contractNo)}{" "}
+                      <Link to={`/contracts?contract=${leaving.heldContract.id}`} className="underline">{t("Mở hợp đồng")}</Link>
                     </p>
-                    {leaving.stayingCount > 0 && <p>{t("Phòng còn {0} người ở lại: lập hợp đồng mới cho một người trong số họ, nếu không họ ở mà không có hợp đồng.", leaving.stayingCount)}</p>}
                   </div>
                 )}
 

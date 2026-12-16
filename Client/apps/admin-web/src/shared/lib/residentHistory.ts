@@ -20,4 +20,6 @@ export const RESIDENT_EVENT_LABEL: Record<string, string> = {
   RESIDENT_REPRESENTATIVE_GIVEN: t("Trở thành người đại diện phòng"),
   RESIDENT_REPRESENTATIVE_ENDED: t("Thôi làm người đại diện phòng"),
   RESIDENT_TEMP_RESIDENCE_UPDATED: t("Cập nhật thông tin tạm trú"),
+  RESIDENT_CONTRACT_HANDED_OVER: t("Chuyển hợp đồng cho người khác"),
+  RESIDENT_CONTRACT_TAKEN_OVER: t("Nhận đứng tên hợp đồng"),
 };

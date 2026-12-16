@@ -39,6 +39,23 @@ export interface RentalContractItem {
   terminationReason: string | null;
   terminatedAt: string | null;
   createdAt: string;
+  /** Active, but the person named on it no longer lives in the room. */
+  holderLeft?: boolean;
+}
+
+/** What moving a contract to another person of the room does, shown before it is confirmed. */
+export interface HolderChange {
+  contractId: string;
+  contractNo: string;
+  currentHolderName: string;
+  holderLeftOn: string | null;
+  startDate: string;
+  endDate: string;
+  /** Last day already billed to the current holder. */
+  billedUntil: string | null;
+  unpaidCount: number;
+  unpaidAmount: number;
+  candidates: { residentId: string; fullName: string; isLiving: boolean; isRepresentative: boolean }[];
 }
 
 export interface ContractHistoryItem {
@@ -55,6 +72,7 @@ export const HISTORY_ACTION_LABEL: Record<string, string> = {
   CONTRACT_TERMINATED: t("Chấm dứt"),
   CONTRACT_EXPIRED: t("Hết hạn"),
   CONTRACT_EXPIRY_REMINDED: t("Nhắc sắp hết hạn"),
+  CONTRACT_HOLDER_CHANGED: t("Đổi người đứng tên"),
 };
 
 export interface CreateContractPayload {

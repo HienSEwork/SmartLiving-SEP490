@@ -60,11 +60,7 @@ public sealed class TerminateContractHandler(ContractService contracts, SmartLiv
         }
 
         // What is still owed under the contract stays on its dues; it is shown here so the settlement can take it into account.
-        var owing = (await context.Set<MonthlyDue>().AsNoTracking()
-            .Where(d => d.ContractId == contract.Id && (d.Status == MonthlyDueStatus.Unpaid
-                || d.Status == MonthlyDueStatus.PartiallyPaid || d.Status == MonthlyDueStatus.Overdue))
-            .Select(d => d.TotalAmount - d.PaidAmount)
-            .ToListAsync(cancellationToken)).Sum();
+        var (_, owing) = await contracts.OwingAsync([contract.Id], cancellationToken);
         var detail = reason;
         if (refunded is not null || deducted is not null)
         {
