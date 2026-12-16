@@ -30,8 +30,16 @@ public sealed class MyHomeService(SmartLivingDbContext context)
                 join room in context.Set<Room>().AsNoTracking() on o.RoomId equals room.Id
                 join house in context.Set<MiniHouse>().AsNoTracking() on room.MiniHouseId equals house.Id
                 where ids.Contains(o.ResidentId) && CurrentStay.Contains(o.Status)
-                orderby o.Status descending
+                orderby o.Status == OccupancyStatus.Active ? 0 : 1, o.CheckInDate
                 select new { room.RoomCode, HouseName = house.Name, house.Address, o.Status, o.CheckInDate, o.IsRepresentative })
+            .FirstOrDefaultAsync(cancellationToken);
+        var last = stay is not null ? null : await (
+                from o in context.Set<Occupancy>().AsNoTracking()
+                join room in context.Set<Room>().AsNoTracking() on o.RoomId equals room.Id
+                join house in context.Set<MiniHouse>().AsNoTracking() on room.MiniHouseId equals house.Id
+                where ids.Contains(o.ResidentId) && o.Status == OccupancyStatus.CheckedOut
+                orderby o.CheckOutDate descending
+                select new { room.RoomCode, HouseName = house.Name, o.CheckOutDate })
             .FirstOrDefaultAsync(cancellationToken);
         var contract = await context.Set<RentalContract>().AsNoTracking()
             .Where(c => ids.Contains(c.ResidentId)
@@ -50,7 +58,8 @@ public sealed class MyHomeService(SmartLivingDbContext context)
         return new MyHomeResponse(active.FullName, stay?.RoomCode, stay?.HouseName, stay?.Address, stay?.Status, stay?.CheckInDate,
             stay?.IsRepresentative ?? false, contract?.ContractNo, contract?.Status, contract?.EndDate, contract?.MonthlyRent,
             contract?.DepositAmount, owing.Count, owing.Count(d => d.Status == MonthlyDueStatus.Overdue),
-            owing.Sum(d => d.TotalAmount - d.PaidAmount), owing.Count == 0 ? null : owing.Min(d => d.DueDate));
+            owing.Sum(d => d.TotalAmount - d.PaidAmount), owing.Count == 0 ? null : owing.Min(d => d.DueDate),
+            last?.RoomCode, last?.HouseName, last?.CheckOutDate);
     }
 
     public async Task<IReadOnlyList<MyDueResponse>> ListDuesAsync(Guid userId, CancellationToken cancellationToken)
