@@ -9,6 +9,10 @@ public interface IOccupancyRepository : IGenericRepository<Occupancy>
     Task<bool> HasActiveResidentAsync(Guid residentId, Guid? excludeOccupancyId, CancellationToken cancellationToken);
     Task<bool> HasActiveRepresentativeAsync(Guid roomId, Guid? excludeOccupancyId, CancellationToken cancellationToken);
     Task<int> CountActiveByRoomAsync(Guid roomId, Guid? excludeOccupancyId, CancellationToken cancellationToken);
+
+    /// <summary>BR-12: someone lives in, or is assigned to and about to move into, a room of the Mini-House.</summary>
+    Task<bool> HasCurrentForMiniHouseAsync(Guid miniHouseId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<Occupancy>> ListByRoomAsync(Guid roomId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Occupancy>> ListByResidentAsync(Guid residentId, CancellationToken cancellationToken);
 

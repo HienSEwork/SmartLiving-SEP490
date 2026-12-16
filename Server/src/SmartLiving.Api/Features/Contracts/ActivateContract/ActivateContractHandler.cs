@@ -55,7 +55,8 @@ public sealed class ActivateContractHandler(ContractService contracts, IContract
                 "Phòng đang có hợp đồng hiệu lực khác. Hãy chấm dứt hoặc gia hạn hợp đồng đó trước.");
         }
 
-        // The draft may be old: its holder can have left, or other people can live in the room by now.
+        // The draft may be old: the house can be closed, its holder can have left, or other people can live in the room by now.
+        managed.House.EnsureActive();
         ContractService.EnsureHolderStillRents(managed.Resident);
         await contracts.EnsureHolderFitsRoomAsync(managed.Room, managed.Resident.Id, cancellationToken);
 

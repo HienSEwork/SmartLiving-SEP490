@@ -32,9 +32,10 @@ internal static class OccupancyValidation
 
     public static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    /// <summary>Nobody new moves into a room under repair (checked on assign, check-in and transfer).</summary>
-    public static void EnsureOpenForArrival(Room room)
+    /// <summary>Nobody new moves into an inactive house or a room under repair (checked on assign, check-in and transfer).</summary>
+    public static void EnsureOpenForArrival(Room room, MiniHouse house)
     {
+        house.EnsureActive();
         if (room.Status == RoomStatus.Maintenance)
         {
             throw new BusinessException(ErrorKind.Conflict, "ROOM_UNDER_MAINTENANCE",

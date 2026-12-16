@@ -60,6 +60,11 @@ function ExternalIcon() {
 
 const verificationOf = (house: MiniHouse) => String(house.verificationStatus).toUpperCase();
 
+/** Documents can change only before a decision or after a rejection; the API enforces the same rule. */
+const documentsEditable = (house: MiniHouse) => ["DRAFT", "REJECTED"].includes(verificationOf(house));
+
+const sameText = (a?: string | null, b?: string | null) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+
 /** Stored with the house, so it is the Vietnamese name in both languages. */
 const DEFAULT_CITY = "Cần Thơ";
 
@@ -180,14 +185,22 @@ export function MiniHouseManagementPage() {
     setWard(house.ward || "");
     setDistrict(house.district || "");
     setCity(house.city || DEFAULT_CITY);
-    setLatitude(house.latitude ? String(house.latitude) : "");
-    setLongitude(house.longitude ? String(house.longitude) : "");
+    setLatitude(house.latitude != null ? String(house.latitude) : "");
+    setLongitude(house.longitude != null ? String(house.longitude) : "");
     setDescription(house.description || "");
     setModalOpen(true);
   }
 
+  // BR-11: the verification covers the address, so a verified house that moves has to be reviewed again.
+  const losesVerification = !!editingHouse && verificationOf(editingHouse) === "VERIFIED"
+    && !(sameText(address, editingHouse.address) && sameText(ward, editingHouse.ward) && sameText(city, editingHouse.city));
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!latitude !== !longitude) {
+      setAlert({ type: "error", text: t("Vui lòng nhập đủ cả vĩ độ và kinh độ, hoặc để trống cả hai.") });
+      return;
+    }
     setBusy(true);
     setAlert(null);
 
@@ -211,7 +224,12 @@ export function MiniHouseManagementPage() {
       if (editingHouse) {
         const updated = await updateMiniHouse(editingHouse.id, payload, token);
         setMiniHouses((prev) => prev.map((h) => (h.id === updated.id ? { ...h, ...updated } : h)));
-        setAlert({ type: "success", text: t("Đã cập nhật nhà trọ \"{0}\" thành công!", updated.name) });
+        setAlert({
+          type: "success",
+          text: losesVerification
+            ? t("Đã cập nhật nhà trọ \"{0}\". Địa chỉ đã đổi nên cần gửi duyệt lại hồ sơ.", updated.name)
+            : t("Đã cập nhật nhà trọ \"{0}\" thành công!", updated.name),
+        });
       } else {
         const created = await createMiniHouse(payload, token);
         setMiniHouses((prev) => [created, ...prev]);
@@ -234,9 +252,8 @@ export function MiniHouseManagementPage() {
       if (!token) throw new Error(t("Vui lòng đăng nhập."));
 
       const msg = await deleteMiniHouse(id, token);
-      setMiniHouses((prev) =>
-        prev.map((h) => (h.id === id ? { ...h, status: "Inactive" } : h))
-      );
+      // Reloaded because deactivating also withdraws a file that was waiting for review.
+      await loadData();
       setAlert({ type: "success", text: msg || t("Nhà trọ đã được chuyển sang trạng thái ngưng hoạt động.") });
       setConfirmDeleteId(null);
     } catch (err: any) {
@@ -343,6 +360,11 @@ export function MiniHouseManagementPage() {
       return;
     }
 
+    if (!uploadFile && !/^https?:\/\/[^/\s]+/i.test(uploadUrl.trim())) {
+      setDocsAlert({ type: "error", text: t("Đường dẫn tài liệu phải bắt đầu bằng https:// hoặc http://. Nếu là tệp trên máy, hãy bấm Chọn tệp.") });
+      return;
+    }
+
     setUploadBusy(true);
     setDocsAlert(null);
     try {
@@ -416,10 +438,6 @@ export function MiniHouseManagementPage() {
         type: "success",
         text: t("Nhà trọ đã được gửi phê duyệt thành công! Admin sẽ tiến hành kiểm định hồ sơ."),
       });
-      setAlert({
-        type: "success",
-        text: t("Nhà trọ \"{0}\" đã được chuyển sang trạng thái Chờ duyệt.", updated.name),
-      });
     } catch (err: any) {
       setDocsAlert({ type: "error", text: err.message || t("Không thể gửi yêu cầu phê duyệt.") });
     } finally {
@@ -431,8 +449,10 @@ export function MiniHouseManagementPage() {
   const housePage = usePagination(miniHouses, 20);
   const totalBuildings = miniHouses.length;
   const activeBuildings = miniHouses.filter((h) => h.status !== "Inactive").length;
-  const totalRooms = miniHouses.reduce((acc, h) => acc + (h.roomCount || 0), 0);
-  const totalOccupied = miniHouses.reduce((acc, h) => acc + (h.occupiedRooms || 0), 0);
+  // Rooms of a closed house cannot be rented, so they are neither vacant nor part of the occupancy rate.
+  const openHouses = miniHouses.filter((h) => h.status !== "Inactive");
+  const totalRooms = openHouses.reduce((acc, h) => acc + (h.roomCount || 0), 0);
+  const totalOccupied = openHouses.reduce((acc, h) => acc + (h.occupiedRooms || 0), 0);
   const occupancyRate = totalRooms > 0 ? Math.round((totalOccupied / totalRooms) * 100) : 0;
 
   return (
@@ -532,6 +552,7 @@ export function MiniHouseManagementPage() {
               <option value="Inactive">{t("Ngừng hoạt động")}</option>
               <option value="Verified">{t("Đã xác minh")}</option>
               <option value="Pending">{t("Chờ duyệt")}</option>
+              <option value="Rejected">{t("Bị từ chối")}</option>
               <option value="Draft">{t("Nháp")}</option>
             </select>
           </div>
@@ -637,7 +658,12 @@ export function MiniHouseManagementPage() {
 
                   {/* Actions */}
                   <div className="mt-auto space-y-2 pt-4">
-                    {isOwner && (
+                    {isOwner && isInactive && (
+                      <p className="rounded-lg bg-slate-100 px-3 py-2 text-center text-xs font-semibold text-slate-600">
+                        {t("Kích hoạt lại để quản lý phòng")}
+                      </p>
+                    )}
+                    {isOwner && !isInactive && (
                       <Link
                         to={`/rooms?miniHouseId=${house.id}`}
                         className="block rounded-lg bg-brand-600 px-3 py-2 text-center text-xs font-bold text-white hover:bg-brand-700"
@@ -658,7 +684,9 @@ export function MiniHouseManagementPage() {
                         <button
                           type="button"
                           onClick={() => openEditModal(house)}
-                          className="rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          disabled={verification === "PENDING"}
+                          title={verification === "PENDING" ? t("Hồ sơ đang chờ duyệt nên chưa sửa được thông tin") : undefined}
+                          className="rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           {t("Sửa")}
                         </button>
@@ -740,6 +768,12 @@ export function MiniHouseManagementPage() {
 
               <AddressFields provinces={provinces} city={city} ward={ward} district={district}
                 onCity={setCity} onWard={setWard} onDistrict={setDistrict} />
+
+              {losesVerification && (
+                <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
+                  {t("Nhà trọ này đã được xác minh tại địa chỉ cũ. Lưu địa chỉ mới sẽ đưa hồ sơ về Nháp và bạn cần gửi duyệt lại.")}
+                </p>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -852,7 +886,9 @@ export function MiniHouseManagementPage() {
                 <div className="p-4 text-center text-xs text-slate-400 animate-pulse">{t("Đang tải tài liệu...")}</div>
               ) : docsList.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-                  {t("Chưa có tài liệu nào. Vui lòng tải lên ít nhất một giấy tờ pháp lý để gửi phê duyệt.")}
+                  {isOwner
+                    ? t("Chưa có tài liệu nào. Vui lòng tải lên ít nhất một giấy tờ pháp lý để gửi phê duyệt.")
+                    : t("Chủ trọ chưa tải lên tài liệu nào.")}
                 </div>
               ) : (
                 <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
@@ -890,22 +926,24 @@ export function MiniHouseManagementPage() {
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={uploadBusy || verificationOf(docsModalHouse) === "PENDING"}
-                        onClick={() => handleDeleteDoc(doc.id)}
-                        className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
-                      >
-                        {t("Xoá")}
-                      </button>
+                      {isOwner && documentsEditable(docsModalHouse) && (
+                        <button
+                          type="button"
+                          disabled={uploadBusy}
+                          onClick={() => handleDeleteDoc(doc.id)}
+                          className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
+                        >
+                          {t("Xoá")}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Upload form (hidden while the file is under review) */}
-            {verificationOf(docsModalHouse) !== "PENDING" && (
+            {/* Upload form: only the owner files documents, and only while they can still change */}
+            {isOwner && documentsEditable(docsModalHouse) && (
             <form onSubmit={handleUploadDoc} className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
               <h4 className="text-xs font-bold text-slate-900">{t("Tải lên tài liệu mới")}</h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1018,18 +1056,21 @@ export function MiniHouseManagementPage() {
                   </span>
                 ) : docsModalHouse.verificationStatus === "Verified" ? (
                   <span className="text-emerald-700 font-semibold">
-                    {t("✓ Nhà trọ đã được duyệt chính thức và niêm yết trên hệ thống.")}
+                    {t("✓ Nhà trọ đã được xác minh. Tài liệu được giữ làm căn cứ; hồ sơ chỉ mở lại khi đổi địa chỉ.")}
                   </span>
+                ) : docsModalHouse.status === "Inactive" ? (
+                  <span>{t("Nhà trọ đang ngừng hoạt động. Hãy kích hoạt lại trước khi gửi duyệt.")}</span>
+                ) : isOwner ? (
+                  <span>{t("Cần ít nhất 1 giấy tờ sở hữu, giấy phép kinh doanh hoặc chứng nhận PCCC để gửi duyệt.")}</span>
                 ) : (
-                  <span>{t("Yêu cầu tối thiểu 1 tài liệu pháp lý hợp lệ để gửi phê duyệt.")}</span>
+                  <span>{t("Chủ trọ chưa gửi hồ sơ để duyệt.")}</span>
                 )}
               </div>
 
-              {(docsModalHouse.verificationStatus === "Draft" ||
-                docsModalHouse.verificationStatus === "Rejected") && (
+              {isOwner && documentsEditable(docsModalHouse) && docsModalHouse.status !== "Inactive" && (
                 <button
                   type="button"
-                  disabled={uploadBusy || docsList.length === 0}
+                  disabled={uploadBusy || !docsList.some((doc) => doc.kind !== "Other")}
                   onClick={handleSubmitVerification}
                   className="rounded-full bg-brand-600 px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700 transition-all disabled:opacity-50 shrink-0"
                 >
@@ -1049,7 +1090,7 @@ export function MiniHouseManagementPage() {
           <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95">
             <h3 className="text-base font-bold text-red-600">{t("Xác nhận vô hiệu hoá nhà trọ")}</h3>
             <p className="mt-2 text-xs text-slate-600">
-              {t("Bạn có chắc chắn muốn chuyển nhà trọ này sang trạng thái ngưng hoạt động? Hành động này sẽ ẩn nhà trọ khỏi danh sách cho thuê. Lưu ý: nhà trọ chỉ có thể vô hiệu hoá khi không còn phòng đang có người ở và không còn hợp đồng thuê đang hiệu lực.")}
+              {t("Bạn có chắc chắn muốn chuyển nhà trọ này sang trạng thái ngưng hoạt động? Nhà trọ sẽ không nhận thêm hợp đồng hay cư dân, và hồ sơ đang chờ duyệt sẽ được rút lại. Lưu ý: chỉ ngừng được khi không còn người ở, không còn cư dân chờ nhận phòng và không còn hợp đồng đang hiệu lực.")}
             </p>
 
             <div className="mt-5 flex justify-end gap-3">

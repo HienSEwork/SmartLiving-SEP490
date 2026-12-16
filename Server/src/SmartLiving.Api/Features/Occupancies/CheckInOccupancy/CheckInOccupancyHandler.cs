@@ -32,7 +32,7 @@ public sealed class CheckInOccupancyHandler(
 
         var (room, house) = await access.AuthorizeRoomAsync(occupancy.RoomId, actorId, isAdmin, cancellationToken);
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == occupancy.ResidentId, cancellationToken);
-        OccupancyValidation.EnsureOpenForArrival(room);
+        OccupancyValidation.EnsureOpenForArrival(room, house);
 
         var now = clock.GetUtcNow().UtcDateTime;
         var checkInDate = request.CheckInDate ?? VietnamTime.DateOf(now);

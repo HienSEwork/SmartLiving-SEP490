@@ -44,7 +44,7 @@ public sealed class TransferOccupancyHandler(
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == oldOccupancy.ResidentId, cancellationToken)
             ?? throw BusinessException.NotFound("Resident");
 
-        OccupancyValidation.EnsureOpenForArrival(newRoom);
+        OccupancyValidation.EnsureOpenForArrival(newRoom, newHouse);
         await access.EnsureCapacityAsync(newRoom, null, cancellationToken);
         await access.EnsureSingleRepresentativeAsync(newRoom.Id, newRoom.RoomCode, request.IsRepresentative, null, cancellationToken);
 
