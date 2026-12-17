@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Residents;
 
@@ -10,7 +12,7 @@ namespace SmartLiving.Api.Features.Residents;
 /// still waiting for the room is removed here together with the waiting assignment. Refused while a contract is open.
 /// The record is marked Inactive so occupancy, billing and maintenance history stay readable.
 /// </summary>
-public sealed class DeactivateResidentHandler(ResidentService residents, SmartLivingDbContext context)
+public sealed class DeactivateResidentHandler(ResidentService residents, SmartLivingDbContext context, IOccupancyRepository occupancies)
 {
     public async Task<ResidentResponse> HandleAsync(Guid id, Guid ownerId, CancellationToken cancellationToken)
     {
@@ -32,11 +34,19 @@ public sealed class DeactivateResidentHandler(ResidentService residents, SmartLi
         }
 
         var waiting = await context.Set<Occupancy>()
-            .Where(o => o.ResidentId == id && o.Status == OccupancyStatus.Assigned)
-            .ToListAsync(cancellationToken);
-        context.Set<Occupancy>().RemoveRange(waiting);
+            .FirstOrDefaultAsync(o => o.ResidentId == id && o.Status == OccupancyStatus.Assigned, cancellationToken);
+        // BR-23: the room this resident was to represent keeps a representative.
+        var successor = waiting is { IsRepresentative: true }
+            ? await occupancies.FindNextRepresentativeAsync(waiting.RoomId, waiting.Id, cancellationToken)
+            : null;
+        if (waiting is not null)
+        {
+            context.Set<Occupancy>().Remove(waiting);
+        }
         resident.Deactivate(residents.Now);
-        await residents.SaveAsync(cancellationToken);
+        await residents.RecordAsync(ResidentHistory.Removed, resident,
+            waiting is null ? null : await residents.DescribeRoomAsync(waiting.RoomId, cancellationToken), cancellationToken);
+        await residents.SaveInOrderAsync(() => successor?.SetRepresentative(true, residents.Now), cancellationToken);
         return await residents.ToResponseAsync(resident, cancellationToken);
     }
 }

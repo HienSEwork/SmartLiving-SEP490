@@ -2758,5 +2758,41 @@
  {
   "vi": "Đổi địa chỉ từ \"{0}\" sang \"{1}\", cần duyệt lại",
   "en": "Address changed from \"{0}\" to \"{1}\", a new review is needed"
+ },
+ {
+  "vi": "Cư dân chưa có tài khoản đăng nhập. Hãy sửa hồ sơ và nhập email đăng nhập.",
+  "en": "The resident has no sign-in account yet. Edit the record and enter a sign-in email."
+ },
+ {
+  "vi": "Cư dân đã đăng nhập và đặt mật khẩu riêng. Hãy nhờ cư dân dùng chức năng Quên mật khẩu.",
+  "en": "The resident already signed in and chose their own password. Ask them to use Forgot password."
+ },
+ {
+  "vi": "Email này đã có tài khoản khác. Hãy nhập email khác.",
+  "en": "This email already belongs to another account. Enter a different email."
+ },
+ {
+  "vi": "Cư dân trả phòng lần trước ngày {0}. Ngày vào ở không được trước ngày này.",
+  "en": "The resident last moved out on {0}. The move-in date cannot be earlier."
+ },
+ {
+  "vi": "Đã cấp lại mật khẩu tạm.",
+  "en": "A new temporary password was issued."
+ },
+ {
+  "vi": "Chủ trọ đã gỡ liên kết tài khoản",
+  "en": "The owner removed the account link"
+ },
+ {
+  "vi": "Chủ trọ {0} đã gỡ tài khoản của bạn khỏi hồ sơ cư dân {1}. Bạn không còn thấy phòng, hợp đồng và khoản thu của hồ sơ này. Nếu bạn vẫn đang thuê, hãy liên hệ chủ trọ.",
+  "en": "Owner {0} removed your account from the resident record {1}. You no longer see its room, contracts and dues. If you still rent there, contact the owner."
+ },
+ {
+  "vi": "Bạn được thêm lại vào phòng trọ",
+  "en": "You were added back to a room"
+ },
+ {
+  "vi": "Chủ trọ đã thêm bạn trở lại phòng {0}. Tài khoản và lịch sử thuê trước đây được dùng tiếp.",
+  "en": "The owner added you back to room {0}. Your account and earlier rental history carry on."
  }
 ]

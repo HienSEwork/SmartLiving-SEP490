@@ -1,10 +1,14 @@
 namespace SmartLiving.Api.Features.ResidentPortal;
 
-/// <summary>The resident's room, contract and what is still to pay.</summary>
+/// <summary>
+/// The resident's room, contract and what is still to pay. Someone who moved out keeps their account: <c>RoomCode</c> is
+/// null and the <c>Last…</c> fields tell where they lived and until when.
+/// </summary>
 public sealed record MyHomeResponse(
     string FullName, string? RoomCode, string? MiniHouseName, string? MiniHouseAddress, string? StayStatus,
     DateOnly? CheckInDate, bool IsRepresentative, string? ContractNo, string? ContractStatus, DateOnly? ContractEndDate,
-    decimal? MonthlyRent, decimal? DepositAmount, int UnpaidCount, int OverdueCount, decimal UnpaidAmount, DateOnly? NextDueDate);
+    decimal? MonthlyRent, decimal? DepositAmount, int UnpaidCount, int OverdueCount, decimal UnpaidAmount, DateOnly? NextDueDate,
+    string? LastRoomCode = null, string? LastMiniHouseName = null, DateOnly? LeftOn = null);
 
 public sealed record MyPaymentResponse(Guid Id, decimal Amount, string Method, string? ReferenceCode, DateTime PaidAt, string Status);
 

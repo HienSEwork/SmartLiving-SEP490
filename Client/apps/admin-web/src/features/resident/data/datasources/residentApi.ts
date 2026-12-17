@@ -54,5 +54,7 @@ export const residentApi = {
     request<ResidentItem>("/residents", token, { method: "POST", body: JSON.stringify(clean(payload)) }),
   update: (token: string, id: string, payload: SaveResidentPayload) =>
     request<ResidentItem>(`/residents/${id}`, token, { method: "PUT", body: JSON.stringify(clean(payload)) }),
+  reissueAccount: (token: string, id: string, email: string) =>
+    request<ResidentItem>(`/residents/${id}/account/temporary-password`, token, { method: "POST", body: JSON.stringify({ email: email.trim() || undefined }) }),
   deactivate: (token: string, id: string) => request<ResidentItem>(`/residents/${id}`, token, { method: "DELETE" }),
 };
