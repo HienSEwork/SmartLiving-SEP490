@@ -55,6 +55,8 @@ export interface HolderChange {
   billedUntil: string | null;
   unpaidCount: number;
   unpaidAmount: number;
+  /** Repair costs the current holder bears that are not on a due yet. */
+  pendingRepairAmount: number;
   candidates: { residentId: string; fullName: string; isLiving: boolean; isRepresentative: boolean }[];
 }
 

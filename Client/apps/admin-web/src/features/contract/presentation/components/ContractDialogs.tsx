@@ -32,6 +32,12 @@ const addYear = (iso: string) => {
   return d.toLocaleDateString("sv-SE");
 };
 
+const nextDay = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + 1);
+  return d.toLocaleDateString("sv-SE");
+};
+
 const STATUS_TONE: Record<ContractStatus, string> = {
   DRAFT: "bg-slate-100 text-slate-700 ring-slate-200",
   ACTIVE: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -296,7 +302,9 @@ export function ActivateDialog({ contract, onClose, onDone }: { contract: Rental
 
 export function RenewDialog({ contract, onClose, onDone }: { contract: RentalContractItem; onClose: () => void; onDone: (c: RentalContractItem) => void }) {
   const { busy, error, run } = useSave();
-  const [newEndDate, setNewEndDate] = useState(addYear(contract.endDate));
+  // An expired contract may have ended long ago: the new term still has to reach past today.
+  const renewFrom = contract.endDate > todayIso() ? contract.endDate : todayIso();
+  const [newEndDate, setNewEndDate] = useState(addYear(renewFrom));
   const [monthlyRent, setMonthlyRent] = useState(contract.monthlyRent);
   const [depositAmount, setDepositAmount] = useState(contract.depositAmount);
   const [paymentDueDay, setDueDay] = useState(contract.paymentDueDay);
@@ -313,7 +321,7 @@ export function RenewDialog({ contract, onClose, onDone }: { contract: RentalCon
         <p className="text-slate-600">{t("Hợp đồng mới bắt đầu ngay sau ngày")} {formatDate(contract.endDate)}{t(", giữ nguyên điều khoản hiện tại.")}</p>
         <label className="block font-medium text-slate-700">
           {t("Ngày kết thúc mới")}
-          <input required type="date" value={newEndDate} min={contract.endDate} onChange={(e) => setNewEndDate(e.target.value)} className={field} />
+          <input required type="date" value={newEndDate} min={nextDay(renewFrom)} onChange={(e) => setNewEndDate(e.target.value)} className={field} />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block font-medium text-slate-700">
@@ -340,7 +348,8 @@ export function TerminateDialog({ contract, onClose, onDone }: { contract: Renta
   const { busy, error, run } = useSave();
   const [reason, setReason] = useState("");
   // Deposit settlement (Review 3): what is returned to the resident and what is kept, with the reason for keeping it.
-  const deposit = contract.depositAmount ?? 0;
+  // A draft has none: it is received on activation.
+  const deposit = contract.status === "DRAFT" ? 0 : contract.depositAmount ?? 0;
   const [refunded, setRefunded] = useState(deposit);
   const [deducted, setDeducted] = useState(0);
   const [settlementNote, setSettlementNote] = useState("");
@@ -483,6 +492,11 @@ export function ChangeHolderDialog({ contract, onClose, onDone }: { contract: Re
               {t("{0} còn nợ {1} khoản, tổng {2}. Khoản nợ vẫn thuộc {0}, không chuyển sang người mới.", plan.currentHolderName, plan.unpaidCount, formatVnd(plan.unpaidAmount))}
             </p>
           )}
+          {plan.pendingRepairAmount > 0 && (
+            <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+              {t("{0} còn {1} chi phí sửa chữa chưa thu. Hãy thu khoản này ở Lịch sử bảo trì.", plan.currentHolderName, formatVnd(plan.pendingRepairAmount))}
+            </p>
+          )}
           <label className="block font-medium text-slate-700">
             {t("Lý do đổi")}
             <textarea required rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Ví dụ: người đứng tên chuyển đi đột ngột, tiền cọc đã thoả thuận lại giữa hai bên")} className={field} />
@@ -549,7 +563,7 @@ export function ContractDetail({ contractId, onClose, onChanged }: {
                   {t("Nhận cọc và kích hoạt")}
                 </button>
               )}
-              {(contract.status === "ACTIVE" || contract.status === "EXPIRED") && (
+              {(contract.status === "ACTIVE" || contract.status === "EXPIRED") && !contract.holderLeft && contract.startDate <= todayIso() && (
                 <button type="button" onClick={() => setAction("renew")} className="rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white hover:bg-blue-700">
                   {t("Gia hạn")}
                 </button>

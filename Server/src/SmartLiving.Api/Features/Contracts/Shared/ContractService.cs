@@ -26,6 +26,9 @@ public static class ContractAuditAction
 /// <summary>A contract loaded inside the owner's scope, with the records shown alongside it.</summary>
 public sealed record ManagedContract(RentalContract Contract, Room Room, MiniHouse House, Resident Resident);
 
+/// <summary>What a holder still owes: dues not fully paid, and repair costs they bear that are not on a due yet (BR-37).</summary>
+public sealed record ContractOwing(int Count, decimal Amount, decimal Repairs);
+
 /// <summary>
 /// Shared by the FE-22 use cases: owner data scope (BR-05), validation, contract numbers, history entries and resident
 /// notifications. Every change is saved with its history entry in one unit of work.
@@ -33,6 +36,7 @@ public sealed record ManagedContract(RentalContract Contract, Room Room, MiniHou
 public sealed class ContractService(
     SmartLivingDbContext context,
     IContractRepository contracts,
+    IMaintenanceChargeRepository repairCharges,
     IAuditLogRepository auditLogs,
     INotificationService notifications,
     IUnitOfWork unitOfWork,
@@ -107,6 +111,16 @@ public sealed class ContractService(
         }
     }
 
+    /// <summary>A contract is made, activated or renewed only for a room in use, in a house in use.</summary>
+    public static void EnsureRentable(Room room, MiniHouse house)
+    {
+        house.EnsureActive();
+        if (room.Status == RoomStatus.Inactive)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "ROOM_INACTIVE", "Phòng đã ngưng hoạt động, không thể lập hợp đồng.", "roomId");
+        }
+    }
+
     public static void ValidateTerms(DateOnly start, DateOnly end, decimal rent, decimal deposit, int dueDay, string? terms)
     {
         if (end <= start) throw Invalid("endDate", "Ngày kết thúc phải sau ngày bắt đầu.");
@@ -116,12 +130,18 @@ public sealed class ContractService(
         if (terms?.Trim().Length > MaxTermsLength) throw Invalid("terms", $"Điều khoản tối đa {MaxTermsLength} ký tự.");
     }
 
-    /// <summary>BR-47: no overlapping Active contract on the room.</summary>
+    /// <summary>BR-47, BR-48: no Active contract on the same days, and no day already charged under an ended one.</summary>
     public async Task EnsureNoOverlapAsync(Guid roomId, DateOnly start, DateOnly end, Guid? excludeId, CancellationToken cancellationToken)
     {
         if (await contracts.HasOverlappingActiveAsync(roomId, start, end, excludeId, cancellationToken))
         {
             throw Overlap();
+        }
+        if (await contracts.FindChargedInAsync(roomId, start, end, cancellationToken) is { } ended)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "CONTRACT_OVERLAP",
+                $"Hợp đồng {ended.ContractNo} của phòng này đã tính tiền thuê đến ngày {ended.LastDay:dd/MM/yyyy}. Hợp đồng mới phải bắt đầu từ ngày đó trở đi.",
+                "startDate");
         }
     }
 
@@ -136,7 +156,7 @@ public sealed class ContractService(
     }
 
     /// <summary>
-    /// Active contracts whose holder left the room (or no longer rents here): the contract has to be moved to someone
+    /// Contracts whose holder left the room (or no longer rents here): the contract has to be moved to someone
     /// who stays, or ended. A holder who signed but has not arrived yet is not counted.
     /// </summary>
     public async Task<HashSet<Guid>> HolderLeftAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken)
@@ -144,7 +164,7 @@ public sealed class ContractService(
         var holders = await (
                 from contract in context.Set<RentalContract>().AsNoTracking()
                 join resident in context.Set<Resident>().AsNoTracking() on contract.ResidentId equals resident.Id
-                where contractIds.Contains(contract.Id) && contract.Status == ContractStatus.Active
+                where contractIds.Contains(contract.Id)
                 select new { contract.Id, contract.RoomId, contract.ResidentId, StillRents = resident.Status == ActiveStatus.Active })
             .ToListAsync(cancellationToken);
         var residentIds = holders.Select(h => h.ResidentId).ToList();
@@ -164,14 +184,15 @@ public sealed class ContractService(
     }
 
     /// <summary>What is still owed under these contracts. Summed in memory: SQLite (tests) cannot SUM decimals.</summary>
-    public async Task<(int Count, decimal Amount)> OwingAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken)
+    public async Task<ContractOwing> OwingAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken)
     {
         var rows = await context.Set<MonthlyDue>().AsNoTracking()
             .Where(d => contractIds.Contains(d.ContractId) && (d.Status == MonthlyDueStatus.Unpaid
                 || d.Status == MonthlyDueStatus.PartiallyPaid || d.Status == MonthlyDueStatus.Overdue))
             .Select(d => d.TotalAmount - d.PaidAmount)
             .ToListAsync(cancellationToken);
-        return (rows.Count, rows.Sum());
+        var repairs = await repairCharges.PendingTotalsAsync(contractIds, cancellationToken);
+        return new ContractOwing(rows.Count, rows.Sum(), repairs.Values.Sum());
     }
 
     public async Task RecordAsync(string action, RentalContract contract, Guid actorId, string? detail, CancellationToken cancellationToken)
@@ -214,11 +235,24 @@ public sealed class ContractService(
     private static BusinessException Overlap() =>
         new(ErrorKind.Conflict, "CONTRACT_OVERLAP", "Phòng đã có hợp đồng đang hiệu lực trong khoảng thời gian này.");
 
+    private static BusinessException ChangedMeanwhile() =>
+        new(ErrorKind.Conflict, "CONCURRENCY_CONFLICT", "Hợp đồng vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.");
+
     private static async Task MapConflictsAsync(Func<Task> save)
     {
         try
         {
             await save();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw ChangedMeanwhile();
+        }
+        // Two contracts made at the same moment got the same number: nothing is wrong with the period.
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql
+            && sql.Message.Contains("IX_Contracts_ContractNo", StringComparison.OrdinalIgnoreCase))
+        {
+            throw ChangedMeanwhile();
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {

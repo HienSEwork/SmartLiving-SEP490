@@ -42,6 +42,11 @@ public sealed class TerminateContractHandler(ContractService contracts, SmartLiv
             throw ContractService.Invalid("depositRefunded",
                 $"Tổng tiền hoàn và khấu trừ không được vượt tiền cọc {contract.DepositAmount.ToString("N0", Vietnamese)}đ.");
         }
+        // The deposit of a draft was only agreed: it is received when the contract is activated (UC-104).
+        if (contract.Status == ContractStatus.Draft && (refunded > 0 || deducted > 0))
+        {
+            throw ContractService.Invalid("depositRefunded", "Hợp đồng nháp chưa nhận cọc nên không có tiền cọc để quyết toán.");
+        }
         if (deducted > 0 && string.IsNullOrEmpty(note))
         {
             throw new BusinessException(ErrorKind.Validation, "MSG02", "Vui lòng ghi lý do khấu trừ tiền cọc.", "settlementNote");
@@ -60,26 +65,32 @@ public sealed class TerminateContractHandler(ContractService contracts, SmartLiv
         }
 
         // What is still owed under the contract stays on its dues; it is shown here so the settlement can take it into account.
-        var (_, owing) = await contracts.OwingAsync([contract.Id], cancellationToken);
+        var owing = await contracts.OwingAsync([contract.Id], cancellationToken);
         var detail = reason;
         if (refunded is not null || deducted is not null)
         {
             detail += $". Quyết toán cọc: hoàn {(refunded ?? 0).ToString("N0", Vietnamese)}đ, khấu trừ {(deducted ?? 0).ToString("N0", Vietnamese)}đ"
                       + (string.IsNullOrEmpty(note) ? string.Empty : $" ({note})");
         }
-        if (owing > 0)
+        if (owing.Amount > 0)
         {
-            detail += $". Còn nợ {owing.ToString("N0", Vietnamese)}đ chưa thanh toán";
+            detail += $". Còn nợ {owing.Amount.ToString("N0", Vietnamese)}đ chưa thanh toán";
+        }
+        if (owing.Repairs > 0)
+        {
+            detail += $". Còn {owing.Repairs.ToString("N0", Vietnamese)}đ chi phí sửa chữa chưa thu";
         }
         if (detail.Length > 700) detail = detail[..700];
 
         contract.Terminate(reason, contracts.Now);
         await contracts.RecordAsync(ContractAuditAction.Terminated, contract, ownerId, detail, cancellationToken);
-        // Ending a renewal also ends the contract it renewed while that one is still in force (renewed early).
-        if (contract.RenewedFromId is { } previousId
-            && await context.Set<RentalContract>().FirstOrDefaultAsync(c => c.Id == previousId, cancellationToken) is { } previous
+        // Ending a renewal also ends what it renewed while that is still in force (renewed early, possibly more than once).
+        var previousId = contract.RenewedFromId;
+        while (previousId is { } renewedId
+            && await context.Set<RentalContract>().FirstOrDefaultAsync(c => c.Id == renewedId, cancellationToken) is { } previous
             && previous.Status == ContractStatus.Renewed && previous.EndDate >= contracts.Today)
         {
+            previousId = previous.RenewedFromId;
             previous.Terminate(reason, contracts.Now);
             await contracts.RecordAsync(ContractAuditAction.Terminated, previous, ownerId,
                 $"Chấm dứt cùng hợp đồng gia hạn {contract.ContractNo}. {reason}", cancellationToken);

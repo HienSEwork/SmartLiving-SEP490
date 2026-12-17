@@ -2918,5 +2918,37 @@
  {
   "vi": "Đã đổi người đứng tên hợp đồng.",
   "en": "Contract holder changed."
+ },
+ {
+  "vi": "Hợp đồng {0} của phòng này đã tính tiền thuê đến ngày {1}. Hợp đồng mới phải bắt đầu từ ngày đó trở đi.",
+  "en": "Contract {0} of this room already charged rent until {1}. The new contract must start on or after that day."
+ },
+ {
+  "vi": "Hợp đồng vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.",
+  "en": "This contract was just changed elsewhere. Please reload and try again."
+ },
+ {
+  "vi": "Hợp đồng {0} bắt đầu từ ngày {1}, chưa thể gia hạn tiếp.",
+  "en": "Contract {0} starts on {1}; it cannot be renewed yet."
+ },
+ {
+  "vi": "Ngày kết thúc mới phải sau hôm nay.",
+  "en": "The new end date must be after today."
+ },
+ {
+  "vi": "{0} không còn ở phòng {1} nên không thể gia hạn. Hãy đổi người đứng tên hoặc chấm dứt hợp đồng.",
+  "en": "{0} no longer lives in room {1}, so the contract cannot be renewed. Change the contract holder or end the contract."
+ },
+ {
+  "vi": "Hợp đồng nháp chưa nhận cọc nên không có tiền cọc để quyết toán.",
+  "en": "No deposit was received for a draft contract, so there is nothing to settle."
+ },
+ {
+  "vi": ". Còn {0}đ chi phí sửa chữa chưa thu",
+  "en": ". {0}đ of repair costs not collected yet"
+ },
+ {
+  "vi": ". {0} còn {1} chi phí sửa chữa chưa thu",
+  "en": ". {0} still has {1} of repair costs not collected yet"
  }
 ]

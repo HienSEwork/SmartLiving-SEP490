@@ -58,9 +58,10 @@ public sealed class ChangeContractHolderHandler(
         }
         var contract = successors[^1];
 
-        var (_, owing) = await contracts.OwingAsync(plan.Ends.Select(c => c.Id).ToList(), cancellationToken);
+        var owing = await contracts.OwingAsync(plan.Ends.Select(c => c.Id).ToList(), cancellationToken);
         var detail = $"{oldHolder.FullName} → {newHolder.FullName}, hợp đồng {contract.ContractNo} từ {plan.StartDate:dd/MM/yyyy}. Lý do: {reason}"
-            + (owing > 0 ? $". {oldHolder.FullName} còn nợ {Money(owing)} theo hợp đồng cũ" : string.Empty);
+            + (owing.Amount > 0 ? $". {oldHolder.FullName} còn nợ {Money(owing.Amount)} theo hợp đồng cũ" : string.Empty)
+            + (owing.Repairs > 0 ? $". {oldHolder.FullName} còn {Money(owing.Repairs)} chi phí sửa chữa chưa thu" : string.Empty);
         foreach (var old in plan.Ends)
         {
             old.Terminate($"Đổi người đứng tên: {reason}", contracts.Now);
@@ -70,8 +71,8 @@ public sealed class ChangeContractHolderHandler(
         var place = $"{current.ContractNo} → {contract.ContractNo} · {room.RoomCode} · {house.Name}";
         await audit.AddAsync(ResidentHistory.ContractHandedOver, ResidentHistory.EntityName, oldHolder.Id, place, ownerId, cancellationToken);
         await audit.AddAsync(ResidentHistory.ContractTakenOver, ResidentHistory.EntityName, newHolder.Id, place, ownerId, cancellationToken);
-        await contracts.NotifyResidentAsync(oldHolder, current, "Hợp đồng thuê đã đổi người đứng tên", owing > 0
-            ? $"Hợp đồng {current.ContractNo} phòng {room.RoomCode} được chuyển sang {newHolder.FullName} từ ngày {plan.StartDate:dd/MM/yyyy}. Bạn còn {Money(owing)} chưa thanh toán theo hợp đồng cũ."
+        await contracts.NotifyResidentAsync(oldHolder, current, "Hợp đồng thuê đã đổi người đứng tên", owing.Amount > 0
+            ? $"Hợp đồng {current.ContractNo} phòng {room.RoomCode} được chuyển sang {newHolder.FullName} từ ngày {plan.StartDate:dd/MM/yyyy}. Bạn còn {Money(owing.Amount)} chưa thanh toán theo hợp đồng cũ."
             : $"Hợp đồng {current.ContractNo} phòng {room.RoomCode} được chuyển sang {newHolder.FullName} từ ngày {plan.StartDate:dd/MM/yyyy}.", cancellationToken);
         await contracts.NotifyResidentAsync(newHolder, contract, $"Bạn đứng tên hợp đồng phòng {room.RoomCode}",
             $"Bạn đứng tên hợp đồng {contract.ContractNo} phòng {room.RoomCode} từ {plan.StartDate:dd/MM/yyyy} đến {contract.EndDate:dd/MM/yyyy}, "

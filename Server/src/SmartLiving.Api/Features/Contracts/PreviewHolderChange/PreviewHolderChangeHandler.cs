@@ -6,9 +6,9 @@ public sealed class PreviewHolderChangeHandler(HolderChangeService holders, Cont
     public async Task<HolderChangeResponse> HandleAsync(Guid id, Guid ownerId, CancellationToken cancellationToken)
     {
         var plan = await holders.PlanAsync(id, ownerId, cancellationToken);
-        var (count, amount) = await contracts.OwingAsync(plan.Ends.Select(c => c.Id).ToList(), cancellationToken);
+        var owing = await contracts.OwingAsync(plan.Ends.Select(c => c.Id).ToList(), cancellationToken);
         var contract = plan.Managed.Contract;
         return new HolderChangeResponse(contract.Id, contract.ContractNo, plan.Managed.Resident.FullName, plan.HolderLeftOn,
-            plan.StartDate, contract.EndDate, plan.BilledUntil, count, amount, plan.Candidates);
+            plan.StartDate, contract.EndDate, plan.BilledUntil, owing.Count, owing.Amount, owing.Repairs, plan.Candidates);
     }
 }

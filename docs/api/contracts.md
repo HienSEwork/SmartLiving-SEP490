@@ -26,10 +26,17 @@ left the room, so it has to be moved to someone who stays, or ended. Status: `Dr
 - **One Active contract per room** (BR-47, index `UX_Contracts_ActiveRoom`): creating a draft whose dates overlap the
   Active contract, or activating while another contract of the room is Active, answers `409 CONTRACT_OVERLAP`.
   A draft for the following period may be prepared and activated once the current contract ends or is terminated.
+- **No day is charged twice** (BR-48): a contract cannot start before the last day charged under an ended contract of the
+  room (`409 CONTRACT_OVERLAP`, field `startDate`). That day is the end date when it expired, else the day it was ended or
+  its holder left; the next tenant may start on it. A contract nobody ever moved in under does not count.
+- A room or house that is closed gets no contract: create, activate and renew answer `409 ROOM_INACTIVE` or
+  `409 MINIHOUSE_INACTIVE`.
 - Validation (`400`, field set): end after start, rent > 0, deposit ≥ 0, due day 1–28, terms ≤ 4000, deposit date not
   in the future, payment method `Cash` or `BankTransfer`.
 - Renewal: the successor starts the day after the current end date and copies rent, deposit, due day and terms unless
-  given. The current contract leaves Active before the successor is inserted, in one transaction.
+  given. The current contract leaves Active before the successor is inserted, in one transaction. The new end date is
+  after today, the contract has started (`409 CONTRACT_NOT_STARTED`: a renewal is not renewed again before it begins) and
+  its holder still lives in the room (`409 CONTRACT_HOLDER_LEFT`).
 - **Change of holder** (the person named on the contract leaves suddenly, or hands it over; nobody has to move out first):
   the contract ends and a successor runs for the rest of the term with the same rent, deposit, payment day and terms.
   - The new holder lives in the room or is about to move in (`409 HOLDER_NOT_IN_ROOM`). Only Active contracts
@@ -41,6 +48,11 @@ left the room, so it has to be moved to someone who stays, or ended. Status: `Dr
   - Debts stay on the old contract with the old holder; the deposit stays with the room (agreed between the two).
   - A contract renewed early is handed over together with the one still in force, each on its own terms.
   - Both are notified; `CONTRACT_HOLDER_CHANGED` in the contract history, and an entry in both residents' histories.
+- What the holder still owes is shown before a change of holder (`unpaidCount`, `unpaidAmount`, `pendingRepairAmount`: repair
+  costs they bear that are not on a due yet) and kept in the history when the contract ends.
+- A draft has no deposit to settle (`400`, field `depositRefunded`). Ending a renewal also ends every contract it renewed
+  that is still in force.
+- A contract changed elsewhere meanwhile answers `409 CONCURRENCY_CONFLICT`.
 - Termination is refused with `409 OCCUPANCY_STILL_ACTIVE` while the named resident is checked in to the room.
 - **Check-in needs an Active contract for the room** (BR-20, FE-06): `409 CONTRACT_REQUIRED`. Roommates live under
   the contract of the responsible resident.
