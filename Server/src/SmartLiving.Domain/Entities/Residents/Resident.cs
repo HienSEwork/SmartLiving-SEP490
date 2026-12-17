@@ -47,6 +47,13 @@ public sealed class Resident
         UpdatedAt = now;
     }
 
+    /// <summary>The contact address was the mistyped sign-in email: it is corrected together with the sign-in.</summary>
+    public void CorrectEmail(string email, DateTime now)
+    {
+        Email = email;
+        UpdatedAt = now;
+    }
+
     /// <summary>
     /// The owner names the app account of this resident. A new account is only proposed: it gets access after its
     /// holder accepts (<see cref="AcceptAccountLink"/>). Naming no account removes the link. Returns true when a new

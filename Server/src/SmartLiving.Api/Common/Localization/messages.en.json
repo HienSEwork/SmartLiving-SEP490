@@ -2950,5 +2950,13 @@
  {
   "vi": ". {0} còn {1} chi phí sửa chữa chưa thu",
   "en": ". {0} still has {1} of repair costs not collected yet"
+ },
+ {
+  "vi": "Chủ trọ đã huỷ việc xếp bạn vào phòng {0}.",
+  "en": "The owner cancelled your assignment to room {0}."
+ },
+ {
+  "vi": "Thông tin cư dân vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.",
+  "en": "This resident was just changed elsewhere. Please reload and try again."
  }
 ]

@@ -110,6 +110,38 @@ public sealed class ResidentHistoryAndAccountTests(OccupancyApiFactory factory) 
     }
 
     [Fact]
+    public async Task RemovingSomeoneStillWaitingTellsThemAndTheNextRepresentative()
+    {
+        var token = await Login();
+        var room = await Room();
+        string firstEmail = NewEmail(), secondEmail = NewEmail();
+        var first = Id(await Added(token, room, firstEmail));
+        await Added(token, room, secondEmail);
+        Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/residents/{first}", token)).StatusCode);
+
+        Task<List<string>> Told(string email) => Db(db =>
+            (from n in db.Notifications join u in db.Users on n.UserId equals u.Id where u.Email == email select n.Title).ToListAsync());
+        Assert.Contains("Đã huỷ xếp phòng H101", await Told(firstEmail));
+        Assert.Contains("Bạn là người đại diện phòng H101", await Told(secondEmail));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CorrectingAMistypedSignInAlsoCorrectsTheSameContactEmail(bool sameContact)
+    {
+        var token = await Login();
+        string mistyped = NewEmail(), right = NewEmail(), contact = sameContact ? mistyped : NewEmail();
+        using var added = await _client.Post("/api/v1/residents", new { fullName = "Nguyễn Thị Hồng", identityNo = NewIdentity(), email = contact,
+            accountEmail = mistyped, roomId = await Room(), checkInDate = "2026-11-01" }, token);
+        var id = Id(await Data(added));
+        using var reissued = await _client.Post($"/api/v1/residents/{id}/account/temporary-password", new { email = right }, token);
+        Assert.Equal(HttpStatusCode.OK, reissued.StatusCode);
+        var resident = (await Detail(id, token)).GetProperty("resident");
+        Assert.Equal((right, sameContact ? right : contact), (resident.GetProperty("accountEmail").GetString(), resident.GetProperty("email").GetString()));
+    }
+
+    [Fact]
     public async Task ALinkRequestNobodyAnsweredEndsWithTheTenancy()
     {
         var token = await Login();
