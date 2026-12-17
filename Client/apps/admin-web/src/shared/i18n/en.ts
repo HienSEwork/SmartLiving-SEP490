@@ -3051,4 +3051,7 @@ export const EN: Readonly<Record<string, string>> = {
   "{0} đang đứng tên hợp đồng {1} còn hiệu lực. Làm xong bước này, hãy mở hợp đồng để chấm dứt và quyết toán cọc.": "{0} holds the active contract {1}. After this step, open the contract to end it and settle the deposit.",
   "Mở hợp đồng": "Open contract",
   "{0} còn {1} chi phí sửa chữa chưa thu. Hãy thu khoản này ở Lịch sử bảo trì.": "{0} still has {1} of uncollected repair costs. Collect it in Maintenance history.",
+  "cho": "for",
+  "{0} còn {1} chi phí sửa chữa chưa thu. Hãy thu trước khi họ rời phòng.": "{0} still has {1} of uncollected repair costs. Collect it before they leave.",
+  "Mở lịch sử bảo trì": "Open maintenance history",
 };

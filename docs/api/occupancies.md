@@ -9,7 +9,7 @@ caller's own Mini-Houses (`403 OCCUPANCY_ACCESS_DENIED`). Web screen: **Lưu tr�
 | GET | `/{id}` | one stay |
 | POST | `/assign` | UC-OCC-02 put an Active resident into a room; the stay starts `Assigned` |
 | POST | `/{id}/check-in` | UC-OCC-03 `Assigned` → `Active`; the room becomes `Occupied` |
-| GET | `/{id}/departure` | what to settle before someone leaves: `{ isRepresentative, successors, stayingCount, heldContract, unpaidCount, unpaidAmount }` |
+| GET | `/{id}/departure` | what to settle before someone leaves: `{ isRepresentative, successors, stayingCount, heldContract, unpaidCount, unpaidAmount, pendingRepairAmount }` (repair costs of this person, roommates included, not on a due and not collected) |
 | POST | `/{id}/check-out` | UC-OCC-04 `Active` → `CheckedOut`; the resident record becomes `Inactive` (history and account kept); optional `nextRepresentativeOccupancyId` |
 | POST | `/{id}/transfer` | closes the stay as `Transferred` and opens a linked one (`transferredFromId`) in the new room; optional `nextRepresentativeOccupancyId` for the old room. A stay still `Assigned` just gets the other room (no stay is kept for the first one) |
 | POST | `/{id}/representative` | `{ isRepresentative }`: give the role, or hand it to the next roommate |
@@ -38,6 +38,7 @@ Residents are usually added together with their room from the **Cư dân** scree
   (`409 REPRESENTATIVE_REQUIRED`). When the representative leaves, the roommate the owner chose takes over
   (`400 INVALID_REPRESENTATIVE` if they do not live there), else someone already living there before someone still
   waiting to move in, then the longest stay.
+- A stay changed elsewhere meanwhile answers `409 CONCURRENCY_CONFLICT`.
 - The room returns to `Vacant` when nobody lives in it any more; people still waiting do not occupy it.
 - Every change (assigned, changed, cancelled, checked in / out, transferred, representative given / ended, temporary
   residence) is written to the resident's history (`GET /residents/{id}` → `events`), and the people concerned who have

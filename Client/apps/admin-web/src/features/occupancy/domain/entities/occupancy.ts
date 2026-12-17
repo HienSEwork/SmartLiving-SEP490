@@ -56,6 +56,8 @@ export interface Departure {
   heldContract: { id: string; contractNo: string; endDate: string; status: string } | null;
   unpaidCount: number;
   unpaidAmount: number;
+  /** Repair costs this person bears that are neither on a due nor collected yet. */
+  pendingRepairAmount: number;
 }
 
 /** A room the owner can move a resident into (UC-30). */

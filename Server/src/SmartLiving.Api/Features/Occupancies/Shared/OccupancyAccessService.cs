@@ -232,6 +232,11 @@ public sealed class OccupancyAccessService(
         {
             await save();
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "CONCURRENCY_CONFLICT",
+                "Lượt lưu trú vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.");
+        }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             throw new BusinessException(

@@ -219,6 +219,31 @@ public sealed class RoomRepresentativeAndDepartureTests(OccupancyApiFactory fact
     }
 
     [Fact]
+    public async Task RepairCostsOfAnyoneWhoLeavesAreShownUntilCollected()
+    {
+        var token = await Login();
+        var room = (await Rooms(1))[0];
+        var holder = await Living(token, room);
+        var roommate = await Living(token, room);
+        Task<int> Repair(Guid resident, decimal share, bool collected = false) => Db(async db =>
+        {
+            var request = new MaintenanceRequest(Guid.NewGuid(), $"YC-T-{Guid.NewGuid():N}"[..20], room, resident,
+                "Plumbing", "Vòi nước hỏng", "Vòi nước bồn rửa bị gãy", "Medium", null, DateTime.UtcNow);
+            var cost = new MaintenanceAssessment(Guid.NewGuid(), request.Id, CostParty.Resident, share, 0m, share, null, DatabaseInitializer.DemoIds.Owner, DateTime.UtcNow);
+            if (collected) cost.SettleShare(true, null, DatabaseInitializer.DemoIds.Owner, DateTime.UtcNow);
+            db.AddRange(request, cost);
+            return await db.SaveChangesAsync();
+        });
+        async Task<decimal> Pending(Guid stay) =>
+            (await Done(await _client.Get($"/api/v1/occupancies/{stay}/departure", token))).GetProperty("pendingRepairAmount").GetDecimal();
+
+        // A roommate has no due of their own: this is the only place the owner is reminded.
+        await Repair(roommate.Resident, 120_000m);
+        await Repair(roommate.Resident, 80_000m, collected: true);
+        Assert.Equal((0m, 120_000m), (await Pending(holder.Stay), await Pending(roommate.Stay)));
+    }
+
+    [Fact]
     public async Task SomeoneWhoNeverMovedInIsCancelledNotCheckedOut()
     {
         var token = await Login();

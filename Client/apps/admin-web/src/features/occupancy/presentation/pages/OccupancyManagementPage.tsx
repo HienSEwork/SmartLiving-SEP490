@@ -575,7 +575,7 @@ export function OccupancyManagementPage() {
                 )}
                 {dialog.kind === "cancel" && (
                   <p className="text-xs text-slate-900">
-                    {t("Huỷ xếp phòng")} {record.roomCode} cho <b>{record.residentName}</b>{t("? Cư dân sẽ chuyển sang ngưng hoạt động; có thể thêm lại sau.")}
+                    {t("Huỷ xếp phòng")} {record.roomCode} {t("cho")} <b>{record.residentName}</b>{t("? Cư dân sẽ chuyển sang ngưng hoạt động; có thể thêm lại sau.")}
                   </p>
                 )}
 
@@ -599,6 +599,12 @@ export function OccupancyManagementPage() {
                   <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] font-semibold text-rose-700">
                     {t("{0} còn nợ {1} khoản, tổng {2}. Khoản nợ vẫn đứng tên người này sau khi rời phòng.", record.residentName, leaving.unpaidCount, formatVnd(leaving.unpaidAmount))}{" "}
                     <Link to="/payments" className="underline">{t("Xem khoản thu")}</Link>
+                  </p>
+                )}
+                {leaving && leaving.pendingRepairAmount > 0 && (
+                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] font-semibold text-rose-700">
+                    {t("{0} còn {1} chi phí sửa chữa chưa thu. Hãy thu trước khi họ rời phòng.", record.residentName, formatVnd(leaving.pendingRepairAmount))}{" "}
+                    <Link to="/maintenance/history" className="underline">{t("Mở lịch sử bảo trì")}</Link>
                   </p>
                 )}
                 {leaving?.heldContract && leaving.heldContract.status === "Active" && (

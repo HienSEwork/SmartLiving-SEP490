@@ -2958,5 +2958,9 @@
  {
   "vi": "Thông tin cư dân vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.",
   "en": "This resident was just changed elsewhere. Please reload and try again."
+ },
+ {
+  "vi": "Lượt lưu trú vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.",
+  "en": "This stay was just changed elsewhere. Please reload and try again."
  }
 ]

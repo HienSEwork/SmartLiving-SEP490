@@ -2,11 +2,13 @@ using Microsoft.EntityFrameworkCore;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
+using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Occupancies;
 
 /// <summary>UC-28, UC-30: shown before someone leaves: who takes over the room, the contract they hold and what they owe.</summary>
-public sealed class CheckDepartureHandler(SmartLivingDbContext context, OccupancyAccessService access)
+public sealed class CheckDepartureHandler(SmartLivingDbContext context, OccupancyAccessService access,
+    IMaintenanceChargeRepository repairCharges)
 {
     public async Task<DepartureResponse> HandleAsync(Guid id, Guid actorId, bool isAdmin, CancellationToken cancellationToken)
     {
@@ -40,7 +42,9 @@ public sealed class CheckDepartureHandler(SmartLivingDbContext context, Occupanc
             .Select(d => d.TotalAmount - d.PaidAmount)
             .ToListAsync(cancellationToken);
 
+        var repairs = await repairCharges.PendingOfResidentAsync(leaving.RoomId, leaving.ResidentId, cancellationToken);
+
         return new DepartureResponse(leaving.IsRepresentative, living.Count > 0 ? living : staying, staying.Count,
-            held is null ? null : new HeldContractResponse(held.Id, held.ContractNo, held.EndDate, held.Status), owing.Count, owing.Sum());
+            held is null ? null : new HeldContractResponse(held.Id, held.ContractNo, held.EndDate, held.Status), owing.Count, owing.Sum(), repairs);
     }
 }
