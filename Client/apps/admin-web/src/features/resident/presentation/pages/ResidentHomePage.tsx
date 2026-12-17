@@ -164,6 +164,19 @@ function Empty({ children }: { children: ReactNode }) {
 }
 
 function Overview({ home, dues, onOpen }: { home: MyHome; dues: MyDue[]; onOpen: (tab: ResidentHomeTab) => void }) {
+  if (!home.roomCode && home.lastRoomCode) {
+    return (
+      <section className={card}>
+        <h2 className="text-lg font-semibold">{t("Bạn đã trả phòng {0} ngày {1}", `${home.lastRoomCode} · ${home.lastMiniHouseName ?? ""}`, date(home.leftOn))}</h2>
+        <p className="mt-2 text-sm text-slate-600">{t("Tài khoản vẫn dùng được để xem hoá đơn cũ, lịch sử thanh toán và trả khoản còn nợ. Nếu bạn thuê lại, chủ trọ dùng tiếp email này.")}</p>
+        {home.unpaidCount > 0 && <p className="mt-4 text-2xl font-bold tabular-nums text-blue-700">{formatVnd(home.unpaidAmount)}<span className="block text-sm font-normal text-slate-600">{t("{0} khoản chưa thanh toán{1}", home.unpaidCount, home.overdueCount ? t(" · {0} quá hạn", home.overdueCount) : "")}</span></p>}
+        <div className="mt-5 flex flex-wrap gap-3 text-sm">
+          {home.unpaidCount > 0 && <button type="button" onClick={() => onOpen("bills")} className="rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white hover:bg-blue-700">{t("Xem hoá đơn cần thanh toán")}</button>}
+          <button type="button" onClick={() => onOpen("payments")} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-50">{t("Lịch sử thanh toán")}</button>
+        </div>
+      </section>
+    );
+  }
   if (!home.roomCode) {
     return <Empty>{t("Bạn chưa được xếp phòng. Chủ trọ sẽ thêm bạn vào phòng khi làm thủ tục thuê.")}</Empty>;
   }

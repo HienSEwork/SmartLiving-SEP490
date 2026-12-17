@@ -1,3 +1,4 @@
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Repositories;
 
@@ -27,6 +28,10 @@ public sealed class CreateResidentHandler(
             throw ResidentService.Required("accountEmail", "email đăng nhập của cư dân");
         }
         ResidentService.EnsureNoSecondAccount(returning, input);
+        if (returning is not null)
+        {
+            await residents.EnsureAfterLastStayAsync(returning.Id, checkInDate, cancellationToken);
+        }
         var isRepresentative = await residents.ResolveRepresentativeAsync(room, request.IsRepresentative, cancellationToken);
 
         var now = residents.Now;
@@ -44,6 +49,12 @@ public sealed class CreateResidentHandler(
                 input.Gender, input.HometownAddress, input.EmergencyContactName, input.EmergencyContactPhone, now);
             resident.Reactivate(now);
         }
+        var place = await residents.DescribeRoomAsync(room.Id, cancellationToken);
+        await residents.RecordAsync(returning is null ? ResidentHistory.Added : ResidentHistory.Returned, resident, place, cancellationToken);
+        if (isRepresentative)
+        {
+            await residents.RecordAsync(ResidentHistory.RepresentativeGiven, resident, place, cancellationToken);
+        }
         IssuedAccountResponse? issued = null;
         if (input.NewAccountEmail is { } signIn)
         {
@@ -52,6 +63,10 @@ public sealed class CreateResidentHandler(
         else
         {
             await residents.RequestAccountLinkAsync(resident, input.AccountId, room, cancellationToken);
+        }
+        if (returning is not null && issued is null)
+        {
+            await residents.NotifyReturnAsync(resident, room, cancellationToken);
         }
 
         await occupancies.AddAsync(new Occupancy(Guid.NewGuid(), room.Id, resident.Id, checkInDate, isRepresentative,
