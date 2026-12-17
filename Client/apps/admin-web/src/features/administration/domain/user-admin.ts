@@ -1,5 +1,6 @@
 // FE-20 System Administration: types returned by /api/v1/admin and the review queues (UC-92 … UC-96).
 
+import { RESIDENT_EVENT_LABEL } from "../../../shared/lib/residentHistory";
 import { t } from "../../../shared/i18n/language";
 
 export type UserRole = "ADMIN" | "OWNER" | "RESIDENT" | "TECHNICIAN" | "PROVIDER";
@@ -102,6 +103,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   PASSWORD_RESET: t("Đặt lại mật khẩu"),
   PASSWORD_CHANGED: t("Đổi mật khẩu"),
   RESIDENT_ACCOUNT_CREATED: t("Tạo tài khoản cư dân"),
+  ...RESIDENT_EVENT_LABEL,
   USER_LOCKED: t("Khoá tài khoản"),
   LockUser: t("Khoá tài khoản"),
   USER_UNLOCKED: t("Mở khoá tài khoản"),
@@ -120,6 +122,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   CONTRACT_ACTIVATED: t("Kích hoạt hợp đồng"),
   CONTRACT_RENEWED: t("Gia hạn hợp đồng"),
   CONTRACT_TERMINATED: t("Chấm dứt hợp đồng"),
+  CONTRACT_HOLDER_CHANGED: t("Đổi người đứng tên"),
   ConfigureUtilityRate: t("Cài đặt đơn giá điện nước"),
   GenerateUtilityBill: t("Xuất hoá đơn điện nước"),
   VoidUtilityBill: t("Huỷ hoá đơn điện nước"),

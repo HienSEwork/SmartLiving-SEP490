@@ -2636,8 +2636,8 @@
   "en": "Room {0} has people living in it. The contract holder must be one of them."
  },
  {
-  "vi": "Người đứng tên đã ngưng thuê. Hãy lập hợp đồng mới cho người đang ở.",
-  "en": "The contract holder no longer rents here. Create a new contract for someone living in the room."
+  "vi": "Người đứng tên đã ngưng thuê. Hãy đổi người đứng tên hoặc lập hợp đồng mới cho người đang ở.",
+  "en": "The contract holder no longer rents here. Change the contract holder or create a new contract for someone living in the room."
  },
  {
   "vi": "Báo giá đã duyệt, chờ cư dân đồng ý",
@@ -2758,5 +2758,209 @@
  {
   "vi": "Đổi địa chỉ từ \"{0}\" sang \"{1}\", cần duyệt lại",
   "en": "Address changed from \"{0}\" to \"{1}\", a new review is needed"
+ },
+ {
+  "vi": "Cư dân chưa có tài khoản đăng nhập. Hãy sửa hồ sơ và nhập email đăng nhập.",
+  "en": "The resident has no sign-in account yet. Edit the record and enter a sign-in email."
+ },
+ {
+  "vi": "Cư dân đã đăng nhập và đặt mật khẩu riêng. Hãy nhờ cư dân dùng chức năng Quên mật khẩu.",
+  "en": "The resident already signed in and chose their own password. Ask them to use Forgot password."
+ },
+ {
+  "vi": "Email này đã có tài khoản khác. Hãy nhập email khác.",
+  "en": "This email already belongs to another account. Enter a different email."
+ },
+ {
+  "vi": "Cư dân trả phòng lần trước ngày {0}. Ngày vào ở không được trước ngày này.",
+  "en": "The resident last moved out on {0}. The move-in date cannot be earlier."
+ },
+ {
+  "vi": "Đã cấp lại mật khẩu tạm.",
+  "en": "A new temporary password was issued."
+ },
+ {
+  "vi": "Chủ trọ đã gỡ liên kết tài khoản",
+  "en": "The owner removed the account link"
+ },
+ {
+  "vi": "Chủ trọ {0} đã gỡ tài khoản của bạn khỏi hồ sơ cư dân {1}. Bạn không còn thấy phòng, hợp đồng và khoản thu của hồ sơ này. Nếu bạn vẫn đang thuê, hãy liên hệ chủ trọ.",
+  "en": "Owner {0} removed your account from the resident record {1}. You no longer see its room, contracts and dues. If you still rent there, contact the owner."
+ },
+ {
+  "vi": "Bạn được thêm lại vào phòng trọ",
+  "en": "You were added back to a room"
+ },
+ {
+  "vi": "Chủ trọ đã thêm bạn trở lại phòng {0}. Tài khoản và lịch sử thuê trước đây được dùng tiếp.",
+  "en": "The owner added you back to room {0}. Your account and earlier rental history carry on."
+ },
+ {
+  "vi": "Ngày nhận phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã đến ở.",
+  "en": "The move-in date cannot be after today. Record it once the resident has arrived."
+ },
+ {
+  "vi": "Ngày trả phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã rời phòng.",
+  "en": "The move-out date cannot be after today. Record it once the resident has left."
+ },
+ {
+  "vi": "Ngày chuyển phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã chuyển.",
+  "en": "The transfer date cannot be after today. Record it once the resident has moved."
+ },
+ {
+  "vi": "Người đứng tên hợp đồng {0} không còn ở phòng {1}. Hãy chuyển hợp đồng sang người đang ở trước khi nhận thêm người.",
+  "en": "The holder of contract {0} no longer lives in room {1}. Move the contract to someone living there before anyone else moves in."
+ },
+ {
+  "vi": "Phòng {0} đang có người ở nên luôn cần một người đại diện. Hãy đặt người khác làm đại diện thay thế.",
+  "en": "Room {0} is occupied, so it always needs a representative. Designate someone else instead."
+ },
+ {
+  "vi": "Phòng {0} đang có người ở. Người đại diện phải là người đã nhận phòng.",
+  "en": "People live in room {0}. Its representative must be someone who has moved in."
+ },
+ {
+  "vi": "Người đại diện mới phải là người đang ở phòng này.",
+  "en": "The new representative must be someone living in this room."
+ },
+ {
+  "vi": "Cư dân chưa nhận phòng nên không thể trả phòng. Hãy huỷ xếp phòng.",
+  "en": "The resident has not moved in, so they cannot check out. Cancel the assignment instead."
+ },
+ {
+  "vi": "Lượt lưu trú này đã kết thúc trước đó.",
+  "en": "This stay already ended."
+ },
+ {
+  "vi": "Đã cập nhật thông tin tạm trú.",
+  "en": "Temporary residence updated."
+ },
+ {
+  "vi": "Thay đổi người đại diện phòng {0}",
+  "en": "Representative of room {0} changed"
+ },
+ {
+  "vi": "{0} thay bạn làm người đại diện phòng {1}.",
+  "en": "{0} replaces you as the representative of room {1}."
+ },
+ {
+  "vi": "Bạn là người đại diện phòng {0}",
+  "en": "You represent room {0}"
+ },
+ {
+  "vi": "Chủ trọ ghi nhận bạn là người đại diện phòng {0}. Hoá đơn điện nước của phòng sẽ ghi tên bạn.",
+  "en": "The owner recorded you as the representative of room {0}. The room's utility bills will be in your name."
+ },
+ {
+  "vi": "Đã huỷ xếp phòng {0}",
+  "en": "Assignment to room {0} cancelled"
+ },
+ {
+  "vi": "Chủ trọ đã huỷ việc xếp bạn vào phòng {0} · {1}.",
+  "en": "The owner cancelled your assignment to room {0} · {1}."
+ },
+ {
+  "vi": "Bạn đã trả phòng {0}",
+  "en": "You moved out of room {0}"
+ },
+ {
+  "vi": "Chủ trọ ghi nhận bạn trả phòng {0} ngày {1}. Tài khoản của bạn vẫn dùng được để xem hoá đơn cũ và thanh toán khoản còn nợ.",
+  "en": "The owner recorded that you moved out of room {0} on {1}. Your account still works to see earlier bills and pay what you owe."
+ },
+ {
+  "vi": "Bạn được chuyển sang phòng {0}",
+  "en": "You were moved to room {0}"
+ },
+ {
+  "vi": "Chủ trọ ghi nhận bạn chuyển từ phòng {0} sang phòng {1} ngày {2}.",
+  "en": "The owner recorded your move from room {0} to room {1} on {2}."
+ },
+ {
+  "vi": "Chỉ đổi được người đứng tên của hợp đồng đang hiệu lực.",
+  "en": "Only the holder of an active contract can be changed."
+ },
+ {
+  "vi": "Hợp đồng {0} kết thúc ngày {1}, không còn thời hạn để chuyển. Hãy chấm dứt và lập hợp đồng mới cho người đang ở.",
+  "en": "Contract {0} ends on {1}, no term is left to hand over. End it and create a new contract for someone living in the room."
+ },
+ {
+  "vi": "Vui lòng nhập lý do đổi người đứng tên.",
+  "en": "Enter the reason for changing the holder."
+ },
+ {
+  "vi": "Người này đang đứng tên hợp đồng. Hãy chọn người khác.",
+  "en": "This person already holds the contract. Choose someone else."
+ },
+ {
+  "vi": "Người đứng tên mới phải là người đang ở phòng {0}.",
+  "en": "The new holder must live in room {0}."
+ },
+ {
+  "vi": "Hợp đồng thuê đã đổi người đứng tên",
+  "en": "Your rental contract changed holder"
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} được chuyển sang {2} từ ngày {3}. Bạn còn {4} chưa thanh toán theo hợp đồng cũ.",
+  "en": "Contract {0} of room {1} moved to {2} from {3}. You still owe {4} under the earlier contract."
+ },
+ {
+  "vi": "Hợp đồng {0} phòng {1} được chuyển sang {2} từ ngày {3}.",
+  "en": "Contract {0} of room {1} moved to {2} from {3}."
+ },
+ {
+  "vi": "Bạn đứng tên hợp đồng phòng {0}",
+  "en": "You hold the contract of room {0}"
+ },
+ {
+  "vi": "Bạn đứng tên hợp đồng {0} phòng {1} từ {2} đến {3}, tiền thuê {4} mỗi tháng. Khoản nợ trước đó vẫn thuộc người đứng tên cũ.",
+  "en": "You hold contract {0} of room {1} from {2} to {3}, rent {4} per month. Earlier debts stay with the previous holder."
+ },
+ {
+  "vi": "Đã đổi người đứng tên hợp đồng.",
+  "en": "Contract holder changed."
+ },
+ {
+  "vi": "Hợp đồng {0} của phòng này đã tính tiền thuê đến ngày {1}. Hợp đồng mới phải bắt đầu từ ngày đó trở đi.",
+  "en": "Contract {0} of this room already charged rent until {1}. The new contract must start on or after that day."
+ },
+ {
+  "vi": "Hợp đồng vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.",
+  "en": "This contract was just changed elsewhere. Please reload and try again."
+ },
+ {
+  "vi": "Hợp đồng {0} bắt đầu từ ngày {1}, chưa thể gia hạn tiếp.",
+  "en": "Contract {0} starts on {1}; it cannot be renewed yet."
+ },
+ {
+  "vi": "Ngày kết thúc mới phải sau hôm nay.",
+  "en": "The new end date must be after today."
+ },
+ {
+  "vi": "{0} không còn ở phòng {1} nên không thể gia hạn. Hãy đổi người đứng tên hoặc chấm dứt hợp đồng.",
+  "en": "{0} no longer lives in room {1}, so the contract cannot be renewed. Change the contract holder or end the contract."
+ },
+ {
+  "vi": "Hợp đồng nháp chưa nhận cọc nên không có tiền cọc để quyết toán.",
+  "en": "No deposit was received for a draft contract, so there is nothing to settle."
+ },
+ {
+  "vi": ". Còn {0}đ chi phí sửa chữa chưa thu",
+  "en": ". {0}đ of repair costs not collected yet"
+ },
+ {
+  "vi": ". {0} còn {1} chi phí sửa chữa chưa thu",
+  "en": ". {0} still has {1} of repair costs not collected yet"
+ },
+ {
+  "vi": "Chủ trọ đã huỷ việc xếp bạn vào phòng {0}.",
+  "en": "The owner cancelled your assignment to room {0}."
+ },
+ {
+  "vi": "Thông tin cư dân vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.",
+  "en": "This resident was just changed elsewhere. Please reload and try again."
+ },
+ {
+  "vi": "Lượt lưu trú vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.",
+  "en": "This stay was just changed elsewhere. Please reload and try again."
  }
 ]

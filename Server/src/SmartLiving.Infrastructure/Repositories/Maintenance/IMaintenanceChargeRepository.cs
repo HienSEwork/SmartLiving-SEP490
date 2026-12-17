@@ -10,6 +10,12 @@ public interface IMaintenanceChargeRepository
     /// <summary>Pending repair charges per contract (each charge counted for one contract only); contracts without any are left out.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> PendingTotalsAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Pending repair charges of one person for a room. Covers roommates too: nobody but the contract holder has a due
+    /// their charges could be added to, so the owner collects them separately.
+    /// </summary>
+    Task<decimal> PendingOfResidentAsync(Guid roomId, Guid residentId, CancellationToken cancellationToken);
+
     /// <summary>Marks the contract's pending charges as billed on <paramref name="monthlyDueId"/> and returns their total (0 when none).</summary>
     Task<decimal> BillPendingAsync(Guid contractId, Guid monthlyDueId, DateTime now, CancellationToken cancellationToken);
 

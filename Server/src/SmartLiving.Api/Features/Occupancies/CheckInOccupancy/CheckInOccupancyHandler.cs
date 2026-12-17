@@ -3,14 +3,13 @@ using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
-using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Occupancies;
 
 public sealed class CheckInOccupancyHandler(
     SmartLivingDbContext context,
     OccupancyAccessService access,
-    IContractRepository contracts,
+    OccupancyHistoryService history,
     TimeProvider clock)
 {
     public async Task<OccupancyResponse> HandleAsync(
@@ -39,12 +38,11 @@ public sealed class CheckInOccupancyHandler(
 
         // BR-20: check-in needs an Active rental contract of the room in force on the check-in day (FE-22); roommates
         // live under that contract. A contract that starts later does not let anyone move in early.
-        if (!await contracts.HasActiveCoveringAsync(occupancy.RoomId, checkInDate, cancellationToken))
-        {
-            throw OccupancyValidation.ContractNotInForce(room.RoomCode, checkInDate);
-        }
+        await access.EnsureContractCoversAsync(room, occupancy.ResidentId, checkInDate, cancellationToken);
 
-        OccupancyValidation.ValidateDates(checkInDate, occupancy.CheckOutDate);
+        OccupancyValidation.EnsureNotInFuture(checkInDate, VietnamTime.DateOf(now), "checkInDate",
+            "Ngày nhận phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã đến ở.");
+        await access.EnsureAfterLastStayAsync(occupancy.ResidentId, checkInDate, cancellationToken);
         if (!string.IsNullOrWhiteSpace(request.TempResidenceNote))
         {
             OccupancyValidation.ValidateNote(request.TempResidenceNote);
@@ -62,7 +60,21 @@ public sealed class CheckInOccupancyHandler(
             room.SetStatus(RoomStatus.Occupied, now);
         }
 
-        await access.SaveAsync(cancellationToken);
+        await history.RecordAsync(ResidentHistory.CheckedIn, occupancy.ResidentId,
+            OccupancyHistoryService.Place(room, house, $"{checkInDate:dd/MM/yyyy}"), actorId, cancellationToken);
+
+        // BR-23: whoever lives in the room represents it; a representative who has not arrived yet gives way.
+        var (represents, replaces) = await access.DecideRepresentativeAsync(room, movesInNow: true, requested: false, occupancy.Id, cancellationToken);
+        if (represents && !occupancy.IsRepresentative)
+        {
+            replaces?.SetRepresentative(false, now);
+            await history.RepresentativeChangedAsync(replaces, occupancy, room, house, actorId, leaving: false, cancellationToken);
+            await access.SaveDepartureAsync(occupancy, now, cancellationToken);
+        }
+        else
+        {
+            await access.SaveAsync(cancellationToken);
+        }
         return occupancy.ToResponse(room, house, resident);
     }
 }
