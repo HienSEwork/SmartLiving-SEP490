@@ -10,8 +10,8 @@ namespace SmartLiving.Api.Features.Occupancies;
 public sealed class TransferOccupancyHandler(
     SmartLivingDbContext context,
     OccupancyAccessService access,
+    OccupancyHistoryService history,
     IOccupancyRepository occupancyRepository,
-    IContractRepository contracts,
     TimeProvider clock)
 {
     public async Task<OccupancyResponse> HandleAsync(
@@ -39,70 +39,86 @@ public sealed class TransferOccupancyHandler(
                 "Phòng chuyển đến phải khác với phòng hiện tại của cư dân.");
         }
 
-        var (oldRoom, _) = await access.AuthorizeRoomAsync(oldOccupancy.RoomId, actorId, isAdmin, cancellationToken);
+        var (oldRoom, oldHouse) = await access.AuthorizeRoomAsync(oldOccupancy.RoomId, actorId, isAdmin, cancellationToken);
         var (newRoom, newHouse) = await access.AuthorizeRoomAsync(request.NewRoomId, actorId, isAdmin, cancellationToken);
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == oldOccupancy.ResidentId, cancellationToken)
             ?? throw BusinessException.NotFound("Resident");
 
         OccupancyValidation.EnsureOpenForArrival(newRoom, newHouse);
         await access.EnsureCapacityAsync(newRoom, null, cancellationToken);
-        await access.EnsureSingleRepresentativeAsync(newRoom.Id, newRoom.RoomCode, request.IsRepresentative, null, cancellationToken);
+        OccupancyValidation.ValidateNote(request.Note);
 
+        // Someone living here moves straight into the new room; someone still waiting only gets a different room.
+        var living = oldOccupancy.Status == OccupancyStatus.Active;
         var now = clock.GetUtcNow().UtcDateTime;
-        var transferDate = request.TransferDate ?? VietnamTime.DateOf(now);
-        OccupancyValidation.ValidateDates(oldOccupancy.CheckInDate, transferDate);
-        if (!string.IsNullOrWhiteSpace(request.Note))
+        var today = VietnamTime.DateOf(now);
+        var date = request.TransferDate ?? (living ? today : oldOccupancy.CheckInDate);
+        if (living)
         {
-            OccupancyValidation.ValidateNote(request.Note);
+            OccupancyValidation.ValidateDates(oldOccupancy.CheckInDate, date);
+            OccupancyValidation.EnsureNotInFuture(date, today, "transferDate",
+                "Ngày chuyển phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã chuyển.");
+            // BR-20: the destination needs a contract in force that day.
+            await access.EnsureContractCoversAsync(newRoom, resident.Id, date, cancellationToken);
+        }
+        else
+        {
+            await access.EnsureNoOpenContractAsync(resident.Id, cancellationToken);
+            await access.EnsureAfterLastStayAsync(resident.Id, date, cancellationToken);
         }
 
-        // The new stay keeps the old one's phase: read it before the old stay is closed.
-        var targetStatus = oldOccupancy.Status == OccupancyStatus.Active ? OccupancyStatus.Active : OccupancyStatus.Assigned;
-
-        // BR-20: someone living here moves straight in, so the destination needs a contract in force that day.
-        if (targetStatus == OccupancyStatus.Active
-            && !await contracts.HasActiveCoveringAsync(newRoom.Id, transferDate, cancellationToken))
-        {
-            throw OccupancyValidation.ContractNotInForce(newRoom.RoomCode, transferDate);
-        }
-
-        // 1. Mark old occupancy as Transferred
+        var (represents, replaces) = await access.DecideRepresentativeAsync(newRoom, living, request.IsRepresentative, null, cancellationToken);
+        var successor = await access.ChooseSuccessorAsync(oldOccupancy, request.NextRepresentativeOccupancyId, cancellationToken);
         var wasRepresentative = oldOccupancy.IsRepresentative;
-        oldOccupancy.MarkTransferred(transferDate, now);
-        oldOccupancy.SetRepresentative(false, now);
-
-        // 2. Update old room status if no active occupants remain
-        var remainingActiveCount = await occupancyRepository.CountActiveByRoomAsync(oldRoom.Id, oldOccupancy.Id, cancellationToken);
-        if (remainingActiveCount == 0 && oldRoom.Status == RoomStatus.Occupied)
-        {
-            oldRoom.SetStatus(RoomStatus.Vacant, now);
-        }
-
-        // 3. Create new occupancy for the target room
         var note = OccupancyValidation.Clean(request.Note);
-        var transferNote = string.IsNullOrWhiteSpace(note)
-            ? $"Chuyển từ phòng {oldRoom.RoomCode}"
-            : $"Chuyển từ phòng {oldRoom.RoomCode}. Ghi chú: {note}";
+
+        string? newNote;
+        if (living)
+        {
+            oldOccupancy.MarkTransferred(date, now);
+            oldOccupancy.SetRepresentative(false, now);
+            await access.FreeRoomIfEmptyAsync(oldRoom, oldOccupancy.Id, now, cancellationToken);
+            newNote = OccupancyValidation.JoinNotes($"Chuyển từ phòng {oldRoom.RoomCode}", note);
+        }
+        else
+        {
+            // They never lived in the old room: no stay is kept for it, only the entry in the history.
+            context.Set<Occupancy>().Remove(oldOccupancy);
+            newNote = note ?? oldOccupancy.TempResidenceNote;
+        }
 
         var newOccupancy = new Occupancy(
             Guid.NewGuid(),
             newRoom.Id,
             resident.Id,
-            transferDate,
-            request.IsRepresentative,
-            transferNote,
-            oldOccupancy.Id,
-            targetStatus,
+            date,
+            represents,
+            newNote,
+            living ? oldOccupancy.Id : null,
+            living ? OccupancyStatus.Active : OccupancyStatus.Assigned,
             now);
+
+        await history.RecordAsync(living ? ResidentHistory.Transferred : ResidentHistory.AssignmentChanged, resident.Id,
+            OccupancyHistoryService.Place(oldRoom, oldHouse) + " → " + OccupancyHistoryService.Place(newRoom, newHouse, $"{date:dd/MM/yyyy}", note),
+            actorId, cancellationToken);
+        await history.TellAsync(resident, newOccupancy.Id, $"Bạn được chuyển sang phòng {newRoom.RoomCode}",
+            $"Chủ trọ ghi nhận bạn chuyển từ phòng {oldRoom.RoomCode} sang phòng {newRoom.RoomCode} ngày {date:dd/MM/yyyy}.", cancellationToken);
+        if (wasRepresentative)
+        {
+            await history.RepresentativeChangedAsync(oldOccupancy, successor, oldRoom, oldHouse, actorId, leaving: true, cancellationToken);
+        }
+        replaces?.SetRepresentative(false, now);
 
         // The old stay is saved closed before the new one is inserted (one current room per resident); BR-23: a
         // roommate left in the old room takes over as its representative.
-        await access.SaveDepartureAsync(oldOccupancy, wasRepresentative, now, cancellationToken, async () =>
+        await access.SaveDepartureAsync(successor, now, cancellationToken, async () =>
         {
             await occupancyRepository.AddAsync(newOccupancy, cancellationToken);
-
-            // 4. Update new room status
-            if (targetStatus == OccupancyStatus.Active && newRoom.Status == RoomStatus.Vacant)
+            if (represents)
+            {
+                await history.RepresentativeChangedAsync(replaces, newOccupancy, newRoom, newHouse, actorId, leaving: false, cancellationToken);
+            }
+            if (living && newRoom.Status == RoomStatus.Vacant)
             {
                 newRoom.SetStatus(RoomStatus.Occupied, now);
             }

@@ -21,6 +21,12 @@ public sealed class RenewContractHandler(ContractService contracts, IContractRep
             throw new BusinessException(ErrorKind.Conflict, "CONTRACT_NOT_ACTIVE", "Chỉ hợp đồng đang hiệu lực hoặc vừa hết hạn mới có thể gia hạn.");
         }
 
+        if (current.StartDate > contracts.Today)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "CONTRACT_NOT_STARTED",
+                $"Hợp đồng {current.ContractNo} bắt đầu từ ngày {current.StartDate:dd/MM/yyyy}, chưa thể gia hạn tiếp.");
+        }
+
         var start = current.EndDate.AddDays(1);
         var rent = request.MonthlyRent ?? current.MonthlyRent;
         var deposit = request.DepositAmount ?? current.DepositAmount;
@@ -30,8 +36,19 @@ public sealed class RenewContractHandler(ContractService contracts, IContractRep
         {
             throw ContractService.Invalid("newEndDate", "Ngày kết thúc mới phải sau ngày kết thúc hiện tại.");
         }
+        if (request.NewEndDate <= contracts.Today)
+        {
+            throw ContractService.Invalid("newEndDate", "Ngày kết thúc mới phải sau hôm nay.");
+        }
         ContractService.ValidateTerms(start, request.NewEndDate, rent, deposit, dueDay, terms);
+        ContractService.EnsureRentable(managed.Room, managed.House);
         ContractService.EnsureHolderStillRents(managed.Resident);
+        // They can still rent from this owner, in another room.
+        if ((await contracts.HolderLeftAsync([current.Id], cancellationToken)).Contains(current.Id))
+        {
+            throw new BusinessException(ErrorKind.Conflict, "CONTRACT_HOLDER_LEFT",
+                $"{managed.Resident.FullName} không còn ở phòng {managed.Room.RoomCode} nên không thể gia hạn. Hãy đổi người đứng tên hoặc chấm dứt hợp đồng.");
+        }
         await contracts.EnsureHolderFitsRoomAsync(managed.Room, managed.Resident.Id, cancellationToken);
         await contracts.EnsureNoOverlapAsync(current.RoomId, start, request.NewEndDate, current.Id, cancellationToken);
 

@@ -1,5 +1,8 @@
 using System.Security.Cryptography;
+using SmartLiving.Api.Common;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
+using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Email;
 using SmartLiving.Infrastructure.Repositories;
 using SmartLiving.Infrastructure.Security;
@@ -15,10 +18,11 @@ namespace SmartLiving.Api.Features.Residents;
 public sealed partial class ResidentAccountService(
     IUserRepository users,
     IPasswordHasher passwordHasher,
-    IAuditLogRepository auditLogs,
+    IRefreshTokenRepository refreshTokens,
+    ITokenRevocationStore revokedAccessTokens,
+    AuditTrail audit,
     IEmailSender emailSender,
     EmailOptions emailOptions,
-    IHttpContextAccessor httpContextAccessor,
     ILogger<ResidentAccountService> logger,
     TimeProvider clock)
 {
@@ -40,12 +44,49 @@ public sealed partial class ResidentAccountService(
         await users.AddAsync(user, cancellationToken);
         resident.LinkCreatedAccount(user.Id, now);
 
-        var http = httpContextAccessor.HttpContext;
-        var traceId = http?.TraceIdentifier;
-        await auditLogs.AddAsync(new AuditLog(Guid.NewGuid(), ownerId, CreatedAction, nameof(User), user.Id.ToString(),
-            $"Chủ trọ tạo tài khoản cho cư dân {resident.FullName}", http?.Connection.RemoteIpAddress?.ToString(),
-            traceId is { Length: > 64 } ? traceId[..64] : traceId, now), cancellationToken);
+        await audit.AddAsync(CreatedAction, nameof(User), user.Id, $"Chủ trọ tạo tài khoản cho cư dân {resident.FullName}", ownerId, cancellationToken);
+        await audit.AddAsync(ResidentHistory.AccountIssued, ResidentHistory.EntityName, resident.Id, user.Email, ownerId, cancellationToken);
         return new IssuedAccountResponse(user.Email, password, EmailSent: false);
+    }
+
+    /// <summary>
+    /// The temporary password was lost, or the sign-in email was mistyped: a new password is issued (and the email
+    /// corrected) while the account still waits for its first sign-in. An account whose holder chose their own password
+    /// is theirs: they use "forgot password", the owner cannot take it over.
+    /// </summary>
+    public async Task<IssuedAccountResponse> ReissueAsync(Resident resident, string? newEmail, Guid ownerId, CancellationToken cancellationToken)
+    {
+        var user = resident.UserId is { } userId ? await users.GetByIdAsync(userId, cancellationToken) : null;
+        if (user is null)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "RESIDENT_HAS_NO_ACCOUNT", "Cư dân chưa có tài khoản đăng nhập. Hãy sửa hồ sơ và nhập email đăng nhập.");
+        }
+        if (!user.MustChangePassword)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "ACCOUNT_ALREADY_IN_USE",
+                "Cư dân đã đăng nhập và đặt mật khẩu riêng. Hãy nhờ cư dân dùng chức năng Quên mật khẩu.");
+        }
+        var email = newEmail ?? user.Email;
+        if (email != user.Email && await users.GetByEmailAsync(email, cancellationToken) is not null)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "MSG04", "Email này đã có tài khoản khác. Hãy nhập email khác.", "email");
+        }
+
+        var password = NewTemporaryPassword();
+        var detail = email == user.Email ? email : $"{user.Email} → {email}";
+        user.ReissueTemporaryPassword(email, passwordHasher.Hash(password), clock.GetUtcNow().UtcDateTime);
+        await audit.AddAsync(ResidentHistory.AccountReissued, ResidentHistory.EntityName, resident.Id, detail, ownerId, cancellationToken);
+        return new IssuedAccountResponse(user.Email, password, EmailSent: false);
+    }
+
+    /// <summary>Whoever signed in with the old temporary password is signed out (called once the new one is saved).</summary>
+    public async Task EndSessionsAsync(Resident resident)
+    {
+        if (resident.UserId is { } userId)
+        {
+            await refreshTokens.RevokeAllActiveAsync(userId, clock.GetUtcNow().UtcDateTime, CancellationToken.None);
+            await revokedAccessTokens.RevokeAllForUserAsync(userId, CancellationToken.None);
+        }
     }
 
     /// <summary>Called once the account is saved: a mail server that fails does not undo it.</summary>

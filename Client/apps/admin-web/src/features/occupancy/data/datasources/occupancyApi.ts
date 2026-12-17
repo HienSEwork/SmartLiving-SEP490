@@ -3,6 +3,7 @@ import type {
   AssignOccupancyPayload,
   CheckInPayload,
   CheckOutPayload,
+  Departure,
   OccupancyRecord,
   OccupancyStatus,
   RoomOption,
@@ -145,6 +146,14 @@ export async function transferOccupancy(token: string, id: string, payload: Tran
 
 export async function setRepresentative(token: string, id: string, isRepresentative: boolean): Promise<OccupancyRecord> {
   return toRecord(await send(token, `/occupancies/${id}/representative`, "POST", { isRepresentative }));
+}
+
+export function fetchDeparture(token: string, id: string): Promise<Departure> {
+  return send<Departure>(token, `/occupancies/${id}/departure`, "GET");
+}
+
+export async function updateTemporaryResidence(token: string, id: string, note: string): Promise<OccupancyRecord> {
+  return toRecord(await send(token, `/occupancies/${id}/temporary-residence`, "PUT", { note: note.trim() || null }));
 }
 
 export async function cancelOccupancy(token: string, id: string): Promise<void> {
