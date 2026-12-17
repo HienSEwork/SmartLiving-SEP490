@@ -35,7 +35,8 @@ public sealed record ResidentResponse(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     string? AccountLinkStatus = null,
-    IssuedAccountResponse? IssuedAccount = null);
+    IssuedAccountResponse? IssuedAccount = null,
+    bool AwaitingFirstSignIn = false);
 
 /// <summary>
 /// The sign-in just created for a resident. Present only in the answer of the request that created it: the temporary
@@ -43,11 +44,18 @@ public sealed record ResidentResponse(
 /// </summary>
 public sealed record IssuedAccountResponse(string Email, string TemporaryPassword, bool EmailSent);
 
-/// <summary>UC-22 detail: the resident, their stays (occupancy history) and their contracts, newest first.</summary>
+/// <summary>UC-22 detail: the resident, their stays (occupancy history), contracts and everything that happened, newest first.</summary>
 public sealed record ResidentDetailResponse(
     ResidentResponse Resident,
     IReadOnlyList<ResidentStayResponse> Stays,
-    IReadOnlyList<ResidentContractResponse> Contracts);
+    IReadOnlyList<ResidentContractResponse> Contracts,
+    IReadOnlyList<ResidentEventResponse> Events);
+
+/// <summary>One entry of the resident's history (<see cref="SmartLiving.Domain.Constants.ResidentHistory"/>).</summary>
+public sealed record ResidentEventResponse(DateTime At, string Action, string? Detail, string? ActorName);
+
+/// <summary>UC-23: the corrected sign-in email, or nothing to keep it.</summary>
+public sealed record ReissueAccountRequest(string? Email = null);
 
 public sealed record ResidentStayResponse(
     Guid OccupancyId, string RoomCode, string MiniHouseName, DateOnly CheckInDate, DateOnly? CheckOutDate,

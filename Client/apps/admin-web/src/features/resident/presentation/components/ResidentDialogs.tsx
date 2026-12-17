@@ -1,6 +1,6 @@
 import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { BedDouble, FileText, KeyRound, Pencil, UserMinus, UserPlus, X } from "lucide-react";
+import { BedDouble, FileText, History, KeyRound, Pencil, UserMinus, UserPlus, X } from "lucide-react";
 import { useAuth } from "../../../auth";
 import { residentApi, ResidentApiError } from "../../data/datasources/residentApi";
 import {
@@ -15,7 +15,8 @@ import {
   type ResidentRoomOption,
   type SaveResidentPayload,
 } from "../../domain/entities/resident";
-import { formatDate as formatDay, todayInVietnam } from "../../../../shared/lib/format";
+import { formatDate as formatDay, formatDateTime, todayInVietnam } from "../../../../shared/lib/format";
+import { RESIDENT_EVENT_LABEL } from "../../../../shared/lib/residentHistory";
 import { t } from "../../../../shared/i18n/language";
 
 export const field =
@@ -279,6 +280,7 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [reissuing, setReissuing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string>();
 
@@ -344,6 +346,18 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
             <Info label={t("Tài khoản đăng nhập")} value={r.accountEmail ? (r.accountLinkStatus === "Pending" ? `${r.accountEmail} · ${t("Chờ cư dân đồng ý")}` : r.accountEmail) : t("Chưa liên kết")} />
           </dl>
 
+          {r.status === "Active" && r.awaitingFirstSignIn && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-slate-700">{t("Cư dân chưa đăng nhập lần đầu. Nếu mất mật khẩu tạm hoặc nhập sai email, bạn có thể cấp lại.")}</p>
+              <button type="button" onClick={() => setReissuing(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50">
+                <KeyRound className="h-4 w-4" aria-hidden="true" /> {t("Cấp lại mật khẩu tạm")}
+              </button>
+            </div>
+          )}
+          {r.status === "Inactive" && r.accountLinkStatus === "Linked" && (
+            <p className="rounded-xl bg-slate-50 px-4 py-3 text-slate-600">{t("Cư dân đã rời đi nhưng vẫn đăng nhập được để xem hoá đơn cũ và thanh toán khoản còn nợ. Khi thuê lại, tài khoản này được dùng tiếp.")}</p>
+          )}
+
           <section>
             <h3 className="flex items-center gap-2 font-semibold text-slate-900"><BedDouble className="h-4 w-4 text-slate-400" aria-hidden="true" /> {t("Lịch sử lưu trú")}</h3>
             {detail.stays.length === 0 ? (
@@ -375,9 +389,31 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
               </ul>
             )}
           </section>
+
+          <section>
+            <h3 className="flex items-center gap-2 font-semibold text-slate-900"><History className="h-4 w-4 text-slate-400" aria-hidden="true" /> {t("Lịch sử thay đổi")}</h3>
+            {detail.events.length === 0 ? (
+              <p className="mt-2 text-slate-500">{t("Chưa có thay đổi nào được ghi lại.")}</p>
+            ) : (
+              <ol className="mt-2 max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+                {detail.events.map((event, i) => (
+                  <li key={`${event.at}-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2.5">
+                    <span className="min-w-0 break-words font-medium text-slate-900">
+                      {RESIDENT_EVENT_LABEL[event.action] ?? event.action}
+                      {event.detail && <span className="block font-normal text-slate-600">{event.detail}</span>}
+                    </span>
+                    <span className="text-xs text-slate-500">{formatDateTime(event.at)}{event.actorName ? ` · ${event.actorName}` : ""}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
         </div>
       )}
 
+      {reissuing && r && (
+        <ReissueAccountDialog resident={r} onClose={() => setReissuing(false)} onIssued={(saved) => { setReissuing(false); onChanged(t("Đã cấp lại mật khẩu tạm cho {0}.", saved.fullName), saved); }} />
+      )}
       {editing && r && (
         <ResidentFormDialog resident={r} onClose={() => setEditing(false)} onSaved={(saved) => { setEditing(false); onChanged(t("Đã cập nhật thông tin {0}.", saved.fullName), saved); }} />
       )}
@@ -395,6 +431,45 @@ export function ResidentDetailDialog({ residentId, onClose, onChanged }: {
           </div>
         </Dialog>
       )}
+    </Dialog>
+  );
+}
+
+/** UC-23: a new temporary password, and the corrected sign-in email when the first one was mistyped. */
+function ReissueAccountDialog({ resident, onClose, onIssued }: { resident: ResidentItem; onClose: () => void; onIssued: (saved: ResidentItem) => void }) {
+  const { getAccessToken } = useAuth();
+  const [email, setEmail] = useState(resident.accountEmail ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const token = await getAccessToken();
+      if (token) onIssued(await residentApi.reissueAccount(token, resident.id, email));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={t("Cấp lại mật khẩu tạm")} icon={<KeyRound className="h-5 w-5 text-blue-600" />} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4 text-sm" noValidate>
+        <p className="text-slate-600">{t("Mật khẩu tạm cũ sẽ hết hiệu lực ngay. Sửa email nếu lần trước nhập sai.")}</p>
+        <label className="block font-medium text-slate-700">
+          {t("Email đăng nhập")}
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!error} className={`${field} ${fieldTone(!!error)}`} />
+          {error && <span className="mt-1 block text-xs font-normal text-rose-600">{error}</span>}
+        </label>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">{t("Huỷ")}</button>
+          <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50">{busy ? t("Đang xử lý…") : t("Cấp mật khẩu mới")}</button>
+        </div>
+      </form>
     </Dialog>
   );
 }

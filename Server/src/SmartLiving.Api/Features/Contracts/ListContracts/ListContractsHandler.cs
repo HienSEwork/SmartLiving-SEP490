@@ -5,7 +5,7 @@ using SmartLiving.Infrastructure.Persistence;
 namespace SmartLiving.Api.Features.Contracts;
 
 /// <summary>UC-103 contracts of the owner's Mini-Houses only (BR-05), newest first.</summary>
-public sealed class ListContractsHandler(SmartLivingDbContext context)
+public sealed class ListContractsHandler(SmartLivingDbContext context, ContractService contracts)
 {
     public async Task<IReadOnlyList<ContractResponse>> HandleAsync(ListContractsQuery query, Guid ownerId, CancellationToken cancellationToken)
     {
@@ -26,13 +26,15 @@ public sealed class ListContractsHandler(SmartLivingDbContext context)
         if (query.ResidentId is { } residentId) rows = rows.Where(x => x.c.ResidentId == residentId);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{query.Search.Trim()}%";
-            rows = rows.Where(x => EF.Functions.Like(x.c.ContractNo, pattern)
-                || EF.Functions.Like(x.room.RoomCode, pattern)
-                || EF.Functions.Like(x.resident.FullName, pattern));
+            // %, _ and [ typed by the user are plain characters.
+            var pattern = $"%{query.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[")}%";
+            rows = rows.Where(x => EF.Functions.Like(x.c.ContractNo, pattern, "\\")
+                || EF.Functions.Like(x.room.RoomCode, pattern, "\\")
+                || EF.Functions.Like(x.resident.FullName, pattern, "\\"));
         }
 
         var list = await rows.OrderByDescending(x => x.c.CreatedAt).ToListAsync(cancellationToken);
-        return list.Select(x => ContractService.ToResponse(x.c, x.room, x.house, x.resident)).ToList();
+        var holderLeft = await contracts.HolderLeftAsync(list.Where(x => x.c.Status == ContractStatus.Active).Select(x => x.c.Id).ToList(), cancellationToken);
+        return list.Select(x => ContractService.ToResponse(x.c, x.room, x.house, x.resident) with { HolderLeft = holderLeft.Contains(x.c.Id) }).ToList();
     }
 }

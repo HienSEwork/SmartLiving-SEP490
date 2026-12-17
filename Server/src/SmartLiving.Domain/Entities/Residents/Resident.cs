@@ -47,6 +47,13 @@ public sealed class Resident
         UpdatedAt = now;
     }
 
+    /// <summary>The contact address was the mistyped sign-in email: it is corrected together with the sign-in.</summary>
+    public void CorrectEmail(string email, DateTime now)
+    {
+        Email = email;
+        UpdatedAt = now;
+    }
+
     /// <summary>
     /// The owner names the app account of this resident. A new account is only proposed: it gets access after its
     /// holder accepts (<see cref="AcceptAccountLink"/>). Naming no account removes the link. Returns true when a new
@@ -96,10 +103,14 @@ public sealed class Resident
         UpdatedAt = now;
     }
 
-    /// <summary>UC-24: removal keeps the record (and its history) and marks it Inactive (BR-17).</summary>
+    /// <summary>
+    /// UC-24: removal keeps the record (and its history) and marks it Inactive (BR-17). An accepted account stays linked,
+    /// so the former tenant still sees their own bills; a request nobody answered ends with the tenancy.
+    /// </summary>
     public void Deactivate(DateTime now)
     {
         Status = ActiveStatus.Inactive;
+        PendingUserId = null; LinkRequestedAt = null;
         UpdatedAt = now;
     }
 

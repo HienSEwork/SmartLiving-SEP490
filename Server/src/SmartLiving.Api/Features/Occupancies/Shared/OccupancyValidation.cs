@@ -6,6 +6,8 @@ namespace SmartLiving.Api.Features.Occupancies;
 /// <summary>Input validation rules for occupancy assignment, check-in, check-out and transfer (FE-06).</summary>
 internal static class OccupancyValidation
 {
+    public const int MaxNoteLength = 300;
+
     public static void ValidateDates(DateOnly checkInDate, DateOnly? checkOutDate)
     {
         if (checkOutDate.HasValue && checkOutDate.Value < checkInDate)
@@ -20,7 +22,7 @@ internal static class OccupancyValidation
 
     public static void ValidateNote(string? note)
     {
-        if (Clean(note)?.Length > 300)
+        if (Clean(note)?.Length > MaxNoteLength)
         {
             throw new BusinessException(
                 ErrorKind.Validation,
@@ -28,6 +30,22 @@ internal static class OccupancyValidation
                 "Ghi chú tạm trú tối đa 300 ký tự.",
                 "tempResidenceNote");
         }
+    }
+
+    /// <summary>Check-in, check-out and transfer record what happened; a planned date belongs to the assignment.</summary>
+    public static void EnsureNotInFuture(DateOnly date, DateOnly today, string field, string message)
+    {
+        if (date > today)
+        {
+            throw new BusinessException(ErrorKind.Validation, "DATE_IN_FUTURE", message, field);
+        }
+    }
+
+    /// <summary>Joins the kept note and an addition inside the column's 300 characters; the full text is in the history.</summary>
+    public static string JoinNotes(string? kept, string? addition)
+    {
+        var text = string.Join(" | ", new[] { kept, addition }.Where(n => !string.IsNullOrWhiteSpace(n)));
+        return text.Length <= MaxNoteLength ? text : $"{text[..(MaxNoteLength - 1)]}…";
     }
 
     public static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -47,6 +65,23 @@ internal static class OccupancyValidation
     public static BusinessException ContractNotInForce(string roomCode, DateOnly date) =>
         new(ErrorKind.Conflict, "CONTRACT_REQUIRED",
             $"Phòng {roomCode} chưa có hợp đồng thuê đang hiệu lực vào ngày {date:dd/MM/yyyy}. Vui lòng lập và kích hoạt hợp đồng trước.");
+
+    /// <summary>BR-19, BR-20: people move in under a contract held by someone of the room, not by a tenant who left.</summary>
+    public static BusinessException ContractHolderLeft(string roomCode, string contractNo) =>
+        new(ErrorKind.Conflict, "CONTRACT_HOLDER_LEFT",
+            $"Người đứng tên hợp đồng {contractNo} không còn ở phòng {roomCode}. Hãy chuyển hợp đồng sang người đang ở trước khi nhận thêm người.");
+
+    /// <summary>BR-17: an open contract is ended before its holder gives up the room.</summary>
+    public static BusinessException HoldsContract() =>
+        new(ErrorKind.Conflict, "RESIDENT_HAS_CONTRACT", "Cư dân còn hợp đồng chưa kết thúc. Vui lòng chấm dứt hợp đồng trước.");
+
+    public static BusinessException RepresentativeRequired(string roomCode) =>
+        new(ErrorKind.Conflict, "REPRESENTATIVE_REQUIRED",
+            $"Phòng {roomCode} đang có người ở nên luôn cần một người đại diện. Hãy đặt người khác làm đại diện thay thế.");
+
+    public static BusinessException RepresentativeMustLiveThere(string roomCode, string field) =>
+        new(ErrorKind.Conflict, "REPRESENTATIVE_NOT_LIVING",
+            $"Phòng {roomCode} đang có người ở. Người đại diện phải là người đã nhận phòng.", field);
 
     public static BusinessException RoomCapacityExceeded(int capacity) =>
         new(ErrorKind.Conflict, "ROOM_CAPACITY_EXCEEDED", $"Phòng đã đạt sức chứa tối đa ({capacity} người).", "roomId");

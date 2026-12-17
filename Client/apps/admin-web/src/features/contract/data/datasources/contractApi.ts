@@ -6,6 +6,7 @@ import type {
   ContractRoomOption,
   ContractStatus,
   CreateContractPayload,
+  HolderChange,
   RenewContractPayload,
   RentalContractItem,
 } from "../../domain/entities/contract";
@@ -76,6 +77,9 @@ export const contractApi = {
   terminate: async (token: string, id: string, reason: string,
     settlement?: { depositRefunded: number; depositDeducted: number; settlementNote?: string }) =>
     toItem(await request<ContractDto>(`/contracts/${id}/terminate`, token, post({ reason, ...settlement }))),
+  previewHolderChange: (token: string, id: string) => request<HolderChange>(`/contracts/${id}/holder-change`, token),
+  changeHolder: async (token: string, id: string, residentId: string, reason: string) =>
+    toItem(await request<ContractDto>(`/contracts/${id}/holder-change`, token, post({ residentId, reason }))),
 
   /** Rooms of the owner that can take a tenancy (in use, not under repair), labelled with their Mini-House. */
   async roomOptions(token: string): Promise<ContractRoomOption[]> {

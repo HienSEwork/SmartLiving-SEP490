@@ -13,11 +13,7 @@ public sealed class CreateContractHandler(ContractService contracts, IContractRe
             request.PaymentDueDay, request.Terms);
 
         var (room, house) = await contracts.GetManagedRoomAsync(request.RoomId, ownerId, cancellationToken);
-        house.EnsureActive();
-        if (room.Status == RoomStatus.Inactive)
-        {
-            throw new BusinessException(ErrorKind.Conflict, "ROOM_INACTIVE", "Phòng đã ngưng hoạt động, không thể lập hợp đồng.", "roomId");
-        }
+        ContractService.EnsureRentable(room, house);
         var resident = await contracts.GetManagedResidentAsync(request.ResidentId, ownerId, cancellationToken);
         if (resident.Status != ActiveStatus.Active)
         {

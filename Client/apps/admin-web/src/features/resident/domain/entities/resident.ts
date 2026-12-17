@@ -54,6 +54,16 @@ export interface ResidentItem {
   createdAt: string;
   /** Only in the answer of the save that created the resident's account. */
   issuedAccount?: IssuedAccount | null;
+  /** The resident still has the temporary password: it can be issued again if it was lost. */
+  awaitingFirstSignIn?: boolean;
+}
+
+/** One entry of the resident's history; `action` is named by RESIDENT_EVENT_LABEL. */
+export interface ResidentEvent {
+  at: string;
+  action: string;
+  detail: string | null;
+  actorName: string | null;
 }
 
 /** A sign-in just created for a resident; the temporary password cannot be read again. */
@@ -86,6 +96,7 @@ export interface ResidentDetail {
   resident: ResidentItem;
   stays: ResidentStay[];
   contracts: ResidentContract[];
+  events: ResidentEvent[];
 }
 
 /** A room a new resident can move into (`GET /residents/rooms`). */

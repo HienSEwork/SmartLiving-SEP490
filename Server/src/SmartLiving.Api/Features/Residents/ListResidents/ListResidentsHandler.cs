@@ -17,10 +17,11 @@ public sealed class ListResidentsHandler(SmartLivingDbContext context, ResidentS
         }
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{query.Search.Trim()}%";
-            rows = rows.Where(r => EF.Functions.Like(r.FullName, pattern)
-                || (r.Phone != null && EF.Functions.Like(r.Phone, pattern))
-                || EF.Functions.Like(r.IdentityNo, pattern));
+            // %, _ and [ typed by the user are plain characters.
+            var pattern = $"%{query.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[")}%";
+            rows = rows.Where(r => EF.Functions.Like(r.FullName, pattern, "\\")
+                || (r.Phone != null && EF.Functions.Like(r.Phone, pattern, "\\"))
+                || EF.Functions.Like(r.IdentityNo, pattern, "\\"));
         }
         var list = await rows.OrderBy(r => r.FullName).ToListAsync(cancellationToken);
         return await residents.ToResponsesAsync(list, cancellationToken);
