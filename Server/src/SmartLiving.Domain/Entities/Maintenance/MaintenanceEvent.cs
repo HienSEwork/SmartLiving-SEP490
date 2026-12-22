@@ -27,14 +27,20 @@ public static class MaintenanceEventAction
     /// <summary>The owner turned the request down with a reason.</summary>
     public const string Rejected = "Rejected";
     public const string PriorityChanged = "PriorityChanged";
+    /// <summary>The owner moved the appointment; technician, quote and consent stay as they are.</summary>
+    public const string Rescheduled = "Rescheduled";
 
     public static readonly IReadOnlyList<string> All =
         [Created, Updated, Cancelled, Assigned, Reassigned, AssignmentCancelled, Accepted, Progress, Completed, Failed, Assessed,
          QuoteSubmitted, QuoteApproved, QuoteRejected, ShareCollected, ShareWaived, ConsentRequested, ResidentAgreed,
-         ResidentDisagreed, OwnerDecided, Rejected, PriorityChanged];
+         ResidentDisagreed, OwnerDecided, Rejected, PriorityChanged, Rescheduled];
 
     /// <summary>Price agreement between owner and technician; hidden from the resident.</summary>
     public static bool IsQuote(string action) => action is QuoteSubmitted or QuoteApproved or QuoteRejected;
+
+    /// <summary>Anything that tells a price: the quote and the resident's answer to their part of it.</summary>
+    public static bool IsCost(string action) =>
+        IsQuote(action) || action is ConsentRequested or ResidentAgreed or ResidentDisagreed or OwnerDecided;
 }
 
 /// <summary>Append-only timeline entry of a maintenance request: who did what and when (FE-12 progress notes, FE-13 BR-36).</summary>

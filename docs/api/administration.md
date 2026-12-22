@@ -38,7 +38,7 @@ delete entries.
 
 `/audit-logs` returns `{ items, page, pageSize, total }`. Filters: `action` (exact code, any letter case: features
 spell codes differently, e.g. `USER_LOCKED`, `ConfirmPayment`), `entityName`, `actorId`, `search` (contained in entity id
-or detail), `from` / `to` (inclusive UTC dates, `yyyy-MM-dd`). `page` starts at 1, `pageSize` 1–100 (default 20). Each
+or detail), `from` / `to` (inclusive Vietnam dates, `yyyy-MM-dd`). `page` starts at 1, `pageSize` 1–100 (default 20). Each
 item carries the actor's email and name, or `null` for anonymous events. `/audit-logs/{id}` adds `actorRole` and
 `correlationId` (`404 NOT_FOUND` for an unknown id).
 
@@ -55,3 +55,7 @@ The decision stays with the owning feature: `GET /minihouses/{id}/documents`,
 `MINIHOUSE_VERIFICATION_APPROVED` / `MINIHOUSE_VERIFICATION_REJECTED` or `PROVIDER_APPROVED` / `PROVIDER_REJECTED`
 (detail = name or reason) to the audit log in the same transaction. The verification status is a concurrency token: when
 two administrators decide on the same file at once, the second gets `409 CONCURRENCY_CONFLICT` instead of overwriting.
+
+While a Mini-House is `Pending` its details and documents cannot be edited (`409 MINIHOUSE_UNDER_REVIEW`), so the
+administrator approves exactly what was submitted and the file keeps its place in the queue. Suspending a provider and
+lifting the suspension write `PROVIDER_SUSPENDED` (detail = reason) and `PROVIDER_REINSTATED`.

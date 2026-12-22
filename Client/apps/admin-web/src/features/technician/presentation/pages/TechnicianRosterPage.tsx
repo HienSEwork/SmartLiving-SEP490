@@ -158,7 +158,6 @@ export function TechnicianRosterPage() {
       {isOwner && invitations.length > 0 && (
         <section className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900">{t("Lời mời đang chờ")} ({invitations.length})</h3>
-          <p className="mt-0.5 text-xs text-slate-500">{t("Kỹ thuật viên sẽ xuất hiện trong danh sách sau khi chấp nhận lời mời.")}</p>
           <ul className="mt-3 divide-y divide-sky-100">
             {invitations.map((invitation) => (
               <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
@@ -348,7 +347,7 @@ function InviteModal({ technician, onClose, onSubmit }: {
   return (
     <Modal
       title={!technician ? t("Thêm kỹ thuật viên") : again ? t("Gửi lại lời mời") : t("Gửi lời mời")}
-      subtitle={technician ? `${technician.fullName} • ${technician.phone}` : t("Chỉ cần nhập email của kỹ thuật viên.")}
+      subtitle={technician ? `${technician.fullName} • ${technician.phone}` : undefined}
       onClose={onClose}
       footer={
         <>
@@ -359,7 +358,7 @@ function InviteModal({ technician, onClose, onSubmit }: {
     >
       {error && <Alert message={error} onClose={() => setError(null)} />}
       <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
-        {t("Kỹ thuật viên sẽ nhận email chứa liên kết dùng một lần, hiệu lực 7 ngày để tự nhập họ tên, số điện thoại, chuyên môn và đặt mật khẩu. Nếu email đã thuộc một tài khoản kỹ thuật viên, lời mời sẽ được gửi trong ứng dụng để kỹ thuật viên xác nhận. Kỹ thuật viên chỉ vào danh sách của bạn sau khi chấp nhận lời mời.")}
+        {t("Kỹ thuật viên sẽ nhận email chứa liên kết hiệu lực 7 ngày để tự tạo tài khoản. Nếu email đã thuộc một tài khoản kỹ thuật viên, lời mời sẽ được gửi đến kỹ thuật viên để xác nhận.")}
         {again && t(" Gửi lại sẽ làm liên kết cũ hết hiệu lực.")}
       </p>
       <label className="block text-xs font-bold text-slate-900">

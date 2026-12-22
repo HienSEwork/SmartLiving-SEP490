@@ -18,6 +18,7 @@ public sealed class UpdateMiniHouseHandler(
         CancellationToken cancellationToken)
     {
         var house = await access.GetManagedHouseAsync(id, actorId, isAdmin, cancellationToken);
+        MiniHouseAccessService.EnsureDetailsEditable(house);
 
         MiniHouseValidation.Validate(
             request.Name,
@@ -39,7 +40,8 @@ public sealed class UpdateMiniHouseHandler(
         await access.EnsureUniqueNameAsync(house.OwnerId, name, house.Id, cancellationToken);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        house.UpdateDetails(
+        var previousAddress = house.Address;
+        var approvalLost = house.UpdateDetails(
             name,
             address,
             ward,
@@ -49,6 +51,11 @@ public sealed class UpdateMiniHouseHandler(
             request.Longitude,
             description,
             now);
+        if (approvalLost)
+        {
+            await access.AuditAsync(actorId, MiniHouseAuditAction.VerificationReset, house,
+                $"Đổi địa chỉ từ \"{previousAddress}\" sang \"{address}\"", now, cancellationToken);
+        }
 
         await access.SaveAsync(cancellationToken, name);
 

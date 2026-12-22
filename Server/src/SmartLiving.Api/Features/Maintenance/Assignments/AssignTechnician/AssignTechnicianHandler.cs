@@ -20,6 +20,7 @@ public sealed class AssignTechnicianHandler(
     /// NOT_FOUND outside the owner's scope or unknown technician, MSG02/MSG03 invalid input, INVALID_STATUS unless Pending
     /// and unassigned (BR-32), TECHNICIAN_INACTIVE, TECHNICIAN_UNAVAILABLE, TECHNICIAN_NO_ACCOUNT (BR-33),
     /// TECHNICIAN_TIME_CONFLICT when the technician already has accepted work at that time (with any owner),
+    /// TECHNICIAN_BUSY when they entered that time as busy,
     /// SCHEDULE_OUTSIDE_HOURS outside working hours (evenings only for urgent requests).
     /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid requestId,
@@ -44,7 +45,7 @@ public sealed class AssignTechnicianHandler(
         // The schedule check and the save run under the technician's lock (see TechnicianScheduleService.LockAsync).
         using (await TechnicianScheduleService.LockAsync(technician.UserId, cancellationToken))
         {
-            await schedule.EnsureFreeAsync(technician.UserId, scheduledAt, null, cancellationToken);
+            await schedule.EnsureFreeAsync(technician.UserId, scheduledAt, cancellationToken);
             var from = entity.Status;
             var assignment = await assignments.CreateAssignmentAsync(entity, technician, actor.UserId, scheduledAt, note,
                 request.QuoteRequired, costLimit, cancellationToken);
@@ -54,11 +55,12 @@ public sealed class AssignTechnicianHandler(
         }
 
         // CR12: the assignment is committed first; a notification failure is only logged.
+        var appointment = AssignmentSupportService.AppointmentText(request.QuoteRequired, scheduledAt);
         await workflow.DeliverAsync(entity.Id,
         [
-            new(technician.UserId, "Bạn được giao việc", $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}."),
+            new(technician.UserId, "Bạn được giao việc", $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}.{appointment}"),
             new(scope.ResidentUserId, "Yêu cầu sửa chữa đã được phân công",
-                $"{entity.RequestNo} đã được giao cho kỹ thuật viên {technician.FullName}."),
+                $"{entity.RequestNo} đã được giao cho kỹ thuật viên {technician.FullName}.{appointment}"),
         ], cancellationToken);
 
         return await details.GetAsync(actor, requestId, cancellationToken);

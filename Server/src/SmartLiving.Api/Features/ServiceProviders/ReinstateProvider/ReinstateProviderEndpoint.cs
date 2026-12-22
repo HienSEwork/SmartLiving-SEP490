@@ -16,5 +16,5 @@ public sealed class ReinstateProviderEndpoint(ReinstateProviderHandler handler) 
 {
     [HttpPost("{id:guid}/reinstate")]
     public async Task<IActionResult> Handle(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(id, cancellationToken)));
+        Ok(ApiResponse.Ok(await handler.HandleAsync(id, User.GetUserId(), cancellationToken)));
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createBusinessProfileApi } from "../../data/businessProfileApi";
-import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../../domain/businessProfile";
+import { BusinessProfileError, PROFILE_STATUS_LABEL as labels, profileWarnings, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../../domain/businessProfile";
 import { providerPoint } from "../../domain/providerLocation";
 import { BusinessLocationPicker } from "../widgets/BusinessLocationPicker";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
@@ -11,7 +11,6 @@ import { formatDate } from "../../../../shared/lib/format";
 import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
-const labels = { Draft: t("Bản nháp"), Pending: t("Chờ duyệt"), Approved: t("Đã duyệt"), Rejected: t("Bị từ chối"), Inactive: t("Tạm ngưng"), Suspended: t("Bị đình chỉ") };
 const STATUS_STYLE = { Draft: "bg-slate-100 text-slate-700", Pending: "bg-amber-50 text-amber-700", Approved: "bg-emerald-50 text-emerald-700",
   Rejected: "bg-rose-50 text-rose-700", Inactive: "bg-slate-100 text-slate-600", Suspended: "bg-rose-100 text-rose-800" };
 const card = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6";
@@ -257,19 +256,7 @@ function ProviderAdministration() {
     && `${profile.businessName} ${profile.phone} ${profile.address}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const profilePage = usePagination(visible, 10);
   const profile = profilePage.items.find(item => item.id === selectedId) ?? profilePage.items[0];
-  // Signs of a spam or copied registration, shown to the administrator before a decision.
-  const normalizePhone = (phone: string) => { const digits = phone.replace(/\D/g, ""); return digits.startsWith("84") && digits.length >= 11 ? "0" + digits.slice(2) : digits; };
-  const metersBetween = (a: BusinessProfile, b: BusinessProfile) => {
-    if (a.latitude === null || a.longitude === null || b.latitude === null || b.longitude === null) return Infinity;
-    const rad = Math.PI / 180, dLat = (b.latitude - a.latitude) * rad, dLon = (b.longitude - a.longitude) * rad;
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
-    return 6371000 * 2 * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
-  };
-  const warnings = (profile: BusinessProfile) => profiles.filter(other => other.id !== profile.id && other.status !== "Suspended").flatMap(other => [
-    ...(normalizePhone(other.phone) === normalizePhone(profile.phone) ? [t("Trùng số điện thoại với nhà cung cấp \"{0}\" ({1}).", other.businessName, labels[other.status as keyof typeof labels] ?? other.status)] : []),
-    ...(metersBetween(profile, other) < 30 ? [t("Ghim cách cơ sở \"{0}\" chưa tới 30 m.", other.businessName)] : []),
-  ]);
-  const selectedWarnings = profile?.status === "Pending" ? warnings(profile) : [];
+  const selectedWarnings = profile?.status === "Pending" ? profileWarnings(profile, profiles) : [];
   return <div className="space-y-6">
     <WorkspaceHeading title={t("Các nhà cung cấp dịch vụ")} description={t("Xét duyệt hồ sơ nhà cung cấp dịch vụ và theo dõi trạng thái hoạt động của các cơ sở.")} />
     <div className="flex flex-wrap gap-2" aria-label={t("Danh sách nhà cung cấp theo trạng thái")}>

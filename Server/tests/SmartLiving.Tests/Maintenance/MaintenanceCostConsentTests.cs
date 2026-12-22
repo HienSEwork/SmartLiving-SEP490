@@ -62,7 +62,7 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
         var assigned = await Data(await _client.Post($"/api/v1/maintenance/requests/{requestId}/assign",
             new { technicianId, quoteRequired = true }, _owner));
         var taskId = Id(assigned.GetProperty("currentAssignment"), "taskId");
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, token));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, token));
         return (requestId, taskId, Id(assigned.GetProperty("currentAssignment")), token);
     }
 
@@ -97,8 +97,8 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
             ["outcome"] = "Success", ["result"] = "Đã thay ống, hết chảy nước.",
         }, 1);
 
-    private Task<HttpResponseMessage> Assess(Guid requestId, string costParty, decimal? residentShare = null) =>
-        _client.Post($"/api/v1/maintenance/history/{requestId}/assessment", new { costParty, residentShare }, _owner);
+    private Task<HttpResponseMessage> Assess(Guid requestId, string costParty, decimal? residentShare = null, string? note = "Ống gãy do va đập.") =>
+        _client.Post($"/api/v1/maintenance/history/{requestId}/assessment", new { costParty, residentShare, note }, _owner);
 
     private Task<HttpResponseMessage> AnswerAssessment(Guid requestId, string decision, string? note = null, string? token = null) =>
         _client.Post($"/api/v1/maintenance/history/{requestId}/assessment/resident-response", new { decision, note }, token ?? _resident);
@@ -109,14 +109,14 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
     private async Task<JsonElement> ResidentQuote(Guid requestId) =>
         (await Data(await _client.Get($"/api/v1/maintenance/requests/{requestId}", _resident))).GetProperty("quotes").EnumerateArray().Single();
 
-    /// <summary>Moves a waiting time back, as if the resident had not answered for four days.</summary>
+    /// <summary>Moves a waiting time back, as if the resident had not answered for just over a day.</summary>
     private async Task Age<T>(Guid id, string property) where T : class
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
         var entity = await db.Set<T>().FindAsync(id);
         var entry = db.Entry(entity!);
-        entry.Property(property).CurrentValue = DateTime.UtcNow.AddDays(-4);
+        entry.Property(property).CurrentValue = DateTime.UtcNow.AddHours(-25);
         await db.SaveChangesAsync();
     }
 
@@ -125,6 +125,133 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
         return (await db.Set<MaintenanceAssessment>().SingleAsync(a => a.RequestId == requestId)).Id;
+    }
+
+    [Fact]
+    public async Task ChargingTheResidentMoreThanTheQuoteShareNeedsAReason()
+    {
+        var (requestId, taskId, _, technician) = await AcceptedTask("Đổi người chịu chi phí");
+        await Data(await Approve(await Quote(taskId, technician, requestId), "Owner"));
+        await Data(await Complete(taskId, technician));
+
+        Assert.Equal("MSG02", await Code(await Assess(requestId, "Resident", note: null)));
+        Assert.Equal("MSG02", await Code(await Assess(requestId, "Shared", 50000, note: " ")));
+        var assessed = await Data(await Assess(requestId, "Resident", note: "Ống gãy do va đập."));
+        Assert.Equal("Awaiting", Str(assessed.GetProperty("assessment"), "shareStatus"));
+        // The resident reads the reason before answering.
+        var seen = await Data(await _client.Get($"/api/v1/maintenance/requests/{requestId}", _resident));
+        Assert.Equal("Ống gãy do va đập.", Str(seen.GetProperty("assessment"), "note"));
+    }
+
+    [Fact]
+    public async Task TheTaskListSaysWhenAQuoteHasToBeSent()
+    {
+        var (requestId, taskId, _, technician) = await AcceptedTask("Cần báo giá");
+        async Task<bool> NeedsQuote() =>
+            (await Data(await _client.Get("/api/v1/maintenance/tasks/mine", technician))).EnumerateArray()
+                .Single(t => Id(t) == taskId).GetProperty("needsQuote").GetBoolean();
+
+        Assert.True(await NeedsQuote());
+        var quoteId = await Quote(taskId, technician, requestId);
+        Assert.False(await NeedsQuote());
+        await Data(await _client.Post($"/api/v1/maintenance/quotes/{quoteId}/decision", new { decision = "Reject", note = "Giá cao." }, _owner));
+        Assert.True(await NeedsQuote());
+        await Data(await Approve(await Quote(taskId, technician, requestId), "Owner"));
+        Assert.False(await NeedsQuote());
+    }
+
+    [Fact]
+    public async Task KeepingTheQuoteShareNeedsNoReason()
+    {
+        var (requestId, taskId, _, technician) = await AcceptedTask("Giữ đúng phần đã đồng ý");
+        var quoteId = await Quote(taskId, technician, requestId);
+        await Data(await Approve(quoteId, "Shared", 100000));
+        await Data(await AnswerQuote(quoteId, "Agree"));
+        await Data(await Complete(taskId, technician));
+
+        await Data(await Assess(requestId, "Shared", 100000, note: null));
+    }
+
+    // ------------------------------------------------------------------ lapsed quotes and decisions at the same moment
+    [Fact]
+    public async Task AWaitingQuoteLapsesWhenTheTechnicianReportsTheRepairFailed()
+    {
+        var (requestId, taskId, _, technician) = await AcceptedTask("Báo giá treo khi sửa không được");
+        var quoteId = await Quote(taskId, technician, requestId);
+
+        await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician, new Dictionary<string, string?>
+        {
+            ["outcome"] = "Failed", ["failureCode"] = "Other", ["result"] = "Đã kiểm tra.", ["failureReason"] = "Không có linh kiện.",
+        }, 0));
+
+        var listed = (await Data(await _client.Get("/api/v1/maintenance/board", _owner))).EnumerateArray().Single(r => Id(r) == requestId);
+        Assert.False(listed.GetProperty("hasPendingQuote").GetBoolean());
+        Assert.Equal("INVALID_STATUS", await Code(await Approve(quoteId, "Resident")));
+        Assert.Equal(QuoteStatus.Cancelled, await QuoteStatusOf(quoteId));
+    }
+
+    [Fact]
+    public async Task ASecondDecisionMadeFromTheSameOldQuoteIsRefused()
+    {
+        var (requestId, taskId, _, technician) = await AcceptedTask("Hai người duyệt cùng lúc");
+        var quoteId = await Quote(taskId, technician, requestId);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        var stale = (await db.Set<MaintenanceQuote>().FindAsync(quoteId))!;   // read before the other decision
+        await Data(await Approve(quoteId, "Owner"));
+
+        stale.Decide(false, "Giá cao.", stale.SubmittedBy, DateTime.UtcNow);
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync());
+        Assert.Equal(QuoteStatus.Approved, await QuoteStatusOf(quoteId));
+    }
+
+    [Fact]
+    public async Task AQuoteDecisionCountsAsAChangeOfTheRequest()
+    {
+        var (requestId, taskId, _, technician) = await AcceptedTask("Duyệt giá làm đổi yêu cầu");
+        var quoteId = await Quote(taskId, technician, requestId);
+        var before = await UpdatedAt(requestId);
+        await Data(await Approve(quoteId, "Owner"));
+        Assert.True(await UpdatedAt(requestId) > before);   // SQL Server gives the row a new RowVersion
+    }
+
+    private async Task<string> QuoteStatusOf(Guid quoteId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        return (await db.Set<MaintenanceQuote>().AsNoTracking().SingleAsync(q => q.Id == quoteId)).Status;
+    }
+
+    private async Task<DateTime> UpdatedAt(Guid requestId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+        return (await db.Set<MaintenanceRequest>().AsNoTracking().SingleAsync(r => r.Id == requestId)).UpdatedAt;
+    }
+
+    // ------------------------------------------------------------------ history dates
+    [Fact]
+    public async Task HistoryDatesAreVietnamDays()
+    {
+        // 18:30 UTC on 9 March is 01:30 on 10 March in Vietnam.
+        var created = await Data(await _client.PostForm("/api/v1/maintenance/requests", _resident, new Dictionary<string, string?>
+        {
+            ["category"] = "Electrical", ["title"] = "Báo lúc rạng sáng", ["description"] = "Mất điện.", ["priority"] = "Medium",
+        }, 1), HttpStatusCode.Created);
+        var id = Id(created);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var request = await db.Set<MaintenanceRequest>().SingleAsync(r => r.Id == id);
+            db.Entry(request).Property(r => r.CreatedAt).CurrentValue = new DateTime(2026, 3, 9, 18, 30, 0, DateTimeKind.Utc);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<bool> Listed(string day) =>
+            (await Data(await _client.Get($"/api/v1/maintenance/history?from={day}&to={day}", _owner))).EnumerateArray().Any(r => Id(r) == id);
+        Assert.True(await Listed("2026-03-10"));
+        Assert.False(await Listed("2026-03-09"));
     }
 
     // ------------------------------------------------------------------ before the repair
@@ -287,7 +414,7 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
     }
 
     [Fact]
-    public async Task OwnerClosesWithoutAgreementAfterADisputeOrThreeDaysAndNothingIsBilled()
+    public async Task OwnerClosesWithoutAgreementAfterADisputeOrNoAnswerAndNothingIsBilled()
     {
         // No quote at all: the resident is asked only after the repair.
         var (requestId, taskId, _, technician) = await AcceptedTask("Đóng khi không đồng ý");
@@ -312,7 +439,7 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
             new { outcome = "Waived", note = "Thoả thuận lại." }, _owner));
         Assert.Equal(ResidentShareStatus.Waived, Str(waived.GetProperty("assessment"), "shareStatus"));
 
-        // Silence for three days also lets the owner close.
+        // Silence for a day also lets the owner close.
         var (silentId, silentTask, _, silentTechnician) = await AcceptedTask("Cư dân im lặng");
         var silentQuote = await Quote(silentTask, silentTechnician, silentId);
         await Data(await Approve(silentQuote, "Owner"));
@@ -359,7 +486,7 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
         var failed = await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician,
             new Dictionary<string, string?>
             {
-                ["outcome"] = "Failed", ["result"] = "Đã kiểm tra.", ["failureReason"] = "Cần thay cả dàn nóng, vượt khả năng.",
+                ["outcome"] = "Failed", ["failureCode"] = "Other", ["result"] = "Đã kiểm tra.", ["failureReason"] = "Cần thay cả dàn nóng, vượt khả năng.",
             }, 1));
         Assert.Equal(TaskProgress.Failed, Str(failed, "progress"));
         Assert.Equal(MaintenanceRequestStatus.Pending, Str(failed, "requestStatus"));
@@ -375,7 +502,7 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
         await Data(await Approve(quoteId, "Shared", 100000));
         await Data(await AnswerQuote(quoteId, "Agree"));
         await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician,
-            new Dictionary<string, string?> { ["outcome"] = "Failed", ["result"] = "Đã kiểm tra.", ["failureReason"] = "Hỏng bo mạch." }, 1));
+            new Dictionary<string, string?> { ["outcome"] = "Failed", ["failureCode"] = "Other", ["result"] = "Đã kiểm tra.", ["failureReason"] = "Hỏng bo mạch." }, 1));
 
         // The failed visit is not assessed; the request waits for another technician and nothing is billed.
         Assert.Equal("INVALID_STATUS", await Code(await Assess(requestId, "Shared", 100000)));
@@ -389,6 +516,78 @@ public sealed class MaintenanceCostConsentTests(MaintenanceApiFactory factory) :
             .Where(n => n.GetProperty("referenceId").ValueKind == JsonValueKind.String && n.GetProperty("referenceId").GetGuid() == requestId)
             .Select(n => Str(n, "title"))
             .ToList();
+
+    [Fact]
+    public async Task OwnerSetsTheRepairDateOnceTheCostIsAgreed()
+    {
+        var (requestId, taskId, assignmentId, technician) = await AcceptedTask("Hẹn ngày sửa sau báo giá");
+        await Age<MaintenanceAssignment>(assignmentId, nameof(MaintenanceAssignment.ScheduledAt));
+        async Task<(string Purpose, bool Needs)> Task_() => (await Data(await _client.Get($"/api/v1/maintenance/tasks/{taskId}", technician))) is var d
+            ? (Str(d, "visitPurpose"), d.GetProperty("needsRepairDate").GetBoolean()) : default;
+        async Task<bool> Listed(string token) => (await Data(await _client.Get("/api/v1/maintenance/requests", token))).EnumerateArray()
+            .Single(r => Id(r) == requestId).GetProperty("needsRepairDate").GetBoolean();
+
+        // The inspection and the resident's answer come first.
+        Assert.Equal(("Inspection", false), await Task_());
+        var quoteId = await Quote(taskId, technician, requestId);
+        await Data(await Approve(quoteId, "Resident"));
+        Assert.Equal(("Inspection", false), await Task_());
+        Assert.False(await Listed(_owner));
+
+        await Data(await AnswerQuote(quoteId, "Agree"));
+        Assert.Equal(("Inspection", true), await Task_());
+        Assert.True(await Listed(_owner));
+        Assert.True(await Listed(_resident));
+        var mine = (await Data(await _client.Get("/api/v1/maintenance/tasks/mine", technician))).EnumerateArray().Single();
+        Assert.True(mine.GetProperty("needsRepairDate").GetBoolean());
+
+        // 09:00 in Viet Nam, three days from now.
+        var at = DateTime.UtcNow.Date.AddDays(3).AddHours(2);
+        var moved = await Data(await _client.Post($"/api/v1/maintenance/assignments/{assignmentId}/reschedule", new { scheduledAt = at }, _owner));
+        Assert.Equal("Repair", Str(moved.GetProperty("currentAssignment"), "visitPurpose"));
+        Assert.Equal(("Repair", false), await Task_());
+        Assert.False(await Listed(_owner));
+        Assert.Contains("Đã hẹn ngày sửa", await NotificationTitles(technician, requestId));
+        Assert.Contains("Đã hẹn ngày sửa", await NotificationTitles(_resident, requestId));
+        // The date does not block an earlier repair.
+        await Data(await Progress(taskId, technician));
+    }
+
+    [Fact]
+    public async Task AnAppointmentAheadOrUrgentWorkNeedsNoNewRepairDate()
+    {
+        async Task<bool> Needs(Guid requestId) => (await Data(await _client.Get($"/api/v1/maintenance/requests/{requestId}", _owner)))
+            .GetProperty("currentAssignment").GetProperty("needsRepairDate").GetBoolean();
+
+        var ahead = await AcceptedTask("Lịch hẹn còn ở phía trước");
+        await Data(await _client.Post($"/api/v1/maintenance/assignments/{ahead.AssignmentId}/reschedule",
+            new { scheduledAt = DateTime.UtcNow.Date.AddDays(3).AddHours(2) }, _owner));
+        Assert.Contains("Đã đặt giờ hẹn kiểm tra", await NotificationTitles(ahead.Technician, ahead.RequestId));
+        await Data(await Approve(await Quote(ahead.TaskId, ahead.Technician, ahead.RequestId), "Owner"));
+        Assert.False(await Needs(ahead.RequestId));
+
+        var unset = await AcceptedTask("Chưa đặt lịch");
+        await Data(await Approve(await Quote(unset.TaskId, unset.Technician, unset.RequestId), "Owner"));
+        Assert.True(await Needs(unset.RequestId));
+        // It can be repaired on the spot, which answers the question.
+        await Data(await Progress(unset.TaskId, unset.Technician));
+        Assert.False(await Needs(unset.RequestId));
+    }
+
+    [Fact]
+    public async Task PhoneNumbersGoToThePeopleWhoArrangeTheVisit()
+    {
+        var (requestId, taskId, _, technician) = await AcceptedTask("Số điện thoại liên hệ");
+        var owner = await Data(await _client.Get($"/api/v1/maintenance/requests/{requestId}", _owner));
+        var resident = await Data(await _client.Get($"/api/v1/maintenance/requests/{requestId}", _resident));
+        var task = await Data(await _client.Get($"/api/v1/maintenance/tasks/{taskId}", technician));
+
+        Assert.Equal(JsonValueKind.Null, owner.GetProperty("owner").ValueKind);
+        Assert.Equal(task.GetProperty("residentPhone").GetString(), owner.GetProperty("resident").GetProperty("phone").GetString());
+        Assert.Equal(JsonValueKind.Null, resident.GetProperty("resident").GetProperty("phone").ValueKind);
+        Assert.Equal(Str(task, "ownerName"), Str(resident.GetProperty("owner"), "fullName"));
+        Assert.Equal(task.GetProperty("ownerPhone").GetString(), resident.GetProperty("owner").GetProperty("phone").GetString());
+    }
 
     [Fact]
     public async Task TakingTheWholeCostAfterARefusalTellsTheOtherSide()

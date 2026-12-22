@@ -51,9 +51,21 @@ public sealed class MiniHouse
         Description = description;
     }
 
-    public void UpdateDetails(string name, string address, string? ward, string? district, string? city,
+    /// <summary>
+    /// BR-11: the approval covers the address on the documents. A Verified house moved to another address goes back to Draft,
+    /// so the owner can add documents for the new address and submit it again. Returns true when that happened.
+    /// </summary>
+    public bool UpdateDetails(string name, string address, string? ward, string? district, string? city,
         decimal? latitude, decimal? longitude, string? description, DateTime now)
     {
+        var approvalLost = VerificationStatus == Entities.VerificationStatus.Verified
+                           && (Moved(Address, address) || Moved(Ward, ward) || Moved(City, city));
+        if (approvalLost)
+        {
+            VerificationStatus = Entities.VerificationStatus.Draft;
+            VerifiedBy = null;
+            VerifiedAt = null;
+        }
         Name = name;
         Address = address;
         Ward = ward;
@@ -63,7 +75,12 @@ public sealed class MiniHouse
         Longitude = longitude;
         Description = description;
         UpdatedAt = now;
+        return approvalLost;
     }
+
+    /// <summary>Filling in a part that was empty, or changing only letter case, is not a move (the old district is only a note).</summary>
+    private static bool Moved(string? before, string? after) =>
+        !string.IsNullOrWhiteSpace(before) && !string.Equals(before.Trim(), after?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public void Deactivate(DateTime now)
     {

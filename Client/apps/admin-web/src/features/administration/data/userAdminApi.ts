@@ -8,11 +8,13 @@ import type {
   PendingReview,
   ReviewDocument,
   ReviewKind,
+  ProviderReviewDetail,
   UserAdminItem,
   UserFilters,
   UserRole,
 } from "../domain/user-admin";
 import { REVIEW_ENTITY } from "../domain/user-admin";
+import { profileWarnings, type BusinessProfile } from "../../serviceprovider";
 import { t } from "../../../shared/i18n/language";
 
 // FE-20 calls through the API Gateway. Errors carry the Core API message so the page can show it as is.
@@ -109,7 +111,15 @@ export const userAdminApi = {
     return page.total;
   },
 
-  listMiniHouseDocuments:(token: string, id: string) => request<ReviewDocument[]>(`/minihouses/${id}/documents`, token),
+  /** UC-95 the full profile of a provider waiting for review, with the signs of a copied registration. */
+  async getProviderReview(token: string, id: string): Promise<ProviderReviewDetail> {
+    const all = await request<BusinessProfile[]>("/providers/management", token);
+    const profile = all.find((p) => p.id === id);
+    if (!profile) throw new Error(t("Không tìm thấy hồ sơ nhà cung cấp. Vui lòng tải lại trang."));
+    return { profile, warnings: profileWarnings(profile, all) };
+  },
+
+  listMiniHouseDocuments: (token: string, id: string) => request<ReviewDocument[]>(`/minihouses/${id}/documents`, token),
 
   /** Downloads an uploaded verification file with the access token and returns a temporary object URL to open it. */
   async openMiniHouseDocument(token: string, houseId: string, documentId: string): Promise<string> {

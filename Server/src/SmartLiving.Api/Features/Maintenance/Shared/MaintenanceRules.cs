@@ -15,6 +15,8 @@ internal static class MaintenanceRules
     // Messages from Report 3 §5.3.
     public static string Msg02(string label) => $"The {label} field is required.";
     public const string Msg03 = "Invalid input. Please check again.";
+    /// <summary>The resident's share is never added to a monthly due: they are not on the contract of the room.</summary>
+    public const string CollectDirectlyNote = "Phòng không có người đứng tên hợp đồng đang ở nên chủ nhà thu trực tiếp";
     public const string Msg04 = "This record already exists.";
 
     /// <summary>Amounts in event notes and notices are written the Vietnamese way: 150.000 đ.</summary>
@@ -35,6 +37,24 @@ internal static class MaintenanceRules
 
     public static bool IsResidentOf(MaintenanceRequestScope scope, Actor actor) =>
         actor.Role == AppRoles.Resident && scope.ResidentUserId == actor.UserId;
+
+    /// <summary>The room head: holds the room's running contract and lives there, so answers and pays the room's repair costs.</summary>
+    public static bool IsPayerOf(MaintenanceRequestScope scope, Actor actor) =>
+        actor.Role == AppRoles.Resident && scope.PayerContractId is not null && scope.PayerUserId == actor.UserId;
+
+    /// <summary>
+    /// Answers the cost the residents are asked to pay (<see cref="MaintenanceRequestScope.CostAnswererUserId"/>). A roommate
+    /// who reported sees the amount but cannot agree for the room head.
+    /// </summary>
+    public static bool IsCostAnswererOf(MaintenanceRequestScope scope, Actor actor) =>
+        actor.Role == AppRoles.Resident && scope.CostAnswererUserId is { } answerer && answerer == actor.UserId;
+
+    /// <summary>The reporter, or the room head who answers and pays for it.</summary>
+    public static bool CanResidentSee(MaintenanceRequestScope scope, Actor actor) => IsResidentOf(scope, actor) || IsPayerOf(scope, actor);
+
+    /// <summary>A resident who can see the request but is not the one who answers its cost.</summary>
+    public static BusinessException NotCostAnswerer() => new(ErrorKind.Forbidden, "NOT_ROOM_PAYER",
+        "Chỉ người đứng tên hợp đồng phòng mới xác nhận chi phí sửa chữa.");
 
     public static void ValidateImages(IReadOnlyList<UploadedFile> images, string field)
     {
@@ -143,13 +163,25 @@ internal static class MaintenanceRules
         return (agreed, text);
     }
 
+    /// <summary>Name of a <see cref="TaskFailureCode"/> in the history, the timeline and notifications.</summary>
+    public static string FailureText(string code) => code switch
+    {
+        TaskFailureCode.MissingParts => "Thiếu linh kiện, vật tư",
+        TaskFailureCode.MissingTools => "Thiếu dụng cụ chuyên dụng",
+        TaskFailureCode.NeedsReplacement => "Hỏng nặng, cần thay thiết bị mới",
+        TaskFailureCode.WrongSpecialty => "Không đúng chuyên môn",
+        TaskFailureCode.UnknownCause => "Chưa tìm ra nguyên nhân",
+        TaskFailureCode.NoAccess => "Không vào được phòng hoặc không gặp cư dân",
+        TaskFailureCode.CostNotAgreed => "Chưa thống nhất được chi phí",
+        _ => "Lý do khác",
+    };
+
     public static string Money(decimal amount) => string.Create(Vietnamese, $"{amount:#,0} đ");
 
     public static string PriorityText(string priority) => priority switch
     {
         MaintenancePriority.Urgent => "Khẩn cấp",
         MaintenancePriority.High => "Cao",
-        MaintenancePriority.Low => "Thấp",
-        _ => "Trung bình",
+        _ => "Bình thường",
     };
 }

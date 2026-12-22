@@ -1,7 +1,7 @@
 namespace SmartLiving.Api.Features.Administration;
 
 /// <summary>
-/// UC-96 filters. <see cref="From"/> and <see cref="To"/> are inclusive UTC dates; pages start at 1.
+/// UC-96 filters. <see cref="From"/> and <see cref="To"/> are inclusive Vietnam dates, as the log is shown; pages start at 1.
 /// <see cref="HideSessionRefresh"/> leaves out the routine TOKEN_REFRESH rows unless that action is asked for.
 /// </summary>
 public sealed record ListAuditLogsQuery(

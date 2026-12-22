@@ -21,7 +21,7 @@ public sealed class GetMaintenanceBoardHandler(IMaintenanceRequestRepository req
             OwnerId = actor.Role == AppRoles.Admin ? null : actor.UserId,
             MiniHouseId = query.MiniHouseId,
             Statuses = [MaintenanceRequestStatus.Pending],
-            Priority = MaintenanceRules.OneOf(query.Priority, MaintenancePriority.All, "priority"),
+            Priority = MaintenanceRules.OneOf(query.Priority, MaintenancePriority.Choices, "priority"),
         };
         var rows = await requestRepository.SearchAsync(filter, cancellationToken);
 

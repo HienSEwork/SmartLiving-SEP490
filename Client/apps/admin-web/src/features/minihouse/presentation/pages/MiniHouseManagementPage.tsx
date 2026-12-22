@@ -60,6 +60,10 @@ function ExternalIcon() {
 
 const verificationOf = (house: MiniHouse) => String(house.verificationStatus).toUpperCase();
 
+/** Same rule as the API (BR-11): filling in an empty part or changing only letter case is not a new address. */
+const moved = (before: string | null | undefined, after: string) =>
+  !!before?.trim() && before.trim().toLowerCase() !== after.trim().toLowerCase();
+
 /** Stored with the house, so it is the Vietnamese name in both languages. */
 const DEFAULT_CITY = "Cần Thơ";
 
@@ -186,6 +190,10 @@ export function MiniHouseManagementPage() {
     setModalOpen(true);
   }
 
+  /** The approval covers the old address, so saving a new one sends a verified house back to Draft. */
+  const losesApproval = !!editingHouse && verificationOf(editingHouse) === "VERIFIED"
+    && (moved(editingHouse.address, address) || moved(editingHouse.ward, ward) || moved(editingHouse.city, city));
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -211,7 +219,12 @@ export function MiniHouseManagementPage() {
       if (editingHouse) {
         const updated = await updateMiniHouse(editingHouse.id, payload, token);
         setMiniHouses((prev) => prev.map((h) => (h.id === updated.id ? { ...h, ...updated } : h)));
-        setAlert({ type: "success", text: t("Đã cập nhật nhà trọ \"{0}\" thành công!", updated.name) });
+        setAlert({
+          type: "success",
+          text: verificationOf(editingHouse) === "VERIFIED" && verificationOf(updated) === "DRAFT"
+            ? t("Đã đổi địa chỉ nhà trọ \"{0}\". Hãy bổ sung giấy tờ của địa chỉ mới rồi gửi duyệt lại.", updated.name)
+            : t("Đã cập nhật nhà trọ \"{0}\" thành công!", updated.name),
+        });
       } else {
         const created = await createMiniHouse(payload, token);
         setMiniHouses((prev) => [created, ...prev]);
@@ -658,7 +671,9 @@ export function MiniHouseManagementPage() {
                         <button
                           type="button"
                           onClick={() => openEditModal(house)}
-                          className="rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          disabled={house.verificationStatus === "Pending"}
+                          title={house.verificationStatus === "Pending" ? t("Hồ sơ đang chờ duyệt nên chưa thể sửa thông tin.") : undefined}
+                          className="rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {t("Sửa")}
                         </button>
@@ -740,6 +755,12 @@ export function MiniHouseManagementPage() {
 
               <AddressFields provinces={provinces} city={city} ward={ward} district={district}
                 onCity={setCity} onWard={setWard} onDistrict={setDistrict} />
+
+              {losesApproval && (
+                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800">
+                  {t("Nhà trọ này đã được duyệt theo địa chỉ cũ. Lưu địa chỉ mới thì hồ sơ trở về Nháp và phải gửi duyệt lại.")}
+                </p>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1014,7 +1035,7 @@ export function MiniHouseManagementPage() {
               <div className="text-xs text-slate-600">
                 {docsModalHouse.verificationStatus === "Pending" ? (
                   <span className="text-amber-700 font-semibold">
-                    ⏳ {isAdmin ? t("Hồ sơ đang chờ bạn xét duyệt.") : t("Hồ sơ đang chờ quản trị viên xét duyệt. Tài liệu tạm khoá trong thời gian này.")}
+                    ⏳ {isAdmin ? t("Hồ sơ đang chờ bạn xét duyệt.") : t("Hồ sơ đang chờ quản trị viên xét duyệt. Thông tin và tài liệu tạm khoá trong thời gian này.")}
                   </span>
                 ) : docsModalHouse.verificationStatus === "Verified" ? (
                   <span className="text-emerald-700 font-semibold">

@@ -14,6 +14,7 @@ public sealed class ServiceProviderAccessService(
     IServiceProviderRepository serviceProviderRepository,
     IUserRepository users,
     INotificationService notifications,
+    ServiceProviderAuditService audit,
     IUnitOfWork unitOfWork,
     IMapper mapper,
     TimeProvider clock)
@@ -61,17 +62,19 @@ public sealed class ServiceProviderAccessService(
     }
 
     /// <summary>An administrator lifts a suspension; the provider must submit the profile for review again.</summary>
-    public async Task<ServiceProviderResponse> LiftSuspensionAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<ServiceProviderResponse> LiftSuspensionAsync(Guid id, Guid administratorId, CancellationToken cancellationToken)
     {
         var entity = await serviceProviderRepository.GetByIdAsync(id, cancellationToken)
             ?? throw BusinessException.NotFound("service provider");
         if (entity.Status != ProviderStatus.Suspended)
             throw ServiceProviderRules.Conflict("Chỉ hồ sơ đang bị đình chỉ mới có thể gỡ đình chỉ.");
-        entity.LiftSuspension(clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow().UtcDateTime;
+        entity.LiftSuspension(now);
+        await audit.AuditAsync(administratorId, ProviderAuditAction.Reinstated, entity, entity.BusinessName, now, cancellationToken);
         await notifications.EnqueueSystemAsync(entity.UserId, "Nhà cung cấp dịch vụ đã được gỡ đình chỉ",
             $"Hồ sơ {entity.BusinessName} đã được gỡ đình chỉ và chuyển về bản nháp. Hãy kiểm tra lại thông tin rồi gửi duyệt để hiển thị lại với cư dân.",
             "ServiceProvider", entity.Id, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await audit.SaveAsync(cancellationToken);
         return mapper.Map<ServiceProviderResponse>(entity);
     }
 
@@ -84,11 +87,13 @@ public sealed class ServiceProviderAccessService(
         var entity = await serviceProviderRepository.GetByIdAsync(id, cancellationToken)
             ?? throw BusinessException.NotFound("service provider");
         if (entity.Status == ProviderStatus.Suspended) return mapper.Map<ServiceProviderResponse>(entity);
-        entity.Suspend(text, administratorId, clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow().UtcDateTime;
+        entity.Suspend(text, administratorId, now);
+        await audit.AuditAsync(administratorId, ProviderAuditAction.Suspended, entity, text, now, cancellationToken);
         await notifications.EnqueueSystemAsync(entity.UserId, "Nhà cung cấp dịch vụ bị đình chỉ",
             $"Hồ sơ {entity.BusinessName} đã bị quản trị viên đình chỉ: {text}. Hồ sơ và dịch vụ không còn hiển thị với cư dân.",
             "ServiceProvider", entity.Id, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await audit.SaveAsync(cancellationToken);
         return mapper.Map<ServiceProviderResponse>(entity);
     }
 

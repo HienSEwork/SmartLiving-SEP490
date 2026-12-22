@@ -7,7 +7,7 @@ Owner: HienNN · Use cases UC-11 … UC-15 (UC-MH-01 … UC-MH-05) · Base path 
 | GET | `/` | – | UC-12 public catalogue of active houses; `?myHouses=true` (owner) lists the caller's houses. Filters: `search`, `city`, `district`, `status`, `ownerId` |
 | GET | `/{id}` | – | UC-12 detail: address, coordinates, status, verification status, room counts |
 | POST | `/` | Owner | UC-11 create (status `Active`, verification `Draft`), owned by the caller |
-| PUT | `/{id}` | Owner | UC-13 update name, address, coordinates, description |
+| PUT | `/{id}` | Owner | UC-13 update name, address, coordinates, description; `409 MINIHOUSE_UNDER_REVIEW` while verification is `Pending`; changing the address of a `Verified` house makes it `Draft` again (BR-11) |
 | DELETE | `/{id}` | Owner | UC-14 deactivate (status `Inactive`, history kept) |
 | POST | `/{id}/activate` | Owner | reactivate an inactive house |
 | GET | `/{id}/documents` | Owner, Admin | UC-15 verification documents of the house |
@@ -26,7 +26,9 @@ or `404 NOT_FOUND` (BR-05).
 - BR-10 an owner manages any number of houses; every write checks that the caller owns the house (administrators may
   read documents and review).
 - BR-11 a house becomes `Verified` only through the administrator review; submitting needs at least one document
-  (`DOCUMENTS_REQUIRED`) and is refused while already `Pending` or `Verified`.
+  (`DOCUMENTS_REQUIRED`) and is refused while already `Pending` or `Verified`. Changing the address, ward or city of a
+  `Verified` house returns it to `Draft` (audit `MINIHOUSE_VERIFICATION_RESET`): the owner adds documents for the new address
+  and submits again. Name, description, coordinates, the old district and filling in an empty ward or city keep the approval.
 - **BR-12 deactivation is refused while a room is occupied (`409 MINIHOUSE_HAS_OCCUPIED_ROOMS`) or a room has an
   Active contract (`409 MINIHOUSE_HAS_ACTIVE_CONTRACTS`)**, a signed contract blocks it even before the resident
   moves in. Deactivated houses leave the public catalogue; rooms, contracts, bills and history stay linked.

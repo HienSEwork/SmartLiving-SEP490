@@ -1,5 +1,101 @@
 [
  {
+  "vi": "Thiếu linh kiện, vật tư",
+  "en": "Missing parts or materials"
+ },
+ {
+  "vi": "Thiếu dụng cụ chuyên dụng",
+  "en": "Missing special tools"
+ },
+ {
+  "vi": "Hỏng nặng, cần thay thiết bị mới",
+  "en": "Too damaged, needs new equipment"
+ },
+ {
+  "vi": "Không đúng chuyên môn",
+  "en": "Not my trade"
+ },
+ {
+  "vi": "Chưa tìm ra nguyên nhân",
+  "en": "Cause not found"
+ },
+ {
+  "vi": "Không vào được phòng hoặc không gặp cư dân",
+  "en": "Could not enter the room or meet the resident"
+ },
+ {
+  "vi": "Chưa thống nhất được chi phí",
+  "en": "Cost not agreed yet"
+ },
+ {
+  "vi": "Lý do khác",
+  "en": "Other reason"
+ },
+ {
+  "vi": "Chưa kiểm tra được thiết bị",
+  "en": "The equipment could not be checked"
+ },
+ {
+  "vi": "Đã thêm lịch bận. Chủ nhà không thể hẹn bạn trong thời gian này.",
+  "en": "Busy time added. Owners cannot book you at this time."
+ },
+ {
+  "vi": "Đã xoá lịch bận.",
+  "en": "Busy time removed."
+ },
+ {
+  "vi": "Vui lòng chọn thời gian bận.",
+  "en": "Please choose the busy time."
+ },
+ {
+  "vi": "Giờ kết thúc phải sau giờ bắt đầu.",
+  "en": "The end time must be after the start time."
+ },
+ {
+  "vi": "Khoảng thời gian này đã qua. Vui lòng chọn thời gian sắp tới.",
+  "en": "This time has passed. Please choose an upcoming time."
+ },
+ {
+  "vi": "Mỗi lịch bận dài từ 30 phút đến 31 ngày.",
+  "en": "Each busy time lasts from 30 minutes to 31 days."
+ },
+ {
+  "vi": "Chỉ khai lịch bận trong vòng 180 ngày tới.",
+  "en": "Busy times can only be added for the next 180 days."
+ },
+ {
+  "vi": "Khoảng thời gian này trùng với lịch bận bạn đã khai. Hãy xoá lịch cũ hoặc chọn giờ khác.",
+  "en": "This time overlaps a busy time you already added. Remove the old one or choose another time."
+ },
+ {
+  "vi": "Vui lòng nhập thời gian làm dự kiến.",
+  "en": "Please enter how long the work will take."
+ },
+ {
+  "vi": "Thời gian làm phải từ 30 phút đến 8 giờ.",
+  "en": "The working time must be from 30 minutes to 8 hours."
+ },
+ {
+  "vi": "Không đủ thời gian: bạn đã nhận việc khác từ {0} đến {1}, và giữa hai việc cần 30 phút. Hãy giảm thời gian làm hoặc nhờ chủ nhà đổi giờ hẹn.",
+  "en": "Not enough time: you accepted other work from {0} to {1}, and 30 minutes are needed between two jobs. Shorten the working time or ask the owner to change the appointment."
+ },
+ {
+  "vi": "Không đủ thời gian: bạn đã khai bận từ {0} đến {1}, và sau khi làm cần 30 phút. Hãy giảm thời gian làm hoặc xoá lịch bận này.",
+  "en": "Not enough time: you are busy from {0} to {1}, and 30 minutes are needed after the work. Shorten the working time or remove this busy time."
+ },
+ {
+  "vi": "Giờ hẹn nằm trong lịch bận kỹ thuật viên đã khai.",
+  "en": "The appointment is inside a busy time the technician entered."
+ },
+ {
+  "vi": "Bạn đã nhận việc hẹn lúc {0}. Hãy liên hệ chủ nhà để đổi lịch trước khi khai bận.",
+  "en": "You accepted work booked at {0}. Contact the owner to change it before adding this busy time."
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: kỹ thuật viên {3} báo bận vào giờ hẹn. Vui lòng giao cho kỹ thuật viên khác hoặc huỷ phân công để hẹn lại giờ.",
+  "en": "{0} - {1}, room {2}: technician {3} is busy at the appointment time. Please assign another technician or cancel the assignment to book another time."
+ },
+ {
   "vi": "Yêu cầu sửa chữa bị từ chối",
   "en": "Maintenance request rejected"
  },
@@ -2236,6 +2332,18 @@
   "en": "{0} - {1}, room {2}: {3} VND{4}."
  },
  {
+  "vi": "{0} - {1}: bạn chịu {2} đ trên tổng {3} đ. Bạn không đứng tên hợp đồng phòng nên vui lòng trả trực tiếp cho chủ nhà.",
+  "en": "{0} - {1}: you pay {2} VND of the total {3} VND. You are not on the contract of the room, so please pay the owner directly."
+ },
+ {
+  "vi": "Cư dân không đứng tên hợp đồng phòng nên chủ nhà thu trực tiếp",
+  "en": "The resident is not on the contract of the room, so the owner collects directly"
+ },
+ {
+  "vi": "{0} - {1}: cư dân xác nhận chịu {2}. Hồ sơ đã đóng. Cư dân không đứng tên hợp đồng phòng nên chủ nhà thu trực tiếp.",
+  "en": "{0} - {1}: the resident confirmed paying {2}. The record is closed. The resident is not on the contract of the room, so the owner collects directly."
+ },
+ {
   "vi": "{0} - {1}: bạn chịu {2} đ trên tổng {3} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.",
   "en": "{0} - {1}: you pay {2} VND of the total {3} VND. It will be added to your next monthly due."
  },
@@ -2734,5 +2842,21 @@
  {
   "vi": "{0} - {1}: hồ sơ đã đóng. Khoản {2} chưa được bạn đồng ý nên không tự cộng vào khoản thu; chủ nhà sẽ trao đổi trực tiếp với bạn.",
   "en": "{0} - {1}: the record is closed. You did not agree to {2}, so it is not added to your dues; the owner will talk to you directly."
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: kỹ thuật viên {3} báo bận vào giờ hẹn. Vui lòng giao cho kỹ thuật viên khác hoặc đổi giờ hẹn.",
+  "en": "{0} - {1}, room {2}: technician {3} is busy at the appointment time. Please assign another technician or change the appointment time."
+ },
+ {
+  "vi": "Đã đổi giờ hẹn sửa chữa",
+  "en": "The repair appointment has been moved"
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: giờ hẹn mới là {3}.",
+  "en": "{0} - {1}, room {2}: the new appointment is {3}."
+ },
+ {
+  "vi": "Từ {0} sang {1}",
+  "en": "From {0} to {1}"
  }
 ]

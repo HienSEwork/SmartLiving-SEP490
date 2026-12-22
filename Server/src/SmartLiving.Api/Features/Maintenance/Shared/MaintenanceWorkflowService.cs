@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartLiving.Api.Features.Notifications;
 using SmartLiving.Domain.Entities;
@@ -58,12 +59,14 @@ public sealed partial class MaintenanceWorkflowService(
         ?? throw BusinessException.NotFound("maintenance request");
 
     // ---------------------------------------------------------------- timeline and notifications
+    /// <summary>Adds a timeline entry and touches the request, so every recorded action takes part in the RowVersion check.</summary>
     public async Task<MaintenanceEvent> AddEventAsync(MaintenanceRequest request, Guid? assignmentId, string action,
         string? fromStatus, string? note, Guid actorUserId, CancellationToken cancellationToken)
     {
         var entry = new MaintenanceEvent(Guid.NewGuid(), request.Id, assignmentId, action, fromStatus, request.Status,
             note, actorUserId, Now);
         await eventRepository.AddAsync(entry, cancellationToken);
+        request.Touch(entry.CreatedAt);
         return entry;
     }
 
@@ -97,18 +100,12 @@ public sealed partial class MaintenanceWorkflowService(
     private static partial void LogNotificationFailed(ILogger logger, Exception exception, Guid requestId, Guid userId);
 
     /// <summary>
-    /// Urgent maintenance on the Zalo bot: sent when a request arrives as High or Urgent, or is raised to one of them.
+    /// Urgent maintenance on the Zalo bot, when <see cref="MaintenanceRequest.TakeUrgentAlert"/> says an alert is due: a request
+    /// arrives as High or Urgent, or reaches one of them for the first time.
     /// No resident name or phone leaves the system. Called after the commit; sending never fails the action (CR12).
     /// </summary>
-    public Task AlertUrgentAsync(MaintenanceRequest request, string houseName, string roomCode, string? previousPriority,
-        CancellationToken cancellationToken)
+    public Task AlertUrgentAsync(MaintenanceRequest request, string houseName, string roomCode, CancellationToken cancellationToken)
     {
-        var rank = MaintenancePriority.Rank(request.Priority);
-        var urgentRank = MaintenancePriority.Rank(MaintenancePriority.High);
-        if (rank > urgentRank || (previousPriority is not null && MaintenancePriority.Rank(previousPriority) <= rank))
-        {
-            return Task.CompletedTask;
-        }
         var level = request.Priority == MaintenancePriority.Urgent ? "KHẨN CẤP" : "CAO";
         string[] lines =
         [
@@ -169,14 +166,17 @@ public sealed partial class MaintenanceWorkflowService(
     }
 
     // ---------------------------------------------------------------- saving
-    /// <summary>Commits; a concurrent change of the same request (RowVersion) becomes 409 CONCURRENCY_CONFLICT.</summary>
+    /// <summary>
+    /// Commits; a concurrent change of the same request (RowVersion), quote or cost, or a second record where only one is
+    /// allowed (unique index), becomes 409 CONCURRENCY_CONFLICT.
+    /// </summary>
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (IsConflict(exception))
         {
             throw ConcurrencyConflict();
         }
@@ -189,13 +189,16 @@ public sealed partial class MaintenanceWorkflowService(
         {
             await unitOfWork.ExecuteInTransactionAsync(work, cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (IsConflict(exception))
         {
             throw ConcurrencyConflict();
         }
     }
 
     public Task SaveInsideTransactionAsync(CancellationToken cancellationToken) => unitOfWork.SaveChangesAsync(cancellationToken);
+
+    private static bool IsConflict(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException || exception.InnerException is SqlException { Number: 2601 or 2627 };
 
     private static BusinessException ConcurrencyConflict() =>
         new(ErrorKind.Conflict, "CONCURRENCY_CONFLICT", "The request was changed by someone else. Please reload and try again.");

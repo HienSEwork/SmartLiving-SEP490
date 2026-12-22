@@ -5,8 +5,8 @@ import { useToastMessage } from "../../../../shared/ui/Toaster";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  ArrowRight, Ban, CheckCircle2, CircleDot, ClipboardCheck, FilePlus2, Gavel, HandCoins, PencilLine, Receipt, RefreshCw,
-  ThumbsDown, ThumbsUp, TriangleAlert, UserCheck, UserMinus, UserPlus, Wrench, XCircle, type LucideIcon,
+  Ban, CalendarClock, CheckCircle2, CircleDot, ClipboardCheck, FilePlus2, Gavel, HandCoins, PencilLine, Receipt, RefreshCw,
+  ThumbsDown, ThumbsUp, UserCheck, UserMinus, UserPlus, Wrench, XCircle, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../../auth";
 import { createMaintenanceApi } from "../../data/datasources/maintenanceApi";
@@ -14,6 +14,7 @@ import {
   AVAILABILITY_LABEL,
   COST_PARTY_LABEL,
   EVENT_LABEL,
+  FAILURE_REASONS,
   IMAGE_RULES,
   PRIORITY_LABEL,
   hasImageSignature,
@@ -22,6 +23,7 @@ import {
   STATUS_LABEL,
   type AiDiagnosisSummary,
   type Assessment,
+  SHARE_STATUS_LABEL,
   type Attachment,
   type Availability,
   type Priority,
@@ -29,6 +31,7 @@ import {
   type RequestStatus,
   type TaskProgress,
   type TimelineEvent,
+  VisitState,
 } from "../../domain/entities/maintenance";
 import { formatDateTime, formatMoney, parseApiDate } from "../../../../shared/lib/format";
 import { faultText } from "../../../ai/domain/entities/ai";
@@ -244,7 +247,7 @@ export function StatusBadge({ status }: { status: RequestStatus }) {
 const PRIORITY_STYLE: Record<Priority, string> = {
   Urgent: "bg-rose-600 text-white",
   High: "bg-rose-100 text-rose-800",
-  Medium: "bg-amber-100 text-amber-800",
+  Medium: "bg-slate-100 text-slate-700",
   Low: "bg-slate-100 text-slate-700",
 };
 
@@ -363,6 +366,21 @@ export function Field({ label, required, hint, children }: { label: string; requ
   );
 }
 
+/** A number to tap and call, or a dash. */
+export function PhoneLink({ phone }: { phone?: string | null }) {
+  return phone ? <a className="font-semibold text-brand-700 underline" href={`tel:${phone}`}>{phone}</a> : <>—</>;
+}
+
+/** Name with the number to call under it. */
+export function Contact({ name, phone }: { name: string; phone?: string | null }) {
+  return <>{name}<span className="block"><PhoneLink phone={phone} /></span></>;
+}
+
+/** "Lịch hẹn kiểm tra" while the price is open, "Lịch hẹn sửa" otherwise. */
+export function visitLabel(visit: VisitState): string {
+  return visit.visitPurpose === "Inspection" ? t("Lịch hẹn kiểm tra") : t("Lịch hẹn sửa");
+}
+
 export function InfoGrid({ items }: { items: { label: string; value: ReactNode }[] }) {
   return (
     <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
@@ -391,14 +409,19 @@ export function ImagePicker({ files, onChange, max = IMAGE_RULES.maxFiles }: {
   const add = async (list: FileList | null) => {
     if (!list) return;
     const picked = Array.from(list);   // read before the first await: the input is cleared right after this call
-    const bad = picked.find((f) => !(IMAGE_RULES.types as readonly string[]).includes(f.type) || f.size > IMAGE_RULES.maxBytes);
-    if (bad) {
-      setError(t("\"{0}\" không hợp lệ: chỉ nhận JPG, PNG, WebP tối đa 5 MB.", bad.name));
+    const wrongType = picked.find((f) => !(IMAGE_RULES.types as readonly string[]).includes(f.type));
+    if (wrongType) {
+      setError(t("\"{0}\" không phải ảnh JPG, PNG hoặc WebP. Vui lòng chọn tệp khác.", wrongType.name));
+      return;
+    }
+    const tooLarge = picked.find((f) => f.size > IMAGE_RULES.maxBytes);
+    if (tooLarge) {
+      setError(t("Ảnh \"{0}\" vượt quá 5 MB. Vui lòng chọn ảnh nhẹ hơn.", tooLarge.name));
       return;
     }
     for (const file of picked) {
       if (!(await hasImageSignature(file))) {
-        setError(t("\"{0}\" không đúng định dạng ảnh. Vui lòng chọn ảnh JPG, PNG hoặc WebP.", file.name));
+        setError(t("Không đọc được ảnh \"{0}\". Tệp có thể bị hỏng hoặc đã bị đổi đuôi. Vui lòng chọn ảnh khác.", file.name));
         return;
       }
     }
@@ -476,17 +499,18 @@ function useAttachmentUrl(requestId: string, attachmentId: string) {
 }
 
 /** Thumbnail of a stored photo (UC-47); `onOpen` receives the loaded image URL. */
-export function AttachmentThumb({ requestId, attachment, onOpen, dimmed, children }: {
+export function AttachmentThumb({ requestId, attachment, onOpen, dimmed, small, children }: {
   requestId: string;
   attachment: Attachment;
   onOpen?: (url: string) => void;
   dimmed?: boolean;
+  small?: boolean;
   children?: ReactNode;
 }) {
   const { url, failed } = useAttachmentUrl(requestId, attachment.id);
   return (
     <div
-      className={`relative h-20 w-20 overflow-hidden rounded-xl border border-slate-300 bg-slate-50 ${dimmed ? "opacity-40 grayscale" : ""}`}
+      className={`relative ${small ? "h-14 w-14" : "h-20 w-20"} overflow-hidden rounded-xl border border-slate-300 bg-slate-50 ${dimmed ? "opacity-40 grayscale" : ""}`}
       title={`${STAGE_LABEL[attachment.stage]} • ${formatDateTime(attachment.uploadedAt)}`}
     >
       {url ? (
@@ -517,14 +541,14 @@ export function ImageLightbox({ url, onClose }: { url: string | null; onClose: (
  * Photos of a request. With `requestId` they are displayed (loaded through the API with the bearer token);
  * without it they are only listed.
  */
-export function AttachmentList({ attachments, requestId }: { attachments: Attachment[]; requestId?: string }) {
+export function AttachmentList({ attachments, requestId, small }: { attachments: Attachment[]; requestId?: string; small?: boolean }) {
   const [preview, setPreview] = useState<string | null>(null);
   if (attachments.length === 0) return <p className="text-xs italic text-slate-500">{t("Không có ảnh đính kèm.")}</p>;
   if (requestId) {
     return (
       <>
         <div className="flex flex-wrap gap-2">
-          {attachments.map((a) => <AttachmentThumb key={a.id} requestId={requestId} attachment={a} onOpen={setPreview} />)}
+          {attachments.map((a) => <AttachmentThumb key={a.id} requestId={requestId} attachment={a} onOpen={setPreview} small={small} />)}
         </div>
         <ImageLightbox url={preview} onClose={() => setPreview(null)} />
       </>
@@ -565,8 +589,7 @@ export function ExpandableText({ text, lines = 4 }: { text: string | null | unde
   );
 }
 
-export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary | null }) {
-  if (!diagnosis) return <p className="text-xs italic text-slate-500">{t("Không có chẩn đoán AI kèm theo.")}</p>;
+export function AiDiagnosisCard({ diagnosis }: { diagnosis: AiDiagnosisSummary }) {
   return (
     <div className="rounded-2xl border border-emerald-100 bg-brand-50 p-3 text-xs">
       <div className="flex items-center gap-1 font-bold text-brand-700">
@@ -590,75 +613,8 @@ function tidyNote(note: string): string {
   return note.replace(/\b\d{1,3}(?:,\d{3})+\b/g, (n) => n.replace(/,/g, "."));
 }
 
-/** A row of a money breakdown: label on the left, amount on the right. */
-function MoneyRow({ label, value, strong }: { label: ReactNode; value: number; strong?: boolean }) {
-  return (
-    <div className={`flex items-center justify-between gap-3 ${strong ? "text-sm font-bold text-slate-900" : "text-slate-600"}`}>
-      <span>{label}</span>
-      <span className="tabular-nums">{formatMoney(value)}</span>
-    </div>
-  );
-}
-
-const COST_PARTY_TONE: Record<Assessment["costParty"], string> = {
-  Owner: "bg-slate-100 text-slate-700 ring-slate-200",
-  Resident: "bg-brand-50 text-brand-700 ring-brand-100",
-  Shared: "bg-brand-50 text-brand-700 ring-brand-100",
-};
-
-/** The owner's cost assessment as a small statement instead of the raw event text. */
-export function AssessmentStatement({ assessment, approvedQuote }: { assessment: Assessment; approvedQuote?: Quote }) {
-  const matches = approvedQuote && approvedQuote.totalCost === assessment.totalCost;
-  return (
-    <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-      <div className="space-y-1">
-        {assessment.materialCost != null && <MoneyRow label={t("Tiền vật tư")} value={assessment.materialCost} />}
-        {assessment.laborCost != null && <MoneyRow label={t("Tiền công")} value={assessment.laborCost} />}
-      </div>
-      <div className="my-2 border-t border-dashed border-slate-300" />
-      <MoneyRow label={t("Tổng chi phí")} value={assessment.totalCost} strong />
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${COST_PARTY_TONE[assessment.costParty]}`}>
-          {COST_PARTY_LABEL[assessment.costParty]}
-        </span>
-        {assessment.residentShare > 0 && (
-          <span className="text-[11px] text-slate-500">{t("Cư dân trả")} <b className="text-slate-900">{formatMoney(assessment.residentShare)}</b></span>
-        )}
-      </div>
-      {approvedQuote && (
-        <p className={`mt-2 flex items-center gap-1 text-[11px] font-semibold ${matches ? "text-emerald-700" : "text-amber-700"}`}>
-          {matches ? <CheckCircle2 size={13} aria-hidden /> : <TriangleAlert size={13} aria-hidden />}
-          {matches ? t("Khớp báo giá đã duyệt") : t("Khác báo giá đã duyệt")} ({formatMoney(approvedQuote.totalCost)})
-        </p>
-      )}
-      {assessment.note && (
-        <p className="mt-2 border-l-4 border-slate-300 pl-3 text-slate-700">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t("Ghi chú")}</span>
-          <br />
-          {assessment.note}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** The quote a technician sent, as a small receipt. */
-function QuoteStatement({ quote }: { quote: Quote }) {
-  return (
-    <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-      <div className="space-y-1">
-        <MoneyRow label={t("Tiền vật tư")} value={quote.materialCost} />
-        <MoneyRow label={t("Tiền công")} value={quote.laborCost} />
-      </div>
-      <div className="my-2 border-t border-dashed border-slate-300" />
-      <MoneyRow label={t("Tổng báo giá")} value={quote.totalCost} strong />
-      {quote.note && <p className="mt-2 border-l-4 border-slate-300 pl-3 italic text-slate-700">{quote.note}</p>}
-    </div>
-  );
-}
-
 /** The quote created by this event: same technician, submitted within a minute of it. */
-function quoteOf(event: TimelineEvent, quotes: Quote[]): Quote | undefined {
+export function quoteOf(event: TimelineEvent, quotes: Quote[]): Quote | undefined {
   const at = parseApiDate(event.createdAt)?.getTime();
   if (at == null) return undefined;
   return quotes
@@ -669,41 +625,24 @@ function quoteOf(event: TimelineEvent, quotes: Quote[]): Quote | undefined {
 }
 
 // ------------------------------------------------------------------ BR-38 cost consent events
-/** Icon and colour of each timeline entry; `reason` = its note is a reason (shown as a red quote). */
-const EVENT_STYLE: Record<string, { Icon: LucideIcon; dot: string; reason?: boolean }> = {
-  Created: { Icon: FilePlus2, dot: "bg-brand-600" },
-  Updated: { Icon: PencilLine, dot: "bg-slate-500" },
-  Cancelled: { Icon: Ban, dot: "bg-rose-500", reason: true },
-  Assigned: { Icon: UserPlus, dot: "bg-brand-600" },
-  Reassigned: { Icon: RefreshCw, dot: "bg-amber-500", reason: true },
-  AssignmentCancelled: { Icon: UserMinus, dot: "bg-rose-500", reason: true },
-  Accepted: { Icon: UserCheck, dot: "bg-brand-600" },
-  Progress: { Icon: Wrench, dot: "bg-brand-500" },
-  Completed: { Icon: CheckCircle2, dot: "bg-emerald-500" },
-  Failed: { Icon: XCircle, dot: "bg-rose-500", reason: true },
-  Assessed: { Icon: ClipboardCheck, dot: "bg-brand-600" },
-  QuoteSubmitted: { Icon: Receipt, dot: "bg-amber-500" },
-  QuoteApproved: { Icon: CheckCircle2, dot: "bg-emerald-500" },
-  QuoteRejected: { Icon: XCircle, dot: "bg-rose-500", reason: true },
-  ShareCollected: { Icon: CheckCircle2, dot: "bg-emerald-500" },
-  ShareWaived: { Icon: HandCoins, dot: "bg-slate-500" },
-  ConsentRequested: { Icon: HandCoins, dot: "bg-amber-500" },
-  ResidentAgreed: { Icon: ThumbsUp, dot: "bg-emerald-500" },
-  ResidentDisagreed: { Icon: ThumbsDown, dot: "bg-rose-500" },
-  OwnerDecided: { Icon: Gavel, dot: "bg-slate-600" },
-  Rejected: { Icon: Ban, dot: "bg-rose-500" },
-  PriorityChanged: { Icon: PencilLine, dot: "bg-slate-500" },
+/** Icon of each timeline entry; its colour says who did it (see ROLE_TONE). */
+const EVENT_ICON: Record<string, LucideIcon> = {
+  Created: FilePlus2, Updated: PencilLine, Cancelled: Ban, Assigned: UserPlus, Reassigned: RefreshCw, AssignmentCancelled: UserMinus,
+  Accepted: UserCheck, Progress: Wrench, Completed: CheckCircle2, Failed: XCircle, Assessed: ClipboardCheck, QuoteSubmitted: Receipt,
+  QuoteApproved: CheckCircle2, QuoteRejected: XCircle, ShareCollected: CheckCircle2, ShareWaived: HandCoins, ConsentRequested: HandCoins,
+  ResidentAgreed: ThumbsUp, ResidentDisagreed: ThumbsDown, OwnerDecided: Gavel, Rejected: Ban, PriorityChanged: PencilLine, Rescheduled: CalendarClock,
 };
+
+/** One colour per role through the whole timeline: icon, name and the border of an entry that waits for an answer. */
+const ROLE_TONE: Record<string, { dot: string; name: string; border: string }> = {
+  OWNER: { dot: "bg-brand-600", name: "text-brand-700", border: "border-brand-600" },
+  TECHNICIAN: { dot: "bg-amber-500", name: "text-amber-700", border: "border-amber-500" },
+  RESIDENT: { dot: "bg-emerald-600", name: "text-emerald-700", border: "border-emerald-600" },
+};
+const OTHER_TONE = { dot: "bg-slate-500", name: "text-slate-700", border: "border-slate-500" };
 
 const CONSENT_EVENTS = ["ConsentRequested", "ResidentAgreed", "ResidentDisagreed", "OwnerDecided"] as const;
 type ConsentEvent = (typeof CONSENT_EVENTS)[number];
-
-const CONSENT_EVENT_STYLE: Record<ConsentEvent, { box: string; icon: string; Icon: LucideIcon; tag: string }> = {
-  ConsentRequested: { box: "border-l-amber-400", icon: "bg-amber-50 text-amber-700", Icon: HandCoins, tag: t("Chờ cư dân trả lời") },
-  ResidentAgreed: { box: "border-l-emerald-500", icon: "bg-emerald-50 text-emerald-700", Icon: ThumbsUp, tag: t("Đã đồng ý") },
-  ResidentDisagreed: { box: "border-l-rose-500", icon: "bg-rose-50 text-rose-700", Icon: ThumbsDown, tag: t("Không đồng ý") },
-  OwnerDecided: { box: "border-l-slate-400", icon: "bg-slate-100 text-slate-700", Icon: Gavel, tag: t("Chủ nhà quyết định") },
-};
 
 const MONEY = /(\d{1,3}(?:[.,]\d{3})*) đ/g;
 const toAmount = (text: string) => Number(text.replace(/[.,]/g, ""));
@@ -723,179 +662,148 @@ function readConsentNote(note: string) {
   return { head, typed, amounts, revised, party };
 }
 
-const PARTY_KEY: Record<string, Assessment["costParty"]> = { "Chủ nhà chịu": "Owner", "Cư dân chịu": "Resident", "Chia sẻ chi phí": "Shared" };
+/** What one timeline card shows besides its title: an amount next to it, one main line, one muted line, words someone typed. */
+type EventSummary = { amount?: number; main?: ReactNode; sub?: string; quoted?: string };
 
-function ConsentStatement({ event }: { event: TimelineEvent & { action: ConsentEvent } }) {
-  const style = CONSENT_EVENT_STYLE[event.action];
-  const { head, typed, amounts, revised, party } = readConsentNote(event.note ?? "");
-  const afterRepair = head.startsWith("Chờ cư dân xác nhận");
-  let rows: { label: string; value: number; strong?: boolean }[] = [];
-  let summary: string | null = null;
-  switch (event.action) {
-    case "ConsentRequested":
-      rows = afterRepair
-        ? [{ label: t("Cư dân cần xác nhận"), value: amounts[0], strong: true }, { label: t("Đã đồng ý trước khi sửa"), value: amounts[1] }]
-        : [{ label: t("Cư dân chịu"), value: amounts[0], strong: true }, { label: t("Tổng chi phí"), value: amounts[1] }];
-      summary = afterRepair ? t("Chi phí sau khi sửa cao hơn mức cư dân đã đồng ý.") : t("Kỹ thuật viên chờ cư dân đồng ý rồi mới sửa.");
-      break;
-    case "ResidentAgreed":
-      rows = [{ label: head.includes("xác nhận") ? t("Số tiền cư dân xác nhận") : t("Số tiền cư dân đồng ý"), value: amounts[0], strong: true }];
-      break;
-    case "ResidentDisagreed":
-      rows = [{ label: t("Số tiền cư dân không đồng ý"), value: amounts[0], strong: true }];
-      break;
-    case "OwnerDecided":
-      summary = head.startsWith("Sửa trước") ? t("Việc khẩn cấp: sửa trước, cư dân xác nhận chi phí sau khi sửa.")
-        : head.startsWith("Chủ nhà cho sửa tiếp") ? (head.includes("chưa phản hồi") ? t("Cư dân chưa phản hồi sau 3 ngày: chủ nhà cho sửa tiếp.") : t("Cư dân không đồng ý: chủ nhà cho sửa tiếp."))
-        : head.startsWith("Đóng hồ sơ") ? (head.includes("chưa phản hồi") ? t("Cư dân chưa phản hồi sau 3 ngày: chủ nhà đóng hồ sơ.") : t("Cư dân phản đối: chủ nhà đóng hồ sơ."))
-        : revised ? t("Chủ nhà nhận chịu toàn bộ chi phí.") : head;
-      rows = head.startsWith("Đóng hồ sơ") && amounts[0] != null
-        ? [{ label: t("Không tự cộng vào khoản thu"), value: amounts[0], strong: true }]
-        : amounts.length >= 2 ? [{ label: t("Cư dân chịu"), value: amounts[0], strong: true }, { label: t("Tổng chi phí"), value: amounts[1] }] : [];
-      break;
-  }
-  const valid = rows.filter((r) => Number.isFinite(r.value));
-  if (valid.length === 0 && !summary && !typed) {
-    return event.note ? <p className="mt-1.5 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-slate-900">{event.note}</p> : null;
-  }
-  return (
-    <div className={`mt-2 rounded-xl border border-l-4 border-slate-200 bg-slate-50/70 p-3 ${style.box}`}>
-      <div className="flex items-start gap-2.5">
-        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${style.icon}`}>
-          <style.Icon size={15} aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${style.icon}`}>{style.tag}</span>
-            {party && PARTY_KEY[party] && (
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${COST_PARTY_TONE[PARTY_KEY[party]]}`}>{COST_PARTY_LABEL[PARTY_KEY[party]]}</span>
-            )}
-            {revised && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{t("Đã điều chỉnh")}</span>}
-          </div>
-          {summary && <p className="text-[11px] text-slate-600">{summary}</p>}
-        </div>
-      </div>
-      {valid.length > 0 && (
-        <div className="mt-2.5 space-y-1 rounded-lg bg-white/60 p-2.5">
-          {valid.map((r) => <MoneyRow key={r.label} label={r.label} value={r.value} strong={r.strong} />)}
-        </div>
-      )}
-      {typed && (
-        <p className={`mt-2.5 border-l-4 pl-3 text-slate-700 ${event.action === "ResidentDisagreed" ? "border-rose-300" : "border-slate-300"}`}>
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-            {event.action === "ResidentDisagreed" ? t("Lý do của cư dân") : t("Ghi chú")}
-          </span>
-          <br />
-          {typed}
-        </p>
-      )}
-    </div>
-  );
+/** Typed words of these events are the reason for the decision; everywhere else they are a note. */
+const REASON_EVENTS = new Set(["QuoteRejected", "AssignmentCancelled", "Reassigned", "Rejected", "Cancelled", "ResidentDisagreed", "ShareWaived"]);
+
+/** "<reason name>: <detail>": the detail is kept only for reasons that mean nothing without it (which part, which tool). */
+export function summarizeFailure(text: string): EventSummary {
+  const reason = FAILURE_REASONS.find((r) => text === r.label || text.startsWith(`${r.label}: `));
+  if (!reason) return { main: text };
+  return { main: reason.label, quoted: reason.detail ? text.slice(reason.label.length + 2) || undefined : undefined };
 }
 
-// ------------------------------------------------------------------ other timeline events
-/** One labelled value inside an event card. */
-function DetailField({ label, tone = "plain", children }: { label: string; tone?: "plain" | "danger" | "success"; children: ReactNode }) {
-  const bar = tone === "danger" ? "border-rose-400" : tone === "success" ? "border-emerald-400" : "border-slate-300";
-  return (
-    <div className={`border-l-2 pl-2.5 ${bar}`}>
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</div>
-      <div className="mt-0.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-slate-800">{children}</div>
-    </div>
-  );
-}
+const joinParts = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" • ") || undefined;
 
-function PersonChip({ name }: { name: string }) {
-  const initials = name.trim().split(/\s+/).slice(-2).map((w) => w[0]).join("").toUpperCase();
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-slate-800 ring-1 ring-slate-200">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-100 text-[9px] font-bold text-brand-700">{initials}</span>
-      {name}
-    </span>
-  );
+function summarizeConsent(action: ConsentEvent, note: string, waiting: boolean): EventSummary {
+  const { head, typed, amounts } = readConsentNote(note);
+  const quoted = typed ?? undefined;
+  const [first, second] = amounts;
+  if (action === "ConsentRequested" && first != null) {
+    return {
+      amount: first, quoted,
+      sub: joinParts(
+        // Nothing agreed before: "0 đ" would read as if the resident had been asked.
+        !!second && second !== first && `${head.startsWith("Chờ cư dân xác nhận") ? t("Đã đồng ý trước khi sửa") : t("Tổng chi phí")} ${formatMoney(second)}`,
+        waiting && t("Chờ cư dân trả lời"),
+      ),
+    };
+  }
+  if ((action === "ResidentAgreed" || action === "ResidentDisagreed") && first != null) return { amount: first, quoted };
+  if (action === "OwnerDecided") {
+    const silent = head.includes("chưa phản hồi");
+    const closed = head.startsWith("Đóng hồ sơ");
+    return {
+      quoted,
+      main: head.startsWith("Sửa trước") ? t("Việc khẩn cấp: sửa trước, cư dân xác nhận chi phí sau khi sửa.")
+        : head.startsWith("Chủ nhà cho sửa tiếp") ? (silent ? t("Cư dân không phản hồi đúng hạn: chủ nhà cho sửa tiếp.") : t("Cư dân không đồng ý: chủ nhà cho sửa tiếp."))
+        : closed ? (silent ? t("Cư dân không phản hồi đúng hạn: chủ nhà đóng hồ sơ.") : t("Cư dân phản đối: chủ nhà đóng hồ sơ."))
+        : head.startsWith("Điều chỉnh:") ? t("Chủ nhà nhận chịu toàn bộ chi phí.") : head,
+      sub: closed ? (first != null ? `${t("Không tự cộng vào khoản thu")} ${formatMoney(first)}` : undefined)
+        : second != null ? joinParts(`${t("Cư dân chịu")} ${formatMoney(first)}`, `${t("Tổng chi phí")} ${formatMoney(second)}`) : undefined,
+    };
+  }
+  return { main: note };
 }
 
 /**
  * The server writes event notes as text ("Giao cho <thợ>. <ghi chú>", "<kết quả>. Lý do: <lý do>", "Báo giá 150.000 đ. <ghi
- * chú>", …). Split them into labelled fields; anything that does not match is shown as a plain note.
+ * chú>", …). Pick out the parts worth reading; anything that does not match is shown as it is.
  */
-function EventDetail({ action, note }: { action: string; note: string }) {
-  let fields: ReactNode = null;
+function summarizeEvent(action: string, note: string, waiting: boolean): EventSummary {
+  if ((CONSENT_EVENTS as readonly string[]).includes(action)) return summarizeConsent(action as ConsentEvent, note, waiting);
   let m: RegExpExecArray | null;
-  if (action === "Assigned" && (m = /^Giao cho (.+?)(?:\. ([\s\S]+))?$/.exec(note))) {
-    fields = (
-      <>
-        <DetailField label={t("Kỹ thuật viên")}><PersonChip name={m[1]} /></DetailField>
-        {m[2] && <DetailField label={t("Ghi chú giao việc")}>{m[2]}</DetailField>}
-      </>
-    );
-  } else if (action === "Reassigned" && (m = /^Chuyển từ (.*?) sang (.+?)(?:\. ([\s\S]+))?$/.exec(note))) {
-    fields = (
-      <>
-        <DetailField label={t("Kỹ thuật viên")}>
-          <span className="flex flex-wrap items-center gap-1.5">
-            {m[1] && <PersonChip name={m[1]} />}<ArrowRight size={13} className="text-slate-400" aria-hidden /><PersonChip name={m[2]} />
-          </span>
-        </DetailField>
-        {m[3] && <DetailField label={t("Lý do giao lại")} tone="danger">{m[3]}</DetailField>}
-      </>
-    );
-  } else if (action === "Failed" && (m = /^([\s\S]*?)\. Lý do: ([\s\S]*)$/.exec(note))) {
-    fields = (
-      <>
-        <DetailField label={t("Kết quả kiểm tra")}>{m[1]}</DetailField>
-        <DetailField label={t("Lý do không sửa được")} tone="danger">{m[2]}</DetailField>
-      </>
-    );
-  } else if (action === "Completed") {
-    fields = <DetailField label={t("Kết quả sửa chữa")} tone="success">{note}</DetailField>;
-  } else if ((action === "QuoteApproved" || action === "QuoteRejected") && (m = /^Báo giá ([\d.,]+) đ(?:\. ([\s\S]+))?$/.exec(note))) {
-    fields = (
-      <>
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-white/70 px-2.5 py-1.5">
-          <span className="text-slate-600">{t("Tổng báo giá")}</span>
-          <span className="text-sm font-bold tabular-nums text-slate-900">{formatMoney(Number(m[1].replace(/[.,]/g, "")))}</span>
-        </div>
-        {m[2] && <DetailField label={action === "QuoteRejected" ? t("Lý do từ chối") : t("Ghi chú")} tone={action === "QuoteRejected" ? "danger" : "plain"}>{m[2]}</DetailField>}
-      </>
-    );
-  } else if ((action === "ShareCollected" || action === "ShareWaived") && (m = /^(?:Đã thu|Miễn) ([\d.,]+) đ cư dân chịu(?:\. ([\s\S]+))?$/.exec(note))) {
-    fields = (
-      <>
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-white/70 px-2.5 py-1.5">
-          <span className="text-slate-600">{action === "ShareCollected" ? t("Số tiền đã thu") : t("Số tiền được miễn")}</span>
-          <span className="text-sm font-bold tabular-nums text-slate-900">{formatMoney(Number(m[1].replace(/[.,]/g, "")))}</span>
-        </div>
-        {m[2] && <DetailField label={action === "ShareWaived" ? t("Lý do miễn") : t("Ghi chú")}>{m[2]}</DetailField>}
-      </>
-    );
-  } else if (action === "AssignmentCancelled" || action === "Cancelled" || action === "Failed" || action === "QuoteRejected") {
-    fields = <DetailField label={t("Lý do")} tone="danger">{note}</DetailField>;
-  } else if (action === "Rejected") {
-    fields = <DetailField label={t("Lý do từ chối")} tone="danger">{note}</DetailField>;
-  } else if (action === "PriorityChanged") {
-    fields = <DetailField label={t("Mức ưu tiên")}>{note}</DetailField>;
-  } else if (action === "Progress") {
-    fields = <DetailField label={t("Ghi chú tiến độ")}>{note}</DetailField>;
+  switch (action) {
+    case "Assigned":
+      if ((m = /^Giao cho (.+?)(?:\. ([\s\S]+))?$/.exec(note))) return { main: m[1], quoted: m[2] };
+      break;
+    case "Reassigned":
+      if ((m = /^Chuyển từ (.*?) sang (.+?)(?:\. ([\s\S]+))?$/.exec(note))) return { main: m[1] ? `${m[1]} → ${m[2]}` : m[2], quoted: m[3] };
+      break;
+    case "Failed":
+      // Older reports start with what was checked ("<kết quả>. Lý do: <lý do>").
+      return summarizeFailure((m = /^[\s\S]*?\. Lý do: ([\s\S]*)$/.exec(note)) ? m[1] : note);
+    case "QuoteSubmitted":
+    case "QuoteApproved":
+    case "QuoteRejected":
+      if ((m = /^Báo giá ([\d.,]+) đ(?:\. ([\s\S]+))?$/.exec(note))) return { amount: toAmount(m[1]), quoted: m[2] };
+      break;
+    case "ShareCollected":
+    case "ShareWaived":
+      if ((m = /^(?:Đã thu|Miễn) ([\d.,]+) đ cư dân chịu(?:\. ([\s\S]+))?$/.exec(note))) return { amount: toAmount(m[1]), quoted: m[2] };
+      break;
+    case "Cancelled":
+    case "AssignmentCancelled":
+    case "Rejected":
+      return { quoted: note };
   }
-  if (!fields) return <p className="mt-2 whitespace-pre-line rounded-lg bg-slate-50 px-3 py-2 text-[13px] leading-relaxed text-slate-700">{note}</p>;
-  return <div className="mt-2.5 space-y-2.5 rounded-xl bg-slate-50/80 p-3">{fields}</div>;
+  return { main: note };
 }
 
-function StatusChip({ status, strong }: { status: string; strong?: boolean }) {
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${strong ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600"}`}>
-      {STATUS_LABEL[status as RequestStatus] ?? status}
-    </span>
-  );
+const summarizeQuote = (quote: Quote): EventSummary => ({
+  amount: quote.totalCost,
+  sub: joinParts(`${t("Vật tư")} ${formatMoney(quote.materialCost)}`, `${t("Tiền công")} ${formatMoney(quote.laborCost)}`, quote.status === "Cancelled" && t("Đã huỷ")),
+  quoted: quote.note ?? undefined,
+});
+
+/** The approved quote whose given time is within a minute of this event. */
+function quoteNear(quotes: Quote[], time: (quote: Quote) => string | null, event: TimelineEvent): Quote | undefined {
+  const at = parseApiDate(event.createdAt)?.getTime() ?? NaN;
+  return quotes.find((q) => q.status === "Approved" && Math.abs((parseApiDate(time(q))?.getTime() ?? NaN) - at) <= 60_000);
 }
+
+/** Who pays, for the quote approved by this event. */
+function approvedSplit(event: TimelineEvent, quotes: Quote[]): string | undefined {
+  const quote = quoteNear(quotes, (q) => q.decidedAt, event);
+  if (!quote?.costParty) return undefined;
+  return joinParts(COST_PARTY_LABEL[quote.costParty], quote.costParty === "Shared" && `${t("Cư dân trả")} ${formatMoney(quote.residentShare)}`);
+}
+
+/** The whole cost assessment on one timeline entry: figures and who pays. */
+const summarizeAssessment = (assessment: Assessment, approvedQuote?: Quote): EventSummary => ({
+  amount: assessment.totalCost,
+  sub: [
+    joinParts(
+      assessment.materialCost != null && `${t("Vật tư")} ${formatMoney(assessment.materialCost)}`,
+      assessment.laborCost != null && `${t("Tiền công")} ${formatMoney(assessment.laborCost)}`,
+    ),
+    joinParts(
+      COST_PARTY_LABEL[assessment.costParty],
+      assessment.costParty === "Shared" && `${t("Cư dân trả")} ${formatMoney(assessment.residentShare)}`,
+      approvedQuote && approvedQuote.totalCost !== assessment.totalCost && `${t("Khác báo giá đã duyệt")} (${formatMoney(approvedQuote.totalCost)})`,
+    ),
+  ].filter(Boolean).join("\n"),
+  quoted: assessment.note ?? undefined,
+});
+
+/** Where the resident's agreed part is now, as the last entry; null when a recorded event already says it. */
+function shareOutcome(assessment: Assessment | null, events: TimelineEvent[]): { label: string; amount: number; at: string | null } | null {
+  if (!assessment) return null;
+  const { shareStatus, residentShare, billedAt, settledAt } = assessment;
+  const label = SHARE_STATUS_LABEL[shareStatus];
+  if (shareStatus === "Pending") return { label, amount: residentShare, at: null };
+  if (shareStatus === "Billed") return { label, amount: residentShare, at: billedAt };
+  // Paid together with the monthly due: no event is recorded for it.
+  if (shareStatus === "Collected" && !events.some((e) => e.action === "ShareCollected")) return { label, amount: residentShare, at: settledAt };
+  return null;
+}
+
+/** DOM id of one timeline entry, so a reminder elsewhere can scroll to it. */
+export const timelineEntryId = (eventId: string) => `timeline-${eventId}`;
+
+/** After one of these, an earlier "asked the resident" entry no longer waits for an answer. */
+const CONSENT_SETTLED_BY = new Set([...CONSENT_EVENTS, "Reassigned", "AssignmentCancelled", "Cancelled"] as string[]);
 
 /**
+ * `waiting` puts the buttons of an open decision on the entry that raised it; the other entries are read-only.
  * `requestId` lets the photos of each entry be displayed (see {@link AttachmentList}). When the quotes and the
- * assessment are given, quote and assessment events are shown as statements instead of their raw text.
+ * assessment are given, quote and assessment events show their figures instead of their raw text.
  */
-export function Timeline({ events, requestId, quotes = [], assessment = null }: {
+export function Timeline({ events, requestId, quotes = [], assessment = null, waiting = [] }: {
   events: TimelineEvent[];
+  waiting?: { key: string; eventId: string | null; footer: ReactNode }[];
   requestId?: string;
   quotes?: Quote[];
   assessment?: Assessment | null;
@@ -904,66 +812,78 @@ export function Timeline({ events, requestId, quotes = [], assessment = null }: 
   const approvedQuote = [...quotes].reverse().find((q) => q.status === "Approved");
   // After a re-assessment (BR-38) only the latest "Assessed" entry shows the current figures; older ones keep their text.
   const lastAssessed = [...events].reverse().find((e) => e.action === "Assessed")?.id;
+  const quotesVisible = events.some((e) => e.action === "QuoteSubmitted");
+  const outcome = shareOutcome(assessment, events);
+  const roles = Object.keys(ROLE_TONE).filter((role) => events.some((e) => e.actorRole === role));
   return (
-    <ol className="relative space-y-4 border-l-2 border-brand-100 pl-5">
-      {events.map((e) => {
+    <>
+    <div className="mb-3 flex flex-wrap gap-4 text-[11px] font-semibold text-slate-600">
+      {roles.map((role) => (
+        <span key={role} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-full ${ROLE_TONE[role].dot}`} aria-hidden />{ROLE_LABEL[role]}</span>
+      ))}
+    </div>
+    <ol className="relative ml-3 space-y-3 border-l-2 border-slate-200 pl-5">
+      {events.map((e, index) => {
+        const open = waiting.filter((w) => w.eventId === e.id);
+        const settled = e.action === "ConsentRequested" && events.slice(index + 1).some((later) => CONSENT_SETTLED_BY.has(later.action));
         const quote = e.action === "QuoteSubmitted" ? quoteOf(e, quotes) : undefined;
         const assessed = e.action === "Assessed" && assessment && e.id === lastAssessed ? assessment : null;
-        const consent = (CONSENT_EVENTS as readonly string[]).includes(e.action) && e.note;
         const superseded = e.action === "Assessed" && e.id !== lastAssessed;
+        const summary: EventSummary = assessed ? summarizeAssessment(assessed, approvedQuote)
+          : quote ? summarizeQuote(quote)
+          : superseded ? { sub: joinParts(t("Đã được đánh giá lại"), e.note && tidyNote(e.note)) }
+          : e.note ? summarizeEvent(e.action, tidyNote(e.note), !settled && open.length === 0) : {};
+        if (e.action === "QuoteApproved") summary.sub ??= approvedSplit(e, quotes);
+        // Asked after the repair although the owner had taken the cost when approving the quote.
+        if (e.action === "ConsentRequested" && e.note?.startsWith("Chờ cư dân xác nhận") && approvedQuote?.costParty === "Owner") summary.sub = joinParts(t("Lúc duyệt báo giá: chủ nhà chịu"), summary.sub);
+        // The resident does not get the quote events: show what the asked amount is made of on the request itself.
+        const asked = e.action === "ConsentRequested" && !quotesVisible ? quoteNear(quotes, (q) => q.consentRequestedAt, e) : undefined;
+        if (asked) {
+          const figures = summarizeQuote(asked);
+          summary.sub = joinParts(summary.sub, figures.sub);
+          summary.quoted ??= figures.quoted;
+        }
+        const tone = ROLE_TONE[e.actorRole] ?? OTHER_TONE;
+        const EventIcon = EVENT_ICON[e.action] ?? CircleDot;
         return (
           <li key={e.id} className="relative">
-            {(() => {
-              const style = EVENT_STYLE[e.action] ?? { Icon: CircleDot, dot: "bg-brand-600" };
-              return (
-                <span className={`absolute -left-[33px] top-1 flex h-6 w-6 items-center justify-center rounded-full text-white ring-4 ring-white shadow ${style.dot}`}>
-                  <style.Icon size={13} aria-hidden />
-                </span>
-              );
-            })()}
-            <div className="rounded-2xl border border-slate-200 bg-white p-3 text-xs shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-slate-900">{EVENT_LABEL[e.action] ?? e.action}</span>
-                <span className="text-[11px] text-slate-500">{formatDateTime(e.createdAt)}</span>
+            <span className={`absolute -left-[33px] top-1 flex h-6 w-6 items-center justify-center rounded-full text-white ring-4 ring-white shadow ${tone.dot}`}>
+              <EventIcon size={13} aria-hidden />
+            </span>
+            <div
+              id={timelineEntryId(e.id)}
+              className={`rounded-2xl bg-white p-3 text-xs shadow-sm ${open.length > 0 ? `border-2 ${tone.border}` : "border border-slate-200"}`}
+            >
+              <div className="flex items-start justify-between gap-3 text-[13px] font-bold text-slate-900">
+                <span>{EVENT_LABEL[e.action] ?? e.action}</span>
+                {summary.amount != null && <span className="shrink-0 tabular-nums">{formatMoney(summary.amount)}</span>}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-                <span>
-                  {t("bởi")} <b className="text-slate-900">{e.actorName}</b> ({ROLE_LABEL[e.actorRole] ?? e.actorRole})
-                </span>
-                {e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus && (
-                  <span className="flex items-center gap-1">
-                    <StatusChip status={e.fromStatus} />
-                    <ArrowRight size={12} className="text-slate-400" aria-hidden />
-                    <StatusChip status={e.toStatus} strong />
-                  </span>
-                )}
-              </div>
-              {assessed ? (
-                <AssessmentStatement assessment={assessed} approvedQuote={approvedQuote} />
-              ) : quote ? (
-                <QuoteStatement quote={quote} />
-              ) : consent ? (
-                <ConsentStatement event={e as TimelineEvent & { action: ConsentEvent }} />
-              ) : superseded && e.note ? (
-                <div className="mt-1.5 rounded-lg bg-slate-50 p-2 text-slate-500">
-                  <span className="mr-1.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{t("Đã được đánh giá lại")}</span>
-                  <span className="line-through decoration-slate-300">{tidyNote(e.note)}</span>
-                </div>
-              ) : (
-                e.note && <EventDetail action={e.action} note={tidyNote(e.note)} />
-              )}
-              {e.attachments.length > 0 && (
-                <div className="mt-2.5">
-                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                    {t("Ảnh đính kèm")} ({e.attachments.length})
-                  </div>
-                  <AttachmentList attachments={e.attachments} requestId={requestId} />
-                </div>
-              )}
+              <div className="mt-0.5 text-[11px] text-slate-500" title={ROLE_LABEL[e.actorRole] ?? e.actorRole}><b className={tone.name}>{e.actorName}</b> • {formatDateTime(e.createdAt)}</div>
+              {summary.main && <p className="mt-1.5 whitespace-pre-line break-words text-[13px] text-slate-800">{summary.main}</p>}
+              {summary.quoted && <p className="mt-1.5 whitespace-pre-line break-words text-[13px] text-slate-800"><span className="text-slate-500">{REASON_EVENTS.has(e.action) ? t("Lý do:") : t("Ghi chú:")}</span> {summary.quoted}</p>}
+              {summary.sub && <p className="mt-1 whitespace-pre-line break-words text-[11px] text-slate-500">{summary.sub}</p>}
+              {e.attachments.length > 0 && <div className="mt-2"><AttachmentList attachments={e.attachments} requestId={requestId} small /></div>}
+              {open.map((w) => w.footer && <div key={w.key} className="mt-3">{w.footer}</div>)}
             </div>
           </li>
         );
       })}
+      {outcome && (
+        <li className="relative">
+          <span className={`absolute -left-[33px] top-1 flex h-6 w-6 items-center justify-center rounded-full text-white ring-4 ring-white shadow ${OTHER_TONE.dot}`}>
+            <Receipt size={13} aria-hidden />
+          </span>
+          <div className="rounded-2xl border border-slate-200 bg-white p-3 text-xs shadow-sm">
+            <div className="flex items-start justify-between gap-3 text-[13px] font-bold text-slate-900">
+              <span>{outcome.label}</span>
+              <span className="shrink-0 tabular-nums">{formatMoney(outcome.amount)}</span>
+            </div>
+            {outcome.at && <div className="mt-0.5 text-[11px] text-slate-500">{formatDateTime(outcome.at)}</div>}
+          </div>
+        </li>
+      )}
     </ol>
+    {waiting.map((w) => !w.eventId && <div key={w.key} className="mt-3">{w.footer}</div>)}
+    </>
   );
 }

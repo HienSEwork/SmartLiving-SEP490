@@ -23,7 +23,9 @@ public sealed class MaintenanceTask
     public string Progress { get; private set; } = TaskProgress.Assigned;
     public string? Note { get; private set; }
     public string? Result { get; private set; }
+    /// <summary>Readable reason with its detail; <see cref="FailureCode"/> is the choice behind it (null on older reports).</summary>
     public string? FailureReason { get; private set; }
+    public string? FailureCode { get; private set; }
     public decimal? MaterialCost { get; private set; }
     public decimal? LaborCost { get; private set; }
     public DateTime? StartedAt { get; private set; }
@@ -57,15 +59,16 @@ public sealed class MaintenanceTask
     }
 
     /// <summary>
-    /// UC-59: <paramref name="failureReason"/> is set only for a failed outcome. The technician reports no amount: the price
+    /// UC-59: <paramref name="failureReason"/> and <paramref name="failureCode"/> are set only for a failed outcome. The technician reports no amount: the price
     /// is agreed beforehand in a quote and finalised by the owner on the assessment (BR-37). <see cref="MaterialCost"/> and
     /// <see cref="LaborCost"/> are kept only for records created before that rule.
     /// </summary>
-    public void Finish(bool succeeded, string result, string? failureReason, DateTime now)
+    public void Finish(bool succeeded, string? result, string? failureReason, string? failureCode, DateTime now)
     {
         Progress = succeeded ? TaskProgress.Completed : TaskProgress.Failed;
         Result = result;
         FailureReason = succeeded ? null : failureReason;
+        FailureCode = succeeded ? null : failureCode;
         StartedAt ??= now;
         CompletedAt = now;
         UpdatedAt = now;

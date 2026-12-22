@@ -24,7 +24,8 @@ public sealed class MaintenanceAssessmentConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.TotalCost).HasPrecision(18, 2);
         builder.Property(x => x.ResidentShare).HasPrecision(18, 2);
         builder.Property(x => x.Note).HasMaxLength(300);
-        builder.Property(x => x.ShareStatus).HasMaxLength(10).IsRequired().HasDefaultValue(ResidentShareStatus.None);
+        // A share cannot be answered, collected, waived or billed twice at the same moment.
+        builder.Property(x => x.ShareStatus).HasMaxLength(10).IsRequired().HasDefaultValue(ResidentShareStatus.None).IsConcurrencyToken();
         builder.Property(x => x.SettlementNote).HasMaxLength(300);
         builder.Property(x => x.ResidentNote).HasMaxLength(300);
         builder.HasIndex(x => x.RequestId).IsUnique();
@@ -32,5 +33,7 @@ public sealed class MaintenanceAssessmentConfiguration : IEntityTypeConfiguratio
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.AssessedBy).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.SettledBy).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<MonthlyDue>().WithMany().HasForeignKey(x => x.MonthlyDueId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<RentalContract>().WithMany().HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.ContractId);
     }
 }

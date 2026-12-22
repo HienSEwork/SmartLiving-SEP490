@@ -14,6 +14,8 @@ public static class MiniHouseAuditAction
     public const string VerificationRejected = "MINIHOUSE_VERIFICATION_REJECTED";
     public const string Deactivated = "MINIHOUSE_DEACTIVATED";
     public const string Activated = "MINIHOUSE_ACTIVATED";
+    /// <summary>The address of a Verified house changed, so it must be reviewed again (BR-11).</summary>
+    public const string VerificationReset = "MINIHOUSE_VERIFICATION_RESET";
 }
 
 /// <summary>Data scope authorization and concurrency/conflict handling for Mini-Houses (FE-03).</summary>
@@ -57,6 +59,21 @@ public sealed class MiniHouseAccessService(
                 ErrorKind.Conflict,
                 "MINIHOUSE_UNDER_REVIEW",
                 "Hồ sơ đang chờ quản trị viên duyệt nên không thể thêm hoặc xoá tài liệu.");
+        }
+    }
+
+    /// <summary>
+    /// The details are frozen too while Pending: the administrator must approve exactly what was submitted, and UpdatedAt is
+    /// the submission time the review queue is ordered by (UC-95).
+    /// </summary>
+    public static void EnsureDetailsEditable(MiniHouse house)
+    {
+        if (house.VerificationStatus == VerificationStatus.Pending)
+        {
+            throw new BusinessException(
+                ErrorKind.Conflict,
+                "MINIHOUSE_UNDER_REVIEW",
+                "Hồ sơ đang chờ quản trị viên duyệt nên không thể sửa thông tin nhà trọ.");
         }
     }
 

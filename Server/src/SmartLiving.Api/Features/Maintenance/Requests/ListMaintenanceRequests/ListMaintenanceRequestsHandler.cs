@@ -20,11 +20,11 @@ public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository
         var filter = new MaintenanceRequestFilter
         {
             Statuses = status is null ? null : [status],
-            Priority = MaintenanceRules.OneOf(query.Priority, MaintenancePriority.All, "priority"),
+            Priority = MaintenanceRules.OneOf(query.Priority, MaintenancePriority.Choices, "priority"),
         };
         filter = actor.Role switch
         {
-            AppRoles.Resident => filter with { ResidentUserId = actor.UserId },
+            AppRoles.Resident => filter with { ResidentUserId = actor.UserId, IncludeRoomsPaid = true },
             AppRoles.Owner => filter with { OwnerId = actor.UserId },
             AppRoles.Admin => filter,
             _ => throw new BusinessException(ErrorKind.Forbidden, "FORBIDDEN", "You do not have permission to perform this action."),

@@ -6,7 +6,11 @@ import { hasAllowedContent } from "../../../../shared/lib/fileType";
 
 export type RequestStatus =
   | "Pending" | "Assigned" | "Accepted" | "InProgress" | "Completed" | "Closed" | "Rejected" | "Cancelled";
+/** "Low" only comes back on old requests and is shown as the normal level ("Medium"). */
 export type Priority = "Low" | "Medium" | "High" | "Urgent";
+/** The levels a person can choose, most urgent first. */
+export const PRIORITIES: Priority[] = ["Urgent", "High", "Medium"];
+export const priorityLevel = (priority: Priority): Priority => (priority === "Low" ? "Medium" : priority);
 export type TaskProgress = "Assigned" | "Accepted" | "InProgress" | "Completed" | "Failed" | "Cancelled";
 export type AssignmentStatus = "Active" | "Reassigned" | "Cancelled" | "Completed";
 export type CostParty = "Owner" | "Resident" | "Shared";
@@ -39,6 +43,16 @@ export interface RequestSummary {
   costConsent: CostConsent | null;
   /** The technician accepted other work at that time; the owner should reassign or cancel and book another time. */
   scheduleConflict?: boolean;
+  /** The price is settled after the appointment: the owner has to set the repair date. */
+  needsRepairDate?: boolean;
+}
+
+/** What an appointment is for: work that needs a quote first is inspected, then repaired once the price is settled. */
+export type VisitPurpose = "Inspection" | "Repair";
+
+export interface VisitState {
+  visitPurpose: VisitPurpose;
+  needsRepairDate: boolean;
 }
 
 export type CostConsent = "WaitingResident" | "ResidentDisagreed" | "Unagreed";
@@ -47,7 +61,7 @@ export type CostConsent = "WaitingResident" | "ResidentDisagreed" | "Unagreed";
 export type ResidentConsent = "NotNeeded" | "Pending" | "Agreed" | "Disagreed" | "OwnerDecided";
 
 /** Days the owner waits for the resident before deciding alone (same as the API). */
-export const CONSENT_WAIT_DAYS = 3;
+export const CONSENT_WAIT_DAYS = 1;
 
 export const RESIDENT_CONSENT_LABEL: Record<ResidentConsent, string> = {
   NotNeeded: t("Cư dân không phải trả"),
@@ -77,14 +91,33 @@ export interface AiDiagnosisSummary {
   createdAt: string;
 }
 
-export interface Assignment {
+/** Main reason a technician could not repair; the server keeps the same list (TaskFailureCode). */
+export type FailureCode =
+  | "MissingParts" | "MissingTools" | "NeedsReplacement" | "WrongSpecialty" | "UnknownCause" | "NoAccess" | "CostNotAgreed" | "Other";
+
+/** Choices of the report form; `detail` = the technician has to write which part, tool or problem. */
+export const FAILURE_REASONS: { code: FailureCode; label: string; detail: boolean; example: string }[] = [
+  { code: "MissingParts", label: t("Thiếu linh kiện, vật tư"), detail: true, example: t("VD: Cần máy nén 1HP, gas R32") },
+  { code: "MissingTools", label: t("Thiếu dụng cụ chuyên dụng"), detail: true, example: t("VD: Cần máy hút chân không") },
+  { code: "NeedsReplacement", label: t("Hỏng nặng, cần thay thiết bị mới"), detail: false, example: t("VD: Dàn nóng mục, sửa tốn hơn mua mới") },
+  { code: "WrongSpecialty", label: t("Không đúng chuyên môn"), detail: false, example: t("VD: Lỗi do đường điện, cần thợ điện") },
+  { code: "UnknownCause", label: t("Chưa tìm ra nguyên nhân"), detail: false, example: t("VD: Lỗi chập chờn, lúc đến máy chạy bình thường") },
+  { code: "NoAccess", label: t("Không vào được phòng hoặc không gặp cư dân"), detail: false, example: t("VD: Gọi hai lần không ai mở cửa") },
+  { code: "CostNotAgreed", label: t("Chưa thống nhất được chi phí"), detail: false, example: t("VD: Chủ nhà muốn tham khảo giá thêm") },
+  { code: "Other", label: t("Lý do khác"), detail: true, example: t("VD: Toà nhà đang cúp điện") },
+];
+
+export interface Assignment extends VisitState {
   id: string;
   technicianId: string;
   technicianName: string;
+  /** Empty for a technician looking at someone else's earlier work. */
   technicianPhone: string;
   specialty: string;
   assignedAt: string;
   scheduledAt: string | null;
+  /** How long the technician expects the work to take; null until they accept it. */
+  durationMinutes: number | null;
   note: string | null;
   status: AssignmentStatus;
   updatedAt: string;
@@ -92,6 +125,8 @@ export interface Assignment {
   taskProgress: TaskProgress | null;
   result: string | null;
   failureReason: string | null;
+  /** Null on reports made before the reason list existed. */
+  failureCode: FailureCode | null;
   materialCost: number | null;
   laborCost: number | null;
   startedAt: string | null;
@@ -177,7 +212,7 @@ export type ShareStatus = "None" | "Pending" | "Billed" | "Collected" | "Waived"
 
 export const SHARE_STATUS_LABEL: Record<ShareStatus, string> = {
   None: t("Không có"),
-  Pending: t("Chờ thu"),
+  Pending: t("Sẽ cộng vào hóa đơn tháng tới"),
   Billed: t("Đã cộng vào khoản thu tháng"),
   Collected: t("Đã thu"),
   Waived: t("Đã miễn"),
@@ -201,7 +236,10 @@ export interface RequestDetail {
   completedAt: string | null;
   closedAt: string | null;
   location: { miniHouseId: string; miniHouseName: string; roomId: string; roomCode: string };
-  resident: { id: string; fullName: string };
+  /** The phone is given to the owner and administrators only. */
+  resident: { id: string; fullName: string; phone: string | null };
+  /** Null for the owner. */
+  owner: { fullName: string; phone: string | null } | null;
   attachments: Attachment[];
   aiDiagnosis: AiDiagnosisSummary | null;
   currentAssignment: Assignment | null;
@@ -210,10 +248,16 @@ export interface RequestDetail {
   assessment: Assessment | null;
   canEdit: boolean;
   canCancel: boolean;
+  /** False once the owner has set the priority. */
+  canChangePriority: boolean;
   quotes: Quote[];
+  /** The viewer answers the cost the residents pay: the room head (contract holder living there), or the reporter when there is none. */
+  canAnswerCost: boolean;
+  /** The room head asked about the cost; null when the room has none. */
+  costPayerName: string | null;
 }
 
-export interface TaskSummary {
+export interface TaskSummary extends VisitState {
   id: string;
   assignmentId: string;
   assignmentStatus: AssignmentStatus;
@@ -234,11 +278,13 @@ export interface TaskSummary {
   hasPendingQuote: boolean;
   /** BR-38: the approved quote waits for the resident to agree; the work cannot start. */
   awaitingResident?: boolean;
+  /** The owner wants an approved quote before the repair and the technician has not sent one (or it was rejected). */
+  needsQuote?: boolean;
   /** Clashes with work the technician already accepted (with any owner); it cannot be accepted. */
   scheduleConflict?: boolean;
 }
 
-export interface TaskDetail {
+export interface TaskDetail extends VisitState {
   id: string;
   assignmentId: string;
   assignmentStatus: AssignmentStatus;
@@ -263,8 +309,12 @@ export interface TaskDetail {
   };
   residentName: string;
   residentPhone: string | null;
+  ownerName: string;
+  ownerPhone: string | null;
   assignedAt: string;
   scheduledAt: string | null;
+  /** How long the technician expects the work to take; null until they accept it. */
+  durationMinutes: number | null;
   assignmentNote: string | null;
   note: string | null;
   result: string | null;
@@ -279,6 +329,18 @@ export interface TaskDetail {
   quoteRequired: boolean;
   costLimit: number | null;
   quotes: Quote[];
+  /** Earlier visits of this request that did not fix it (no price, no phone); missing from an API started before this field. */
+  previousRepairs?: PreviousRepair[];
+}
+
+export interface PreviousRepair {
+  technicianName: string;
+  specialty: string;
+  completedAt: string | null;
+  failureCode: FailureCode | null;
+  failureReason: string | null;
+  result: string | null;
+  attachments: Attachment[];
 }
 
 export interface HistoryItem {
@@ -326,7 +388,15 @@ export interface TechnicianOption {
   openTaskCount: number;
 }
 
-/** A time the technician is already booked (with any owner); no detail of whose work it is. */
+/** A time the signed-in technician entered as busy; the note is only theirs to see. */
+export interface MyBusyTime {
+  id: string;
+  start: string;
+  end: string;
+  note: string | null;
+}
+
+/** A time the technician cannot be booked: work with any owner, or a busy time they entered. Which one is not told. */
 export interface TechnicianBusySlot {
   start: string;
   end: string;
@@ -381,7 +451,6 @@ export interface RequestForm {
   priority: Priority;
   /** ISO date-time (UTC) or empty. */
   preferredTime?: string;
-  aiDiagnosisId?: string;
   /** UC-48 only: report photos to delete; new photos are sent as files. */
   removeAttachmentIds?: string[];
 }
@@ -389,6 +458,8 @@ export interface RequestForm {
 export interface CompleteForm {
   outcome: "Success" | "Failed";
   result: string;
+  failureCode?: FailureCode;
+  /** Detail of the chosen reason. */
   failureReason?: string;
 }
 
@@ -439,8 +510,8 @@ export const STATUS_LABEL: Record<RequestStatus, string> = {
 export const PRIORITY_LABEL: Record<Priority, string> = {
   Urgent: t("Khẩn cấp"),
   High: t("Cao"),
-  Medium: t("Trung bình"),
-  Low: t("Thấp"),
+  Medium: t("Bình thường"),
+  Low: t("Bình thường"),
 };
 
 export const PROGRESS_LABEL: Record<TaskProgress, string> = {
@@ -494,6 +565,7 @@ export const EVENT_LABEL: Record<string, string> = {
   OwnerDecided: t("Chủ nhà quyết định"),
   Rejected: t("Chủ nhà từ chối yêu cầu"),
   PriorityChanged: t("Chủ nhà đổi mức ưu tiên"),
+  Rescheduled: t("Chủ nhà đổi giờ hẹn"),
 };
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -524,6 +596,18 @@ export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
   Rejected: t("Bị từ chối"),
   Cancelled: t("Đã huỷ (đổi kỹ thuật viên)"),
 };
+
+/** Same limits as the server: accepted work takes 30 minutes to 8 hours, then 30 minutes to travel and rest. */
+export const WORK_RULES = { minMinutes: 30, maxMinutes: 480, restMinutes: 30 } as const;
+
+/** 90 → "1 giờ 30 phút". */
+export function formatDuration(minutes: number | null | undefined): string {
+  if (minutes == null) return "—";
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return t("{0} phút", rest);
+  return rest === 0 ? t("{0} giờ", hours) : t("{0} giờ {1} phút", hours, rest);
+}
 
 /** MSG01 (Report 3 §5.3): shown when a list or filter has no matching records. */
 export const MSG01 = t("Không tìm thấy dữ liệu phù hợp.");
@@ -561,11 +645,14 @@ const CODE_MESSAGE: Record<string, string> = {
   NOT_FOUND: t("Không tìm thấy dữ liệu hoặc bạn không có quyền xem."),
   FORBIDDEN: t("Bạn không có quyền thực hiện thao tác này."),
   ROOM_NOT_OCCUPIED: t("Bạn chỉ có thể báo sự cố cho phòng mình đang ở."),
+  PRIORITY_LOCKED: t("Chủ nhà đã chỉnh mức ưu tiên nên bạn không đổi được nữa."),
   REQUEST_LOCKED: t("Yêu cầu đã được phân công nên không thể chỉnh sửa nữa."),
   INVALID_STATUS: t("Thao tác không hợp lệ với trạng thái hiện tại."),
   TECHNICIAN_INACTIVE: t("Kỹ thuật viên đã ngưng hoạt động."),
   TECHNICIAN_UNAVAILABLE: t("Kỹ thuật viên hiện không sẵn sàng nhận việc mới."),
   TECHNICIAN_TIME_CONFLICT: t("Kỹ thuật viên đã có lịch hẹn khác trong khoảng thời gian này. Vui lòng chọn giờ khác."),
+  TECHNICIAN_BUSY: t("Giờ hẹn nằm trong lịch bận kỹ thuật viên đã khai."),
+  BUSY_TIME_OVERLAP: t("Khoảng thời gian này trùng với lịch bận bạn đã khai. Hãy xoá lịch cũ hoặc chọn giờ khác."),
   SCHEDULE_OUTSIDE_HOURS: t("Lịch hẹn phải bắt đầu trong giờ làm việc 07:00–19:30. Chỉ việc khẩn cấp mới được hẹn buổi tối, đến 21:30."),
   TECHNICIAN_NO_ACCOUNT: t("Kỹ thuật viên chưa có tài khoản SmartLiving nên không thể nhận việc. Hãy mời họ tạo tài khoản ở trang Kỹ thuật viên."),
   ASSIGNMENT_COMPLETED: t("Công việc đã hoàn thành, không thể giao lại hoặc huỷ."),
@@ -582,7 +669,7 @@ const CODE_MESSAGE: Record<string, string> = {
   RESIDENT_CONSENT_PENDING: t("Cư dân chưa đồng ý phần chi phí của báo giá. Hãy chờ chủ nhà báo bắt đầu sửa."),
   COST_CHANGED: t("Chủ nhà vừa thay đổi số tiền. Vui lòng tải lại và xem số tiền mới."),
   REVISION_LIMIT: t("Đã điều chỉnh 1 lần. Bạn chỉ có thể tự chịu chi phí hoặc quyết định tiếp tục."),
-  TOO_EARLY: t("Cư dân vẫn còn thời gian trả lời (3 ngày)."),
+  TOO_EARLY: t("Cư dân vẫn còn thời gian trả lời (1 ngày)."),
   NETWORK: t("Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy."),
   HTTP_401: t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
   HTTP_403: t("Bạn không có quyền thực hiện thao tác này."),
@@ -599,13 +686,15 @@ const FIELD_LABEL: Record<string, string> = {
   removeAttachmentIds: t("ảnh cần xoá"),
   technicianId: t("kỹ thuật viên"),
   scheduledAt: t("lịch hẹn"),
+  durationMinutes: t("thời gian làm"),
   note: t("ghi chú"),
   reason: t("lý do"),
   costLimit: t("hạn mức chi phí"),
   decision: t("quyết định"),
   outcome: t("kết quả"),
   result: t("kết quả xử lý"),
-  failureReason: t("lý do thất bại"),
+  failureCode: t("lý do không sửa được"),
+  failureReason: t("chi tiết lý do"),
   materialCost: t("tiền vật tư"),
   laborCost: t("tiền công thợ"),
   costParty: t("bên chịu chi phí"),
@@ -625,6 +714,8 @@ export function describeError(error: unknown): string {
   if (error.code === "MSG03" && error.field === "images") {
     return t("Ảnh đính kèm không hợp lệ: chỉ nhận ảnh JPG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB và tối đa 5 ảnh.");
   }
+  // Accepting a task: the server says which time is in the way, the general text would hide it.
+  if (error.field === "durationMinutes") return error.message;
   const base = CODE_MESSAGE[error.code] ?? error.message;
   const field = error.field ? FIELD_LABEL[error.field] ?? error.field : null;
   return field && (error.code === "MSG02" || error.code === "MSG03") ? t("{0} (Trường: {1})", base, field) : base;

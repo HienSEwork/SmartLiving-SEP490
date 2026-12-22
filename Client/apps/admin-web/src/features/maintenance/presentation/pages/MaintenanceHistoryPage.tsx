@@ -102,11 +102,11 @@ export function MaintenanceHistoryPage() {
   const set = (patch: Partial<HistoryFilter>) => setFilter((f) => ({ ...f, ...patch }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:[&_header_p]:!max-w-none">
       <PageBanner
         eyebrow={t("Vận hành & kỹ thuật")}
         title={t("Lịch sử bảo trì")}
-        description={t("Tra cứu hồ sơ sửa chữa, quá trình xử lý của từng yêu cầu, lịch sử theo phòng và thiết bị, đánh giá chi phí.")}
+        description={t("Tra cứu hồ sơ, quá trình xử lý của từng yêu cầu sửa chữa, lịch sử theo phòng và thiết bị, đánh giá chi phí.")}
         actions={
           <Link to="/maintenance" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-50">
             <Icon path={ICONS.wrench} className="h-4 w-4 text-brand-700" /> {t("Điều phối bảo trì")}
@@ -257,6 +257,7 @@ export function MaintenanceHistoryPage() {
               <Button size="sm" onClick={() => setAssessTarget(d)}>{t("Đánh giá chi phí")}</Button>
             ) : undefined
           }
+          viewer={isOwner ? "Owner" : undefined}
           costActions={isOwner ? (cost, d) => (
             <OwnerCostControls cost={cost} detail={d} onDone={(message) => { setToast(message); load(); setReloadKey((k) => k + 1); }} />
           ) : undefined}

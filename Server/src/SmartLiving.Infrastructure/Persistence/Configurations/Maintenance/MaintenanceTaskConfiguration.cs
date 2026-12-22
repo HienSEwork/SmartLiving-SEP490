@@ -11,6 +11,7 @@ public sealed class MaintenanceTaskConfiguration : IEntityTypeConfiguration<Main
         builder.ToTable("MaintenanceTasks", t =>
         {
             t.HasCheckConstraint("CK_MaintenanceTasks_Progress", ModelConstraints.In("Progress", [.. TaskProgress.All]));
+            t.HasCheckConstraint("CK_MaintenanceTasks_FailureCode", ModelConstraints.In("FailureCode", [.. TaskFailureCode.All]));
             t.HasCheckConstraint("CK_MaintenanceTasks_Cost", "(MaterialCost IS NULL OR MaterialCost >= 0) AND (LaborCost IS NULL OR LaborCost >= 0)");
         });
         builder.HasKey(x => x.Id);
@@ -18,6 +19,7 @@ public sealed class MaintenanceTaskConfiguration : IEntityTypeConfiguration<Main
         builder.Property(x => x.Note).HasMaxLength(500);
         builder.Property(x => x.Result).HasMaxLength(500);
         builder.Property(x => x.FailureReason).HasMaxLength(500);
+        builder.Property(x => x.FailureCode).HasMaxLength(30);
         builder.Property(x => x.MaterialCost).HasPrecision(18, 2);
         builder.Property(x => x.LaborCost).HasPrecision(18, 2);
         builder.HasIndex(x => x.AssignmentId).IsUnique();

@@ -31,7 +31,8 @@ public sealed class EditMaintenanceRequestHandler(
 {
     /// <exception cref="BusinessException">
     /// NOT_FOUND outside the resident's scope or unknown photo, MSG02/MSG03 invalid input or more than 5 photos,
-    /// REQUEST_LOCKED once the request is no longer Pending or has a technician (BR-31).
+    /// REQUEST_LOCKED once the request is no longer Pending or has a technician (BR-31), PRIORITY_LOCKED when the owner
+    /// already set the priority.
     /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid id, UpdateMaintenanceRequest request,
         IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
@@ -44,12 +45,8 @@ public sealed class EditMaintenanceRequestHandler(
         var category = MaintenanceRules.Required(request.Category, "category", "category", 50);
         var title = MaintenanceRules.Required(request.Title, "title", "title", 200);
         var description = MaintenanceRules.Required(request.Description, "description", "description", 2000);
-        var priority = MaintenanceRules.OneOf(request.Priority, MaintenancePriority.All, "priority") ?? MaintenancePriority.Medium;
+        var priority = MaintenanceRules.OneOf(request.Priority, MaintenancePriority.Choices, "priority") ?? MaintenancePriority.Medium;
         var now = workflow.Now;
-        if (request.PreferredTime is { } preferred && preferred <= now)
-        {
-            throw MaintenanceRules.Invalid("preferredTime");
-        }
         MaintenanceRules.ValidateImages(images, "images");
 
         // BR-31: after assignment the content is locked; only technician notes can be added.
@@ -61,6 +58,18 @@ public sealed class EditMaintenanceRequestHandler(
                 "The request can only be edited while it is Pending and not yet assigned to a technician.");
         }
 
+        // The form sends the stored time back: only a time the resident changes has to be in the future.
+        var preferredTime = SameMinute(request.PreferredTime, entity.PreferredTime) ? entity.PreferredTime : request.PreferredTime;
+        if (preferredTime is { } preferred && preferred != entity.PreferredTime && preferred <= now)
+        {
+            throw MaintenanceRules.Invalid("preferredTime");
+        }
+        if (!MaintenancePriority.Same(priority, entity.Priority) && await details.IsPrioritySetByOwnerAsync(id, cancellationToken))
+        {
+            throw new BusinessException(ErrorKind.Conflict, "PRIORITY_LOCKED",
+                "The owner already set the priority of this request, so it can no longer be changed.", "priority");
+        }
+
         var removeIds = (request.RemoveAttachmentIds ?? []).ToHashSet();
         var reportImages = await workflow.GetReportImagesAsync(id, removeIds, cancellationToken);
         var removed = reportImages.Where(a => removeIds.Contains(a.Id)).ToList();
@@ -70,16 +79,23 @@ public sealed class EditMaintenanceRequestHandler(
                 $"A request can keep at most {MaintenanceRules.MaxImages} images.", "images");
         }
 
-        var previousPriority = entity.Priority;
-        entity.UpdateContent(category, title, description, priority, request.PreferredTime, now);
+        entity.UpdateContent(category, title, description, priority, preferredTime, now);
+        var alert = entity.TakeUrgentAlert();
         workflow.RemoveImages(removed);
         await workflow.StoreImagesAsync(images, entity.Id, AttachmentStage.Report, actor.UserId, null, cancellationToken);
         await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Updated, entity.Status,
             ImageChangeNote(images.Count, removed.Count), actor.UserId, cancellationToken);
         await workflow.SaveAsync(cancellationToken);
-        await workflow.AlertUrgentAsync(entity, scope.MiniHouseName, scope.RoomCode, previousPriority, cancellationToken);
+        if (alert)
+        {
+            await workflow.AlertUrgentAsync(entity, scope.MiniHouseName, scope.RoomCode, cancellationToken);
+        }
         return await details.GetAsync(actor, id, cancellationToken);
     }
+
+    /// <summary>The web form works in minutes, so seconds are not a change.</summary>
+    private static bool SameMinute(DateTime? left, DateTime? right) =>
+        left is { } a && right is { } b && a.Ticks / TimeSpan.TicksPerMinute == b.Ticks / TimeSpan.TicksPerMinute;
 
     /// <summary>Timeline note of the photo changes; null when only the text changed.</summary>
     private static string? ImageChangeNote(int added, int removed) => (added, removed) switch

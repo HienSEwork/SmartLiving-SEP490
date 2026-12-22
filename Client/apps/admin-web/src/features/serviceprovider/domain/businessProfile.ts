@@ -1,3 +1,5 @@
+import { t } from "../../../shared/i18n/language";
+
 /** Inactive = paused by the provider (it can resume); Suspended = suspended by an administrator with a reason. */
 export type BusinessProfileStatus = "Draft" | "Pending" | "Approved" | "Rejected" | "Inactive" | "Suspended";
 export interface BusinessProfile {
@@ -43,4 +45,30 @@ export interface ProviderNotice {
   referenceType: string | null;
   referenceId: string | null;
   createdAt: string;
+}
+
+export const PROFILE_STATUS_LABEL: Record<BusinessProfileStatus, string> = {
+  Draft: t("Bản nháp"), Pending: t("Chờ duyệt"), Approved: t("Đã duyệt"),
+  Rejected: t("Bị từ chối"), Inactive: t("Tạm ngưng"), Suspended: t("Bị đình chỉ"),
+};
+
+function comparablePhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.startsWith("84") && digits.length >= 11 ? "0" + digits.slice(2) : digits;
+}
+
+function metersBetween(a: BusinessProfile, b: BusinessProfile): number {
+  if (a.latitude === null || a.longitude === null || b.latitude === null || b.longitude === null) return Infinity;
+  const rad = Math.PI / 180, dLat = (b.latitude - a.latitude) * rad, dLon = (b.longitude - a.longitude) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
+}
+
+/** Signs of a spam or copied registration, shown to the administrator before a decision. */
+export function profileWarnings(profile: BusinessProfile, all: BusinessProfile[]): string[] {
+  return all.filter((other) => other.id !== profile.id && other.status !== "Suspended").flatMap((other) => [
+    ...(comparablePhone(other.phone) === comparablePhone(profile.phone)
+      ? [t("Trùng số điện thoại với nhà cung cấp \"{0}\" ({1}).", other.businessName, PROFILE_STATUS_LABEL[other.status] ?? other.status)] : []),
+    ...(metersBetween(profile, other) < 30 ? [t("Ghim cách cơ sở \"{0}\" chưa tới 30 m.", other.businessName)] : []),
+  ]);
 }

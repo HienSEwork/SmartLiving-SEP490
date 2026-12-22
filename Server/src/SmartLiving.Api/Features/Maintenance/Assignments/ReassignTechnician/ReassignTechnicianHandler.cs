@@ -22,6 +22,7 @@ public sealed class ReassignTechnicianHandler(
     /// NOT_FOUND outside the owner's scope, ASSIGNMENT_COMPLETED / INVALID_STATUS when the assignment is closed (BR-32),
     /// MSG02/MSG03 invalid input or the same technician, TECHNICIAN_INACTIVE / UNAVAILABLE / NO_ACCOUNT (BR-33),
     /// TECHNICIAN_TIME_CONFLICT when the new technician already has accepted work at that time (with any owner),
+    /// TECHNICIAN_BUSY when they entered that time as busy,
     /// SCHEDULE_OUTSIDE_HOURS outside working hours (evenings only for urgent requests).
     /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid assignmentId,
@@ -45,7 +46,7 @@ public sealed class ReassignTechnicianHandler(
         var from = entity.Status;
         // The schedule check and the save run under the new technician's lock (see TechnicianScheduleService.LockAsync).
         using var booking = await TechnicianScheduleService.LockAsync(technician.UserId, cancellationToken);
-        await schedule.EnsureFreeAsync(technician.UserId, scheduledAt, null, cancellationToken);
+        await schedule.EnsureFreeAsync(technician.UserId, scheduledAt, cancellationToken);
         await workflow.InTransactionAsync(async ct =>
         {
             // The unique "one active assignment per request" index requires closing the old one first.
@@ -62,13 +63,14 @@ public sealed class ReassignTechnicianHandler(
         }, cancellationToken);
 
         // CR12: notify only once the transaction has committed; a failure is only logged.
+        var appointment = AssignmentSupportService.AppointmentText(request.QuoteRequired, scheduledAt);
         await workflow.DeliverAsync(entity.Id,
         [
             new(previous?.UserId, "Công việc đã được chuyển giao",
                 $"{entity.RequestNo} - {entity.Title} đã được giao cho kỹ thuật viên khác."),
-            new(technician.UserId, "Bạn được giao việc", $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}."),
+            new(technician.UserId, "Bạn được giao việc", $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}.{appointment}"),
             new(scope.ResidentUserId, "Đã đổi kỹ thuật viên phụ trách",
-                $"{entity.RequestNo} nay do kỹ thuật viên {technician.FullName} phụ trách."),
+                $"{entity.RequestNo} nay do kỹ thuật viên {technician.FullName} phụ trách.{appointment}"),
         ], cancellationToken);
 
         return await details.GetAsync(actor, entity.Id, cancellationToken);

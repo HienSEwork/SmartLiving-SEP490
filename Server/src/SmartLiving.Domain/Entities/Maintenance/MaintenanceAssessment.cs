@@ -61,9 +61,14 @@ public sealed class MaintenanceAssessment
     public DateTime? ResidentRespondedAt { get; private set; }
     /// <summary>Times the owner re-assessed after a refusal (at most <see cref="MaxRevisions"/>).</summary>
     public int Revisions { get; private set; }
+    /// <summary>
+    /// The contract the share goes on: the room head's (the holder of the room's running contract who still lives there) when
+    /// the cost was set or agreed. Null when the room had none: the owner then collects the share directly.
+    /// </summary>
+    public Guid? ContractId { get; private set; }
 
     /// <summary>Days the owner waits for the resident's confirmation before closing alone.</summary>
-    public const int ConfirmWaitDays = 3;
+    public const int ConfirmWaitDays = MaintenanceQuote.ConsentWaitDays;
     public const int MaxRevisions = 1;
 
     private MaintenanceAssessment() { }
@@ -92,6 +97,9 @@ public sealed class MaintenanceAssessment
     }
 
     public bool IsSharePending => ShareStatus == ResidentShareStatus.Pending;
+
+    /// <summary>Whose monthly due the share goes on; set when the cost is assessed and again when it is agreed.</summary>
+    public void ChargeTo(Guid? contractId) => ContractId = contractId;
 
     /// <summary>The request can be closed: nothing waits for the resident or for the owner's answer to a refusal.</summary>
     public bool IsSettledForClosing => !ResidentShareStatus.IsOpen(ShareStatus);
