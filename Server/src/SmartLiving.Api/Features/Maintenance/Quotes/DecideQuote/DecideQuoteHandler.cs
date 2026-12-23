@@ -26,7 +26,7 @@ public sealed class DecideQuoteHandler(
 
     /// <exception cref="BusinessException">
     /// NOT_FOUND outside the owner's scope, MSG02/MSG03 invalid decision, cost split or missing reason when rejecting,
-    /// INVALID_STATUS when the quote was already decided or has lapsed.
+    /// INVALID_STATUS when the quote was already decided, has lapsed or its task has ended.
     /// </exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, Guid quoteId, DecideQuoteRequest request,
         CancellationToken cancellationToken)
@@ -55,6 +55,10 @@ public sealed class DecideQuoteHandler(
         var entity = await workflow.GetRequestAsync(quote.RequestId, cancellationToken);
         var assignment = await assignmentRepository.GetByIdAsync(quote.AssignmentId, cancellationToken)
                          ?? throw BusinessException.NotFound("assignment");
+        if (assignment.Status != AssignmentStatus.Active)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "INVALID_STATUS", "The quote cannot be decided because its task has ended.");
+        }
         var technician = await technicianRepository.GetByIdAsync(assignment.TechnicianId, cancellationToken);
 
         var now = workflow.Now;
@@ -96,7 +100,7 @@ public sealed class DecideQuoteHandler(
         ];
         if (waiting)
         {
-            notices.Add(new(scope.ResidentUserId, "Xác nhận chi phí sửa chữa",
+            notices.Add(new(scope.CostAnswererUserId, "Xác nhận chi phí sửa chữa",
                 $"{entity.RequestNo} - {entity.Title}: bạn được đề nghị chịu {MaintenanceRules.Money(residentShare)} trên tổng {total}. " +
                 $"Vui lòng đồng ý hoặc không đồng ý trong {MaintenanceQuote.ConsentWaitDays} ngày."));
         }

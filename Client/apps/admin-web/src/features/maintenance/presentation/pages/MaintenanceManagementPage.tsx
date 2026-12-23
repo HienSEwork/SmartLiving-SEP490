@@ -4,7 +4,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import {
   MSG01,
+  PRIORITIES,
   PRIORITY_LABEL,
+  priorityLevel,
   STATUS_LABEL,
   categoryLabel,
   describeError,
@@ -14,8 +16,8 @@ import {
   type RequestStatus,
   type RequestSummary,
 } from "../../domain/entities/maintenance";
-import { AssignModal, AssessmentModal, CostShareModal, PriorityModal, ReasonModal } from "../components/modals";
-import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import { AssignModal, AssessmentModal, CostShareModal, PriorityModal, ReasonModal, RescheduleModal } from "../components/modals";
+import { RequestDetailDrawer, StatusNotice } from "../components/RequestDetailDrawer";
 import { OwnerCostControls } from "../components/OwnerCostControls";
 import {
   Button,
@@ -24,7 +26,6 @@ import {
   ErrorBanner,
   ICONS,
   Icon,
-  KpiCard,
   Loading,
   PageBanner,
   PriorityBadge,
@@ -39,8 +40,31 @@ import {
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { t } from "../../../../shared/i18n/language";
 
-type Tab = "progress" | "board" | "quotes" | "assess" | "consent" | "charges" | "all";
-const ACTIVE: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
+type Tab = "progress" | "todo" | "charges" | "all";
+
+type Todo = { label: string; tone: string; /** False while someone else has to act: listed last and not counted. */ mine: boolean };
+/** What an open request waits for, most pressing first. */
+const TODO = {
+  disagreed: { label: t("Cư dân không đồng ý chi phí"), tone: "text-rose-600", mine: true },
+  conflict: { label: t("Trùng lịch: đổi giờ hoặc giao lại"), tone: "text-rose-600", mine: true },
+  quote: { label: t("Duyệt báo giá"), tone: "text-rose-600", mine: true },
+  repairDate: { label: t("Cần hẹn ngày sửa"), tone: "text-rose-600", mine: true },
+  assign: { label: t("Phân công kỹ thuật viên"), tone: "text-brand-700", mine: true },
+  assess: { label: t("Đánh giá chi phí"), tone: "text-purple-700", mine: true },
+  resident: { label: t("Chờ cư dân trả lời chi phí"), tone: "text-slate-500", mine: false },
+} satisfies Record<string, Todo>;
+const TODO_ORDER: Todo[] = Object.values(TODO);
+
+function todoOf(r: RequestSummary): Todo | null {
+  if (r.costConsent === "ResidentDisagreed") return TODO.disagreed;
+  if (r.scheduleConflict) return TODO.conflict;
+  if (r.hasPendingQuote) return TODO.quote;
+  if (r.needsRepairDate) return TODO.repairDate;
+  if (r.status === "Pending") return TODO.assign;
+  if (r.costConsent === "WaitingResident") return TODO.resident;
+  // Completed work waits for the cost assessment that closes the record (BR-37).
+  return r.status === "Completed" && !r.costConsent ? TODO.assess : null;
+}
 
 /** FE-10 (owner view of requests) and FE-11 Maintenance Assignment Management (UC-50, UC-52 … UC-54). */
 export function MaintenanceManagementPage() {
@@ -50,15 +74,12 @@ export function MaintenanceManagementPage() {
 
   const [tab, setTab] = useState<Tab>("progress");
   const [requests, setRequests] = useState<RequestSummary[] | null>(null);
-  const [board, setBoard] = useState<RequestSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // board filters (API-058)
+  // filters of the progress and to-do tabs
   const [miniHouseId, setMiniHouseId] = useState("");
   const [boardPriority, setBoardPriority] = useState<Priority | "">("");
-  const [sortBy, setSortBy] = useState("priority");
-  const [sortDirection, setSortDirection] = useState("asc");
   // list filters (API-054)
   const [status, setStatus] = useState<RequestStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
@@ -77,6 +98,7 @@ export function MaintenanceManagementPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [assignTarget, setAssignTarget] = useState<RequestSummary | null>(null);
   const [reassignTarget, setReassignTarget] = useState<RequestDetail | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<RequestDetail | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RequestDetail | null>(null);
   const [assessTarget, setAssessTarget] = useState<RequestDetail | null>(null);
   const [rejectQuote, setRejectQuote] = useState<{ quote: Quote; detail: RequestDetail } | null>(null);
@@ -91,25 +113,12 @@ export function MaintenanceManagementPage() {
     api.listRequests().then(setRequests).catch((e) => setError(describeError(e)));
   }, [api]);
 
-  const loadBoard = useCallback(() => {
-    setBoard(null);
-    api
-      .board({ miniHouseId, priority: boardPriority, sortBy, sortDirection })
-      .then(setBoard)
-      .catch((e) => {
-        setBoard([]);
-        setError(describeError(e));
-      });
-  }, [api, miniHouseId, boardPriority, sortBy, sortDirection]);
-
   useEffect(loadAll, [loadAll]);
-  useEffect(loadBoard, [loadBoard]);
 
-  /** After any change: refresh both lists and the open detail panel. */
+  /** After any change: refresh the list and the open detail panel. */
   const done = (message: string) => {
     setToast(message);
     loadAll();
-    loadBoard();
     setReloadKey((k) => k + 1);
   };
 
@@ -119,32 +128,18 @@ export function MaintenanceManagementPage() {
     return [...map.entries()];
   }, [requests]);
 
-  const counts = useMemo(() => {
-    const list = requests ?? [];
-    return {
-      pending: list.filter((r) => r.status === "Pending").length,
-      active: list.filter((r) => ACTIVE.includes(r.status)).length,
-      closed: list.filter((r) => r.status === "Closed").length,
-    };
-  }, [requests]);
-
-  // The technician cannot start the repair until the owner decides on the quote, so these come first.
-  const quoteQueue = useMemo(
-    () => requests && requests.filter((r) => r.hasPendingQuote).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
-    [requests],
+  const inScope = useMemo(
+    () => requests && requests.filter((r) => (!miniHouseId || r.miniHouseId === miniHouseId) && (!boardPriority || priorityLevel(r.priority) === boardPriority)),
+    [requests, miniHouseId, boardPriority],
   );
-  // Completed work waits for the cost assessment that closes the record (BR-37); oldest completion first.
-  const assessQueue = useMemo(
-    () => requests && requests.filter((r) => r.status === "Completed" && !r.costConsent)
-      .sort((a, b) => (a.completedAt ?? a.updatedAt).localeCompare(b.completedAt ?? b.updatedAt)),
-    [requests],
+  // Same kind of work together, then by priority, then the one that has waited longest.
+  const todoQueue = useMemo(
+    () => inScope && inScope.flatMap((r) => { const todo = todoOf(r); return todo ? [{ r, rank: TODO_ORDER.indexOf(todo) }] : []; })
+      .sort((a, b) => a.rank - b.rank || PRIORITIES.indexOf(priorityLevel(a.r.priority)) - PRIORITIES.indexOf(priorityLevel(b.r.priority)) || a.r.updatedAt.localeCompare(b.r.updatedAt))
+      .map((x) => x.r),
+    [inScope],
   );
-  // BR-38: the cost waits for the resident, or the resident refused and the owner has to answer (those come first).
-  const consentQueue = useMemo(
-    () => requests && requests.filter((r) => r.costConsent === "WaitingResident" || r.costConsent === "ResidentDisagreed")
-      .sort((a, b) => Number(b.costConsent === "ResidentDisagreed") - Number(a.costConsent === "ResidentDisagreed") || a.updatedAt.localeCompare(b.updatedAt)),
-    [requests],
-  );
+  const todoCount = useMemo(() => requests?.filter((r) => todoOf(r)?.mine).length, [requests]);
   // Resident shares the owner still has to collect (or waive), oldest first.
   const chargeQueue = useMemo(
     () => requests && requests.filter((r) => r.residentShareDue != null).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
@@ -160,7 +155,7 @@ export function MaintenanceManagementPage() {
     );
   }, [requests, status, search]);
 
-  const rows = tab === "board" ? board : tab === "quotes" ? quoteQueue : tab === "assess" ? assessQueue : tab === "consent" ? consentQueue : tab === "charges" ? chargeQueue : requests && filtered;
+  const rows = tab === "todo" ? todoQueue : tab === "charges" ? chargeQueue : requests && filtered;
   const rowPage = usePagination(rows ?? [], 15);
 
   return (
@@ -181,14 +176,6 @@ export function MaintenanceManagementPage() {
         }
       />
 
-      {tab !== "progress" && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <KpiCard label={t("Chờ phân công")} value={counts.pending} hint={t("Yêu cầu chưa có kỹ thuật viên")} tone="blue" icon={ICONS.inbox} />
-        <KpiCard label={t("Chờ duyệt báo giá")} value={quoteQueue?.length ?? 0} hint={t("Thợ chờ bạn duyệt giá để sửa")} tone="rose" icon={ICONS.money} />
-        <KpiCard label={t("Đang xử lý")} value={counts.active} hint={t("Đã giao, đã nhận hoặc đang sửa")} tone="amber" icon={ICONS.clock} />
-        <KpiCard label={t("Chờ đánh giá")} value={assessQueue?.length ?? 0} hint={t("Đã sửa xong, chờ đánh giá chi phí")} tone="purple" icon={ICONS.money} />
-        <KpiCard label={t("Đã đóng")} value={counts.closed} hint={t("Đã đánh giá chi phí")} tone="emerald" icon={ICONS.check} />
-      </div>}
-
       <ErrorBanner message={error} onClose={() => setError(null)} />
 
       <Card className="flex flex-col gap-3 p-4">
@@ -198,20 +185,17 @@ export function MaintenanceManagementPage() {
             onChange={setTab}
             items={[
               { value: "progress", label: t("Tiến độ") },
-              { value: "board", label: t("Chờ phân công"), count: board?.length },
-              { value: "quotes", label: t("Duyệt báo giá"), count: quoteQueue?.length },
-              { value: "assess", label: t("Chờ đánh giá"), count: assessQueue?.length },
-              { value: "consent", label: t("Chờ cư dân"), count: consentQueue?.length },
+              { value: "todo", label: t("Cần xử lý"), count: todoCount },
               { value: "charges", label: t("Phí chờ thu"), count: chargeQueue?.length },
               { value: "all", label: t("Tất cả"), count: requests?.length },
             ]}
           />
-          <Button variant="secondary" size="sm" onClick={() => { loadAll(); loadBoard(); }}>
+          <Button variant="secondary" size="sm" onClick={loadAll}>
             <Icon path={ICONS.refresh} className="h-3.5 w-3.5" /> {t("Tải lại")}
           </Button>
         </div>
 
-        {tab === "board" || tab === "progress" ? (
+        {tab === "todo" || tab === "progress" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-[11px] font-bold text-slate-500">{t("Nhà trọ")}
               <select className={inputClass} value={miniHouseId} onChange={(e) => setMiniHouseId(e.target.value)}>
@@ -222,31 +206,11 @@ export function MaintenanceManagementPage() {
             <label className="text-[11px] font-bold text-slate-500">{t("Mức ưu tiên")}
               <select className={inputClass} value={boardPriority} onChange={(e) => setBoardPriority(e.target.value as Priority | "")}>
                 <option value="">{t("Tất cả")}</option>
-                {(["Urgent", "High", "Medium", "Low"] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+                {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
               </select>
             </label>
-            {tab === "board" && <><label className="text-[11px] font-bold text-slate-500">{t("Sắp xếp theo")}
-              <select className={inputClass} value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                <option value="priority">{t("Mức ưu tiên")}</option>
-                <option value="createdAt">{t("Thời gian tạo")}</option>
-              </select>
-            </label>
-            <label className="text-[11px] font-bold text-slate-500">{t("Thứ tự")}
-              <select className={inputClass} value={sortDirection} onChange={(e) => setSortDirection(e.target.value)}>
-                <option value="asc">{sortBy === "priority" ? t("Khẩn cấp trước") : t("Cũ nhất trước")}</option>
-                <option value="desc">{sortBy === "priority" ? t("Thấp trước") : t("Mới nhất trước")}</option>
-              </select>
-            </label></>}
           </div>
-        ) : tab === "quotes" ? (
-          <p className="text-[11px] text-slate-500">{t("Kỹ thuật viên chỉ được sửa sau khi bạn duyệt báo giá. Bấm vào yêu cầu để xem và duyệt hoặc từ chối; báo giá gửi sớm nhất ở trên cùng.")}</p>
-        ) : tab === "assess" ? (
-          <p className="text-[11px] text-slate-500">{t("Kỹ thuật viên đã báo hoàn thành. Bấm vào yêu cầu để đánh giá chi phí và đóng hồ sơ; việc xong sớm nhất ở trên cùng.")}</p>
-        ) : tab === "consent" ? (
-          <p className="text-[11px] text-slate-500">{t("Chi phí đang chờ cư dân đồng ý hoặc xác nhận. Dòng cư dân không đồng ý cần bạn xử lý và được xếp lên đầu.")}</p>
-        ) : tab === "charges" ? (
-          <p className="text-[11px] text-slate-500">{t("Phần chi phí sửa chữa cư dân phải trả theo đánh giá của bạn. Khoản đã thống nhất tự cộng vào khoản thu tháng mới tiếp theo; khoản “Chưa thống nhất” thì không. Nếu đã thu trực tiếp, bấm vào yêu cầu để ghi nhận “Đã thu”, hoặc miễn kèm lý do.")}</p>
-        ) : (
+        ) : tab === "all" && (
           // One status dropdown instead of eight pills, which wrapped onto three lines.
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[16rem_minmax(0,1fr)]">
             <label className="text-[11px] font-bold text-slate-500">{t("Trạng thái")}
@@ -266,16 +230,15 @@ export function MaintenanceManagementPage() {
 
       {tab === "progress" ? (
         requests === null ? (error ? null : <Loading />) : <MaintenanceBoard
-          requests={requests.filter(request => (!miniHouseId || request.miniHouseId === miniHouseId)
-            && (!boardPriority || request.priority === boardPriority))}
+          requests={inScope ?? []}
           onOpen={setDetailId} />
       ) : <Card className="overflow-hidden">
         {rows === null ? (
           <Loading />
         ) : rows.length === 0 ? (
           <EmptyState
-            title={tab === "quotes" ? t("Không có báo giá nào chờ duyệt") : tab === "assess" ? t("Không có yêu cầu nào chờ đánh giá chi phí") : tab === "consent" ? t("Không có chi phí nào chờ cư dân") : tab === "charges" ? t("Không có khoản phí nào chờ thu") : tab === "board" && !miniHouseId && !boardPriority ? t("Không có yêu cầu nào đang chờ phân công") : MSG01}
-            hint={tab === "quotes" ? t("Báo giá kỹ thuật viên gửi sẽ xuất hiện ở đây.") : tab === "assess" ? t("Việc kỹ thuật viên sửa xong sẽ xuất hiện ở đây.") : tab === "consent" ? t("Khi bạn đề nghị cư dân chịu chi phí, yêu cầu sẽ ở đây đến khi họ trả lời.") : tab === "charges" ? t("Khi bạn chọn cư dân chịu hoặc chia sẻ chi phí, khoản đó sẽ ở đây đến khi thu xong.") : tab === "board" && !miniHouseId && !boardPriority ? t("Yêu cầu mới của cư dân sẽ xuất hiện ở đây.") : t("Thử đổi bộ lọc hoặc từ khoá tìm kiếm.")}
+            title={tab === "todo" && !miniHouseId && !boardPriority ? t("Không có việc nào cần xử lý") : tab === "charges" ? t("Không có khoản phí nào chờ thu") : MSG01}
+            hint={tab === "charges" || (tab === "todo" && !miniHouseId && !boardPriority) ? undefined : t("Thử đổi bộ lọc hoặc từ khoá tìm kiếm.")}
           />
         ) : (
           <>
@@ -287,9 +250,9 @@ export function MaintenanceManagementPage() {
                   <th className="whitespace-nowrap px-4 py-3.5">{t("Nội dung sự cố")}</th>
                   <th className="whitespace-nowrap px-4 py-3.5">{t("Ưu tiên")}</th>
                   <th className="whitespace-nowrap px-4 py-3.5">{t("Kỹ thuật viên")}</th>
-                  <th className="whitespace-nowrap px-4 py-3.5">{t("Trạng thái")}</th>
+                  <th className="whitespace-nowrap px-4 py-3.5">{tab === "todo" ? t("Việc cần làm") : t("Trạng thái")}</th>
                   <th className="whitespace-nowrap px-4 py-3.5">{t("Ngày tạo / cập nhật")}</th>
-                  <th className="whitespace-nowrap px-4 py-3.5 text-right">{t("Thao tác")}</th>
+                  <th className="px-4 py-3.5"><span className="sr-only">{t("Thao tác")}</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -303,18 +266,17 @@ export function MaintenanceManagementPage() {
                     <td className="max-w-xs px-4 py-3">
                       <div className="line-clamp-2 font-bold text-slate-900" title={r.title}>{r.title}</div>
                       <div className="text-[11px] text-slate-500">{categoryLabel(r.category)} • {r.residentName}</div>
-                      <div className={`mt-0.5 text-[10px] font-semibold ${r.reportImageCount > 0 ? "text-brand-700" : "text-slate-500"}`}>
-                        {r.reportImageCount > 0 ? t("{0} ảnh đính kèm • bấm để xem", r.reportImageCount) : t("Không có ảnh")}
-                      </div>
                     </td>
                     <td className="px-4 py-3"><PriorityBadge priority={r.priority} /></td>
                     <td className="px-4 py-3">
                       {r.technicianName ? <span className="font-semibold text-slate-900">{r.technicianName}</span> : <span className="italic text-slate-500">{t("Chưa phân công")}</span>}
                     </td>
                     <td className="px-4 py-3">
+                      {tab === "todo" ? <span className={`text-xs font-bold ${todoOf(r)?.tone ?? ""}`}>{todoOf(r)?.label}</span> : <>
                       <StatusBadge status={r.status} />
                       {r.scheduleConflict && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Trùng lịch")}</div>}
                       {r.hasPendingQuote && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Báo giá chờ duyệt")}</div>}
+                      {r.needsRepairDate && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Cần hẹn ngày sửa")}</div>}
                       {r.residentShareDue != null && (
                         <div className={`mt-1 text-[10px] font-bold ${r.costConsent === "Unagreed" ? "text-slate-500" : "text-amber-700"}`}>
                           {r.costConsent === "Unagreed" ? t("Chưa thống nhất") : t("Chờ thu")} {formatMoney(r.residentShareDue)}
@@ -322,16 +284,14 @@ export function MaintenanceManagementPage() {
                       )}
                       {r.costConsent === "WaitingResident" && <div className="mt-1 text-[10px] font-bold text-amber-700">{t("Chờ cư dân đồng ý chi phí")}</div>}
                       {r.costConsent === "ResidentDisagreed" && <div className="mt-1 text-[10px] font-bold text-rose-600">{t("Cư dân không đồng ý chi phí")}</div>}
+                      </>}
                     </td>
                     <td className="px-4 py-3 text-[11px] text-slate-500">
                       <div>{formatDateTime(r.createdAt)}</div>
                       <div>{formatDateTime(r.updatedAt)}</div>
                     </td>
                     <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="inline-flex gap-1.5">
-                        <Button size="sm" variant="secondary" onClick={() => setDetailId(r.id)}>{t("Chi tiết")}</Button>
-                        {isOwner && r.status === "Pending" && <Button size="sm" onClick={() => setAssignTarget(r)}>{t("Phân công")}</Button>}
-                      </div>
+                      <Button size="sm" variant="secondary" onClick={() => setDetailId(r.id)}>{t("Chi tiết")}</Button>
                     </td>
                   </tr>
                 ))}
@@ -348,6 +308,8 @@ export function MaintenanceManagementPage() {
           load={() => api.getRequest(detailId)}
           reloadKey={reloadKey}
           onClose={closeDetail}
+          viewer={isOwner ? "Owner" : undefined}
+          onReschedule={isOwner ? setRescheduleTarget : undefined}
           quoteActions={isOwner ? (quote, detail) => quote.status === "Pending" && (
             <>
               <Button size="sm" busy={decidingQuote === quote.id} onClick={() => setShareTarget({ quote, detail, mode: "approve" })}>
@@ -357,13 +319,14 @@ export function MaintenanceManagementPage() {
             </>
           ) : undefined}
           costActions={isOwner ? (cost, detail) => <OwnerCostControls cost={cost} detail={detail} onDone={done} /> : undefined}
-          actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} onSettle={(outcome) => setSettleTarget({ detail: d, outcome })} onReject={() => setRejectTarget(d)} onPriority={() => setPriorityTarget(d)} />}
+          actions={(d) => isOwner && <OwnerActions detail={d} onAssign={() => setAssignTarget(toSummary(d))} onReassign={() => setReassignTarget(d)} onCancel={() => setCancelTarget(d)} onAssess={() => setAssessTarget(d)} onSettle={(outcome) => setSettleTarget({ detail: d, outcome })} onReject={() => setRejectTarget(d)} onPriority={() => setPriorityTarget(d)} onRepairDate={() => setRescheduleTarget(d)} />}
         />
       )}
 
       {assignTarget && (
         <AssignModal
           mode="assign"
+          requestId={assignTarget.id}
           request={assignTarget}
           onClose={() => setAssignTarget(null)}
           onSubmit={async (body) => {
@@ -376,10 +339,10 @@ export function MaintenanceManagementPage() {
       {reassignTarget?.currentAssignment && (
         <AssignModal
           mode="reassign"
+          requestId={reassignTarget.id}
           request={{ ...reassignTarget, roomCode: reassignTarget.location.roomCode }}
           currentTechnicianId={reassignTarget.currentAssignment.technicianId}
           initialQuoteRequired={reassignTarget.currentAssignment.quoteRequired}
-          initialCostLimit={reassignTarget.currentAssignment.costLimit}
           onClose={() => setReassignTarget(null)}
           onSubmit={async (body) => {
             await api.reassign(reassignTarget.currentAssignment!.id, body);
@@ -388,11 +351,26 @@ export function MaintenanceManagementPage() {
           }}
         />
       )}
+      {rescheduleTarget?.currentAssignment && (
+        <RescheduleModal
+          detail={rescheduleTarget}
+          onClose={() => setRescheduleTarget(null)}
+          onSubmit={async (scheduledAt) => {
+            await api.rescheduleAssignment(rescheduleTarget.currentAssignment!.id, scheduledAt);
+            setRescheduleTarget(null);
+            done(rescheduleTarget.currentAssignment!.needsRepairDate
+              ? t("Đã hẹn ngày sửa {0}. Kỹ thuật viên và cư dân được thông báo.", rescheduleTarget.requestNo)
+              : rescheduleTarget.currentAssignment!.scheduledAt
+              ? t("Đã đổi giờ hẹn {0}.", rescheduleTarget.requestNo)
+              : t("Đã đặt giờ hẹn {0}.", rescheduleTarget.requestNo));
+          }}
+        />
+      )}
       {cancelTarget?.currentAssignment && (
         <ReasonModal
           danger
           title={t("Huỷ phân công")}
-          subtitle={t("{0} sẽ quay về “Chờ phân công”; {1} và cư dân được thông báo.", cancelTarget.requestNo, cancelTarget.currentAssignment.technicianName)}
+          subtitle={cancelTarget.requestNo}
           label={t("Lý do huỷ phân công")}
           confirmText={t("Huỷ phân công")}
           onClose={() => setCancelTarget(null)}
@@ -424,8 +402,10 @@ export function MaintenanceManagementPage() {
           danger={settleTarget.outcome === "Waived"}
           required={settleTarget.outcome === "Waived"}
           title={settleTarget.outcome === "Collected" ? t("Xác nhận đã thu tiền cư dân") : t("Miễn phần cư dân chịu")}
-          subtitle={`${settleTarget.detail.requestNo} • ${settleTarget.detail.resident.fullName} • ${formatMoney(settleTarget.detail.assessment.residentShare)}`}
-          label={settleTarget.outcome === "Collected" ? t("Ghi chú (không bắt buộc, ví dụ: tiền mặt, chuyển khoản)") : t("Lý do miễn (cư dân sẽ thấy)")}
+          subtitle={settleTarget.detail.requestNo}
+          amount={{ label: settleTarget.detail.resident.fullName, value: settleTarget.detail.assessment.residentShare }}
+          label={settleTarget.outcome === "Collected" ? t("Ghi chú") : t("Lý do miễn")}
+          placeholder={settleTarget.outcome === "Collected" ? t("VD: Tiền mặt, chuyển khoản") : undefined}
           confirmText={settleTarget.outcome === "Collected" ? t("Xác nhận đã thu") : t("Miễn phí")}
           onClose={() => setSettleTarget(null)}
           onSubmit={async (note) => {
@@ -490,8 +470,8 @@ export function MaintenanceManagementPage() {
           requestNo={priorityTarget.requestNo}
           current={priorityTarget.priority}
           onClose={() => setPriorityTarget(null)}
-          onSubmit={async (priority) => {
-            await api.changePriority(priorityTarget.id, priority);
+          onSubmit={async (priority, reason) => {
+            await api.changePriority(priorityTarget.id, priority, reason);
             setPriorityTarget(null);
             done(t("Đã đổi mức ưu tiên {0}.", priorityTarget.requestNo));
           }}
@@ -517,17 +497,19 @@ function toSummary(d: RequestDetail): RequestSummary {
 }
 
 /** Owner actions allowed by the request state (completed work cannot be reassigned or cancelled). */
-export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess, onSettle, onReject, onPriority }: {
+export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess, onSettle, onReject, onPriority, onRepairDate }: {
   detail: RequestDetail; onAssign: () => void; onReassign: () => void; onCancel: () => void; onAssess: () => void;
   onSettle?: (outcome: "Collected" | "Waived") => void;
   onReject?: () => void;
   onPriority?: () => void;
+  onRepairDate?: () => void;
 }) {
   // A share closed without the resident's agreement (BR-38) is not billed; the owner records it collected or waives it.
   const shareDue = detail.assessment?.shareStatus === "Pending" || detail.assessment?.shareStatus === "Unagreed";
   const open = detail.currentAssignment?.status === "Active";
   return (
     <>
+      {onRepairDate && open && detail.currentAssignment?.needsRepairDate && <Button size="sm" onClick={onRepairDate}>{t("Hẹn ngày sửa")}</Button>}
       {detail.status === "Pending" && <Button size="sm" onClick={onAssign}>{t("Phân công kỹ thuật viên")}</Button>}
       {onPriority && ["Pending", "Assigned", "Accepted", "InProgress"].includes(detail.status) && (
         <Button size="sm" variant="secondary" onClick={onPriority}>{t("Đổi mức ưu tiên")}</Button>
@@ -536,10 +518,10 @@ export function OwnerActions({ detail, onAssign, onReassign, onCancel, onAssess,
       {open && <Button size="sm" variant="secondary" onClick={onReassign}>{t("Giao lại")}</Button>}
       {open && <Button size="sm" variant="danger" onClick={onCancel}>{t("Huỷ phân công")}</Button>}
       {detail.status === "Completed" && !detail.assessment && <Button size="sm" onClick={onAssess}>{t("Đánh giá chi phí")}</Button>}
-      {shareDue && onSettle && <Button size="sm" onClick={() => onSettle("Collected")}>{t("Đã thu tiền cư dân")}</Button>}
+      {shareDue && onSettle && <Button size="sm" variant={detail.assessment?.shareStatus === "Unagreed" ? "primary" : "secondary"} onClick={() => onSettle("Collected")}>{t("Đã thu tiền cư dân")}</Button>}
       {shareDue && onSettle && <Button size="sm" variant="secondary" onClick={() => onSettle("Waived")}>{t("Miễn cho cư dân")}</Button>}
-      {!shareDue && !["Pending", "Completed"].includes(detail.status) && !open && (
-        <span className="text-[11px] italic text-slate-500">{t("Yêu cầu đang ở trạng thái “")}{STATUS_LABEL[detail.status]}{t("”, không có thao tác khả dụng.")}</span>
+      {!shareDue && !open && detail.status !== "Pending" && !(detail.status === "Completed" && !detail.assessment) && (
+        <StatusNotice detail={detail} viewer="Owner" />
       )}
     </>
   );

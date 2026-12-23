@@ -57,7 +57,7 @@ public sealed class SettleResidentShareHandler(
         // CR12: notify only once the settlement is committed; a failure is only logged.
         await workflow.DeliverAsync(entity.Id,
         [
-            new(scope.ResidentUserId, collected ? "Chủ nhà đã xác nhận thu tiền sửa chữa" : "Chủ nhà miễn tiền sửa chữa",
+            new(scope.CostAnswererUserId, collected ? "Chủ nhà đã xác nhận thu tiền sửa chữa" : "Chủ nhà miễn tiền sửa chữa",
                 $"{entity.RequestNo} - {entity.Title}: {(collected ? $"đã nhận {amount}" : $"bạn không phải trả {amount}")}{(note is null ? "" : $". {note}")}"),
         ], cancellationToken);
 

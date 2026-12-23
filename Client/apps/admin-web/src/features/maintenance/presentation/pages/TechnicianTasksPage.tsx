@@ -1,24 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AVAILABILITY_LABEL,
   MaintenanceApiError,
-  EVENT_LABEL,
+  PRIORITIES,
   PRIORITY_LABEL,
   categoryLabel,
   describeError,
+  formatDuration,
   type Availability,
   type HistoryItem,
   type MyTechnicianInvitation,
   type MyTechnicianProfile,
   type Priority,
   type TaskDetail,
-  type TaskProgress,
   type TaskSummary,
 } from "../../domain/entities/maintenance";
-import { CompleteModal, ProgressModal, QuoteModal } from "../components/modals";
+import { AcceptTaskModal, CompleteModal, ProgressModal, QuoteModal } from "../components/modals";
+import { PreviousRepairs } from "../components/PreviousRepairs";
+import { MyBusyTimes } from "../components/MyBusyTimes";
 import { TechnicianProfileModal } from "../components/TechnicianProfileModal";
-import { QuoteCard, RequestDetailDrawer, quoteInForce } from "../components/RequestDetailDrawer";
+import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
 import {
   AiDiagnosisCard,
   AttachmentList,
@@ -28,7 +30,9 @@ import {
   EmptyState,
   ErrorBanner,
   Icon,
+  Contact,
   InfoGrid,
+  visitLabel,
   Loading,
   PriorityBadge,
   ProgressBadge,
@@ -42,16 +46,13 @@ import {
   ExpandableText,
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
-import { codeLabel } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
 
-type Tab = "waiting" | "working" | "quotes" | "history";
-const OPEN: TaskProgress[] = ["Assigned", "Accepted", "InProgress"];
+type Tab = "waiting" | "working" | "history";
 
 const EMPTY_TAB: Record<Exclude<Tab, "history">, { title: string; hint: string }> = {
   waiting: { title: t("Không có việc nào chờ nhận"), hint: t("Việc mới sẽ xuất hiện khi chủ nhà phân công cho bạn.") },
   working: { title: t("Không có việc nào đang làm"), hint: t("Việc bạn đã nhận sẽ xuất hiện ở đây.") },
-  quotes: { title: t("Không có báo giá nào chờ duyệt"), hint: t("Báo giá bạn gửi sẽ ở đây đến khi chủ nhà duyệt hoặc từ chối.") },
 };
 
 const CLOSED_TASK_NOTE: Record<string, string> = {
@@ -60,28 +61,26 @@ const CLOSED_TASK_NOTE: Record<string, string> = {
   Cancelled: t("Chủ nhà đã huỷ phân công công việc này."),
 };
 
+const AVAILABILITY_DOT: Record<Availability, string> = { Available: "bg-emerald-500", Busy: "bg-amber-500", Off: "bg-slate-400" };
+
 /** FE-12 Maintenance Task Management (UC-55 … UC-59) plus the technician's availability (UC-68) and history (UC-63). */
 export function TechnicianTasksPage() {
   const api = useMaintenanceApi();
   const [chosenTab, setTab] = useState<Tab | null>(null);
-  const [selectedId, setSelectedId] = useState("");
-  const preview = useRef<HTMLElement>(null);
   const [priority, setPriority] = useState<Priority | "">("");
   const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
-  // Each tab is one step of the technician's work: accept, repair, wait for the owner's price decision.
+  // Each tab is one step of the technician's work: accept, then repair (a quote that waits for the owner is marked on its row).
   const queues = useMemo(() => {
     const list = tasks ?? [];
     const open = list.filter((row2) => row2.assignmentStatus === "Active");
     return {
       waiting: open.filter((row3) => row3.progress === "Assigned"),
       working: open.filter((row4) => row4.progress === "Accepted" || row4.progress === "InProgress"),
-      quotes: open.filter((row5) => row5.hasPendingQuote),
     };
   }, [tasks]);
   const tab = chosenTab ?? (queues.waiting.length && !queues.working.length ? "waiting" : "working");
   const shown = tab === "history" ? [] : queues[tab];
   const taskPage = usePagination(shown, 10);
-  const selected = taskPage.items.find(task => task.id === selectedId) ?? taskPage.items[0];
   const [historyRequestId, setHistoryRequestId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const historyPage = usePagination(history ?? [], 15);
@@ -176,21 +175,6 @@ export function TechnicianTasksPage() {
     }
   };
 
-  const counts = useMemo(() => {
-    const list = tasks ?? [];
-    return {
-      waiting: list.filter((row7) => row7.progress === "Assigned").length,
-      working: list.filter((row8) => row8.progress === "Accepted" || row8.progress === "InProgress").length,
-      finished: list.filter((row9) => !OPEN.includes(row9.progress)).length,
-    };
-  }, [tasks]);
-
-  function selectTask(id: string) {
-    setSelectedId(id);
-    if (window.matchMedia("(max-width:850px)").matches) {
-      requestAnimationFrame(() => preview.current?.focus());
-    }
-  }
   return (
     <div className="record-desk">
       <header className="record-title"><div><h1>{t("Công việc của tôi")}</h1><p>{t("Nhận việc, theo dõi lịch hẹn và cập nhật tiến độ sửa chữa.")}</p></div></header>
@@ -217,33 +201,28 @@ export function TechnicianTasksPage() {
         </section>
       )}
       <div className="record-filter"><nav aria-label={t("Trạng thái công việc")}>
-        {([["waiting",t("Chờ nhận"),queues.waiting.length],["working",t("Đang thực hiện"),queues.working.length],["quotes",t("Báo giá"),queues.quotes.length],["history",t("Lịch sử"),history?.length]] as const).map(([key,label,count]) =>
+        {([["waiting",t("Chờ nhận"),queues.waiting.length],["working",t("Đang thực hiện"),queues.working.length],["history",t("Lịch sử"),history?.length]] as const).map(([key,label,count]) =>
           <button key={key} type="button" className="record-tab" aria-pressed={tab === key} onClick={() => {setTab(key);taskPage.setPage(1);}}>
             {label}{count != null && count > 0 && <span> · {count}</span>}
           </button>)}
-      </nav>{tab !== "history" && <select aria-label={t("Lọc mức ưu tiên")} value={priority} onChange={e => {setPriority(e.target.value as Priority | "");taskPage.setPage(1);}}>
-        <option value="">{t("Mọi mức ưu tiên")}</option>{(["Urgent","High","Medium","Low"] as Priority[]).map(p => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+      </nav>{tab !== "history" && <select className="sm:ml-auto" aria-label={t("Lọc mức ưu tiên")} value={priority} onChange={e => {setPriority(e.target.value as Priority | "");taskPage.setPage(1);}}>
+        <option value="">{t("Mọi mức ưu tiên")}</option>{PRIORITIES.map(p => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
       </select>}</div>
 
       {tab !== "history" ? (
-        <div className="record-split">
-          <section className="record-card" aria-busy={tasks === null}><div className="record-card-heading">
-            <h2>{tab === "working" ? t("Công việc đang thực hiện") : tab === "waiting" ? t("Công việc chờ nhận") : t("Báo giá chờ duyệt")}</h2><span>{shown.length} {t("mục")}</span></div>
-            {listError ? <p role="alert" className="record-empty">{listError} <button type="button" className="underline" onClick={() => setReloadKey(k => k + 1)}>{t("Thử lại")}</button></p> : tasks === null ? <Loading/> : !shown.length ? <EmptyState title={EMPTY_TAB[tab].title} hint={EMPTY_TAB[tab].hint}/> :
-              <table className="record-table"><thead><tr><th>{t("Hạng mục / phòng")}</th><th className="record-desktop">{t("Dự kiến")}</th><th>{t("Tình trạng")}</th></tr></thead>
-                <tbody>{taskPage.items.map(task => <tr key={task.id} data-selected={task.id === selected?.id} onClick={() => selectTask(task.id)}>
-                  <td><button type="button" aria-pressed={task.id === selected?.id} onClick={e => {e.stopPropagation();selectTask(task.id);}}>{task.title}</button>
-                    <small>{task.roomCode} · {task.miniHouseName}</small></td><td className="record-desktop">{formatDateTime(task.scheduledAt)}</td>
-                  <td><ProgressBadge progress={task.progress}/>{task.hasPendingQuote && <small>{t("Báo giá chờ duyệt")}</small>}{task.awaitingResident && <small className="text-amber-600">{t("Chờ cư dân đồng ý")}</small>}{task.scheduleConflict && <small className="text-rose-600">{t("Trùng lịch với việc đã nhận")}</small>}</td>
+          <section className="record-card" aria-busy={tasks === null} aria-label={tab === "working" ? t("Công việc đang thực hiện") : t("Công việc chờ nhận")}>
+            {listError ? <p role="alert" className="record-empty">{listError} <button type="button" className="underline" onClick={() => setReloadKey(k => k + 1)}>{t("Thử lại")}</button></p> : tasks === null ? <Loading/> : !shown.length ? <div className="record-empty text-center"><strong className="text-slate-900">{EMPTY_TAB[tab].title}</strong><p>{EMPTY_TAB[tab].hint}</p></div> :
+              <table className="record-table"><thead><tr><th>{t("Hạng mục / phòng")}</th><th className="record-desktop text-center">{t("Ưu tiên")}</th><th className="record-desktop text-center">{t("Lịch hẹn")}</th><th className="text-center">{t("Tình trạng")}</th><th className="record-desktop w-28"><span className="sr-only">{t("Chi tiết")}</span></th></tr></thead>
+                <tbody>{taskPage.items.map(task => <tr key={task.id} onClick={() => setTaskId(task.id)}>
+                  <td><button type="button" onClick={e => {e.stopPropagation();setTaskId(task.id);}}>{task.title}</button>
+                    <small>{task.roomCode} · {task.miniHouseName}</small>
+                    <small className="record-mobile">{visitLabel(task)}: {formatDateTime(task.scheduledAt)}</small></td>
+                  <td className="record-desktop text-center"><PriorityBadge priority={task.priority}/></td><td className="record-desktop text-center">{formatDateTime(task.scheduledAt)}<small>{visitLabel(task)}</small></td>
+                  <td className="text-center"><ProgressBadge progress={task.progress}/>{task.needsQuote && <small className="!text-amber-600">{t("Cần gửi báo giá")}</small>}{task.hasPendingQuote && <small>{t("Báo giá chờ duyệt")}</small>}{task.awaitingResident && <small className="!text-amber-600">{t("Chờ cư dân đồng ý")}</small>}{task.needsRepairDate && <small className="!text-amber-600">{t("Chờ chủ nhà hẹn ngày sửa")}</small>}{task.scheduleConflict && <small className="!text-rose-600">{t("Trùng giờ bận hoặc việc đã nhận")}</small>}</td>
+                  <td className="record-desktop text-right"><Button size="sm" variant="secondary" onClick={() => setTaskId(task.id)}>{t("Chi tiết")}</Button></td>
                 </tr>)}</tbody></table>}
             <div className="record-pages"><Pagination state={taskPage} unit={t("công việc")}/></div>
           </section>
-          <aside ref={preview} tabIndex={-1} className="record-card record-panel" aria-label={t("Tiến trình công việc")}>
-            <h2>{selected ? t("Tiến trình · ") + selected.roomCode : t("Tiến trình")}</h2>
-            {selected ? <SelectedTask key={selected.id + "-" + reloadKey} task={selected} onOpen={() => setTaskId(selected.id)}/> :
-              <p className="record-muted">{t("Chọn một công việc để xem tiến trình.")}</p>}
-          </aside>
-        </div>
       ) : (
         <Card className="overflow-hidden">
           {historyError ? <p role="alert" className="record-empty">{historyError} <button type="button" className="underline" onClick={() => setReloadKey(k => k + 1)}>{t("Thử lại")}</button></p> : history === null ? (
@@ -282,31 +261,28 @@ export function TechnicianTasksPage() {
         </Card>
       )}
 
-      <section className="record-card record-availability"><div><strong>{t("Hồ sơ của tôi")}</strong>
-        <p>{!profile ? t("Đang tải hồ sơ kỹ thuật viên…")
-          : [profile.fullName, profile.phone, profile.specialty && codeLabel(profile.specialty)].filter(Boolean).join(" · ")}</p>
-        <p className="text-[11px] text-slate-500">{t("Thông tin này hiển thị cho mọi chủ nhà bạn làm việc cùng.")}</p></div>
-        <Link to="/profile" className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-900 hover:bg-slate-50">{t("Sửa hồ sơ")}</Link>
-      </section>
-
-      <section className="record-card record-availability"><div><strong>{t("Trạng thái nhận việc")}</strong>
-        <p>{!profile ? t("Đang tải hồ sơ kỹ thuật viên…")
+      <MyBusyTimes
+        reloadKey={reloadKey}
+        onChanged={done}
+        owners={!profile ? t("Đang tải hồ sơ kỹ thuật viên…")
           : profile.teams.length === 0 ? t("Bạn chưa thuộc đội kỹ thuật nào. Lời mời của chủ nhà sẽ hiển thị ở đầu trang này.")
-          : profile.fullName + " · " + profile.openTaskCount + t(" việc đang mở") + " · " + t("Áp dụng cho mọi đội bạn tham gia.")}</p>
-        {profile && profile.teams.length > 0 && (
-          <ul className="mt-2 space-y-1 text-[11px] text-slate-600">
-            {profile.teams.map((team) => (
-              <li key={team.technicianId}>
-                <b className="text-slate-900">{team.ownerName}</b> · {codeLabel(team.specialty)} · {team.openTaskCount}{t(" việc đang mở")}
-                {team.status === "Inactive" && <span className="ml-1 text-amber-600">({t("Chủ nhà đã ngưng hoạt động")})</span>}
+          : <ul className="space-y-2">{profile.teams.map((team) => (
+              <li key={team.technicianId} className="flex flex-wrap items-center gap-2.5">
+                <span aria-hidden="true" className="record-avatar !h-7 !w-7 !text-xs">{team.ownerName.trim().split(/\s+/).pop()?.charAt(0).toUpperCase()}</span>
+                <b className="text-slate-900">{team.ownerName}</b>
+                {team.openTaskCount > 0 && <span className="record-tag">{t("{0} việc", team.openTaskCount)}</span>}
+                {team.status === "Inactive" && <span className="font-semibold !text-amber-600">{t("Chủ nhà đã ngưng hoạt động")}</span>}
               </li>
-            ))}
-          </ul>
-        )}</div>
-        <label className="record-filter"><span className="sr-only">{t("Trạng thái nhận việc")}</span><select value={profile?.availability ?? ""} disabled={!profile || profile.teams.length === 0} onChange={e => void changeAvailability(e.target.value as Availability)}>
-          {!profile && <option value="">{t("Đang tải…")}</option>}{(["Available","Busy","Off"] as Availability[]).map(a => <option key={a} value={a}>{AVAILABILITY_LABEL[a]}</option>)}
-        </select></label>
-      </section>
+            ))}</ul>}
+        status={
+          <label className="record-filter relative">
+            {profile && <i aria-hidden="true" className={`pointer-events-none absolute left-3 h-2 w-2 rounded-full ${AVAILABILITY_DOT[profile.availability]}`} />}
+            <select aria-label={t("Trạng thái nhận việc")} className={profile ? "!pl-7" : ""} value={profile?.availability ?? ""} disabled={!profile || profile.teams.length === 0} onChange={e => void changeAvailability(e.target.value as Availability)}>
+              {!profile && <option value="">{t("Đang tải…")}</option>}{(["Available","Busy","Off"] as Availability[]).map(a => <option key={a} value={a}>{AVAILABILITY_LABEL[a]}</option>)}
+            </select>
+          </label>
+        }
+      />
 
       {joinTarget && (
         <TechnicianProfileModal
@@ -333,30 +309,6 @@ export function TechnicianTasksPage() {
   );
 }
 
-function SelectedTask({ task, onOpen }: { task: TaskSummary; onOpen: () => void }) {
-  const api = useMaintenanceApi();
-  const [details, setDetails] = useState<TaskDetail | null>(null);
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let current = true;
-    setError("");
-    api.getTask(task.id).then(data => { if (current) setDetails(data); }).catch(e => { if (current) setError(describeError(e)); });
-    return () => { current = false; };
-  }, [api, task.id, retry]);
-  const timeline = [...(details?.progressNotes ?? [])].sort((a,b) => a.createdAt.localeCompare(b.createdAt));
-  return <>
-    {error ? <p role="alert" className="record-muted">{error} <button onClick={() => setRetry(v => v+1)} className="underline">{t("Thử lại")}</button></p> :
-      !details ? <p className="record-muted">{t("Đang tải tiến trình…")}</p> : timeline.length ? <ol className="record-events">
-        {timeline.map(event => <li key={event.id}><time dateTime={event.createdAt}>{formatDateTime(event.createdAt)}</time>
-          <strong>{EVENT_LABEL[event.action] ?? event.action}</strong><p>{[event.actorName,event.note].filter(Boolean).join(" · ")}</p></li>)}
-      </ol> : <p className="record-muted">{t("Chưa có cập nhật tiến độ.")}</p>}
-    <dl className="mt-4"><div><dt>{t("Lịch hẹn")}</dt><dd>{formatDateTime(task.scheduledAt)}</dd></div>
-      <div><dt>{t("Ưu tiên")}</dt><dd><PriorityBadge priority={task.priority}/></dd></div></dl>
-    <footer><button type="button" className="record-action record-primary" onClick={onOpen}>{task.progress === "Assigned" ? t("Xem và nhận việc") : t("Xem và cập nhật công việc")}</button></footer>
-  </>;
-}
-
 /** UC-56 task details with the actions allowed by its progress (UC-57 … UC-59). */
 function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
   taskId: string; reloadKey: number; onClose: () => void; onChanged: (message: string) => void;
@@ -364,8 +316,7 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
   const api = useMaintenanceApi();
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState<"progress" | "complete" | "quote" | null>(null);
+  const [modal, setModal] = useState<"accept" | "progress" | "complete" | "quote" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -374,19 +325,6 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
       cancelled = true;
     };
   }, [api, taskId, reloadKey]);
-
-  const accept = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setTask(await api.acceptTask(taskId));
-      onChanged(t("Đã nhận việc. Chủ nhà và cư dân đã được thông báo."));
-    } catch (e) {
-      setError(describeError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const open = task?.assignmentStatus === "Active";
   // The owner may require an approved quote before the repair; waiting for the decision locks progress and completion.
@@ -407,7 +345,10 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
         task && (
           open ? (
             <>
-              {task.progress === "Assigned" && <Button size="sm" busy={busy} onClick={() => void accept()}>{t("Nhận việc")}</Button>}
+              {task.progress === "Assigned" && <Button size="sm" onClick={() => setModal("accept")}>{t("Nhận việc")}</Button>}
+              {task.progress === "Assigned" && task.quoteRequired && (
+                <span className="basis-full text-[11px] font-semibold text-amber-700">{t("Chủ nhà yêu cầu báo giá được duyệt trước khi sửa")}</span>
+              )}
               {(task.progress === "Accepted" || task.progress === "InProgress") && (
                 <>
                   {!pendingQuote && <Button size="sm" variant="secondary" onClick={() => setModal("quote")}>{t("Gửi báo giá")}</Button>}
@@ -439,16 +380,17 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
             <h3 className="text-base font-bold text-slate-900">{task.title}</h3>
             <ExpandableText text={task.description} />
           </section>
+          <PreviousRepairs repairs={task.previousRepairs ?? []} requestId={task.requestId} />
           <InfoGrid
             items={[
               { label: t("Hạng mục"), value: categoryLabel(task.category) },
               { label: t("Mức ưu tiên"), value: <PriorityBadge priority={task.priority} /> },
-              { label: t("Trạng thái yêu cầu"), value: <StatusBadge status={task.requestStatus} /> },
-              { label: t("Lịch hẹn"), value: formatDateTime(task.scheduledAt) },
-              { label: t("Cư dân"), value: task.residentName },
-              { label: t("Điện thoại cư dân"), value: task.residentPhone ? <a className="text-brand-700 underline" href={`tel:${task.residentPhone}`}>{task.residentPhone}</a> : "—" },
+              { label: visitLabel(task), value: <>{formatDateTime(task.scheduledAt)}{task.needsRepairDate && <span className="block text-[11px] text-amber-700">{t("Chờ chủ nhà hẹn ngày sửa")}</span>}</> },
+              ...(task.durationMinutes != null ? [{ label: t("Thời gian làm dự kiến"), value: formatDuration(task.durationMinutes) }] : []),
+              { label: t("Cư dân"), value: <Contact name={task.residentName} phone={task.residentPhone} /> },
+              { label: t("Chủ nhà"), value: <Contact name={task.ownerName} phone={task.ownerPhone} /> },
               { label: t("Thời gian cư dân mong muốn"), value: formatDateTime(task.preferredTime) },
-              { label: t("Ghi chú của chủ nhà"), value: task.assignmentNote ?? "—" },
+              ...(task.assignmentNote ? [{ label: t("Ghi chú của chủ nhà"), value: task.assignmentNote }] : []),
             ]}
           />
           <section>
@@ -472,31 +414,17 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
             <SectionTitle>{t("Ảnh báo hỏng")}</SectionTitle>
             <AttachmentList attachments={task.attachments} requestId={task.requestId} />
           </section>
-          {(task.quoteRequired || task.costLimit !== null || task.quotes.length > 0) && (
-            <section>
-              <SectionTitle>{t("Báo giá")}</SectionTitle>
-              {(task.quoteRequired || task.costLimit !== null) && (
-                <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
-                  {task.quoteRequired ? t("Chủ nhà yêu cầu báo giá được duyệt trước khi sửa") : t("Chủ nhà không bắt buộc báo giá")}
-                  {task.costLimit !== null && <> {t("• Hạn mức mong muốn")} <b>{formatMoney(task.costLimit)}</b></>}.
-                </p>
-              )}
-              <div className="space-y-2">
-                {task.quotes.map((q) => <QuoteCard key={q.id} quote={q} costLimit={task.costLimit} inForce={quoteInForce(q, task.quotes, task.assignmentStatus === "Active")} />)}
-              </div>
-            </section>
-          )}
-          <section>
+          {task.aiDiagnosis && <section>
             <SectionTitle>{t("Chẩn đoán AI (tham khảo)")}</SectionTitle>
             <AiDiagnosisCard diagnosis={task.aiDiagnosis} />
-          </section>
+          </section>}
           {(task.progress === "Completed" || task.progress === "Failed") && (
             <section>
               <SectionTitle>{t("Kết quả đã báo cáo")}</SectionTitle>
               <InfoGrid
                 items={[
-                  { label: t("Kết quả"), value: task.result ?? "—" },
-                  { label: t("Lý do thất bại"), value: task.failureReason ?? "—" },
+                  ...(task.progress === "Completed" ? [{ label: t("Kết quả"), value: task.result ?? "—" }] : []),
+                  ...(task.progress === "Failed" ? [{ label: t("Lý do không sửa được"), value: task.failureReason ?? "—" }] : []),
                   ...(task.materialCost != null ? [{ label: t("Vật tư thợ ghi nhận khi hoàn thành"), value: formatMoney(task.materialCost) }] : []),
                   ...(task.laborCost != null ? [{ label: t("Nhân công thợ ghi nhận khi hoàn thành"), value: formatMoney(task.laborCost) }] : []),
                 ]}
@@ -510,10 +438,21 @@ function TaskDrawer({ taskId, reloadKey, onClose, onChanged }: {
         </>
       )}
 
+      {task && modal === "accept" && (
+        <AcceptTaskModal
+          requestNo={task.requestNo}
+          scheduledAt={task.scheduledAt}
+          onClose={() => setModal(null)}
+          onSubmit={async (durationMinutes) => {
+            setTask(await api.acceptTask(task.id, durationMinutes));
+            setModal(null);
+            onChanged(t("Đã nhận việc. Chủ nhà và cư dân đã được thông báo."));
+          }}
+        />
+      )}
       {task && modal === "quote" && (
         <QuoteModal
           requestNo={task.requestNo}
-          costLimit={task.costLimit}
           previous={lastRejected}
           onClose={() => setModal(null)}
           onSubmit={async (input) => {

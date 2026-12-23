@@ -57,6 +57,8 @@ public sealed class MaintenanceChargeBillingTests(PaymentApiFactory factory) : I
             "Electrical", "Ổ điện cháy", "Cư dân làm chập ổ điện.", MaintenancePriority.High, null, now);
         var assessment = new MaintenanceAssessment(Guid.NewGuid(), request.Id, CostParty.Shared, 0, share * 2, share, null,
             DatabaseInitializer.DemoIds.Owner, now);
+        // The assessment records the room head's contract the share goes on (FE-13).
+        assessment.ChargeTo(contract.Id);
         db.Add(request);
         db.Add(assessment);
         await db.SaveChangesAsync();

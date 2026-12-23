@@ -6,7 +6,7 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
-/// <summary>UC-60 filter. <see cref="From"/> and <see cref="To"/> are inclusive creation dates.</summary>
+/// <summary>UC-60 filter. <see cref="From"/> and <see cref="To"/> are inclusive creation dates in Vietnam time.</summary>
 public sealed record MaintenanceHistoryQuery(
     Guid? MiniHouseId, Guid? RoomId, Guid? TechnicianId, string? Status, DateOnly? From, DateOnly? To);
 
@@ -28,8 +28,8 @@ public sealed class ListMaintenanceHistoryHandler(IMaintenanceRequestRepository 
             RoomId = query.RoomId,
             TechnicianId = query.TechnicianId,
             Statuses = status is null ? null : [status],
-            CreatedFrom = query.From?.ToDateTime(TimeOnly.MinValue),
-            CreatedBefore = query.To?.AddDays(1).ToDateTime(TimeOnly.MinValue),
+            CreatedFrom = query.From is { } first ? VietnamTime.StartOfDayUtc(first) : null,
+            CreatedBefore = query.To is { } last ? VietnamTime.StartOfDayUtc(last.AddDays(1)) : null,
         };
         return mapper.Map<List<MaintenanceHistoryItemResponse>>(await requestRepository.SearchAsync(filter, cancellationToken));
     }

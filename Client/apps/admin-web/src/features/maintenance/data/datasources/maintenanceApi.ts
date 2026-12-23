@@ -23,6 +23,7 @@ import {
   type TaskDetail,
   type TaskProgress,
   type TaskSummary,
+  type MyBusyTime,
   type TechnicianBusySlot,
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
@@ -130,7 +131,6 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         description: input.description,
         priority: input.priority,
         preferredTime: input.preferredTime,
-        aiDiagnosisId: input.aiDiagnosisId,
       }, images),
     updateRequest: (id: string, input: RequestForm, images: File[]) =>
       send<RequestDetail>(authFetch, withQuery(`/maintenance/requests/${id}`), form({
@@ -143,14 +143,13 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
       }, images, "PUT")),
     /** FE-11 the owner turns a pending request down (a reason is required, the resident sees it). */
     rejectRequest: (id: string, reason: string) => post<RequestDetail>(`/maintenance/requests/${id}/reject`, { reason }),
-    /** FE-11 the owner corrects the priority while the request is open. */
-    changePriority: (id: string, priority: Priority) => post<RequestDetail>(`/maintenance/requests/${id}/priority`, { priority }),
+    /** FE-11 the owner corrects the priority while the request is open; lowering it needs a reason. */
+    changePriority: (id: string, priority: Priority, reason?: string) =>
+      post<RequestDetail>(`/maintenance/requests/${id}/priority`, { priority, reason: reason || null }),
     cancelRequest: (id: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/requests/${id}/cancel`, { reason: reason || null }),
 
     // FE-11 assignment
-    board: (query: { miniHouseId?: string; priority?: Priority | ""; sortBy?: string; sortDirection?: string } = {}) =>
-      get<RequestSummary[]>("/maintenance/board", query),
     availableTechnicians: (specialty?: string) => get<TechnicianOption[]>("/technicians/available", { specialty }),
     technicianBusySlots: (technicianId: string, from: Date, to: Date) =>
       get<TechnicianBusySlot[]>(`/maintenance/technicians/${technicianId}/busy-slots`, { from: from.toISOString(), to: to.toISOString() }),
@@ -195,6 +194,8 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         residentShare: share?.residentShare ?? null,
         note: note || null,
       }),
+    rescheduleAssignment: (assignmentId: string, scheduledAt: string) =>
+      post<RequestDetail>(`/maintenance/assignments/${assignmentId}/reschedule`, { scheduledAt }),
     cancelAssignment: (assignmentId: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/assignments/${assignmentId}/cancel`, { reason: reason || null }),
 
@@ -208,11 +209,16 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         laborCost: input.laborCost ?? null,
         note: input.note,
       }),
-    acceptTask: (id: string) => post<TaskDetail>(`/maintenance/tasks/${id}/accept`),
+    acceptTask: (id: string, durationMinutes: number) => post<TaskDetail>(`/maintenance/tasks/${id}/accept`, { durationMinutes }),
     recordProgress: (id: string, note: string, images: File[]) =>
       postForm<TaskDetail>(`/maintenance/tasks/${id}/progress`, { note }, images),
     completeTask: (id: string, input: CompleteForm, images: File[]) =>
       postForm<TaskDetail>(`/maintenance/tasks/${id}/complete`, { ...input }, images),
+    myBusyTimes: () => get<MyBusyTime[]>("/maintenance/technicians/me/busy-times"),
+    addBusyTime: (start: Date, end: Date, note: string) =>
+      post<MyBusyTime>("/maintenance/technicians/me/busy-times", { start: start.toISOString(), end: end.toISOString(), note: note || null }),
+    removeBusyTime: (id: string) =>
+      send<null>(authFetch, withQuery(`/maintenance/technicians/me/busy-times/${id}`), { method: "DELETE" }),
     myProfile: () => get<MyTechnicianProfile>("/technicians/me"),
     setMyAvailability: (availability: Availability) =>
       put<MyTechnicianProfile>("/technicians/me/availability", { availability }),
@@ -245,7 +251,7 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         note: note || null,
         residentShare,
       }),
-    /** BR-38 the owner closes without the resident's agreement (after a dispute or 3 days); nothing is billed automatically. */
+    /** BR-38 the owner closes without the resident's agreement (after a dispute or 1 day); nothing is billed automatically. */
     closeUnagreed: (id: string, note?: string) =>
       post<RequestDetail>(`/maintenance/history/${id}/assessment/close`, { note: note || null }),
     technicians: () => get<TechnicianOption[]>("/technicians"),

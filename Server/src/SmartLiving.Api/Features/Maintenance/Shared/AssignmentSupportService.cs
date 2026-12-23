@@ -12,6 +12,11 @@ public sealed class AssignmentSupportService(
     ITechnicianRepository technicianRepository,
     MaintenanceWorkflowService workflow)
 {
+    /// <summary>The appointment in a notice: an inspection when a quote has to come first. Empty without a time.</summary>
+    public static string AppointmentText(bool quoteRequired, DateTime? scheduledAt) => scheduledAt is { } at
+        ? $" Lịch hẹn {(quoteRequired ? "kiểm tra" : "sửa chữa")} lúc {TechnicianScheduleService.Local(at)}."
+        : string.Empty;
+
     public (DateTime? ScheduledAt, string? Note, decimal? CostLimit) ValidateAssignment(Guid? technicianId, DateTime? scheduledAt,
         string? note, decimal? costLimit)
     {

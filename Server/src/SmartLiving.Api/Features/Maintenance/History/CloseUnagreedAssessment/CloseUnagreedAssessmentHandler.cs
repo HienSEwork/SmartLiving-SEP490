@@ -56,7 +56,7 @@ public sealed class CloseUnagreedAssessmentHandler(
         // CR12: notify only once the record is closed; a failure is only logged.
         await workflow.DeliverAsync(entity.Id,
         [
-            new(scope.ResidentUserId, "Chủ nhà đã đóng hồ sơ sửa chữa",
+            new(scope.CostAnswererUserId, "Chủ nhà đã đóng hồ sơ sửa chữa",
                 $"{entity.RequestNo} - {entity.Title}: hồ sơ đã đóng. Khoản {amount} chưa được bạn đồng ý nên không tự cộng vào khoản thu; " +
                 "chủ nhà sẽ trao đổi trực tiếp với bạn."),
         ], cancellationToken);

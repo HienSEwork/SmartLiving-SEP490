@@ -11,7 +11,7 @@ import {
   type RequestSummary,
 } from "../../domain/entities/maintenance";
 import { ReasonModal, RequestFormModal } from "../components/modals";
-import { RequestDetailDrawer, type PendingCost } from "../components/RequestDetailDrawer";
+import { RequestDetailDrawer, StatusNotice, type PendingCost } from "../components/RequestDetailDrawer";
 import {
   Button,
   Card,
@@ -34,8 +34,8 @@ import {
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { t } from "../../../../shared/i18n/language";
 
-type Tab = "confirm" | "pending" | "progress" | "charges" | "history" | "room";
-type CardTab = "confirm" | "pending" | "progress" | "charges";
+type Tab = "confirm" | "pending" | "progress" | "history" | "room";
+type CardTab = "confirm" | "pending" | "progress";
 const IN_PROGRESS: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
 const FINISHED: RequestStatus[] = ["Completed", "Closed", "Rejected", "Cancelled"];
 
@@ -43,7 +43,6 @@ const EMPTY_TAB: Record<CardTab, { title: string; hint: string }> = {
   confirm: { title: t("Không có chi phí nào cần bạn xác nhận"), hint: t("Khi chủ nhà đề nghị bạn chịu một phần chi phí sửa chữa, yêu cầu sẽ ở đây để bạn đồng ý hoặc không đồng ý.") },
   pending: { title: t("Không có yêu cầu nào chờ phân công"), hint: t("Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng.") },
   progress: { title: t("Không có yêu cầu nào đang xử lý"), hint: t("Yêu cầu đã có kỹ thuật viên phụ trách sẽ ở đây.") },
-  charges: { title: t("Bạn không có khoản chi phí nào cần trả"), hint: t("Khi chủ nhà đánh giá bạn chịu một phần chi phí sửa chữa, khoản đó sẽ ở đây đến khi được cộng vào khoản thu tháng của bạn hoặc chủ nhà xác nhận đã thu.") },
 };
 
 /** Resident screens of FE-10 (UC-45 … UC-49), "My Maintenance History" (UC-63) and the history of the occupied room (UC-62). */
@@ -105,7 +104,7 @@ export function ResidentMaintenancePage() {
     };
   }, [requests]);
 
-  // Each tab is what the resident can still do or follow: edit / cancel, watch the repair, pay their share.
+  // Each tab is what the resident can still do or follow: edit / cancel, watch the repair.
   const queues = useMemo(() => {
     const list = requests ?? [];
     return {
@@ -113,10 +112,9 @@ export function ResidentMaintenancePage() {
       confirm: list.filter((r) => r.costConsent === "WaitingResident"),
       pending: list.filter((r) => r.status === "Pending"),
       progress: list.filter((r) => IN_PROGRESS.includes(r.status)),
-      charges: list.filter((r) => r.residentShareDue != null),
     };
   }, [requests]);
-  const isCardTab = tab === "confirm" || tab === "pending" || tab === "progress" || tab === "charges";
+  const isCardTab = tab === "confirm" || tab === "pending" || tab === "progress";
   const visible = isCardTab ? queues[tab] : [];
   // Open on the costs to confirm when there are any, so the resident does not miss them.
   const [autoTab, setAutoTab] = useState(false);
@@ -129,16 +127,13 @@ export function ResidentMaintenancePage() {
   const requestPage = usePagination(visible, 10);
   const ownRequestIds = useMemo(() => new Set((requests ?? []).map((r) => r.id)), [requests]);
   const confirmIds = useMemo(() => new Set(queues.confirm.map((r) => r.id)), [queues.confirm]);
-  // A share closed without the resident's agreement (BR-38) is listed but is not a debt: kept out of the total.
-  const owed = queues.charges.filter((r) => r.costConsent !== "Unagreed").reduce((sum, r) => sum + (r.residentShareDue ?? 0), 0);
-  const unagreed = queues.charges.filter((r) => r.costConsent === "Unagreed").reduce((sum, r) => sum + (r.residentShareDue ?? 0), 0);
 
   return (
     <div className="space-y-6">
       <PageBanner
         eyebrow={t("Cư dân")}
         title={t("Yêu cầu sửa chữa của tôi")}
-        description={t("Báo sự cố trong phòng bạn đang ở, đính kèm hình ảnh, theo dõi tiến độ xử lý và xem lại lịch sử sửa chữa.")}
+        description={t("Báo sự cố trong phòng bạn đang ở, theo dõi tiến độ xử lý và xem lại lịch sử sửa chữa.")}
         actions={
           <Button onClick={() => setCreating(true)}>
             <Icon path={ICONS.plus} className="h-4 w-4" /> {t("Báo sự cố mới")}
@@ -164,17 +159,10 @@ export function ResidentMaintenancePage() {
               : []),
             { value: "pending", label: t("Chờ phân công"), count: requests ? queues.pending.length : undefined },
             { value: "progress", label: t("Đang xử lý"), count: requests ? queues.progress.length : undefined },
-            { value: "charges", label: t("Chi phí cần trả"), count: requests ? queues.charges.length : undefined },
             { value: "history", label: t("Lịch sử sửa chữa"), count: history ? finished.length : undefined },
             { value: "room", label: t("Lịch sử phòng") },
           ]}
         />
-        {tab === "charges" && queues.charges.length > 0 && (
-          <span className="text-xs text-slate-500">
-            {t("Tổng cần trả chủ nhà:")} <b className="text-amber-700">{formatMoney(owed)}</b>
-            {unagreed > 0 && <> • {t("Chưa thống nhất:")} <b>{formatMoney(unagreed)}</b></>}
-          </span>
-        )}
       </Card>
 
       {isCardTab ? (
@@ -196,6 +184,7 @@ export function ResidentMaintenancePage() {
                   <div>
                     <div className="font-mono text-[11px] font-bold text-slate-500">{r.requestNo} {t("• Phòng")} {r.roomCode}</div>
                     <div className="mt-1 line-clamp-2 text-sm font-bold text-slate-900" title={r.title}>{r.title}</div>
+                    {r.needsRepairDate && <span className="text-[11px] font-bold text-amber-700">{t("Chờ chủ nhà hẹn ngày sửa")}</span>}
                     {r.costConsent === "WaitingResident" && (
                       <div className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t("Cần bạn xác nhận chi phí")}</div>
                     )}
@@ -203,14 +192,6 @@ export function ResidentMaintenancePage() {
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <StatusBadge status={r.status} />
-                    {r.residentShareDue != null && (r.costConsent === "Unagreed" ? (
-                      <span className="text-right text-[10px] font-bold text-slate-500" title={t("Bạn chưa đồng ý khoản này nên nó không tự cộng vào tiền tháng. Hãy trao đổi trực tiếp với chủ nhà.")}>
-                        {t("Chưa thống nhất")} {formatMoney(r.residentShareDue)}
-                        <span className="block font-normal">{t("Không tự cộng vào tiền tháng")}</span>
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold text-amber-700">{t("Cần trả")} {formatMoney(r.residentShareDue)}</span>
-                    ))}
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
@@ -278,10 +259,17 @@ export function ResidentMaintenancePage() {
                 {d.canCancel && <Button size="sm" variant="danger" onClick={() => setCancelTarget(d)}>{t("Huỷ yêu cầu")}</Button>}
               </>
             ) : (
-              <span className="text-[11px] italic text-slate-500">{t("Yêu cầu đã được tiếp nhận xử lý nên không thể chỉnh sửa hoặc huỷ.")}</span>
+              <StatusNotice detail={d} viewer="Resident" />
             )
           }
-          costActions={(cost, d) => cost.state === "WaitingResident" ? (
+          viewer="Resident"
+          costActions={(cost, d) => !d.canAnswerCost ? (
+            <span className="text-[11px] italic text-slate-600">
+              {cost.state === "WaitingResident"
+                ? t("Đang chờ {0} (người đứng tên hợp đồng phòng) xác nhận chi phí.", d.costPayerName ?? "")
+                : t("{0} (người đứng tên hợp đồng phòng) đã gửi ý kiến. Đang chờ chủ nhà phản hồi.", d.costPayerName ?? "")}
+            </span>
+          ) : cost.state === "WaitingResident" ? (
             <>
               <Button
                 size="sm"
@@ -315,8 +303,9 @@ export function ResidentMaintenancePage() {
           danger
           required
           title={t("Không đồng ý chi phí")}
-          subtitle={t("{0} • phần bạn được đề nghị chịu: {1}", disagreeTarget.detail.requestNo, formatMoney(disagreeTarget.cost.residentShare))}
-          label={t("Lý do (chủ nhà sẽ thấy)")}
+          subtitle={disagreeTarget.detail.requestNo}
+          amount={{ label: t("Chi phí đề nghị bạn chịu"), value: disagreeTarget.cost.residentShare }}
+          label={t("Lý do")}
           confirmText={t("Gửi ý kiến")}
           onClose={() => setDisagreeTarget(null)}
           onSubmit={async (reason) => {
@@ -454,7 +443,7 @@ function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>;
                 <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                   {ownRequestIds.has(h.id)
                     ? <Button size="sm" variant="secondary" onClick={() => onOpen(h.id)}>{t("Chi tiết")}</Button>
-                    : <span className="text-[10px] italic text-slate-500">{t("Người thuê trước báo")}</span>}
+                    : <span className="text-[10px] italic text-slate-500">{t("Người khác báo")}</span>}
                 </td>
               </tr>
             ))}

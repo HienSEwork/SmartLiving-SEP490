@@ -73,6 +73,12 @@ public sealed class RecordAssessmentHandler(
                 "A note is required when the final cost differs from the approved quote.", "note");
         }
         var residentShare = MaintenanceRules.ResidentPart(costParty, request.ResidentShare, total);
+        // The resident has to read why before answering: paying more than the share set with the quote needs a reason.
+        if (residentShare > (work.Approved?.ResidentShare ?? 0) && note is null)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02",
+                "A note is required when the resident pays more than the share set when the quote was approved.", "note");
+        }
 
         var now = workflow.Now;
         MaintenanceAssessment assessment;
@@ -87,6 +93,7 @@ public sealed class RecordAssessmentHandler(
             existing.Revise(costParty, materialCost, laborCost, residentShare, note, actor.UserId, now, work.AgreedShare);
             assessment = existing;
         }
+        assessment.ChargeTo(scope.PayerContractId);
         var from = entity.Status;
         var closes = assessment.IsSettledForClosing;
         if (closes)
@@ -98,6 +105,12 @@ public sealed class RecordAssessmentHandler(
         if (work.Approved is { } approved)
         {
             summary += string.Create(MaintenanceRules.Vietnamese, $" (báo giá đã duyệt {approved.TotalCost:#,0.##})");
+        }
+        // No running contract held by someone living in the room: no monthly due to add the share to.
+        var collectDirectly = closes && residentShare > 0 && scope.PayerContractId is null;
+        if (collectDirectly)
+        {
+            summary += $". {MaintenanceRules.CollectDirectlyNote}";
         }
         if (existing is not null)
         {
@@ -119,7 +132,7 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.ResidentUserId, "Xác nhận chi phí sửa chữa",
+                new(scope.CostAnswererUserId, "Xác nhận chi phí sửa chữa",
                     $"{entity.RequestNo} - {entity.Title}: chủ nhà đề nghị bạn chịu {MaintenanceRules.Money(residentShare)} trên tổng " +
                     $"{MaintenanceRules.Money(total)}. Vui lòng xác nhận hoặc phản đối trong {MaintenanceAssessment.ConfirmWaitDays} ngày."),
             ], cancellationToken);
@@ -128,7 +141,7 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.ResidentUserId, "Chủ nhà chịu toàn bộ chi phí sửa chữa",
+                new(scope.CostAnswererUserId, "Chủ nhà chịu toàn bộ chi phí sửa chữa",
                     $"{entity.RequestNo} - {entity.Title}: sau khi xem ý kiến của bạn, chủ nhà chịu toàn bộ chi phí. Hồ sơ đã đóng."),
             ], cancellationToken);
         }
@@ -136,8 +149,11 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.ResidentUserId, "Chi phí sửa chữa bạn chịu", string.Create(MaintenanceRules.Vietnamese,
-                    $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.")),
+                new(scope.CostAnswererUserId, "Chi phí sửa chữa bạn chịu", collectDirectly
+                    ? string.Create(MaintenanceRules.Vietnamese,
+                        $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Phòng không có người đứng tên hợp đồng đang ở nên vui lòng trả trực tiếp cho chủ nhà.")
+                    : string.Create(MaintenanceRules.Vietnamese,
+                        $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.")),
             ], cancellationToken);
         }
 

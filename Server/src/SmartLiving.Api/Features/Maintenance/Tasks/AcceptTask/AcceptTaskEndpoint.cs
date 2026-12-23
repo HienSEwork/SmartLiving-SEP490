@@ -19,6 +19,6 @@ public sealed class AcceptTaskEndpoint(AcceptTaskHandler handler) : ControllerBa
     [HttpPost("{id:guid}/accept")]
     [ProducesResponseType(typeof(ApiResponse<MaintenanceTaskDetailResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Handle(Guid id, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), id, cancellationToken), "Task accepted."));
+    public async Task<IActionResult> Handle(Guid id, AcceptTaskRequest? request, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), id, request ?? new AcceptTaskRequest(null), cancellationToken), "Task accepted."));
 }

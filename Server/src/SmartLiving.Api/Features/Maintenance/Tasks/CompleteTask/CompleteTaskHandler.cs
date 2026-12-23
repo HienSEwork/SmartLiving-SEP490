@@ -13,7 +13,7 @@ public sealed class CompleteTaskHandler(
     private const string Failed = "Failed";
 
     /// <exception cref="BusinessException">
-    /// MSG02/MSG03 invalid input (BR-35: result, and a reason for a failed outcome), TASK_NOT_ASSIGNED_TO_YOU,
+    /// MSG02/MSG03 invalid input (BR-35: a result for a repair, a reason from the list for a failed outcome), TASK_NOT_ASSIGNED_TO_YOU,
     /// TASK_CLOSED, TASK_NOT_ACCEPTED or INVALID_STATUS (BR-34), QUOTE_REQUIRED / QUOTE_NOT_APPROVED when the owner required
     /// an approved quote first.
     /// </exception>
@@ -22,11 +22,12 @@ public sealed class CompleteTaskHandler(
     {
         var outcome = MaintenanceRules.OneOf(request.Outcome, [Success, Failed], "outcome")
                       ?? throw new BusinessException(ErrorKind.Validation, "MSG02", MaintenanceRules.Msg02("outcome"), "outcome");
-        var result = MaintenanceRules.Required(request.Result, "result", "result", 500);
         var succeeded = outcome == Success;
-        var failureReason = succeeded
-            ? null
-            : MaintenanceRules.Required(request.FailureReason, "failureReason", "failure reason", 500);
+        var (failureCode, failureReason) = succeeded ? (null, null) : ReadFailure(request);
+        // A failed visit is described by its reason; only a finished repair has a result to write.
+        var result = succeeded
+            ? MaintenanceRules.Required(request.Result, "result", "result", 500)
+            : MaintenanceRules.Optional(request.Result, "result", 500);
         MaintenanceRules.ValidateImages(images, "images");
         if (succeeded && images.Count == 0)
         {
@@ -47,8 +48,10 @@ public sealed class CompleteTaskHandler(
 
         var now = workflow.Now;
         var from = entity.Status;
-        task.Finish(succeeded, result, failureReason, now);
+        task.Finish(succeeded, result, failureReason, failureCode, now);
         assignment.Close(AssignmentStatus.Completed, now);
+        // The task is over, so a quote the owner has not decided yet has nothing left to approve.
+        await quotes.CancelPendingAsync(assignment.Id, now, cancellationToken);
         if (succeeded)
         {
             entity.Complete(now);
@@ -59,7 +62,7 @@ public sealed class CompleteTaskHandler(
         }
         var entry = await workflow.AddEventAsync(entity, assignment.Id,
             succeeded ? MaintenanceEventAction.Completed : MaintenanceEventAction.Failed, from,
-            succeeded ? result : $"{result}. Lý do: {failureReason}", actor.UserId, cancellationToken);
+            succeeded ? result : result is null ? failureReason : $"{result}. Lý do: {failureReason}", actor.UserId, cancellationToken);
         await workflow.StoreImagesAsync(images, entity.Id, AttachmentStage.After, actor.UserId, entry.Id, cancellationToken);
 
         await workflow.SaveAsync(cancellationToken);
@@ -75,5 +78,17 @@ public sealed class CompleteTaskHandler(
         ], cancellationToken);
 
         return await tasks.ReloadAsync(taskId, cancellationToken);
+    }
+
+    /// <summary>The chosen reason and the text shown everywhere: the reason's name followed by the technician's detail.</summary>
+    private static (string Code, string Reason) ReadFailure(CompleteTaskRequest request)
+    {
+        var code = MaintenanceRules.OneOf(request.FailureCode, TaskFailureCode.All, "failureCode")
+                   ?? throw new BusinessException(ErrorKind.Validation, "MSG02", MaintenanceRules.Msg02("failure reason"), "failureCode");
+        var detail = TaskFailureCode.NeedsDetail(code)
+            ? MaintenanceRules.Required(request.FailureReason, "failureReason", "failure detail", 400)
+            : MaintenanceRules.Optional(request.FailureReason, "failureReason", 400);
+        var label = MaintenanceRules.FailureText(code);
+        return (code, code == TaskFailureCode.Other ? detail! : detail is null ? label : $"{label}: {detail}");
     }
 }

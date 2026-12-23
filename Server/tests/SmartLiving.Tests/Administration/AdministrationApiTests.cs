@@ -236,7 +236,7 @@ public sealed class AdministrationApiTests(AuthApiFactory factory) : IClassFixtu
         var secondPage = await AdminTestHelpers.Data(await _client.Get($"/api/v1/admin/audit-logs?search={id}&pageSize=2&page=2", admin));
         Assert.Single(secondPage.GetProperty("items").EnumerateArray());
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = SmartLiving.Domain.Constants.VietnamTime.DateOf(DateTime.UtcNow);
         var future = await AdminTestHelpers.Data(await _client.Get(
             $"/api/v1/admin/audit-logs?search={id}&from={today.AddDays(1):yyyy-MM-dd}", admin));
         Assert.Equal(0, future.GetProperty("total").GetInt32());

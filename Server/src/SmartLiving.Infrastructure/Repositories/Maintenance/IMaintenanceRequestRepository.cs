@@ -25,6 +25,12 @@ public sealed record MaintenanceRequestFilter
     /// <summary>Only requests of resident records linked to this user account.</summary>
     public Guid? ResidentUserId { get; init; }
 
+    /// <summary>
+    /// With <see cref="ResidentUserId"/>: also the requests of the room whose running contract that user holds while living
+    /// there (the room head answers and pays the repair costs of the room).
+    /// </summary>
+    public bool IncludeRoomsPaid { get; init; }
+
     /// <summary>Only requests that this technician has ever been assigned to.</summary>
     public Guid? TechnicianId { get; init; }
 
@@ -42,11 +48,20 @@ public sealed record MaintenanceRequestFilter
 
 public sealed record MaintenanceRequestScope(
     Guid RequestId, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName, Guid OwnerId,
-    Guid ResidentId, string ResidentName, Guid? ResidentUserId);
+    Guid ResidentId, string ResidentName, Guid? ResidentUserId, string? ResidentPhone, string OwnerName, string? OwnerPhone,
+    Guid? PayerContractId = null, Guid? PayerResidentId = null, Guid? PayerUserId = null, string? PayerName = null)
+{
+    /// <summary>
+    /// Who answers the repair cost the residents are asked to pay: the holder of the room's running contract while they live
+    /// in the room (the share goes on their monthly due), otherwise the reporter, who then pays the owner directly. Null when
+    /// that resident has no login.
+    /// </summary>
+    public Guid? CostAnswererUserId => PayerContractId is null ? ResidentUserId : PayerUserId;
+}
 
 public sealed record MaintenanceRequestRow(
     Guid Id, string RequestNo, Guid RoomId, string RoomCode, Guid MiniHouseId, string MiniHouseName,
     Guid ResidentId, string ResidentName, string Category, string Title, string Description, string Priority,
     string Status, DateTime? PreferredTime, DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, DateTime? ClosedAt,
     Guid? TechnicianId, string? TechnicianName, string? TaskProgress, string? Result, string? FailureReason,
-    int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue, string? CostConsent = null);
+    int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue, string? CostConsent = null, bool NeedsRepairDate = false);

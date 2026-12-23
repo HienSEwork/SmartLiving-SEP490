@@ -73,7 +73,7 @@ public sealed class ResolveQuoteShareHandler(
             await workflow.AddEventAsync(entity, assignment.Id,
                 residentShare > 0 ? MaintenanceEventAction.ConsentRequested : MaintenanceEventAction.OwnerDecided, entity.Status,
                 note is null ? $"Điều chỉnh: {share}" : $"Điều chỉnh: {share}. {note}", actor.UserId, cancellationToken);
-            notify = scope.ResidentUserId;
+            notify = scope.CostAnswererUserId;
             title = residentShare > 0 ? "Chủ nhà điều chỉnh chi phí sửa chữa" : "Chủ nhà chịu toàn bộ chi phí sửa chữa";
             content = residentShare > 0
                 ? $"{entity.RequestNo} - {entity.Title}: phần bạn chịu đổi thành {MaintenanceRules.Money(residentShare)}. Vui lòng xác nhận lại."

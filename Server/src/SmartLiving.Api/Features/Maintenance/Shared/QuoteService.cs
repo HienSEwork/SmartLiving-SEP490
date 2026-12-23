@@ -13,6 +13,12 @@ public sealed class QuoteService(IMaintenanceQuoteRepository quoteRepository)
     public static decimal Amount(decimal? value, string field) =>
         value is null ? 0m : value is < 0 or > MaxAmount ? throw MaintenanceRules.Invalid(field) : value.Value;
 
+    /// <summary>The price agreed on an assignment: its latest approved quote, or null.</summary>
+    public static MaintenanceVisit.ApprovedPrice? LatestApproved(IEnumerable<MaintenanceQuoteRow> quotes, Guid assignmentId) =>
+        quotes.Where(q => q.AssignmentId == assignmentId && q.Status == QuoteStatus.Approved).MaxBy(q => q.DecidedAt) is { } q
+            ? new(q.ResidentConsent, q.DecidedAt, q.ConsentRequestedAt, q.ResidentRespondedAt)
+            : null;
+
     /// <summary>
     /// When the owner required a quote, work can start only after one was approved: QUOTE_REQUIRED if none was sent,
     /// QUOTE_NOT_APPROVED while the latest is waiting for the owner or was rejected.
@@ -58,7 +64,7 @@ public sealed class QuoteService(IMaintenanceQuoteRepository quoteRepository)
         }
     }
 
-    /// <summary>An undecided quote lapses when its assignment is reassigned or cancelled.</summary>
+    /// <summary>An undecided quote lapses when its assignment is completed (repaired or not), reassigned or cancelled.</summary>
     public async Task CancelPendingAsync(Guid assignmentId, DateTime now, CancellationToken cancellationToken)
     {
         var pending = await quoteRepository.GetPendingForAssignmentAsync(assignmentId, cancellationToken);

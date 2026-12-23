@@ -14,15 +14,37 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
             .Select(r => r.RequestNo)
             .FirstOrDefaultAsync(cancellationToken);
 
-    public Task<MaintenanceRequestScope?> GetScopeAsync(Guid requestId, CancellationToken cancellationToken) =>
-        (from r in Set.AsNoTracking()
+    /// <summary>Running contracts whose holder still lives in the room: the holder answers and pays the room's repair costs.</summary>
+    private IQueryable<RentalContract> PayerContracts =>
+        Context.Contracts.AsNoTracking().Where(c => (c.Status == ContractStatus.Active || c.Status == ContractStatus.Renewed)
+            && Context.Occupancies.Any(o => o.RoomId == c.RoomId && o.ResidentId == c.ResidentId && o.Status == OccupancyStatus.Active));
+
+    public async Task<MaintenanceRequestScope?> GetScopeAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        var scope = await (from r in Set.AsNoTracking()
          join room in Context.Rooms on r.RoomId equals room.Id
          join house in Context.MiniHouses on room.MiniHouseId equals house.Id
          join resident in Context.Residents on r.ResidentId equals resident.Id
+         join owner in Context.Users on house.OwnerId equals owner.Id
          where r.Id == requestId
          select new MaintenanceRequestScope(r.Id, room.Id, room.RoomCode, house.Id, house.Name, house.OwnerId,
-             resident.Id, resident.FullName, resident.UserId))
-        .FirstOrDefaultAsync(cancellationToken);
+             resident.Id, resident.FullName, resident.UserId, resident.Phone, owner.DisplayName, owner.Phone, null, null, null, null))
+            .FirstOrDefaultAsync(cancellationToken);
+        if (scope is null)
+        {
+            return null;
+        }
+        // A renewal leaves the old contract Renewed next to the new Active one: the newest running contract wins.
+        var payer = await (from c in PayerContracts
+                join holder in Context.Residents on c.ResidentId equals holder.Id
+                where c.RoomId == scope.RoomId
+                orderby c.Status == ContractStatus.Active descending, c.StartDate descending
+                select new { c.Id, ResidentId = holder.Id, holder.UserId, holder.FullName })
+            .FirstOrDefaultAsync(cancellationToken);
+        return payer is null
+            ? scope
+            : scope with { PayerContractId = payer.Id, PayerResidentId = payer.ResidentId, PayerUserId = payer.UserId, PayerName = payer.FullName };
+    }
 
     public async Task<IReadOnlyList<MaintenanceRequestRow>> SearchAsync(MaintenanceRequestFilter filter, CancellationToken cancellationToken)
     {
@@ -39,7 +61,16 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
         }
         if (filter.ResidentUserId is { } residentUserId)
         {
-            query = query.Where(x => x.resident.UserId == residentUserId);
+            if (filter.IncludeRoomsPaid)
+            {
+                var payers = PayerContracts;
+                query = query.Where(x => x.resident.UserId == residentUserId
+                    || payers.Any(c => c.RoomId == x.room.Id && Context.Residents.Any(h => h.Id == c.ResidentId && h.UserId == residentUserId)));
+            }
+            else
+            {
+                query = query.Where(x => x.resident.UserId == residentUserId);
+            }
         }
         if (filter.TechnicianIds is { } technicianIds)
         {
@@ -63,7 +94,10 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
         }
         if (filter.Priority is { } priority)
         {
-            query = query.Where(x => x.r.Priority == priority);
+            // Old Low requests count as normal (Medium) ones.
+            query = priority == MaintenancePriority.Medium
+                ? query.Where(x => x.r.Priority == MaintenancePriority.Medium || x.r.Priority == MaintenancePriority.Low)
+                : query.Where(x => x.r.Priority == priority);
         }
         if (filter.Category is { } category)
         {
@@ -116,7 +150,7 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                 where ids.Contains(a.RequestId)
                 select new
                 {
-                    a.RequestId, a.AssignedAt, a.TechnicianId, t.FullName,
+                    a.Id, a.RequestId, a.AssignedAt, a.ScheduledAt, a.TechnicianId, t.FullName,
                     Progress = task == null ? null : task.Progress,
                     Result = task == null ? null : task.Result,
                     FailureReason = task == null ? null : task.FailureReason,
@@ -125,6 +159,13 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
         var latest = assignments
             .GroupBy(a => a.RequestId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.AssignedAt).First());
+
+        // The latest approved quote of each assignment tells whether the repair still needs a date.
+        var prices = (await Context.Set<MaintenanceQuote>().AsNoTracking()
+                .Where(q => ids.Contains(q.RequestId) && q.Status == QuoteStatus.Approved)
+                .ToListAsync(cancellationToken))
+            .GroupBy(q => q.AssignmentId)
+            .ToDictionary(g => g.Key, g => g.MaxBy(q => q.DecidedAt)!.ToApprovedPrice());
 
         return requests
             .OrderByDescending(r => r.CreatedAt)
@@ -135,7 +176,8 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                     r.ResidentId, r.ResidentName, r.Category, r.Title, r.Description, r.Priority, r.Status, r.PreferredTime,
                     r.CreatedAt, r.UpdatedAt, r.CompletedAt, r.ClosedAt,
                     a?.TechnicianId, a?.FullName, a?.Progress, a?.Result, a?.FailureReason, r.ReportImageCount, r.HasPendingQuote, r.ResidentShareDue,
-                    CostConsentOf(r.QuoteConsent, r.ShareStatus));
+                    CostConsentOf(r.QuoteConsent, r.ShareStatus),
+                    a is not null && MaintenanceVisit.NeedsRepairDate(a.Progress, a.ScheduledAt, prices.GetValueOrDefault(a.Id)));
             })
             .ToList();
     }

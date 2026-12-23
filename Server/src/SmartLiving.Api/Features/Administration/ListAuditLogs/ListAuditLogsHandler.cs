@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -58,12 +59,12 @@ public sealed class ListAuditLogsHandler(SmartLivingDbContext context)
         }
         if (query.From is { } start)
         {
-            var since = start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var since = VietnamTime.StartOfDayUtc(start);
             logs = logs.Where(l => l.CreatedAt >= since);
         }
         if (query.To is { } end)
         {
-            var before = end.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var before = VietnamTime.StartOfDayUtc(end.AddDays(1));
             logs = logs.Where(l => l.CreatedAt < before);
         }
 

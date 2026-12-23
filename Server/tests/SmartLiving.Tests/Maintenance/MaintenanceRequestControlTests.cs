@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SmartLiving.Domain.Entities;
+using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Tests.Auth;
 using Xunit;
 
@@ -58,7 +61,7 @@ public sealed class MaintenanceRequestControlTests(MaintenanceApiFactory factory
         var assigned = await Data(await _client.Post($"/api/v1/maintenance/requests/{requestId}/assign",
             new { technicianId }, _owner));
         var taskId = Id(assigned.GetProperty("currentAssignment"), "taskId");
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, token));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, token));
         return (taskId, token);
     }
 
@@ -117,22 +120,62 @@ public sealed class MaintenanceRequestControlTests(MaintenanceApiFactory factory
     public async Task OwnerCorrectsThePriorityWhileTheRequestIsOpen()
     {
         var id = await CreateRequest("Ưu tiên quá cao", "Urgent");
-        Task<HttpResponseMessage> Change(string? priority, string? token = null) =>
-            _client.Post($"/api/v1/maintenance/requests/{id}/priority", new { priority }, token ?? _owner);
+        Task<HttpResponseMessage> Change(string? priority, string? token = null, string? reason = null) =>
+            _client.Post($"/api/v1/maintenance/requests/{id}/priority", new { priority, reason }, token ?? _owner);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Change("Low", _resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Change("Medium", _resident)).StatusCode);
         Assert.Equal("MSG03", await Code(await Change("Soon")));
-        var changed = await Data(await Change("Low"));
-        Assert.Equal("Low", Str(changed, "priority"));
+        Assert.Equal("MSG03", await Code(await Change("Low", reason: "Không còn dùng.")));   // three levels only
+        Assert.Equal("MSG02", await Code(await Change("Medium")));                            // lowering needs a reason
+        Assert.Equal("MSG02", await Code(await Change("Medium", reason: "  ")));
+        var changed = await Data(await Change("Medium", reason: "Phòng còn đèn khác."));
+        Assert.Equal("Medium", Str(changed, "priority"));
         var entry = changed.GetProperty("timeline").EnumerateArray().Last();
         Assert.Equal(MaintenanceEventAction.PriorityChanged, Str(entry, "action"));
-        Assert.Equal("Từ Khẩn cấp sang Thấp", Str(entry, "note"));
+        Assert.Equal("Từ Khẩn cấp sang Bình thường. Lý do: Phòng còn đèn khác.", Str(entry, "note"));
 
         // Same value: nothing is written.
-        var again = await Data(await Change("low"));
+        var again = await Data(await Change("medium"));
         Assert.Equal(changed.GetProperty("timeline").GetArrayLength(), again.GetProperty("timeline").GetArrayLength());
 
+        // Raising needs no reason.
+        Assert.Equal("High", Str(await Data(await Change("High")), "priority"));
+
         await Data(await _client.Post($"/api/v1/maintenance/requests/{id}/cancel", new { }, _resident));
-        Assert.Equal("INVALID_STATUS", await Code(await Change("High")));
+        Assert.Equal("INVALID_STATUS", await Code(await Change("Urgent")));
+    }
+
+    [Fact]
+    public async Task TheResidentIsToldWhyThePriorityWasLowered()
+    {
+        var id = await CreateRequest("Bóng đèn nháy", "Urgent");
+        await Data(await _client.Post($"/api/v1/maintenance/requests/{id}/priority", new { priority = "High", reason = "Đèn phụ vẫn sáng." }, _owner));
+        await Data(await _client.Post($"/api/v1/maintenance/requests/{id}/priority", new { priority = "Urgent" }, _owner));   // raised: no notice
+
+        Assert.Single(await NotificationTitles(_resident, id), title => title == "Mức ưu tiên của yêu cầu đã được hạ");
+        var notice = (await Data(await _client.Get("/api/v1/notifications", _resident))).EnumerateArray()
+            .First(n => Str(n, "title") == "Mức ưu tiên của yêu cầu đã được hạ" && Str(n, "content").Contains("Bóng đèn nháy", StringComparison.Ordinal));
+        Assert.EndsWith("Bóng đèn nháy: từ Khẩn cấp sang Cao. Lý do: Đèn phụ vẫn sáng.", Str(notice, "content"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Requests saved before the levels were reduced to three may still hold Low: they count as normal ones.</summary>
+    [Fact]
+    public async Task AnOldLowRequestCountsAsNormal()
+    {
+        var id = await CreateRequest("Bản lề cũ");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            await db.Set<MaintenanceRequest>().Where(r => r.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Priority, MaintenancePriority.Low));
+        }
+
+        var normal = await Data(await _client.Get("/api/v1/maintenance/requests?priority=Medium", _owner));
+        Assert.Contains(normal.EnumerateArray(), r => Str(r, "id") == id.ToString());
+
+        // Already normal: no reason is asked and nothing is written.
+        var same = await Data(await _client.Post($"/api/v1/maintenance/requests/{id}/priority", new { priority = "Medium" }, _owner));
+        Assert.DoesNotContain(same.GetProperty("timeline").EnumerateArray(), e => Str(e, "action") == MaintenanceEventAction.PriorityChanged);
+        Assert.Equal("MSG03", await Code(await _client.Get("/api/v1/maintenance/requests?priority=Low", _owner)));
     }
 }
