@@ -936,10 +936,6 @@
   "en": "The profile is suspended by an administrator."
  },
  {
-  "vi": "Hồ sơ đang chờ quản trị viên duyệt nên không thể thêm hoặc xoá tài liệu.",
-  "en": "The profile is waiting for administrator review, so documents cannot be added or removed."
- },
- {
   "vi": "Hồ sơ đã duyệt phải giữ đầy đủ tọa độ.",
   "en": "An approved profile must keep its full coordinates."
  },
@@ -1086,10 +1082,6 @@
  {
   "vi": "Không thể vô hiệu hóa toà nhà khi vẫn còn hợp đồng thuê đang hiệu lực. Hãy chấm dứt hoặc thanh lý hợp đồng trước.",
   "en": "Cannot deactivate the building while it still has active rental contracts. Terminate or settle the contracts first."
- },
- {
-  "vi": "Không thể vô hiệu hóa toà nhà khi vẫn còn phòng đang có người thuê hoặc lưu trú.",
-  "en": "Cannot deactivate the building while rooms are still rented or occupied."
  },
  {
   "vi": "Không thể xóa phòng còn cư dân hoặc hợp đồng đang hiệu lực.",
@@ -2858,5 +2850,37 @@
  {
   "vi": "Từ {0} sang {1}",
   "en": "From {0} to {1}"
+  },
+  {
+  "vi": "Hồ sơ đang chờ quản trị viên duyệt nên không thể thay đổi thông tin hoặc tài liệu.",
+  "en": "The file is under administrator review, so its details and documents cannot be changed."
+ },
+ {
+  "vi": "Nhà trọ đã được xác minh nên tài liệu được giữ làm căn cứ, không thể thêm hoặc xoá.",
+  "en": "The mini-house is verified, so its documents are kept as evidence and cannot be added or deleted."
+ },
+ {
+  "vi": "Nhà trọ đang ngừng hoạt động. Hãy kích hoạt lại nhà trọ trước.",
+  "en": "The mini-house is inactive. Reactivate it first."
+ },
+ {
+  "vi": "Nhà trọ đã ngừng hoạt động.",
+  "en": "The mini-house is already inactive."
+ },
+ {
+  "vi": "Không thể vô hiệu hóa toà nhà khi vẫn còn phòng đang có người ở hoặc đã xếp cho cư dân chờ nhận phòng.",
+  "en": "The mini-house cannot be deactivated while a room is occupied or assigned to a resident waiting to move in."
+ },
+ {
+  "vi": "Vui lòng nhập đủ cả vĩ độ và kinh độ, hoặc để trống cả hai.",
+  "en": "Enter both latitude and longitude, or leave both empty."
+ },
+ {
+  "vi": "Đường dẫn tài liệu phải bắt đầu bằng https:// hoặc http:// và tối đa {0} ký tự.",
+  "en": "The document link must start with https:// or http:// and be at most {0} characters."
+ },
+ {
+  "vi": "Đổi địa chỉ từ \"{0}\" sang \"{1}\", cần duyệt lại",
+  "en": "Address changed from \"{0}\" to \"{1}\", a new review is needed"
  }
 ]

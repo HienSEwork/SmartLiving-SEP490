@@ -1,3 +1,5 @@
+using SmartLiving.Domain.Exceptions;
+
 namespace SmartLiving.Domain.Entities;
 
 public static class VerificationStatus
@@ -51,21 +53,25 @@ public sealed class MiniHouse
         Description = description;
     }
 
-    /// <summary>
-    /// BR-11: the approval covers the address on the documents. A Verified house moved to another address goes back to Draft,
-    /// so the owner can add documents for the new address and submit it again. Returns true when that happened.
-    /// </summary>
-    public bool UpdateDetails(string name, string address, string? ward, string? district, string? city,
+    /// <summary>BR-11: the administrator verified this address, so moving the house elsewhere needs a new review.</summary>
+    public bool IsMovedBy(string address, string? ward, string? city) =>
+        !Same(Address, address) || !Same(Ward, ward) || !Same(City, city);
+
+    private static bool Same(string? a, string? b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>An inactive Mini-House takes no review, contract or resident until it is reactivated (BR-12).</summary>
+    public void EnsureActive()
+    {
+        if (Status != ActiveStatus.Active)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "MINIHOUSE_INACTIVE",
+                "Nhà trọ đang ngừng hoạt động. Hãy kích hoạt lại nhà trọ trước.");
+        }
+    }
+
+    public void UpdateDetails(string name, string address, string? ward, string? district, string? city,
         decimal? latitude, decimal? longitude, string? description, DateTime now)
     {
-        var approvalLost = VerificationStatus == Entities.VerificationStatus.Verified
-                           && (Moved(Address, address) || Moved(Ward, ward) || Moved(City, city));
-        if (approvalLost)
-        {
-            VerificationStatus = Entities.VerificationStatus.Draft;
-            VerifiedBy = null;
-            VerifiedAt = null;
-        }
         Name = name;
         Address = address;
         Ward = ward;
@@ -75,15 +81,15 @@ public sealed class MiniHouse
         Longitude = longitude;
         Description = description;
         UpdatedAt = now;
-        return approvalLost;
     }
 
-    /// <summary>Filling in a part that was empty, or changing only letter case, is not a move (the old district is only a note).</summary>
-    private static bool Moved(string? before, string? after) =>
-        !string.IsNullOrWhiteSpace(before) && !string.Equals(before.Trim(), after?.Trim(), StringComparison.OrdinalIgnoreCase);
-
+    /// <summary>Closes the house. A file still waiting for review is withdrawn, so it leaves the administrator's queue.</summary>
     public void Deactivate(DateTime now)
     {
+        if (VerificationStatus == Entities.VerificationStatus.Pending)
+        {
+            ResetVerification(now);
+        }
         Status = ActiveStatus.Inactive;
         UpdatedAt = now;
     }
@@ -97,6 +103,16 @@ public sealed class MiniHouse
     public void SubmitForVerification(DateTime now)
     {
         VerificationStatus = Entities.VerificationStatus.Pending;
+        RejectReason = null;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Back to Draft: the documents stay, the owner submits again.</summary>
+    public void ResetVerification(DateTime now)
+    {
+        VerificationStatus = Entities.VerificationStatus.Draft;
+        VerifiedBy = null;
+        VerifiedAt = null;
         RejectReason = null;
         UpdatedAt = now;
     }

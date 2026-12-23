@@ -1,9 +1,13 @@
 using AutoMapper;
-using SmartLiving.Domain.Exceptions;
+using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.MiniHouses;
 
+/// <summary>
+/// UC-13 Update Mini-House. The file is frozen while it is under review; a verified house that moves to another address
+/// goes back to Draft and needs a new review (BR-11).
+/// </summary>
 public sealed class UpdateMiniHouseHandler(
     MiniHouseAccessService access,
     IRoomRepository roomRepository,
@@ -18,7 +22,7 @@ public sealed class UpdateMiniHouseHandler(
         CancellationToken cancellationToken)
     {
         var house = await access.GetManagedHouseAsync(id, actorId, isAdmin, cancellationToken);
-        MiniHouseAccessService.EnsureDetailsEditable(house);
+        MiniHouseAccessService.EnsureNotUnderReview(house);
 
         MiniHouseValidation.Validate(
             request.Name,
@@ -40,8 +44,13 @@ public sealed class UpdateMiniHouseHandler(
         await access.EnsureUniqueNameAsync(house.OwnerId, name, house.Id, cancellationToken);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var previousAddress = house.Address;
-        var approvalLost = house.UpdateDetails(
+        if (house.VerificationStatus == VerificationStatus.Verified && house.IsMovedBy(address, ward, city))
+        {
+            house.ResetVerification(now);
+            await access.AuditAsync(actorId, MiniHouseAuditAction.VerificationReset, house,
+                $"Đổi địa chỉ từ \"{FullAddress(house.Address, house.Ward, house.City)}\" sang \"{FullAddress(address, ward, city)}\", cần duyệt lại", now, cancellationToken);
+        }
+        house.UpdateDetails(
             name,
             address,
             ward,
@@ -51,15 +60,12 @@ public sealed class UpdateMiniHouseHandler(
             request.Longitude,
             description,
             now);
-        if (approvalLost)
-        {
-            await access.AuditAsync(actorId, MiniHouseAuditAction.VerificationReset, house,
-                $"Đổi địa chỉ từ \"{previousAddress}\" sang \"{address}\"", now, cancellationToken);
-        }
 
         await access.SaveAsync(cancellationToken, name);
 
         var counts = await roomRepository.CountByMiniHouseAsync([house.Id], cancellationToken);
         return mapper.ToResponse(house, counts);
     }
+
+    private static string FullAddress(params string?[] parts) => string.Join(", ", parts.Where(p => !string.IsNullOrEmpty(p)));
 }

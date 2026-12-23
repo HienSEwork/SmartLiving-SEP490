@@ -10,7 +10,7 @@ namespace SmartLiving.Api.Features.MiniHouses;
 [ApiController]
 [Tags("MiniHouses")]
 [Route("api/v1/minihouses/{id:guid}/documents")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class UploadMiniHouseDocumentEndpoint(UploadMiniHouseDocumentHandler handler) : ControllerBase
 {

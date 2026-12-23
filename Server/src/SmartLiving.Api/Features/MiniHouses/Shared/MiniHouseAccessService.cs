@@ -12,10 +12,9 @@ public static class MiniHouseAuditAction
 {
     public const string VerificationApproved = "MINIHOUSE_VERIFICATION_APPROVED";
     public const string VerificationRejected = "MINIHOUSE_VERIFICATION_REJECTED";
+    public const string VerificationReset = "MINIHOUSE_VERIFICATION_RESET";
     public const string Deactivated = "MINIHOUSE_DEACTIVATED";
     public const string Activated = "MINIHOUSE_ACTIVATED";
-    /// <summary>The address of a Verified house changed, so it must be reviewed again (BR-11).</summary>
-    public const string VerificationReset = "MINIHOUSE_VERIFICATION_RESET";
 }
 
 /// <summary>Data scope authorization and concurrency/conflict handling for Mini-Houses (FE-03).</summary>
@@ -50,30 +49,28 @@ public sealed class MiniHouseAccessService(
         return house;
     }
 
-    /// <summary>Legal documents are frozen while an administrator reviews them (verification Pending).</summary>
-    public static void EnsureDocumentsEditable(MiniHouse house)
+    /// <summary>The whole file (details and documents) is frozen while an administrator reviews it (verification Pending).</summary>
+    public static void EnsureNotUnderReview(MiniHouse house)
     {
         if (house.VerificationStatus == VerificationStatus.Pending)
         {
             throw new BusinessException(
                 ErrorKind.Conflict,
                 "MINIHOUSE_UNDER_REVIEW",
-                "Hồ sơ đang chờ quản trị viên duyệt nên không thể thêm hoặc xoá tài liệu.");
+                "Hồ sơ đang chờ quản trị viên duyệt nên không thể thay đổi thông tin hoặc tài liệu.");
         }
     }
 
-    /// <summary>
-    /// The details are frozen too while Pending: the administrator must approve exactly what was submitted, and UpdatedAt is
-    /// the submission time the review queue is ordered by (UC-95).
-    /// </summary>
-    public static void EnsureDetailsEditable(MiniHouse house)
+    /// <summary>Documents change only before a decision or after a rejection: those of a verified house are its evidence (BR-11).</summary>
+    public static void EnsureDocumentsEditable(MiniHouse house)
     {
-        if (house.VerificationStatus == VerificationStatus.Pending)
+        EnsureNotUnderReview(house);
+        if (house.VerificationStatus == VerificationStatus.Verified)
         {
             throw new BusinessException(
                 ErrorKind.Conflict,
-                "MINIHOUSE_UNDER_REVIEW",
-                "Hồ sơ đang chờ quản trị viên duyệt nên không thể sửa thông tin nhà trọ.");
+                "MINIHOUSE_ALREADY_VERIFIED",
+                "Nhà trọ đã được xác minh nên tài liệu được giữ làm căn cứ, không thể thêm hoặc xoá.");
         }
     }
 
