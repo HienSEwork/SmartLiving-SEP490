@@ -33,6 +33,7 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
     {
+        if (method == HttpMethod.Post && path == "providers/me/submit") await ProviderPhotoTestHelper.EnsureAsync(factory.Services, _client, token);
         // Creating a profile needs a one-time invitation code; these tests get a fresh one from the administrator.
         if (method == HttpMethod.Post && path == "providers/me" && body is not null)
         {
@@ -371,5 +372,56 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
         await BackdateRejection(id);
         Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", token))).GetProperty("status").GetString());
+    }
+
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+
+    private async Task<HttpResponseMessage> UploadPhotos(string token, string kind, params byte[][] files)
+    {
+        using var form = new MultipartFormDataContent { { new StringContent(kind), "kind" } };
+        for (var i = 0; i < files.Length; i++) form.Add(new ByteArrayContent(files[i]), "images", $"p{i}.png");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/providers/me/photos") { Content = form };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await _client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task SubmitNeedsStorefrontAndCloseupPhotosWhichResidentsSeeOnceApproved()
+    {
+        var token = await Provider(); var admin = await Login("admin@smartliving.local");
+        var saved = await Send(HttpMethod.Post, "providers/me", token, Profile());
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        var id = (await Data(saved)).GetProperty("id").GetGuid();
+        // Nothing, then a storefront alone, then one close-up is still not enough.
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendRaw(token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await UploadPhotos(token, "Storefront", Png)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await UploadPhotos(token, "Closeup", Png)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendRaw(token)).StatusCode);
+        // Limits and content checks.
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadPhotos(token, "Closeup", Png, Png, Png, Png, Png)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadPhotos(token, "Closeup", "not an image"u8.ToArray())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadPhotos(token, "Banner", Png)).StatusCode);
+        var photos = await Data(await UploadPhotos(token, "Closeup", Png, Png));
+        Assert.Equal(3, photos.GetArrayLength());
+        Assert.Equal("Storefront", photos[0].GetProperty("kind").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await SendRaw(token)).StatusCode);
+        // While pending the photos cannot be changed, and a resident cannot see them yet.
+        Assert.Equal(HttpStatusCode.Conflict, (await UploadPhotos(token, "Closeup", Png, Png)).StatusCode);
+        var photoId = photos[0].GetProperty("id").GetGuid();
+        var resident = await Login("resident@smartliving.local");
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"providers/photos/{photoId}", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"providers/{id}/photos", resident)).StatusCode);
+        // The administrator reviews with the photos in front of them; once approved residents see them too.
+        Assert.Equal(3, (await Data(await Send(HttpMethod.Get, $"providers/{id}/photos", admin))).GetArrayLength());
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"providers/photos/{photoId}", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true })).StatusCode);
+        Assert.Equal(3, (await Data(await Send(HttpMethod.Get, $"providers/{id}/photos", resident))).GetArrayLength());
+    }
+
+    private Task<HttpResponseMessage> SendRaw(string token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/providers/me/submit");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return _client.SendAsync(request);
     }
 }

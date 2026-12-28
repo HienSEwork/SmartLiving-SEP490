@@ -34,6 +34,7 @@ import { IdentityReviewsPage, UserProfilePage } from "../features/profile";
 import { NewNotificationToaster, NotificationCenterPage } from "../features/notification";
 import { UserAdminPage } from "../features/administration";
 import { NearbyDiscoveryPage } from "../features/discovery";
+import { ProviderReviewsPage, ReviewReportsPage } from "../features/servicereview";
 import { BusinessProfilePage } from "../features/serviceprovider/presentation/pages/BusinessProfilePage";
 import { LocalServiceManagementPage } from "../features/serviceprovider/presentation/pages/LocalServiceManagementPage";
 import { ProviderInvitationsPage } from "../features/serviceprovider/presentation/pages/ProviderInvitationsPage";
@@ -114,6 +115,7 @@ function SelfServiceRoutes({ role }: { role: Role | undefined }) {
       {role === "PROVIDER" && <Route path="/provider-profile" element={<BusinessProfilePage />} />}
       {role === "PROVIDER" && <Route path="/providers" element={<Navigate to="/provider-profile" replace />} />}
       {role === "PROVIDER" && <Route path="/local-services" element={<LocalServiceManagementPage />} />}
+      {role === "PROVIDER" && <Route path="/service-reviews" element={<ProviderReviewsPage />} />}
       <Route path="/profile" element={<UserProfilePage />} />
       <Route path="/notifications" element={<NotificationCenterPage />} />
       <Route path="/account/password" element={<ChangePasswordPage />} />
@@ -145,6 +147,7 @@ function ManagementRoutes({ groups, role }: { groups: ReturnType<typeof navForRo
     "/admin": <UserAdminPage />,
     "/providers": <BusinessProfilePage />,
     "/local-services": <LocalServiceManagementPage />,
+    "/review-reports": <ReviewReportsPage />,
     "/provider-invitations": <ProviderInvitationsPage />,
     "/sponsored-services": <SponsoredServicesPage />,
   };

@@ -108,6 +108,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/sponsored-services", label: t("Xác nhận dịch vụ"), code: "FE-18", summary: t("Xác nhận dịch vụ của các trạm do bạn giới thiệu trước khi quản trị viên duyệt."), roles: OWNER, customPage: true },
       { to: "/provider-profile", label: t("Hồ sơ trạm"), code: "FE-17", summary: t("Thông tin trạm dịch vụ và trạng thái xét duyệt."), roles: PROVIDER, customPage: true },
       { to: "/local-services", label: t("Dịch vụ địa phương"), code: "FE-18", summary: t("Danh sách dịch vụ đã đăng và danh mục."), roles: ADMIN_AND_PROVIDER, customPage: true },
+      { to: "/service-reviews", label: t("Đánh giá dịch vụ"), code: "FE-18", summary: t("Xem đánh giá của cư dân, phản hồi hoặc báo cáo đánh giá sai."), roles: PROVIDER, customPage: true },
+      { to: "/review-reports", label: t("Quản lý đánh giá"), code: "FE-18", summary: t("Xem mọi đánh giá và xử lý đánh giá bị nhà cung cấp báo cáo: ẩn hoặc giữ lại."), roles: ADMIN, customPage: true },
     ],
   },
   {

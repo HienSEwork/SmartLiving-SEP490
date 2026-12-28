@@ -186,6 +186,7 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         var id = await Create(provider.Token, category);
         // A provider whose business profile is not approved can draft listings but cannot send them to review.
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token)).StatusCode);
+        await SmartLiving.Tests.ServiceProvider.ProviderPhotoTestHelper.EnsureAsync(factory.Services, client, provider.Token);
         await Send(HttpMethod.Post, "providers/me/submit", provider.Token);
         await Send(HttpMethod.Post, $"providers/{provider.ProfileId}/review", admin, new { approved = true });
         await Approve(provider.Token, admin, id);

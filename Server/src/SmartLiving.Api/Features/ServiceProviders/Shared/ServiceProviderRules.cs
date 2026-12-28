@@ -7,6 +7,7 @@ namespace SmartLiving.Api.Features.ServiceProviders;
 internal static class ServiceProviderRules
 {
     public static BusinessException Duplicate() => new(ErrorKind.Conflict, "PROVIDER_EXISTS", "Tài khoản đã có hồ sơ nhà cung cấp.");
+    public static BusinessException NotFound() => new(ErrorKind.NotFound, "NOT_FOUND", "Không tìm thấy hồ sơ hoặc ảnh.");
     public static BusinessException Conflict(string message) => new(ErrorKind.Conflict, "PROVIDER_STATUS", message);
     public static BusinessException Invalid(string field, string message) => new(ErrorKind.Validation, "PROVIDER_VALIDATION", message, field);
 

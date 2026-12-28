@@ -1,12 +1,13 @@
 using AutoMapper;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
+using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Discovery;
 
 public sealed class GetDiscoveryServiceHandler(ILocalServiceRepository services, IServiceProviderRepository providers,
-    IServiceCategoryRepository categories, IMapper mapper)
+    IServiceCategoryRepository categories, IGenericRepository<ProviderPhoto> photos, IMapper mapper)
 {
     public async Task<DiscoveryServiceResponse> HandleAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -18,6 +19,9 @@ public sealed class GetDiscoveryServiceHandler(ILocalServiceRepository services,
         if (provider is null || provider.Status != ProviderStatus.Approved || category is null || !category.IsActive)
             throw BusinessException.NotFound("published service");
         var location = DiscoveryProfile.Location(listing, provider) ?? throw BusinessException.NotFound("service location");
-        return DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, category, location.Latitude, location.Longitude);
+        var providerPhotos = (await photos.FindAsync(p => p.ProviderId == provider.Id, cancellationToken))
+            .OrderBy(p => p.Kind == ProviderPhotoKind.Storefront ? 0 : 1).ThenBy(p => p.CreatedAt)
+            .Select(p => new DiscoveryPhoto(p.Id, p.Kind)).ToList();
+        return DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, category, location.Latitude, location.Longitude) with { Photos = providerPhotos };
     }
 }

@@ -90,6 +90,7 @@ public sealed class ProviderAddressSearchTests
         var profile = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
         Assert.Equal(latitude, profile.GetProperty("latitude").GetDecimal()); Assert.Equal(longitude, profile.GetProperty("longitude").GetDecimal());
         Assert.Equal("Draft", profile.GetProperty("status").GetString());
+        await ProviderPhotoTestHelper.EnsureAsync(factory.Services, client, token);
         using var submit = new HttpRequestMessage(HttpMethod.Post, "/api/v1/providers/me/submit");
         submit.Headers.Authorization = new("Bearer", token);
         using var submitted = await client.SendAsync(submit);

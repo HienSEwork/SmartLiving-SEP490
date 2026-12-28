@@ -4,7 +4,7 @@ using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Api.Features.ServiceProviders;
 
-public sealed class SubmitMyProviderHandler(ServiceProviderAccessService access, IUnitOfWork unitOfWork, IMapper mapper, TimeProvider clock)
+public sealed class SubmitMyProviderHandler(ServiceProviderAccessService access, IGenericRepository<ProviderPhoto> photos, IUnitOfWork unitOfWork, IMapper mapper, TimeProvider clock)
 {
     public async Task<ServiceProviderResponse> HandleAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -14,6 +14,9 @@ public sealed class SubmitMyProviderHandler(ServiceProviderAccessService access,
         if (!entity.Latitude.HasValue || !entity.Longitude.HasValue)
             throw ServiceProviderRules.Invalid("latitude", "Vui lòng bổ sung vĩ độ và kinh độ trước khi gửi duyệt.");
         ServiceProviderRules.Validate(ServiceProviderRules.Current(entity));
+        // Photos let an administrator confirm the place exists and let residents find it.
+        if (!ProviderPhotoRules.Complete(await photos.FindAsync(p => p.ProviderId == entity.Id, cancellationToken)))
+            throw ServiceProviderRules.Invalid("photos", ProviderPhotoRules.Missing);
         var now = clock.GetUtcNow().UtcDateTime;
         if (entity.Status == ProviderStatus.Rejected && entity.ReviewedAt is { } rejectedAt)
         {

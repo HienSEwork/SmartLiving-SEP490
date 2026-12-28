@@ -5,6 +5,9 @@ import { createBusinessProfileApi } from "../../data/businessProfileApi";
 import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../../domain/businessProfile";
 import { providerPoint } from "../../domain/providerLocation";
 import { BusinessLocationPicker } from "../widgets/BusinessLocationPicker";
+import { ProviderPhotoGallery } from "../widgets/ProviderPhotoGallery";
+import { ProviderPhotoUploader } from "../widgets/ProviderPhotoUploader";
+import { photosComplete, type ProviderPhoto } from "../../domain/businessProfile";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 
 const labels = { Draft: "Bản nháp", Pending: "Chờ duyệt", Approved: "Đã duyệt", Rejected: "Bị từ chối", Inactive: "Tạm ngưng", Suspended: "Bị đình chỉ" };
@@ -43,6 +46,7 @@ export function BusinessProfilePage() {
   const [editing, setEditing] = useState(false);
   const [notices, setNotices] = useState<ProviderNotice[]>([]);
   const [noticeError, setNoticeError] = useState("");
+  const [photoComplete, setPhotoComplete] = useState(false);
 
   function adopt(value: BusinessProfile | null) {
     setEditing(false);
@@ -131,6 +135,7 @@ export function BusinessProfilePage() {
         </dl>
         <div className="mt-5"><BusinessLocationPicker value={form} onChange={() => {}} search={api.addresses} readOnly /></div>
       </section>}
+      {profile && <ProviderPhotoUploader api={api} editable={editable} onComplete={setPhotoComplete} />}
       <section className={`${card} space-y-4`} aria-busy={busy}>
       {(!profile || editing) && <form onSubmit={save}>
         <h2 className="mb-4 text-base font-semibold text-slate-900">{profile ? "Chỉnh sửa hồ sơ" : "Tạo hồ sơ trạm dịch vụ"}</h2>
@@ -164,7 +169,8 @@ export function BusinessProfilePage() {
       </form>}
         {profile && <div className="flex flex-wrap gap-3">
           {(profile.status === "Draft" || profile.status === "Rejected") && <>
-            <button type="button" disabled={busy || dirty || !providerPoint(form)} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className={primary}>Gửi duyệt</button>
+            <button type="button" disabled={busy || dirty || !providerPoint(form) || !photoComplete} onClick={() => void execute(api.submit, "Đã gửi hồ sơ để xét duyệt.")} className={primary}>Gửi duyệt</button>
+            {!photoComplete && <p className="w-full text-sm text-amber-700">Hãy tải đủ ảnh cửa hàng (1 ảnh mặt tiền và 2 ảnh cận cảnh) trước khi gửi duyệt.</p>}
             {!providerPoint(form) && <p className="w-full text-sm text-amber-700">Chọn vị trí trên bản đồ trong phần chỉnh sửa và lưu hồ sơ trước khi gửi duyệt.</p>}
           </>}
           {profile.status === "Approved" && <button type="button" disabled={busy} onClick={() => {
@@ -182,6 +188,22 @@ export function BusinessProfilePage() {
           <ul className="mt-3 divide-y divide-slate-100">{notices.slice(0, 10).map(notice => <li key={notice.id} className="py-3"><p className="text-sm font-semibold text-slate-900">{notice.title}</p><p className="text-sm text-slate-600">{notice.content}</p></li>)}</ul>}
       </section>
     </>}
+  </div>;
+}
+
+/** Photos of a station for the administrator, who compares them with the address and map before approving. */
+function AdminPhotos({ api, profile }: { api: ReturnType<typeof createBusinessProfileApi>; profile: BusinessProfile }) {
+  const [photos, setPhotos] = useState<ProviderPhoto[] | null>(null);
+  useEffect(() => {
+    const controller = new AbortController(); setPhotos(null);
+    api.photosOf(profile.id, controller.signal).then(value => { if (!controller.signal.aborted) setPhotos(value); }).catch(() => { if (!controller.signal.aborted) setPhotos([]); });
+    return () => controller.abort();
+  }, [api, profile.id, profile.updatedAt]);
+  if (photos === null) return <p className="mt-3 text-xs text-slate-500">Đang tải ảnh cửa hàng…</p>;
+  return <div className="mt-3"><p className="text-xs font-medium text-slate-500">Ảnh cửa hàng</p>
+    {photos.length === 0 ? <p className="mt-1 text-sm text-amber-700">Chưa có ảnh nào. Hồ sơ tạo trước khi có yêu cầu ảnh, hãy yêu cầu trạm bổ sung.</p>
+      : <div className="mt-2"><ProviderPhotoGallery photos={photos} loadUrl={(id, signal) => api.photoUrl(id, signal)} />
+        {!photosComplete(photos) && <p className="mt-2 text-sm text-amber-700">Chưa đủ ảnh: cần ít nhất 1 ảnh mặt tiền và 2 ảnh cận cảnh.</p>}</div>}
   </div>;
 }
 
@@ -282,6 +304,7 @@ function ProviderAdministration() {
           {profile.status === "Suspended" && profile.suspendReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do đình chỉ</dt><dd className="text-rose-700">{profile.suspendReason}</dd></div>}
           <div><dt className="text-xs font-medium text-slate-500">Được giới thiệu bởi</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? "Tài khoản đã xóa" : "Trạm tạo trước khi có mã mời")}</dd></div>
         </dl>
+        <AdminPhotos api={api} profile={profile} />
         {profile.status === "Pending" && warnings(profile).length > 0 && <ul role="alert" className="mt-3 list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-800">
           {warnings(profile).map(text => <li key={text}>{text}</li>)}</ul>}
         {profile.status === "Pending" && <p className="mt-3 text-xs text-slate-500">Trước khi duyệt: mở bản đồ để kiểm tra ghim có đúng mặt tiền cửa hàng tại địa chỉ đã khai, và gọi thử số điện thoại.</p>}

@@ -63,6 +63,9 @@ public sealed class ServiceProvider
     }
 
     /// <summary>Records who vouched for this business through an invitation code.</summary>
+    /// <summary>Marks the profile as edited without changing its fields (new photos).</summary>
+    public void Touch(DateTime now) => UpdatedAt = now;
+
     public void SetInviter(Guid inviterId) => InvitedBy = inviterId;
 
     public void SubmitForReview(DateTime now)

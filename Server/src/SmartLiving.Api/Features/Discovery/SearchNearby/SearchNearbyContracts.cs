@@ -29,4 +29,9 @@ public sealed record DiscoveryServiceResponse
     public double Longitude { get; init; }
     public double? DistanceMeters { get; init; }
     public string Source => "SmartLiving";
+    /// <summary>Photos of the business (shop front first); only the detail of one service fills them.</summary>
+    public IReadOnlyList<DiscoveryPhoto> Photos { get; init; } = [];
 }
+
+/// <summary>A business photo; open it with <c>GET api/v1/providers/photos/{id}</c>.</summary>
+public sealed record DiscoveryPhoto(Guid Id, string Kind);
