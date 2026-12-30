@@ -1,8 +1,6 @@
 // FE-20 System Administration: types returned by /api/v1/admin and the review queues (UC-92 … UC-96).
 
-
 import { RESIDENT_EVENT_LABEL } from "../../../shared/lib/residentHistory";
-
 import type { BusinessProfile } from "../../serviceprovider";
 import { t } from "../../../shared/i18n/language";
 

@@ -2956,7 +2956,6 @@ export const EN: Readonly<Record<string, string>> = {
   "Họ tên, số điện thoại và chuyên môn hiển thị cho mọi chủ nhà bạn làm việc cùng.": "Your name, phone and specialty are shown to every owner you work with.",
   "{0} phải từ {1} đến {2} ký tự.": "{0} must be {1} to {2} characters.",
   "Tên hiển thị": "Display name",
-
   "Thêm vào danh sách cư dân": "Added as a resident",
   "Quay lại thuê": "Came back to rent",
   "Ngưng hồ sơ trước khi vào ở": "Removed before moving in",
