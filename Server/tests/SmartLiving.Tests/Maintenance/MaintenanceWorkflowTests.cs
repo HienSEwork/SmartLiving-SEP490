@@ -140,11 +140,13 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
 
     private static Guid AssignmentId(JsonElement detail) => Id(detail.GetProperty("currentAssignment"));
 
-    private Task<HttpResponseMessage> Complete(Guid taskId, string token, string outcome = "Success", string? failureReason = null) =>
+    private Task<HttpResponseMessage> Complete(Guid taskId, string token, string outcome = "Success", string? failureReason = null,
+        string? failureCode = null, string? result = "Đã nạp gas, máy lạnh hoạt động bình thường.") =>
         _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", token, new Dictionary<string, string?>
         {
             ["outcome"] = outcome,
-            ["result"] = "Đã nạp gas, máy lạnh hoạt động bình thường.",
+            ["result"] = result,
+            ["failureCode"] = failureCode,
             ["failureReason"] = failureReason,
         }, images: 1);
 
@@ -189,7 +191,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Single(task.GetProperty("attachments").EnumerateArray());
 
         // API-065 accept, API-066 progress (Accepted -> InProgress), API-067 complete
-        task = await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        task = await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
         Assert.Equal(TaskProgress.Accepted, Str(task, "progress"));
         Assert.Equal(MaintenanceRequestStatus.Accepted, Str(task, "requestStatus"));
 
@@ -279,7 +281,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             factory.Zalo.Sent.Where(m => m.Contains(Str(request, "requestNo") + '\n', StringComparison.Ordinal)).ToList();
 
         var urgent = await CreateRequest("Chập điện ổ cắm", "Urgent");
-        var low = await CreateRequest("Bản lề tủ lỏng", "Low");
+        var low = await CreateRequest("Bản lề tủ lỏng", "Medium");
 
         var alert = Assert.Single(About(urgent));
         Assert.Contains("KHẨN CẤP", alert, StringComparison.Ordinal);
@@ -287,7 +289,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.DoesNotContain("Máy lạnh chạy nhưng", alert, StringComparison.Ordinal);   // only the title, not the description
         Assert.Empty(About(low));
 
-        // Raised from Low to Urgent: alerted once; saving again at the same level does not repeat it.
+        // Raised from normal to Urgent: alerted once; saving again at the same level does not repeat it.
         await Data(await EditRequest(Id(low), "Bản lề tủ rơi", "Urgent"));
         await Data(await EditRequest(Id(low), "Bản lề tủ rơi hẳn", "Urgent"));
         Assert.Single(About(low));
@@ -296,7 +298,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     [Fact]
     public async Task RequestCanBeEditedAndCancelledOnlyWhilePending()
     {
-        var created = await CreateRequest("Vòi nước rò rỉ", "Low");
+        var created = await CreateRequest("Vòi nước rò rỉ", "High");
         var id = Id(created);
 
         var updated = await Data(await EditRequest(id, "Vòi nước rò rỉ mạnh"));
@@ -306,7 +308,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var (technicianId, _) = await AddTechnician("Plumbing");
         await Assign(id, technicianId);
 
-        var locked = await EditRequest(id, "Đổi nội dung", "Low", images: 1);
+        var locked = await EditRequest(id, "Đổi nội dung", "Medium", images: 1);
         Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
         Assert.Equal("REQUEST_LOCKED", await Code(locked));
         var cancel = await _client.Post($"/api/v1/maintenance/requests/{id}/cancel", new { reason = "Tự sửa được." }, _resident);
@@ -393,7 +395,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var id = Id(await CreateRequest("Ảnh giả khi sửa"));
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await Assign(id, technicianId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
         var fake = "not an image at all"u8.ToArray();
 
         var progress = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
@@ -427,7 +429,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     [Fact]
     public async Task EditReplacesReportImagesAndKeepsAtMostFive()
     {
-        var created = await CreateRequest("Bồn rửa tắc", "Low");
+        var created = await CreateRequest("Bồn rửa tắc", "Medium");
         var id = Id(created);
         var original = Assert.Single(ReportImageIds(created));
 
@@ -507,7 +509,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
     [Fact]
     public async Task BoardSortsByPriorityThenAge()
     {
-        var low = Id(await CreateRequest("Board low", "Low"));
+        var low = Id(await CreateRequest("Board low", "Medium"));
         var urgent = Id(await CreateRequest("Board urgent", "Urgent"));
 
         var board = (await Data(await _client.Get("/api/v1/maintenance/board", _owner))).EnumerateArray().Select(r => Id(r)).ToList();
@@ -568,7 +570,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var (secondId, second) = await AddTechnician();
         var assigned = await Assign(id, firstId);
         var oldTask = TaskId(assigned);
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{oldTask}/accept", new { }, first));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{oldTask}/accept", new { durationMinutes = 120 }, first));
 
         var same = await _client.Post($"/api/v1/maintenance/assignments/{AssignmentId(assigned)}/reassign", new { technicianId = firstId }, _owner);
         Assert.Equal("MSG03", await Code(same));
@@ -587,7 +589,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
 
         var newTask = TaskId(reassigned);
         Assert.Equal("TASK_NOT_ACCEPTED", await Code(await Complete(newTask, second)));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{newTask}/accept", new { }, second));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{newTask}/accept", new { durationMinutes = 120 }, second));
         var done = await Data(await Complete(newTask, second));
         Assert.Equal(TaskProgress.Completed, Str(done, "progress"));
 
@@ -613,7 +615,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Equal(TaskProgress.Cancelled, Str(cancelled.GetProperty("assignments")[0], "taskProgress"));
         var board = await Data(await _client.Get("/api/v1/maintenance/board", _owner));
         Assert.Contains(board.EnumerateArray(), r => Id(r) == id);
-        var accept = await _client.Post($"/api/v1/maintenance/tasks/{TaskId(assigned)}/accept", new { }, technician);
+        var accept = await _client.Post($"/api/v1/maintenance/tasks/{TaskId(assigned)}/accept", new { durationMinutes = 120 }, technician);
         Assert.Equal("TASK_CLOSED", await Code(accept));
     }
 
@@ -719,7 +721,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await Assign(id, technicianId));
 
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
         Assert.Contains("Kỹ thuật viên đã nhận việc", await NotificationTitles(_owner, id));
         Assert.Contains("Kỹ thuật viên đã nhận việc", await NotificationTitles(_resident, id));
 
@@ -728,7 +730,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Contains("Yêu cầu sửa chữa đã hoàn thành", await NotificationTitles(_resident, id));
 
         // UC-64: the resident is told their share without promising an automatic charge on the monthly dues.
-        await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Resident", materialCost = 300000 }, _owner));
+        await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Resident", materialCost = 300000, note = "Cư dân làm hỏng." }, _owner));
         Assert.Contains("Xác nhận chi phí sửa chữa", await NotificationTitles(_resident, id));
         await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment/resident-response",
             new { decision = "Agree", residentShare = 300000 }, _resident));
@@ -757,6 +759,27 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Equal(HttpStatusCode.NotFound, (await _client.Get(a101, stranger)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
             (await _client.Get($"/api/v1/rooms/{MaintenanceApiFactory.RoomA102}/maintenance-history", _resident)).StatusCode);
+    }
+
+    [Fact]
+    public async Task RoomHistoryHidesTheDescriptionOfRequestsReportedByOthers()
+    {
+        var mine = Id(await CreateRequest("Tôi báo"));
+        var other = Id(await CreateRequest("Người khác báo"));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var resident2 = await db.Set<Resident>().SingleAsync(r => r.Email == MaintenanceApiFactory.Resident2Email);
+            db.Entry((await db.Set<MaintenanceRequest>().FindAsync(other))!).Property(r => r.ResidentId).CurrentValue = resident2.Id;
+            await db.SaveChangesAsync();
+        }
+        var path = $"/api/v1/rooms/{MaintenanceApiFactory.RoomA101}/maintenance-history";
+
+        var seen = (await Data(await _client.Get(path, _resident))).EnumerateArray().ToDictionary(r => Id(r), r => r.GetProperty("description").GetString());
+        Assert.NotEqual("", seen[mine]);
+        Assert.Equal("", seen[other]);
+        var owner = (await Data(await _client.Get(path, _owner))).EnumerateArray().ToDictionary(r => Id(r), r => r.GetProperty("description").GetString());
+        Assert.NotEqual("", owner[other]);
     }
 
     [Fact]
@@ -790,7 +813,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var taskId = TaskId(await Assign(id, ownerOfTask));
 
         var view = await _client.Get($"/api/v1/maintenance/tasks/{taskId}", intruder);
-        var accept = await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, intruder);
+        var accept = await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, intruder);
 
         Assert.Equal(HttpStatusCode.Forbidden, view.StatusCode);
         Assert.Equal("TASK_NOT_ASSIGNED_TO_YOU", await Code(accept));
@@ -802,14 +825,18 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var id = Id(await CreateRequest());
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await Assign(id, technicianId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
 
-        var missingReason = await Complete(taskId, technician, outcome: "Failed");
-        Assert.Equal("MSG02", await Code(missingReason));
-        var failed = await Data(await Complete(taskId, technician, outcome: "Failed", failureReason: "Cần thay máy nén mới."));
+        Assert.Equal("MSG02", await Code(await Complete(taskId, technician, outcome: "Failed", failureReason: "Không rõ")));
+        Assert.Equal("MSG03", await Code(await Complete(taskId, technician, outcome: "Failed", failureCode: "Tired")));
+        // Missing parts say nothing without naming them.
+        Assert.Equal("MSG02", await Code(await Complete(taskId, technician, outcome: "Failed", failureCode: "MissingParts")));
+        var failed = await Data(await Complete(taskId, technician, outcome: "Failed", failureCode: "MissingParts",
+            failureReason: "Máy nén 1HP", result: "Nguồn điện bình thường."));
 
         Assert.Equal(TaskProgress.Failed, Str(failed, "progress"));
-        Assert.Equal("Cần thay máy nén mới.", Str(failed, "failureReason"));
+        Assert.Equal("Thiếu linh kiện, vật tư: Máy nén 1HP", Str(failed, "failureReason"));
+        Assert.Equal(0, failed.GetProperty("previousRepairs").GetArrayLength());
         Assert.Equal(MaintenanceRequestStatus.Pending, Str(failed, "requestStatus"));
         var resident = await Data(await _client.Get($"/api/v1/maintenance/requests/{id}", _resident));
         Assert.Equal(MaintenanceEventAction.Failed, Str(resident.GetProperty("timeline").EnumerateArray().Last(), "action"));
@@ -820,11 +847,31 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Equal("INVALID_STATUS", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Owner" }, _owner)));
         var (secondId, second) = await AddTechnician();
         var secondTask = TaskId(await Assign(id, secondId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{secondTask}/accept", new { }, second));
-        await Data(await Complete(secondTask, second));
+        // Before accepting, the next technician sees why the first visit failed, with its photo but without the phone.
+        var opened = await Data(await _client.Get($"/api/v1/maintenance/tasks/{secondTask}", second));
+        var previous = Assert.Single(opened.GetProperty("previousRepairs").EnumerateArray());
+        Assert.Equal("MissingParts", Str(previous, "failureCode"));
+        Assert.Equal("Thiếu linh kiện, vật tư: Máy nén 1HP", Str(previous, "failureReason"));
+        Assert.Equal("Nguồn điện bình thường.", Str(previous, "result"));
+        Assert.False(previous.TryGetProperty("technicianPhone", out _));
+        var photo = Id(Assert.Single(previous.GetProperty("attachments").EnumerateArray()));
+        Assert.Equal(HttpStatusCode.OK, (await _client.Get($"/api/v1/maintenance/requests/{id}/attachments/{photo}", second)).StatusCode);
+        var earlier = (await Data(await _client.Get($"/api/v1/maintenance/requests/{id}", second))).GetProperty("assignments")[0];
+        Assert.Equal(string.Empty, Str(earlier, "technicianPhone"));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{secondTask}/accept", new { durationMinutes = 120 }, second));
+
+        // The reason is enough: no detail and no result needed.
+        var reasonOnly = await Data(await Complete(secondTask, second, outcome: "Failed", failureCode: "NeedsReplacement", result: null));
+        Assert.Equal("Hỏng nặng, cần thay thiết bị mới", Str(reasonOnly, "failureReason"));
+        Assert.Equal(JsonValueKind.Null, reasonOnly.GetProperty("result").ValueKind);
+        Assert.Equal("Hỏng nặng, cần thay thiết bị mới", Str(reasonOnly.GetProperty("progressNotes").EnumerateArray().Last(), "note"));
+        var (thirdId, third) = await AddTechnician();
+        var thirdTask = TaskId(await Assign(id, thirdId));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{thirdTask}/accept", new { durationMinutes = 120 }, third));
+        Assert.Equal(2, (await Data(await Complete(thirdTask, third))).GetProperty("previousRepairs").GetArrayLength());
         var closed = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", new { costParty = "Owner", laborCost = 100000 }, _owner));
         Assert.Equal(MaintenanceRequestStatus.Closed, Str(closed, "status"));
-        Assert.Equal(2, closed.GetProperty("assignments").GetArrayLength());
+        Assert.Equal(3, closed.GetProperty("assignments").GetArrayLength());
     }
 
     [Fact]
@@ -837,8 +884,8 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var beforeAccept = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
             new Dictionary<string, string?> { ["note"] = "Bắt đầu." });
         Assert.Equal("TASK_NOT_ACCEPTED", await Code(beforeAccept));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
-        var acceptTwice = await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician);
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
+        var acceptTwice = await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician);
         Assert.Equal(HttpStatusCode.Conflict, acceptTwice.StatusCode);
         var noNote = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
             new Dictionary<string, string?> { ["note"] = "   " });
@@ -854,7 +901,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
 
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await Assign(id, technicianId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
         await Data(await Complete(taskId, technician));
 
         Assert.Equal("MSG02", await Code(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
@@ -865,7 +912,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             new { costParty = "Owner", laborCost = -1 }, _owner)));
         // Without a quote the owner enters both amounts.
         var resident = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
-            new { costParty = "Resident", materialCost = 250000, laborCost = 200000 }, _owner));
+            new { costParty = "Resident", materialCost = 250000, laborCost = 200000, note = "Cư dân làm hỏng." }, _owner));
         Assert.Equal(450000m, resident.GetProperty("assessment").GetProperty("totalCost").GetDecimal());
         Assert.Equal(450000m, resident.GetProperty("assessment").GetProperty("residentShare").GetDecimal());
         // The technician reports no amount any more.
@@ -880,7 +927,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             var id = Id(await CreateRequest(title));
             var (technicianId, technician) = await AddTechnician();
             var taskId = TaskId(await Assign(id, technicianId));
-            await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+            await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
             await Data(await Complete(taskId, technician));
             var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment", assessment, _owner));
             if (Str(assessed.GetProperty("assessment"), "shareStatus") == ResidentShareStatus.Awaiting)
@@ -895,7 +942,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         async Task<JsonElement> Row(Guid id) =>
             (await Data(await _client.Get("/api/v1/maintenance/requests", _owner))).EnumerateArray().Single(r => Str(r, "id") == id.ToString());
 
-        var shared = await AssessedRequest("Cư dân chịu một phần", new { costParty = "Shared", laborCost = 300000, residentShare = 100000 });
+        var shared = await AssessedRequest("Cư dân chịu một phần", new { costParty = "Shared", laborCost = 300000, residentShare = 100000, note = "Cư dân làm hỏng." });
         Assert.Equal(100000m, (await Row(shared)).GetProperty("residentShareDue").GetDecimal());
         Assert.Equal("MSG02", await Code(await Settle(shared, "Waived")));
         Assert.Equal("MSG03", await Code(await Settle(shared, "Paid")));
@@ -909,7 +956,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         Assert.Equal(JsonValueKind.Null, (await Row(shared)).GetProperty("residentShareDue").ValueKind);
         Assert.Equal("INVALID_STATUS", await Code(await Settle(shared, "Waived", "Đổi ý")));
 
-        var waived = await AssessedRequest("Chủ nhà miễn", new { costParty = "Resident", laborCost = 200000 });
+        var waived = await AssessedRequest("Chủ nhà miễn", new { costParty = "Resident", laborCost = 200000, note = "Cư dân làm hỏng." });
         Assert.Equal(ResidentShareStatus.Waived,
             Str((await Data(await Settle(waived, "Waived", "Cư dân mới, hỗ trợ lần đầu"))).GetProperty("assessment"), "shareStatus"));
 
@@ -928,7 +975,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var id = Id(await CreateRequest("Không báo tiền khi hoàn thành"));
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await Assign(id, technicianId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
 
         // Amount fields sent by an older client are ignored.
         var done = await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician,
@@ -951,7 +998,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var taskId = TaskId(assigned);
         Assert.True(assigned.GetProperty("currentAssignment").GetProperty("quoteRequired").GetBoolean());
         Assert.Equal(400000m, assigned.GetProperty("currentAssignment").GetProperty("costLimit").GetDecimal());
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
 
         // No quote yet: progress and completion are blocked.
         var progress = await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/progress", technician,
@@ -993,7 +1040,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var id = Id(await CreateRequest("Chốt theo báo giá"));
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await AssignWithQuote(id, technicianId, costLimit: null));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
         await Data(await SubmitQuote(taskId, technician));
         await Data(await Decide(await OwnerQuoteId(id), "Approve"));
         await Data(await Complete(taskId, technician));
@@ -1003,7 +1050,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
             new { costParty = "Owner", materialCost = 120000 }, _owner);
         Assert.Equal("MSG02", await Code(different));
         var assessed = await Data(await _client.Post($"/api/v1/maintenance/history/{id}/assessment",
-            new { costParty = "Shared", residentShare = 100000 }, _owner));
+            new { costParty = "Shared", residentShare = 100000, note = "Cư dân làm hỏng." }, _owner));
 
         var assessment = assessed.GetProperty("assessment");
         Assert.Equal(150000m, assessment.GetProperty("materialCost").GetDecimal());
@@ -1020,7 +1067,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var taskId = TaskId(await Assign(id, technicianId));
 
         Assert.Equal("TASK_NOT_ACCEPTED", await Code(await SubmitQuote(taskId, technician)));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
         await Data(await SubmitQuote(taskId, technician));
         Assert.Equal("QUOTE_PENDING", await Code(await SubmitQuote(taskId, technician)));
 
@@ -1035,7 +1082,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var id = Id(await CreateRequest("Báo giá chờ duyệt"));
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await AssignWithQuote(id, technicianId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
 
         async Task<bool> Flag(string token) =>
             (await Data(await _client.Get("/api/v1/maintenance/requests", token))).EnumerateArray()
@@ -1064,7 +1111,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var (technicianId, technician) = await AddTechnician();
         var (_, intruder) = await AddTechnician();
         var taskId = TaskId(await AssignWithQuote(id, technicianId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
 
         Assert.Equal("MSG03", await Code(await SubmitQuote(taskId, technician, materialCost: 0, laborCost: 0)));
         Assert.Equal("MSG03", await Code(await SubmitQuote(taskId, technician, materialCost: -5)));
@@ -1090,7 +1137,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var (secondId, _) = await AddTechnician();
         var assigned = await AssignWithQuote(id, firstId);
         var taskId = TaskId(assigned);
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, first));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, first));
         await Data(await SubmitQuote(taskId, first));
         var quoteId = await OwnerQuoteId(id);
 
@@ -1113,7 +1160,7 @@ public sealed class MaintenanceWorkflowTests(MaintenanceApiFactory factory) : IC
         var id = Id(await CreateRequest("Audit báo giá"));
         var (technicianId, technician) = await AddTechnician();
         var taskId = TaskId(await AssignWithQuote(id, technicianId));
-        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { }, technician));
+        await Data(await _client.Post($"/api/v1/maintenance/tasks/{taskId}/accept", new { durationMinutes = 120 }, technician));
         await Data(await SubmitQuote(taskId, technician));
 
         await Data(await Decide(await OwnerQuoteId(id), "Approve"));
