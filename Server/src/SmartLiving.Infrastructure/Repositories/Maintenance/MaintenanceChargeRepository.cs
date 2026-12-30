@@ -4,8 +4,20 @@ using SmartLiving.Infrastructure.Persistence;
 
 namespace SmartLiving.Infrastructure.Repositories;
 
+/// <summary>
+/// A share is charged to the contract stored on the assessment (<see cref="MaintenanceAssessment.ContractId"/>, the room
+/// head's when the cost was agreed). It is billed on a due of that contract or of a renewal held by the same resident in the
+/// same room, so a later tenant of the room is never billed for it.
+/// </summary>
 public sealed class MaintenanceChargeRepository(SmartLivingDbContext context) : IMaintenanceChargeRepository
 {
+    private IQueryable<(MaintenanceAssessment Charge, Guid ContractId)> PendingFor(IReadOnlyCollection<Guid> contractIds, bool tracked) =>
+        from a in tracked ? context.Set<MaintenanceAssessment>() : context.Set<MaintenanceAssessment>().AsNoTracking()
+        join held in context.Set<RentalContract>() on a.ContractId equals held.Id
+        join c in context.Set<RentalContract>() on new { held.RoomId, held.ResidentId } equals new { c.RoomId, c.ResidentId }
+        where a.ShareStatus == ResidentShareStatus.Pending && contractIds.Contains(c.Id)
+        select ValueTuple.Create(a, c.Id);
+
     public async Task<IReadOnlyDictionary<Guid, decimal>> PendingTotalsAsync(IReadOnlyCollection<Guid> contractIds,
         CancellationToken cancellationToken)
     {
@@ -13,29 +25,17 @@ public sealed class MaintenanceChargeRepository(SmartLivingDbContext context) : 
         {
             return new Dictionary<Guid, decimal>();
         }
-        var rows = await (
-                from a in context.Set<MaintenanceAssessment>().AsNoTracking()
-                join r in context.Set<MaintenanceRequest>() on a.RequestId equals r.Id
-                join c in context.Set<RentalContract>() on new { r.RoomId, r.ResidentId } equals new { c.RoomId, c.ResidentId }
-                where a.ShareStatus == ResidentShareStatus.Pending && contractIds.Contains(c.Id)
-                select new { AssessmentId = a.Id, ContractId = c.Id, a.ResidentShare })
-            .ToListAsync(cancellationToken);
+        var rows = await PendingFor(contractIds, tracked: false).ToListAsync(cancellationToken);
         // Summed in memory (SQLite cannot sum decimals); a charge matching two contracts (a renewal) counts once.
-        return rows.GroupBy(x => x.AssessmentId)
+        return rows.GroupBy(x => x.Charge.Id)
             .Select(g => g.OrderBy(x => x.ContractId).First())
             .GroupBy(x => x.ContractId)
-            .ToDictionary(g => g.Key, g => g.Sum(x => x.ResidentShare));
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Charge.ResidentShare));
     }
 
     public async Task<decimal> BillPendingAsync(Guid contractId, Guid monthlyDueId, DateTime now, CancellationToken cancellationToken)
     {
-        var charges = await (
-                from a in context.Set<MaintenanceAssessment>()
-                join r in context.Set<MaintenanceRequest>() on a.RequestId equals r.Id
-                join c in context.Set<RentalContract>() on new { r.RoomId, r.ResidentId } equals new { c.RoomId, c.ResidentId }
-                where a.ShareStatus == ResidentShareStatus.Pending && c.Id == contractId
-                select a)
-            .ToListAsync(cancellationToken);
+        var charges = await PendingFor([contractId], tracked: true).Select(x => x.Charge).ToListAsync(cancellationToken);
         var total = 0m;
         // Tracked entities keep their unsaved state: a charge billed on another due in this unit of work is skipped.
         foreach (var charge in charges.Where(a => a.IsSharePending))

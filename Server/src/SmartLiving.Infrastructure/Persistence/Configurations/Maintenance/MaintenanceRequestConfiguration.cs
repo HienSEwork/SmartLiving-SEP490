@@ -20,6 +20,7 @@ public sealed class MaintenanceRequestConfiguration : IEntityTypeConfiguration<M
         builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Description).HasMaxLength(2000).IsRequired();
         builder.Property(x => x.Priority).HasMaxLength(10).IsRequired();
+        builder.Property(x => x.AlertedPriority).HasMaxLength(10);
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.Property(x => x.RejectReason).HasMaxLength(300);
         builder.Property(x => x.CancelReason).HasMaxLength(300);
