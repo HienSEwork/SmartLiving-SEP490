@@ -84,10 +84,13 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
                     contract.Id, contract.ContractNo, HouseId = house.Id, HouseName = house.Name, RoomId = room.Id, room.RoomCode,
                     resident.FullName, resident.UserId, contract.MonthlyRent, contract.PaymentDueDay, contract.StartDate,
                     TerminatedAt = contract.Status == ContractStatus.Terminated && contract.TerminatedAt != null ? (DateTime?)contract.TerminatedAt : null,
-                    // The holder's last move-out from the room: a contract ended after they left is not charged past it.
-                    LeftOn = Context.Occupancies
-                        .Where(o => o.RoomId == contract.RoomId && o.ResidentId == contract.ResidentId && o.CheckOutDate != null)
-                        .Max(o => o.CheckOutDate),
+                    // The holder's move-out under this contract: one ended after they left is not charged past it. A holder
+                    // who still lives there (the contract went to a roommate) pays until the day it ended.
+                    LeftOn = Context.Occupancies.Any(o => o.RoomId == contract.RoomId && o.ResidentId == contract.ResidentId && o.Status == OccupancyStatus.Active)
+                        ? null
+                        : Context.Occupancies
+                            .Where(o => o.RoomId == contract.RoomId && o.ResidentId == contract.ResidentId && o.CheckOutDate >= contract.StartDate)
+                            .Max(o => o.CheckOutDate),
                     ContractEndDate = contract.EndDate,
                     Due = Set.Where(d => d.ContractId == contract.Id && d.PeriodMonth == period)
                         .Select(d => new { d.Id, d.Status, HasBill = d.InvoiceId != null })
@@ -118,6 +121,8 @@ public sealed class MonthlyDueRepository(SmartLivingDbContext context)
                 r.MonthlyRent, r.PaymentDueDay, r.StartDate, EndOf(r.TerminatedAt, r.LeftOn, r.ContractEndDate), r.Due?.Id, r.Due?.Status, r.Due?.HasBill ?? false,
                 r.Invoice?.Id, r.Invoice?.InvoiceNo, r.Invoice?.TotalAmount))
             .OrderBy(r => r.MiniHouseName).ThenBy(r => r.RoomCode)
+            // In a month the contract changed hands, the room's one utility bill goes to whoever holds it at the end.
+            .ThenByDescending(r => r.ContractStart)
             .ToList();
     }
 

@@ -28,4 +28,8 @@ public static class ResidentHistory
     public const string RepresentativeGiven = "RESIDENT_REPRESENTATIVE_GIVEN";
     public const string RepresentativeEnded = "RESIDENT_REPRESENTATIVE_ENDED";
     public const string TempResidenceUpdated = "RESIDENT_TEMP_RESIDENCE_UPDATED";
+
+    // FE-22: the room's contract moved from one resident to another
+    public const string ContractHandedOver = "RESIDENT_CONTRACT_HANDED_OVER";
+    public const string ContractTakenOver = "RESIDENT_CONTRACT_TAKEN_OVER";
 }

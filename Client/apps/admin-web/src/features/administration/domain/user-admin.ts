@@ -125,6 +125,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   CONTRACT_ACTIVATED: t("Kích hoạt hợp đồng"),
   CONTRACT_RENEWED: t("Gia hạn hợp đồng"),
   CONTRACT_TERMINATED: t("Chấm dứt hợp đồng"),
+  CONTRACT_HOLDER_CHANGED: t("Đổi người đứng tên"),
   CONTRACT_EXPIRED: t("Hợp đồng hết hạn"),
   CONTRACT_EXPIRY_REMINDED: t("Nhắc hợp đồng sắp hết hạn"),
   METER_READING_CORRECTED: t("Sửa chỉ số điện"),
