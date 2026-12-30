@@ -14,6 +14,7 @@ public sealed class TaskAccessService(
     IMaintenanceAttachmentRepository attachmentRepository,
     IAiDiagnosisRepository aiDiagnosisRepository,
     IMaintenanceQuoteRepository quoteRepository,
+    IMaintenanceAssignmentRepository assignmentRepository,
     MaintenanceWorkflowService workflow,
     IMapper mapper)
 {
@@ -65,19 +66,29 @@ public sealed class TaskAccessService(
 
     public async Task<MaintenanceTaskDetailResponse> BuildDetailAsync(MaintenanceTaskRow row, CancellationToken cancellationToken)
     {
-        var events = (await eventRepository.ListForRequestAsync(row.RequestId, cancellationToken))
-            .Where(e => e.AssignmentId == row.AssignmentId)
-            .ToList();
+        var allEvents = await eventRepository.ListForRequestAsync(row.RequestId, cancellationToken);
+        var events = allEvents.Where(e => e.AssignmentId == row.AssignmentId).ToList();
         var eventIds = events.Select(e => e.Id).ToHashSet();
-        var attachments = mapper.Map<List<MaintenanceAttachmentResponse>>(
-            (await attachmentRepository.FindAsync(a => a.RequestId == row.RequestId, cancellationToken))
-            .Where(a => a.EventId is null || eventIds.Contains(a.EventId.Value))
-            .OrderBy(a => a.UploadedAt));
+        var allAttachments = mapper.Map<List<MaintenanceAttachmentResponse>>(
+            (await attachmentRepository.FindAsync(a => a.RequestId == row.RequestId, cancellationToken)).OrderBy(a => a.UploadedAt));
+        var attachments = allAttachments.Where(a => a.EventId is null || eventIds.Contains(a.EventId.Value)).ToList();
+        var previous = (await assignmentRepository.ListForRequestAsync(row.RequestId, cancellationToken))
+            .TakeWhile(a => a.Id != row.AssignmentId)
+            .Where(a => a.TaskProgress == TaskProgress.Failed)
+            .Select(a =>
+            {
+                var ids = allEvents.Where(e => e.AssignmentId == a.Id).Select(e => e.Id).ToHashSet();
+                return new PreviousRepairResponse(a.TechnicianName, a.Specialty, a.CompletedAt, a.FailureCode, a.FailureReason, a.Result,
+                    allAttachments.Where(p => p.EventId is { } eventId && ids.Contains(eventId)).ToList());
+            })
+            .ToList();
         var diagnosis = (await aiDiagnosisRepository.FindAsync(d => d.RequestId == row.RequestId, cancellationToken))
             .OrderByDescending(d => d.CreatedAt).FirstOrDefault();
         var byEvent = attachments.Where(a => a.EventId is not null).ToLookup(a => a.EventId!.Value);
-        var quotes = mapper.Map<List<MaintenanceQuoteResponse>>(
-            (await quoteRepository.ListForRequestAsync(row.RequestId, cancellationToken)).Where(q => q.AssignmentId == row.AssignmentId));
+        var quoteRows = (await quoteRepository.ListForRequestAsync(row.RequestId, cancellationToken))
+            .Where(q => q.AssignmentId == row.AssignmentId).ToList();
+        var quotes = mapper.Map<List<MaintenanceQuoteResponse>>(quoteRows);
+        var price = QuoteService.LatestApproved(quoteRows, row.AssignmentId);
 
         return new MaintenanceTaskDetailResponse(
             row.Id, row.AssignmentId, row.AssignmentStatus, row.Progress, row.RequestId, row.RequestNo, row.Category,
@@ -89,6 +100,8 @@ public sealed class TaskAccessService(
             diagnosis is null ? null : mapper.Map<AiDiagnosisSummaryResponse>(diagnosis),
             events.Select(e => new MaintenanceEventResponse(e.Id, e.AssignmentId, e.Action, e.FromStatus, e.ToStatus, e.Note,
                 e.ActorUserId, e.ActorName, e.ActorRole, e.CreatedAt, byEvent[e.Id].ToList())).ToList(),
-            row.QuoteRequired, row.CostLimit, quotes);
+            row.QuoteRequired, row.CostLimit, quotes, previous, row.DurationMinutes,
+            MaintenanceVisit.PurposeOf(row.QuoteRequired, row.Progress, row.ScheduledAt, price),
+            MaintenanceVisit.NeedsRepairDate(row.Progress, row.ScheduledAt, price), row.OwnerName, row.OwnerPhone);
     }
 }

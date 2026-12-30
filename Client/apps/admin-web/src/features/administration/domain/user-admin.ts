@@ -1,5 +1,6 @@
 // FE-20 System Administration: types returned by /api/v1/admin and the review queues (UC-92 … UC-96).
 
+import type { BusinessProfile } from "../../serviceprovider";
 import { t } from "../../../shared/i18n/language";
 
 export type UserRole = "ADMIN" | "OWNER" | "RESIDENT" | "TECHNICIAN" | "PROVIDER";
@@ -113,6 +114,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   MINIHOUSE_ACTIVATED: t("Mở lại hoạt động nhà trọ"),
   PROVIDER_APPROVED: t("Duyệt nhà cung cấp dịch vụ"),
   PROVIDER_REJECTED: t("Từ chối nhà cung cấp dịch vụ"),
+  PROVIDER_SUSPENDED: t("Đình chỉ nhà cung cấp dịch vụ"),
+  PROVIDER_REINSTATED: t("Gỡ đình chỉ nhà cung cấp dịch vụ"),
   VerifyMiniHouse: t("Duyệt hồ sơ nhà trọ (dữ liệu mẫu)"),
   VerifyIdentityDocument: t("Xác minh giấy tờ tuỳ thân"),
   RejectIdentityDocument: t("Từ chối giấy tờ tuỳ thân"),
@@ -120,6 +123,10 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   CONTRACT_ACTIVATED: t("Kích hoạt hợp đồng"),
   CONTRACT_RENEWED: t("Gia hạn hợp đồng"),
   CONTRACT_TERMINATED: t("Chấm dứt hợp đồng"),
+  CONTRACT_EXPIRED: t("Hợp đồng hết hạn"),
+  CONTRACT_EXPIRY_REMINDED: t("Nhắc hợp đồng sắp hết hạn"),
+  METER_READING_CORRECTED: t("Sửa chỉ số điện"),
+  METER_REPLACED: t("Thay công tơ điện"),
   ConfigureUtilityRate: t("Cài đặt đơn giá điện nước"),
   GenerateUtilityBill: t("Xuất hoá đơn điện nước"),
   VoidUtilityBill: t("Huỷ hoá đơn điện nước"),
@@ -141,6 +148,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   MAINTENANCE_COST_OWNER_DECIDED: t("Chủ nhà tự quyết chi phí khi cư dân chưa đồng ý"),
   TECHNICIAN_INVITED: t("Mời kỹ thuật viên"),
   TECHNICIAN_INVITATION_ACCEPTED: t("Kỹ thuật viên nhận lời mời"),
+  TECHNICIAN_INVITATION_DECLINED: t("Kỹ thuật viên từ chối lời mời"),
   TECHNICIAN_INVITATION_REVOKED: t("Thu hồi lời mời kỹ thuật viên"),
   TECHNICIAN_ACCOUNT_LINKED: t("Liên kết tài khoản kỹ thuật viên"),
   TECHNICIAN_DEACTIVATED: t("Ngừng kỹ thuật viên"),
@@ -164,6 +172,8 @@ export const ENTITY_LABEL: Record<string, string> = {
   MaintenanceQuote: t("Báo giá sửa chữa"),
   MaintenanceAssessment: t("Đánh giá bảo trì"),
   Technician: t("Kỹ thuật viên"),
+  TechnicianInvitation: t("Lời mời kỹ thuật viên"),
+  MeterReading: t("Chỉ số điện"),
 };
 
 export type ReviewKind = "minihouse" | "provider";
@@ -182,6 +192,12 @@ export interface PendingReview {
   submittedAt: string;
   waitingDays: number;
   documentCount: number;
+}
+
+/** What the administrator checks before approving a provider. */
+export interface ProviderReviewDetail {
+  profile: BusinessProfile;
+  warnings: string[];
 }
 
 export interface ReviewDocument {

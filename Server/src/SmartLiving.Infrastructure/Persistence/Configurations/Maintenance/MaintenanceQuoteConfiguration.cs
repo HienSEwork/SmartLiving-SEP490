@@ -25,11 +25,12 @@ public sealed class MaintenanceQuoteConfiguration : IEntityTypeConfiguration<Mai
         builder.Property(x => x.LaborCost).HasPrecision(18, 2);
         builder.Property(x => x.TotalCost).HasPrecision(18, 2);
         builder.Property(x => x.Note).HasMaxLength(500).IsRequired();
-        builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        // BR-38: two people deciding on the same quote at once - the second save fails instead of overwriting the first.
+        builder.Property(x => x.Status).HasMaxLength(20).IsRequired().IsConcurrencyToken();
         builder.Property(x => x.DecisionNote).HasMaxLength(300);
         builder.Property(x => x.CostParty).HasMaxLength(10);
         builder.Property(x => x.ResidentShare).HasPrecision(18, 2);
-        builder.Property(x => x.ResidentConsent).HasMaxLength(20).IsRequired().HasDefaultValue(ResidentConsent.NotNeeded);
+        builder.Property(x => x.ResidentConsent).HasMaxLength(20).IsRequired().HasDefaultValue(ResidentConsent.NotNeeded).IsConcurrencyToken();
         builder.Property(x => x.ResidentNote).HasMaxLength(300);
         builder.HasIndex(x => x.AssignmentId, "UX_MaintenanceQuotes_PendingAssignment").IsUnique().HasFilter("Status = 'Pending'");
         builder.HasIndex(x => new { x.RequestId, x.SubmittedAt });
