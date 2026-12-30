@@ -20,11 +20,11 @@ public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository
         var filter = new MaintenanceRequestFilter
         {
             Statuses = status is null ? null : [status],
-            Priority = MaintenanceRules.OneOf(query.Priority, MaintenancePriority.All, "priority"),
+            Priority = MaintenanceRules.OneOf(query.Priority, MaintenancePriority.Choices, "priority"),
         };
         filter = actor.Role switch
         {
-            AppRoles.Resident => filter with { ResidentUserId = actor.UserId },
+            AppRoles.Resident => filter with { ResidentUserId = actor.UserId, IncludeRoomsPaid = true },
             AppRoles.Owner => filter with { OwnerId = actor.UserId },
             AppRoles.Admin => filter,
             _ => throw new BusinessException(ErrorKind.Forbidden, "FORBIDDEN", "You do not have permission to perform this action."),
@@ -34,7 +34,7 @@ public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository
         // Quotes are between the owner and the technician; residents never learn that one is waiting.
         if (actor.Role == AppRoles.Resident)
         {
-            return summaries.Select(s => s with { HasPendingQuote = false }).ToList();
+            return summaries.Select(s => s with { HasPendingQuote = false, ShareDebtorName = null }).ToList();
         }
         // "Trùng lịch": the technician accepted other work at that time, so the owner must rearrange this one.
         var assigned = summaries.Where(s => s.Status == MaintenanceRequestStatus.Assigned).Select(s => s.Id).ToList();

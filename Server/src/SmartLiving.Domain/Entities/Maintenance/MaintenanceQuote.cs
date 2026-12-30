@@ -40,7 +40,7 @@ public static class ResidentConsent
 public sealed class MaintenanceQuote
 {
     /// <summary>Days the owner waits for the resident's answer before deciding alone.</summary>
-    public const int ConsentWaitDays = 3;
+    public const int ConsentWaitDays = 1;
 
     /// <summary>The owner may change the split once after the resident disagrees.</summary>
     public const int MaxConsentRevisions = 1;
@@ -148,6 +148,8 @@ public sealed class MaintenanceQuote
         }
         ResidentConsent = Entities.ResidentConsent.OwnerDecided;
     }
+
+    public MaintenanceVisit.ApprovedPrice ToApprovedPrice() => new(ResidentConsent, DecidedAt, ConsentRequestedAt, ResidentRespondedAt);
 
     /// <summary>The amount the resident agreed to pay, 0 when they did not agree to anything.</summary>
     public decimal AgreedResidentShare => ResidentConsent == Entities.ResidentConsent.Agreed ? ResidentShare ?? 0 : 0;

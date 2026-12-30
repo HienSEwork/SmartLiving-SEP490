@@ -221,6 +221,97 @@ public sealed class VerificationReviewTests : IClassFixture<AuthApiFactory>, IDi
         Assert.Empty(await Logs(admin, $"action=Confirm%25&search={marker}"));         // '%' is not a wildcard
     }
 
+    [Fact]
+    public async Task DateFilterUsesTheVietnamDay()
+    {
+        var admin = await Token("admin@smartliving.local");
+        var marker = Guid.NewGuid().ToString();
+        await Db(async db =>
+        {
+            // 23:59 on 11/12, 00:00 and 23:59 on 12/12, 00:00 on 13/12 in Vietnam (UTC+7).
+            foreach (var (detail, at) in new[]
+            {
+                ("before", new DateTime(2026, 12, 11, 16, 59, 0, DateTimeKind.Utc)),
+                ("first", new DateTime(2026, 12, 11, 17, 0, 0, DateTimeKind.Utc)),
+                ("last", new DateTime(2026, 12, 12, 16, 59, 0, DateTimeKind.Utc)),
+                ("after", new DateTime(2026, 12, 12, 17, 0, 0, DateTimeKind.Utc)),
+            })
+            {
+                db.AuditLogs.Add(new AuditLog(Guid.NewGuid(), null, "ConfirmPayment", "Payment", marker, detail, null, null, at));
+            }
+            return await db.SaveChangesAsync();
+        });
+
+        var day = await Logs(admin, $"search={marker}&from=2026-12-12&to=2026-12-12");
+        Assert.Equal(["last", "first"], day.Select(l => l.GetProperty("detail").GetString()));
+    }
+
+    [Fact]
+    public async Task AHouseWaitingForReviewCannotBeEditedUntilItIsDecided()
+    {
+        var owner = await Token("demo@smartliving.local");
+        var admin = await Token("admin@smartliving.local");
+        var house = await House(pending: true, daysAgo: 5);
+        var change = new { name = $"Nhà {Guid.NewGuid():N}"[..14], address = "99 Le Loi", city = "Can Tho" };
+
+        using var locked = await _client.Put($"/api/v1/minihouses/{house}", change, owner);
+        Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
+        Assert.Equal("MINIHOUSE_UNDER_REVIEW", (await AdminTestHelpers.Body(locked)).GetProperty("code").GetString());
+        var queued = (await Queue(admin)).Single(i => i.GetProperty("id").GetGuid() == house);
+        Assert.Equal(5, queued.GetProperty("waitingDays").GetInt32());     // it keeps its place in the queue
+        Assert.StartsWith("12 Nguyen Trai", queued.GetProperty("address").GetString(), StringComparison.Ordinal);
+
+        await _client.Post($"/api/v1/minihouses/{house}/review", new { approved = false, reason = "Sai địa chỉ" }, admin);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Put($"/api/v1/minihouses/{house}", change, owner)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangingTheAddressOfAVerifiedHouseNeedsANewReview()
+    {
+        var owner = await Token("demo@smartliving.local");
+        var admin = await Token("admin@smartliving.local");
+        var house = await House(pending: true);
+        await _client.Post($"/api/v1/minihouses/{house}/review", new { approved = true }, admin);
+        var name = $"Nhà {Guid.NewGuid():N}"[..14];
+
+        async Task<string?> Save(string address, string? ward)
+        {
+            using var saved = await _client.Put($"/api/v1/minihouses/{house}",
+                new { name, address, ward, city = "Can Tho", description = "Mới sơn lại" }, owner);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            return (await AdminTestHelpers.Data(saved)).GetProperty("verificationStatus").GetString();
+        }
+
+        // Name, description, letter case and the old district do not touch the approval.
+        Assert.Equal(VerificationStatus.Verified, await Save("12 nguyen trai", "An Hoa"));
+        Assert.Equal(VerificationStatus.Draft, await Save("99 Le Loi", "An Hoa"));
+        var log = Assert.Single(await Logs(admin, $"action=MINIHOUSE_VERIFICATION_RESET&search={house}"));
+        Assert.Contains("99 Le Loi", log.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        // Draft: the owner can add documents for the new address and submit again.
+        Assert.Equal(HttpStatusCode.Created, (await Upload(house, owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/minihouses/{house}/submit-verification", new { }, owner)).StatusCode);
+        Assert.Contains(await Queue(admin), i => i.GetProperty("id").GetGuid() == house);
+    }
+
+    [Fact]
+    public async Task SuspendingAndReinstatingAProviderIsWrittenToTheAuditLog()
+    {
+        var admin = await Token("admin@smartliving.local");
+        var provider = await PendingProvider();
+        var suspend = new { reason = "Địa chỉ không có thật" };
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/providers/{provider}/deactivate", suspend, admin)).StatusCode);
+        // Suspending again changes nothing, so it is not logged twice.
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/providers/{provider}/deactivate", suspend, admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/providers/{provider}/reinstate", new { }, admin)).StatusCode);
+
+        var suspended = Assert.Single(await Logs(admin, $"action=PROVIDER_SUSPENDED&search={provider}"));
+        Assert.Equal("Địa chỉ không có thật", suspended.GetProperty("detail").GetString());
+        Assert.Equal("admin@smartliving.local", suspended.GetProperty("actorEmail").GetString());
+        var reinstated = Assert.Single(await Logs(admin, $"action=PROVIDER_REINSTATED&search={provider}"));
+        Assert.Equal("admin@smartliving.local", reinstated.GetProperty("actorEmail").GetString());
+    }
+
     // ------------------------------------------------------------------ UC-95 two administrators at once
 
     [Fact]

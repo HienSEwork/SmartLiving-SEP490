@@ -31,6 +31,7 @@
 .record-table tbody tr {cursor:pointer;}
 .record-table tbody tr:hover td {background:#f5f9fc;}
 .record-table button {text-align:left;font-weight:650;line-height:1.45;}
+.record-table .record-mobile {display:none;}
 .record-table small,.record-panel dd small {display:block;padding-top:4px;color:var(--record-muted);font-size:.73rem;font-weight:450;line-height:1.45;}
 .record-tag {display:inline-flex;align-items:center;border-radius:99px;padding:4px 8px;background:#edf2f7;color:#41556a;font-size:.7rem;font-weight:600;}
 .record-tag[data-state=Active] {background:#e5f3ed;color:#256951;}
@@ -59,9 +60,6 @@
 .record-events time {font-variant-numeric:tabular-nums;font-size:.73rem;color:var(--record-muted);}
 .record-events strong {display:block;margin:3px 0;font-weight:600;font-size:.88rem;}
 .record-events p {color:var(--record-muted);font-size:.78rem;white-space:pre-line;overflow-wrap:anywhere;}
-.record-availability {padding:14px 18px;display:flex;align-items:center;gap:13px;justify-content:space-between;flex-wrap:wrap;}
-.record-availability strong {font-size:.84rem;}
-.record-availability p {margin-top:4px;font-size:.76rem;color:var(--record-muted);}
 .record-desk :is(button,a,select,input):focus-visible {outline:2px solid var(--record-blue);outline-offset:2px;}
 @media (max-width:1150px) {
   .record-split {grid-template-columns:minmax(0,1.5fr) minmax(235px,.85fr);}
@@ -75,6 +73,7 @@
   .record-search {width:100%;}.record-search input{width:100%;}
   .record-table th,.record-table td {padding:9px 7px;}
   .record-table .record-desktop {display:none;}
+  .record-table .record-mobile {display:block;}
   .record-table th:first-child {width:58%;}
   .record-filter {gap:6px;}
   .record-tab {padding:5px 8px;}

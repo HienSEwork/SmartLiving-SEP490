@@ -16,11 +16,11 @@ public interface IMaintenanceAssignmentRepository : IGenericRepository<Maintenan
     Task<IReadOnlyDictionary<Guid, int>> CountOpenByTechnicianAsync(IReadOnlyCollection<Guid> technicianIds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Appointment times the technician login has already taken on, across every owner they work for: active assignments
-    /// whose task was accepted or is in progress, scheduled strictly between <paramref name="after"/> and
-    /// <paramref name="before"/>. <paramref name="exceptAssignmentId"/> leaves one assignment out. Not tracked.
+    /// Appointments the technician login has already taken on, across every owner they work for: active assignments whose
+    /// task was accepted or is in progress and whose work, with the rest after it, overlaps <paramref name="start"/> to
+    /// <paramref name="until"/>. Earliest first. <paramref name="exceptAssignmentId"/> leaves one assignment out. Not tracked.
     /// </summary>
-    Task<IReadOnlyList<DateTime>> ListTakenAppointmentsAsync(Guid technicianUserId, DateTime after, DateTime before,
+    Task<IReadOnlyList<TakenAppointmentRow>> ListTakenAppointmentsAsync(Guid technicianUserId, DateTime start, DateTime until,
         Guid? exceptAssignmentId, CancellationToken cancellationToken);
 
     /// <summary>
@@ -32,10 +32,23 @@ public interface IMaintenanceAssignmentRepository : IGenericRepository<Maintenan
 
     /// <summary>
     /// Requests among <paramref name="requestIds"/> whose active assignment still waits to be accepted although its
-    /// technician login has accepted other work closer than <paramref name="appointmentLength"/> to that time.
+    /// technician login can no longer fit it in: <paramref name="shortestSpan"/> from its time overlaps other accepted work
+    /// or a busy time they entered.
     /// </summary>
-    Task<IReadOnlySet<Guid>> FindScheduleClashesAsync(IReadOnlyCollection<Guid> requestIds, TimeSpan appointmentLength,
+    Task<IReadOnlySet<Guid>> FindScheduleClashesAsync(IReadOnlyCollection<Guid> requestIds, TimeSpan shortestSpan,
         CancellationToken cancellationToken);
+}
+
+/// <summary>Accepted work: from its appointment until the time the technician expects to finish.</summary>
+public sealed record TakenAppointmentRow(DateTime Start, DateTime WorkEnd)
+{
+    /// <summary>Time to travel and rest after each appointment.</summary>
+    public static readonly TimeSpan RestGap = TimeSpan.FromMinutes(30);
+
+    /// <summary>The next appointment can start from here.</summary>
+    public DateTime BlockedUntil => WorkEnd + RestGap;
+
+    public bool Overlaps(DateTime start, DateTime end) => Start < end && BlockedUntil > start;
 }
 
 /// <summary>A booked appointment the technician has not accepted yet, with the name the owner gave the technician.</summary>
@@ -46,4 +59,4 @@ public sealed record MaintenanceAssignmentRow(
     Guid? TechnicianUserId, Guid AssignedBy, DateTime AssignedAt, DateTime? ScheduledAt, string? Note, string Status,
     DateTime UpdatedAt, Guid? TaskId, string? TaskProgress, string? TaskNote, string? Result, string? FailureReason,
     decimal? MaterialCost, decimal? LaborCost, DateTime? StartedAt, DateTime? CompletedAt, bool QuoteRequired,
-    decimal? CostLimit);
+    decimal? CostLimit, string? FailureCode, int? DurationMinutes);

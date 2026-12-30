@@ -16,6 +16,12 @@ public sealed class SubmitMaintenanceRequestHandler(
     MaintenanceWorkflowService workflow,
     MaintenanceDetailService details)
 {
+    /// <summary>
+    /// Taking the next number and saving the request happen one at a time, so two residents reporting at the same moment
+    /// never get the same number. The lock lives in this API process, which matches the single API instance deployed.
+    /// </summary>
+    private static readonly SemaphoreSlim NumberGate = new(1, 1);
+
     /// <exception cref="BusinessException">MSG02/MSG03 invalid input, ROOM_NOT_OCCUPIED (403), NOT_FOUND diagnosis, MSG04 diagnosis already linked.</exception>
     public async Task<MaintenanceRequestDetailResponse> HandleAsync(Actor actor, CreateMaintenanceRequest request,
         IReadOnlyList<UploadedFile> images, CancellationToken cancellationToken)
@@ -23,7 +29,7 @@ public sealed class SubmitMaintenanceRequestHandler(
         var category = MaintenanceRules.Required(request.Category, "category", "category", 50);
         var title = MaintenanceRules.Required(request.Title, "title", "title", 200);
         var description = MaintenanceRules.Required(request.Description, "description", "description", 2000);
-        var priority = MaintenanceRules.OneOf(request.Priority, MaintenancePriority.All, "priority") ?? MaintenancePriority.Medium;
+        var priority = MaintenanceRules.OneOf(request.Priority, MaintenancePriority.Choices, "priority") ?? MaintenancePriority.Medium;
         var now = workflow.Now;
         if (request.PreferredTime is { } preferred && preferred <= now)
         {
@@ -52,19 +58,34 @@ public sealed class SubmitMaintenanceRequestHandler(
             }
         }
 
-        var entity = new MaintenanceRequest(Guid.NewGuid(), await NextRequestNoAsync(now, cancellationToken), room.Id,
-            occupancy.ResidentId, category, title, description, priority, request.PreferredTime, now);
-        await requestRepository.AddAsync(entity, cancellationToken);
-        await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Created, null, null, actor.UserId, cancellationToken);
-        await workflow.StoreImagesAsync(images, entity.Id, AttachmentStage.Report, actor.UserId, null, cancellationToken);
-        diagnosis?.LinkRequest(entity.Id);
-        await workflow.SaveAsync(cancellationToken);
+        var requestId = Guid.NewGuid();
+        await workflow.StoreImagesAsync(images, requestId, AttachmentStage.Report, actor.UserId, null, cancellationToken);
+        diagnosis?.LinkRequest(requestId);
+        MaintenanceRequest entity;
+        bool alert;
+        await NumberGate.WaitAsync(cancellationToken);
+        try
+        {
+            entity = new MaintenanceRequest(requestId, await NextRequestNoAsync(now, cancellationToken), room.Id,
+                occupancy.ResidentId, category, title, description, priority, request.PreferredTime, now);
+            alert = entity.TakeUrgentAlert();
+            await requestRepository.AddAsync(entity, cancellationToken);
+            await workflow.AddEventAsync(entity, null, MaintenanceEventAction.Created, null, null, actor.UserId, cancellationToken);
+            await workflow.SaveAsync(cancellationToken);
+        }
+        finally
+        {
+            NumberGate.Release();
+        }
 
         // CR12: the request is committed first; a notification failure is only logged.
         await workflow.DeliverAsync(entity.Id,
             [new(house.OwnerId, "Yêu cầu sửa chữa mới", $"{entity.RequestNo} - {entity.Title}, phòng {room.RoomCode}.")],
             cancellationToken);
-        await workflow.AlertUrgentAsync(entity, house.Name, room.RoomCode, previousPriority: null, cancellationToken);
+        if (alert)
+        {
+            await workflow.AlertUrgentAsync(entity, house.Name, room.RoomCode, cancellationToken);
+        }
 
         return await details.GetAsync(actor, entity.Id, cancellationToken);
     }

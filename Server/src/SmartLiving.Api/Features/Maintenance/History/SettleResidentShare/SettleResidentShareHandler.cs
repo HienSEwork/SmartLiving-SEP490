@@ -44,6 +44,9 @@ public sealed class SettleResidentShareHandler(
         }
 
         var entity = await workflow.GetRequestAsync(id, cancellationToken);
+        // Whoever agreed owes the share, also after moving out; a share nobody agreed to is settled with the one who was asked.
+        var debtor = (assessment.ShareStatus == ResidentShareStatus.Pending
+            ? await workflow.CostAgreedByAsync(id, null, cancellationToken) : null) ?? scope.CostAnswererUserId;
         assessment.SettleShare(collected, note, actor.UserId, workflow.Now);
         var amount = string.Create(MaintenanceRules.Vietnamese, $"{assessment.ResidentShare:#,0} đ");
         var summary = collected ? $"Đã thu {amount} cư dân chịu" : $"Miễn {amount} cư dân chịu";
@@ -57,7 +60,7 @@ public sealed class SettleResidentShareHandler(
         // CR12: notify only once the settlement is committed; a failure is only logged.
         await workflow.DeliverAsync(entity.Id,
         [
-            new(scope.ResidentUserId, collected ? "Chủ nhà đã xác nhận thu tiền sửa chữa" : "Chủ nhà miễn tiền sửa chữa",
+            new(debtor, collected ? "Chủ nhà đã xác nhận thu tiền sửa chữa" : "Chủ nhà miễn tiền sửa chữa",
                 $"{entity.RequestNo} - {entity.Title}: {(collected ? $"đã nhận {amount}" : $"bạn không phải trả {amount}")}{(note is null ? "" : $". {note}")}"),
         ], cancellationToken);
 

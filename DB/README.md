@@ -64,6 +64,9 @@ Settings: `Database:ApplyMigrationsOnStartup` (default `true`), `Database:SeedDe
 | V23_Maintenance_Resident_Share_Collection | FE-13 (PhucNV) | `MaintenanceAssessments.ShareStatus` (None / Pending / Collected / Waived), `SettledBy`, `SettledAt`, `SettlementNote`; timeline actions `ShareCollected` / `ShareWaived` |
 | V24_Ai_Diagnosis_Technician | FE-21 (AnNCH) | `AiDiagnoses.RequiresTechnician`: the AI marks a fault that needs a technician (fire, electrical, leak); FALSE on older diagnoses |
 | V25_Maintenance_Resident_Share_Billing | FE-13 × FE-23 (PhucNV) | `MaintenanceAssessments.MonthlyDueId` / `BilledAt`, share status `Billed`: the resident share goes on the next new monthly due and is collected with it |
+| V39_Assignment_Duration | FE-12 (PhucNV) | `MaintenanceAssignments.DurationMinutes` (30 to 480): how long the technician expects the work to take, given when accepting; work already accepted gets 120 |
+| V40_Maintenance_Reschedule | FE-11 (PhucNV) | `CK_MaintenanceEvents_Action` adds `Rescheduled` (the owner moves the appointment) |
+| V41_Maintenance_Charge_Contract | FE-13 (PhucNV) | `MaintenanceAssessments.ContractId`: the room head's contract the residents' share goes on (NULL: the owner collects directly); older shares get the reporter's contract in that room |
 | V13_Login_Lockout | FE-01 (HienNN) | `Users.FailedLoginAttempts`, `Users.LockoutEndsAt`: temporary lockout after 5 wrong passwords (15 min) |
 | V14_Provider_Operating_Hours | FE-17 (VinhLT) | `ServiceProviders.OperatingHours` |
 | V15_Local_Service_Review | FE-18 (VinhLT) | `LocalServices.RejectReason` and listing-specific location for the review flow |
