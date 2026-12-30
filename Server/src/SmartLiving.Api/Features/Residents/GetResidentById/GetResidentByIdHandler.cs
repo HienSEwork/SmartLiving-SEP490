@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 
@@ -28,6 +29,18 @@ public sealed class GetResidentByIdHandler(SmartLivingDbContext context, Residen
                 select new ResidentContractResponse(c.Id, c.ContractNo, room.RoomCode, c.StartDate, c.EndDate, c.Status))
             .ToListAsync(cancellationToken);
 
-        return new ResidentDetailResponse(await residents.ToResponseAsync(resident, cancellationToken), stays, contracts);
+        var key = id.ToString();
+        var events = (await (
+                    from entry in context.Set<AuditLog>().AsNoTracking()
+                    join user in context.Set<User>().AsNoTracking() on entry.ActorUserId equals user.Id into users
+                    from actor in users.DefaultIfEmpty()
+                    where entry.EntityName == ResidentHistory.EntityName && entry.EntityId == key
+                    select new { entry.CreatedAt, entry.Action, entry.Detail, ActorName = actor == null ? null : actor.DisplayName })
+                .ToListAsync(cancellationToken))
+            .OrderByDescending(e => e.CreatedAt)
+            .Select(e => new ResidentEventResponse(DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc), e.Action, e.Detail, e.ActorName))
+            .ToList();
+
+        return new ResidentDetailResponse(await residents.ToResponseAsync(resident, cancellationToken), stays, contracts, events);
     }
 }

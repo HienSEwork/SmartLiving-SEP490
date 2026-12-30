@@ -19,6 +19,10 @@ export interface MyHome {
   overdueCount: number;
   unpaidAmount: number;
   nextDueDate: string | null;
+  /** Where the resident lived last, once they moved out (`roomCode` is null then). */
+  lastRoomCode: string | null;
+  lastMiniHouseName: string | null;
+  leftOn: string | null;
 }
 
 /** An owner's request to link this account with a resident record; the resident must agree before any data is shared. */

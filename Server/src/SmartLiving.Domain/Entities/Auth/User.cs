@@ -101,6 +101,22 @@ public sealed class User
     /// <summary>UC-21: an account created for someone else starts with a temporary password.</summary>
     public void RequirePasswordChange() => MustChangePassword = true;
 
+    /// <summary>
+    /// UC-23: a new temporary password (and a corrected sign-in email) for an account its holder has not taken over yet.
+    /// Once they chose their own password nobody else can change either.
+    /// </summary>
+    public void ReissueTemporaryPassword(string email, string passwordHash, DateTime now)
+    {
+        if (!MustChangePassword)
+        {
+            throw new InvalidOperationException("Only an account still on its temporary password can be issued again.");
+        }
+        Email = NormalizeEmail(email);
+        PasswordHash = passwordHash;
+        ResetFailedLogins();
+        UpdatedAt = now;
+    }
+
     public void RecordLogin(DateTime now)
     {
         LastLoginAt = now;
