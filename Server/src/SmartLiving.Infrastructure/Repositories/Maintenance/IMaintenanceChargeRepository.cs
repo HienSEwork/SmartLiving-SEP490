@@ -11,8 +11,8 @@ public interface IMaintenanceChargeRepository
     Task<IReadOnlyDictionary<Guid, decimal>> PendingTotalsAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Pending repair charges of one person for a room. Covers roommates too: nobody but the contract holder has a due
-    /// their charges could be added to, so the owner collects them separately.
+    /// Pending repair charges one person bears for a room: those on a contract they hold, and those they reported that are on
+    /// no contract (the room had no room head), which the owner collects directly.
     /// </summary>
     Task<decimal> PendingOfResidentAsync(Guid roomId, Guid residentId, CancellationToken cancellationToken);
 

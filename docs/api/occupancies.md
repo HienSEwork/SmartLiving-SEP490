@@ -9,7 +9,7 @@ caller's own Mini-Houses (`403 OCCUPANCY_ACCESS_DENIED`). Web screen: **Lưu tr�
 | GET | `/{id}` | one stay |
 | POST | `/assign` | UC-OCC-02 put an Active resident into a room; the stay starts `Assigned` |
 | POST | `/{id}/check-in` | UC-OCC-03 `Assigned` → `Active`; the room becomes `Occupied` |
-| GET | `/{id}/departure` | what to settle before someone leaves: `{ isRepresentative, successors, stayingCount, heldContract, unpaidCount, unpaidAmount, pendingRepairAmount }` (repair costs of this person, roommates included, not on a due and not collected) |
+| GET | `/{id}/departure` | what to settle before someone leaves: `{ isRepresentative, successors, stayingCount, heldContract, unpaidCount, unpaidAmount, pendingRepairAmount }` (repair costs this person bears, not on a due and not collected: those on a contract they hold, and those they reported that are on no contract) |
 | POST | `/{id}/check-out` | UC-OCC-04 `Active` → `CheckedOut`; the resident record becomes `Inactive` (history and account kept); optional `nextRepresentativeOccupancyId` |
 | POST | `/{id}/transfer` | closes the stay as `Transferred` and opens a linked one (`transferredFromId`) in the new room; optional `nextRepresentativeOccupancyId` for the old room. A stay still `Assigned` just gets the other room (no stay is kept for the first one) |
 | POST | `/{id}/representative` | `{ isRepresentative }`: give the role, or hand it to the next roommate |

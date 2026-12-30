@@ -38,7 +38,10 @@ public sealed class MaintenanceChargeRepository(SmartLivingDbContext context) : 
         var shares = await (
                 from a in context.Set<MaintenanceAssessment>().AsNoTracking()
                 join r in context.Set<MaintenanceRequest>() on a.RequestId equals r.Id
-                where a.ShareStatus == ResidentShareStatus.Pending && r.RoomId == roomId && r.ResidentId == residentId
+                join c in context.Set<RentalContract>() on a.ContractId equals (Guid?)c.Id into charged
+                from contract in charged.DefaultIfEmpty()
+                where a.ShareStatus == ResidentShareStatus.Pending && r.RoomId == roomId
+                    && (contract == null ? r.ResidentId : contract.ResidentId) == residentId
                 select a.ResidentShare)
             .ToListAsync(cancellationToken);
         return shares.Sum();    // in memory: SQLite cannot sum decimals
