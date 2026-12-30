@@ -33,6 +33,20 @@ public sealed class MaintenanceChargeRepository(SmartLivingDbContext context) : 
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Charge.ResidentShare));
     }
 
+    public async Task<decimal> PendingOfResidentAsync(Guid roomId, Guid residentId, CancellationToken cancellationToken)
+    {
+        var shares = await (
+                from a in context.Set<MaintenanceAssessment>().AsNoTracking()
+                join r in context.Set<MaintenanceRequest>() on a.RequestId equals r.Id
+                join c in context.Set<RentalContract>() on a.ContractId equals (Guid?)c.Id into charged
+                from contract in charged.DefaultIfEmpty()
+                where a.ShareStatus == ResidentShareStatus.Pending && r.RoomId == roomId
+                    && (contract == null ? r.ResidentId : contract.ResidentId) == residentId
+                select a.ResidentShare)
+            .ToListAsync(cancellationToken);
+        return shares.Sum();    // in memory: SQLite cannot sum decimals
+    }
+
     public async Task<decimal> BillPendingAsync(Guid contractId, Guid monthlyDueId, DateTime now, CancellationToken cancellationToken)
     {
         var charges = await PendingFor([contractId], tracked: true).Select(x => x.Charge).ToListAsync(cancellationToken);
