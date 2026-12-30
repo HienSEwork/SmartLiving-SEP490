@@ -41,6 +41,10 @@ export interface RequestSummary {
   residentShareDue: number | null;
   /** BR-38: the resident has to agree (WaitingResident) or the owner has to answer a refusal (ResidentDisagreed). */
   costConsent: CostConsent | null;
+  /** Residents: this account answers the cost (the room head, or the reporter when the room has none). */
+  canAnswerCost?: boolean;
+  /** Owner: who owes residentShareDue; not always the resident who reported. */
+  shareDebtorName?: string | null;
   /** The technician accepted other work at that time; the owner should reassign or cancel and book another time. */
   scheduleConflict?: boolean;
   /** The price is settled after the appointment: the owner has to set the repair date. */
@@ -255,6 +259,8 @@ export interface RequestDetail {
   canAnswerCost: boolean;
   /** The room head asked about the cost; null when the room has none. */
   costPayerName: string | null;
+  /** Owner: someone else agreed to the cost, so the present room head has to confirm the share first. */
+  costPayerChanged?: boolean;
 }
 
 export interface TaskSummary extends VisitState {

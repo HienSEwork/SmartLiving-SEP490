@@ -34,7 +34,7 @@ public sealed class ListMaintenanceRequestsHandler(IMaintenanceRequestRepository
         // Quotes are between the owner and the technician; residents never learn that one is waiting.
         if (actor.Role == AppRoles.Resident)
         {
-            return summaries.Select(s => s with { HasPendingQuote = false }).ToList();
+            return summaries.Select(s => s with { HasPendingQuote = false, ShareDebtorName = null }).ToList();
         }
         // "Trùng lịch": the technician accepted other work at that time, so the owner must rearrange this one.
         var assigned = summaries.Where(s => s.Status == MaintenanceRequestStatus.Assigned).Select(s => s.Id).ToList();

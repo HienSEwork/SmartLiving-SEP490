@@ -2804,6 +2804,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Đã đổi giờ hẹn {0}.": "Appointment of {0} moved.",
   "Phần cư dân chịu không vượt mức đã đồng ý.": "The resident's part is within what they agreed.",
   "Cư dân đã đồng ý trước khi sửa: {0}. Phần cư dân chịu cao hơn mức này nên cần chờ cư dân xác nhận.": "Agreed by the resident before the repair: {0}. Their part is higher, so it has to wait for their confirmation.",
+  "Người trả: {0}": "Payer: {0}",
+  "Người đứng tên hợp đồng phòng đã thay đổi. Cần chờ {0} xác nhận khoản này.": "The room's contract holder has changed. {0} has to confirm this cost first.",
   "Cần chờ cư dân xác nhận phần chi phí này.": "The resident has to confirm this cost.",
   "Điều chỉnh chi phí": "Adjust the cost",
   "Vẫn cho sửa": "Repair anyway",

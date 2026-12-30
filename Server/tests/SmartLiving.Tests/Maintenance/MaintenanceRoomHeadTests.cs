@@ -81,7 +81,7 @@ public sealed class MaintenanceRoomHeadTests(MaintenanceApiFactory factory) : IC
             db.Residents.AddRange(people);
             foreach (var (resident, id, head) in new[] { (people[0], headOccupancy, true), (people[1], Guid.NewGuid(), false) })
             {
-                var occupancy = new Occupancy(id, room.Id, resident.Id, today, head, now);
+                var occupancy = new Occupancy(id, room.Id, resident.Id, today.AddDays(-30), head, now);
                 db.Occupancies.Add(occupancy);
                 db.Entry(occupancy).Property(o => o.Status).CurrentValue = OccupancyStatus.Active;
             }
@@ -117,6 +117,191 @@ public sealed class MaintenanceRoomHeadTests(MaintenanceApiFactory factory) : IC
     private Task<HttpResponseMessage> AnswerQuote(Guid quoteId, string token) =>
         _client.Post($"/api/v1/maintenance/quotes/{quoteId}/resident-response", new { decision = "Agree", residentShare = 250000 }, token);
 
+    /// <summary>The list row waits for a resident's answer; true when it is the caller who answers.</summary>
+    private async Task<bool> AsksInList(Guid requestId, string token)
+    {
+        var row = (await Data(await _client.Get("/api/v1/maintenance/requests", token))).EnumerateArray().Single(r => Id(r) == requestId);
+        Assert.Equal("WaitingResident", row.GetProperty("costConsent").GetString());
+        return row.GetProperty("canAnswerCost").GetBoolean();
+    }
+
+    /// <summary>Who the owner's list says owes the open share.</summary>
+    private async Task<string?> Debtor(Guid requestId, string token) =>
+        (await Data(await _client.Get("/api/v1/maintenance/requests", token))).EnumerateArray().Single(r => Id(r) == requestId)
+            .GetProperty("shareDebtorName").GetString();
+
+    private async Task<bool> InMyHistory(Guid requestId, string token) =>
+        (await Data(await _client.Get("/api/v1/maintenance/history/mine", token))).EnumerateArray().Any(r => Id(r) == requestId);
+
+    private async Task<decimal> Charged(Guid contract)
+    {
+        using var scope = factory.Services.CreateScope();
+        var charges = scope.ServiceProvider.GetRequiredService<IMaintenanceChargeRepository>();
+        return (await charges.PendingTotalsAsync([contract], CancellationToken.None)).GetValueOrDefault(contract);
+    }
+
+    /// <summary>The technician repairs and the owner assesses the approved 250.000 đ to the residents.</summary>
+    private async Task<JsonElement> RepairAndAssess(Guid requestId, Guid taskId, string technician)
+    {
+        await Complete(taskId, technician);
+        return await Assess(requestId);
+    }
+
+    private async Task Complete(Guid taskId, string technician) =>
+        await Data(await _client.PostForm($"/api/v1/maintenance/tasks/{taskId}/complete", technician,
+            new Dictionary<string, string?> { ["outcome"] = "Success", ["result"] = "Đã thay ống." }, 1));
+
+    private async Task<JsonElement> Assess(Guid requestId) =>
+        await Data(await _client.Post($"/api/v1/maintenance/history/{requestId}/assessment", new { costParty = "Resident" }, _owner));
+
+    private Task ReportedDaysAgo(Guid requestId, int days) => WithDb(async db =>
+    {
+        var request = await db.MaintenanceRequests.SingleAsync(r => r.Id == requestId);
+        db.Entry(request).Property(r => r.CreatedAt).CurrentValue = DateTime.UtcNow.AddDays(-days);
+    });
+
+    /// <summary>The room head moves out and the contract ends; the roommate leaves too when <paramref name="everybody"/>.</summary>
+    private Task HeadLeaves(Guid headOccupancy, Guid contract, bool everybody) => WithDb(async db =>
+    {
+        var now = DateTime.UtcNow;
+        var roomId = (await db.Occupancies.SingleAsync(o => o.Id == headOccupancy)).RoomId;
+        foreach (var stay in await db.Occupancies.Where(o => o.RoomId == roomId && (everybody || o.Id == headOccupancy)).ToListAsync())
+        {
+            stay.CheckOut(VietnamTime.DateOf(now), now);
+        }
+        db.Entry(await db.Set<RentalContract>().SingleAsync(c => c.Id == contract)).Property(c => c.Status).CurrentValue = ContractStatus.Terminated;
+    });
+
+    /// <summary>A new Active contract in the room: for <paramref name="email"/>'s resident, who checks in today when new.</summary>
+    private async Task<Guid> SignContract(Guid requestId, string email, bool checkIn)
+    {
+        var contract = Guid.NewGuid();
+        await WithDb(async db =>
+        {
+            var now = DateTime.UtcNow;
+            var today = VietnamTime.DateOf(now);
+            var owner = DatabaseInitializer.DemoIds.Owner;
+            var roomId = (await db.MaintenanceRequests.SingleAsync(r => r.Id == requestId)).RoomId;
+            var user = await db.Users.SingleAsync(u => u.Email == email);
+            var resident = await db.Residents.FirstOrDefaultAsync(r => r.UserId == user.Id);
+            if (resident is null)
+            {
+                resident = new Resident(Guid.NewGuid(), owner, user.Id, "Khách Mới",
+                    $"0{Random.Shared.NextInt64(10_000_000_000, 99_999_999_999)}", null, email, null, now);
+                db.Residents.Add(resident);
+            }
+            if (checkIn)
+            {
+                var stay = new Occupancy(Guid.NewGuid(), roomId, resident.Id, today, true, now);
+                db.Occupancies.Add(stay);
+                db.Entry(stay).Property(o => o.Status).CurrentValue = OccupancyStatus.Active;
+            }
+            db.Add(new RentalContract(contract, $"HD-{Guid.NewGuid():N}"[..20], MaintenanceApiFactory.MiniHouseId, roomId, resident.Id,
+                today, today.AddMonths(12), 3_000_000, 0, 5, owner, now, status: ContractStatus.Active));
+        });
+        return contract;
+    }
+
+    private async Task<string> EmailOf(string token) =>
+        (await Data(await _client.Get("/api/v1/auth/me", token))).GetProperty("email").GetString()!;
+
+    [Fact]
+    public async Task ANewTenantNeitherSeesNorPaysForAnOlderRequest()
+    {
+        var (head, roommate, headOccupancy, contract) = await RoomWithRoommate();
+        var (requestId, taskId, quoteId, technician) = await QuotedForResidents(roommate);
+        await ReportedDaysAgo(requestId, 5);
+        await Data(await AnswerQuote(quoteId, head));
+        await HeadLeaves(headOccupancy, contract, everybody: true);
+        var email = await factory.CreateUserAsync(UserRoles.Resident);
+        var newContract = await SignContract(requestId, email, checkIn: true);
+        var tenant = await factory.TokenAsync(_client, email);
+
+        Assert.DoesNotContain((await Data(await _client.Get("/api/v1/maintenance/requests", tenant))).EnumerateArray(), r => Id(r) == requestId);
+        Assert.False(await InMyHistory(requestId, tenant));
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/maintenance/requests/{requestId}", tenant)).StatusCode);
+
+        // The earlier room head agreed, so the owner collects from them directly and nobody's bill gets the amount.
+        var assessed = await RepairAndAssess(requestId, taskId, technician);
+        Assert.Equal("Closed", assessed.GetProperty("status").GetString());
+        Assert.Equal("Pending", assessed.GetProperty("assessment").GetProperty("shareStatus").GetString());
+        Assert.Equal(0m, await Charged(newContract));
+        Assert.Equal(0m, await Charged(contract));
+        Assert.Contains("Chi phí sửa chữa bạn chịu", await NotificationTitles(head, requestId));
+        Assert.DoesNotContain("Chi phí sửa chữa bạn chịu", await NotificationTitles(roommate, requestId));
+
+        await Data(await _client.Post($"/api/v1/maintenance/history/{requestId}/resident-share", new { outcome = "Collected" }, _owner));
+        Assert.Contains("Chủ nhà đã xác nhận thu tiền sửa chữa", await NotificationTitles(head, requestId));
+    }
+
+    [Theory]
+    [InlineData(false)]    // the roommate stays and signs the new contract
+    [InlineData(true)]     // a new tenant moves in on the day of the report, which the check-in date cannot tell apart
+    public async Task ANewContractHolderIsAskedBeforeTheyAreCharged(bool newTenant)
+    {
+        var (head, roommate, headOccupancy, contract) = await RoomWithRoommate();
+        var (requestId, taskId, quoteId, technician) = await QuotedForResidents(roommate);
+        await Data(await AnswerQuote(quoteId, head));
+        await HeadLeaves(headOccupancy, contract, everybody: newTenant);
+        var email = newTenant ? await factory.CreateUserAsync(UserRoles.Resident) : await EmailOf(roommate);
+        var newContract = await SignContract(requestId, email, checkIn: newTenant);
+        var holder = await factory.TokenAsync(_client, email);
+        var name = newTenant ? "Khách Mới" : "Bạn Ở Ghép";
+
+        await Complete(taskId, technician);
+        var beforeAssessing = await Detail(requestId, _owner);
+        Assert.True(beforeAssessing.GetProperty("costPayerChanged").GetBoolean());
+        Assert.Equal(name, beforeAssessing.GetProperty("costPayerName").GetString());
+        var assessed = await Assess(requestId);
+        Assert.Equal("Awaiting", assessed.GetProperty("assessment").GetProperty("shareStatus").GetString());
+        Assert.Equal(0m, await Charged(newContract));
+        Assert.True(await AsksInList(requestId, holder));
+        Assert.Null(await Debtor(requestId, _owner));
+
+        await Data(await _client.Post($"/api/v1/maintenance/history/{requestId}/assessment/resident-response",
+            new { decision = "Agree", residentShare = 250000 }, holder));
+        Assert.Equal(250000m, await Charged(newContract));
+        Assert.Equal(name, await Debtor(requestId, _owner));
+    }
+
+    [Fact]
+    public async Task WhenTheHeadLeavesAndNobodySignsTheAgreedShareIsCollectedDirectly()
+    {
+        var (head, roommate, headOccupancy, contract) = await RoomWithRoommate();
+        var (requestId, taskId, quoteId, technician) = await QuotedForResidents(roommate);
+        await Data(await AnswerQuote(quoteId, head));
+        await HeadLeaves(headOccupancy, contract, everybody: false);
+
+        var assessed = await RepairAndAssess(requestId, taskId, technician);
+        Assert.Equal("Pending", assessed.GetProperty("assessment").GetProperty("shareStatus").GetString());
+        Assert.Equal(0m, await Charged(contract));
+        Assert.Contains("Chi phí sửa chữa bạn chịu", await NotificationTitles(head, requestId));
+        // The roommate reported it, but the one who agreed owes it.
+        Assert.Equal("Trưởng Phòng", await Debtor(requestId, _owner));
+        Assert.Null(await Debtor(requestId, roommate));
+        Assert.False((await Detail(requestId, _owner)).GetProperty("costPayerChanged").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ARenewalKeepsTheAgreementOfTheRoomHead()
+    {
+        var (head, roommate, _, contract) = await RoomWithRoommate();
+        var (requestId, taskId, quoteId, technician) = await QuotedForResidents(roommate);
+        await Data(await AnswerQuote(quoteId, head));
+        await WithDb(async db => db.Entry(await db.Set<RentalContract>().SingleAsync(c => c.Id == contract))
+            .Property(c => c.Status).CurrentValue = ContractStatus.Renewed);
+        var renewal = await SignContract(requestId, await EmailOf(head), checkIn: false);
+
+        var assessed = await RepairAndAssess(requestId, taskId, technician);
+        Assert.Equal("Closed", assessed.GetProperty("status").GetString());
+        Assert.Equal(250000m, await Charged(renewal));
+        // Both the reporter and the room head who pays find the closed record in their own history.
+        Assert.True(await InMyHistory(requestId, roommate));
+        Assert.True(await InMyHistory(requestId, head));
+        Assert.Equal("Trưởng Phòng", await Debtor(requestId, _owner));
+        Assert.False((await Detail(requestId, _owner)).GetProperty("costPayerChanged").GetBoolean());
+    }
+
     [Fact]
     public async Task TheRoomHeadAnswersAndPaysForARoommatesRepair()
     {
@@ -124,6 +309,8 @@ public sealed class MaintenanceRoomHeadTests(MaintenanceApiFactory factory) : IC
         var (requestId, taskId, quoteId, technician) = await QuotedForResidents(roommate);
 
         // The roommate sees who is asked but cannot agree for the room head; only the room head is asked.
+        Assert.False(await AsksInList(requestId, roommate));
+        Assert.True(await AsksInList(requestId, head));
         var seenByRoommate = await Detail(requestId, roommate);
         Assert.False(seenByRoommate.GetProperty("canAnswerCost").GetBoolean());
         Assert.Equal("Trưởng Phòng", seenByRoommate.GetProperty("costPayerName").GetString());
@@ -165,6 +352,7 @@ public sealed class MaintenanceRoomHeadTests(MaintenanceApiFactory factory) : IC
             var occupancy = await db.Occupancies.SingleAsync(o => o.Id == headOccupancy);
             occupancy.CheckOut(VietnamTime.DateOf(DateTime.UtcNow), DateTime.UtcNow);
         });
+        Assert.True(await AsksInList(requestId, roommate));
         var seen = await Detail(requestId, roommate);
         Assert.True(seen.GetProperty("canAnswerCost").GetBoolean());
         Assert.Equal(JsonValueKind.Null, seen.GetProperty("costPayerName").ValueKind);

@@ -8,7 +8,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 |---|---|---|---|---|
 | API-053 | GET | `/maintenance/requests/rooms` | Resident | UC-45 rooms the resident currently occupies (BR-08), to choose `roomId` |
 | API-053 | POST | `/maintenance/requests` | Resident | UC-45 report an issue (multipart: `roomId?`, `category`, `title`, `description`, `priority?`, `preferredTime?`, `aiDiagnosisId?`, `images[]`) |
-| API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests and, for the room head, the room's requests · owner: managed Mini-Houses; each row has `hasPendingQuote` (a quote waits for the owner, always `false` for residents), `residentShareDue` (resident share not collected or waived yet) and `costConsent` (BR-38: `WaitingResident`, `ResidentDisagreed`, `Unagreed` or `null`) |
+| API-054 | GET | `/maintenance/requests?status=&priority=` | Resident, Owner, Admin | UC-46 resident: own requests and, for the room head, the room's requests · owner: managed Mini-Houses; each row has `hasPendingQuote` (a quote waits for the owner, always `false` for residents), `residentShareDue` (resident share not collected or waived yet), `shareDebtorName` (who owes it: the contract holder it is charged to, else whoever agreed, else the reporter; `null` for residents) and `costConsent` (BR-38: `WaitingResident`, `ResidentDisagreed`, `Unagreed` or `null`) |
 | API-055 | GET | `/maintenance/requests/{id}` | Resident, Owner, Admin, Technician | UC-47 report, images, AI diagnosis, assignments, timeline, assessment |
 | API-055 | GET | `/maintenance/requests/{id}/attachments/{attachmentId}` | Resident, Owner, Admin, Technician | UC-47 image file (report, progress or completion photo) for the viewers of the request |
 | API-056 | PUT | `/maintenance/requests/{id}` | Resident | UC-48 edit while Pending and unassigned (multipart: `category`, `title`, `description`, `priority?`, `preferredTime?`, `removeAttachmentIds[]`, `images[]`) |
@@ -34,7 +34,7 @@ Owner: PhucNV · Backlog API-053 … API-077 · Use cases UC-45 … UC-69 · All
 | API-068 | GET | `/maintenance/history?miniHouseId=&roomId=&technicianId=&status=&from=&to=` | Owner, Admin | UC-60 (`from`/`to` = creation date in Vietnam time, inclusive) |
 | API-069 | GET | `/maintenance/history/{id}` | Owner, Admin | UC-61 full timeline with actor and timestamp |
 | API-070 | GET | `/rooms/{id}/maintenance-history?category=` | Owner, Admin, Resident, Technician | UC-62 room (and equipment category) history with outcome; resident: the room they occupy, with an empty `description` on requests reported by others · technician: rooms they were assigned work in |
-| API-071 | GET | `/maintenance/history/mine` | Resident, Technician | UC-63 own requests / handled tasks |
+| API-071 | GET | `/maintenance/history/mine` | Resident, Technician | UC-63 resident: own requests and, for the room head, the room's requests they answer for (as in API-054) · technician: handled tasks |
 | API-072 | POST | `/maintenance/history/{id}/assessment` | Owner | UC-64 `{ costParty: Owner\|Resident\|Shared, materialCost?, laborCost?, residentShare?, note? }` (amounts default to the approved quote; a `note` is required when they differ from it, or when the resident pays more than the share set with the approved quote) |
 | API-072c | POST | `/maintenance/history/{id}/assessment/resident-response` | Resident | BR-38 `{ decision: Agree\|Disagree, note?, residentShare? }` confirm or dispute a cost assessed above what was agreed before the repair; agreeing closes the record |
 | API-072d | POST | `/maintenance/history/{id}/assessment/close` | Owner | BR-38 `{ note? }` close without the resident's agreement after a dispute or 1 day without answer; the share becomes `Unagreed` (never billed automatically) |
@@ -92,7 +92,8 @@ Progress and completion photos are attached to their timeline entry.
   filtered as `Medium` and can no longer be sent (`MSG03`).
   The resident may change it while the request is editable, until the owner sets it (`canChangePriority` false, then
   `PRIORITY_LOCKED`). The Zalo alert is sent once per level (High, Urgent) of a request: `alertedPriority` keeps the highest
-  level already alerted, so lowering and raising again sends nothing.
+  level already alerted, so lowering and raising again sends nothing. When the resident raises the level, the owner also gets
+  an in-app notification with the same once-per-level rule (the Zalo chats belong to the operating team).
 - Price agreement: the technician reports no amount after the work. Instead the owner may require a **quote** when assigning
   (`quoteRequired`, optional `costLimit`); the technician sends materials + labour, the owner approves or rejects it (a reason
   is required to reject) and only then can progress or completion be recorded. `quoteRequired` is shown as the purpose of the
@@ -136,12 +137,18 @@ Progress and completion photos are attached to their timeline entry.
   A billed share cannot be settled by hand (`INVALID_STATUS`). Payments reaches it only through
   `IMaintenanceChargeRepository` (Infrastructure), never the Maintenance feature.
 - **Room head pays (FE-13).** The residents' share goes on the monthly due of the **room head**: the holder of the room's
-  running contract (`Active` or `Renewed`) who still lives in the room. The room head answers the cost (API-061c,
+  running contract (`Active` or `Renewed`) who still lives in the room and already lived there on the day the request was
+  sent, so a new tenant neither sees nor pays for what was reported before they moved in. The room head answers the cost (API-061c,
   API-072c) and gets the cost notices, also when a roommate reported; the reporter sees the amount and `costPayerName` in the
   details but gets `NOT_ROOM_PAYER` when answering. The room head sees the room's requests in the list and their details;
   only the reporter edits or cancels a request. The contract is stored on the assessment (`ContractId`, V41) when the cost
   is assessed and again when it is agreed, so a later tenant of the room is never billed for it; a renewal held by the same
   resident in the same room still gets it.
+  An agreement binds only the person who gave it. When another resident holds the contract by the time the cost is assessed,
+  the share waits for their answer (`Awaiting`); when the room has no room head left, it stays `Pending` for the owner to
+  collect from the person who agreed, who gets the notice. `canAnswerCost` in the list and the details tells whether the
+  caller is the one who answers. For the owner, `costPayerChanged` in the details is true when someone other than the present
+  room head agreed to the cost, so an assessment will wait for that room head.
   A room without a room head (no running contract, or its holder has checked out) has no monthly due: the reporter answers,
   the share stays `Pending` until the owner records it by hand, and the notification and the timeline say so. The contract
   is not handed to the next representative (BR-23 moves only the representative): the owner signs a new contract.

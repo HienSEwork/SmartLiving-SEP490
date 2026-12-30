@@ -71,6 +71,17 @@ public sealed partial class MaintenanceWorkflowService(
     }
 
     /// <summary>
+    /// Who agreed to the cost last, or null when nobody did. An agreement binds only that person: the room may have another
+    /// contract holder since. <paramref name="assignmentId"/> limits it to the quote of that assignment.
+    /// </summary>
+    public async Task<Guid?> CostAgreedByAsync(Guid requestId, Guid? assignmentId, CancellationToken cancellationToken) =>
+        CostAgreedBy(await eventRepository.ListForRequestAsync(requestId, cancellationToken), assignmentId);
+
+    public static Guid? CostAgreedBy(IEnumerable<MaintenanceEventRow> events, Guid? assignmentId) =>
+        events.LastOrDefault(e => e.Action == MaintenanceEventAction.ResidentAgreed && (assignmentId is null || e.AssignmentId == assignmentId))
+            ?.ActorUserId;
+
+    /// <summary>
     /// Sends the notices through FE-19 (<see cref="INotificationService"/>: the recipient's preferences, in-app and push)
     /// <b>after</b> the business change has been committed. A delivery failure is logged and never undoes or fails the
     /// action (CR12).

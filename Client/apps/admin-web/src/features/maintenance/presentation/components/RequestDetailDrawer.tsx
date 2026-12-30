@@ -288,6 +288,9 @@ export function StatusNotice({ detail, viewer }: { detail: RequestDetail; viewer
 
 function statusNotice(detail: RequestDetail, isResident: boolean): string {
   const cost = pendingCost(detail);
+  if (cost && isResident && !detail.canAnswerCost) return cost.state === "WaitingResident"
+    ? t("Đang chờ {0} (người đứng tên hợp đồng phòng) xác nhận chi phí.", detail.costPayerName ?? "")
+    : t("{0} (người đứng tên hợp đồng phòng) đã gửi ý kiến. Đang chờ chủ nhà phản hồi.", detail.costPayerName ?? "");
   if (cost?.state === "WaitingResident") return isResident ? t("Đang chờ bạn trả lời về chi phí.") : t("Đang chờ cư dân trả lời về chi phí.");
   if (cost) return isResident ? t("Bạn không đồng ý chi phí, đang chờ chủ nhà xử lý.") : t("Cư dân không đồng ý chi phí, đang chờ bạn xử lý.");
   switch (detail.status) {
@@ -342,7 +345,7 @@ function waitingItems(detail: RequestDetail, { viewer, quoteActions, costActions
     items.push({
       key: "cost",
       eventId: newestFirst.find((e) => e.action === raisedBy)?.id ?? fallback,
-      mine: viewer === "Resident" ? waiting : viewer === "Owner" && (!waiting || cost.overdue),
+      mine: viewer === "Resident" ? waiting && detail.canAnswerCost : viewer === "Owner" && (!waiting || cost.overdue),
       footer: (
         <>
           {waiting && cost.deadline && (

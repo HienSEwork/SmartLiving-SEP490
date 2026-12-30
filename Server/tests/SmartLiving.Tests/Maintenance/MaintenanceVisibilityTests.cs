@@ -181,6 +181,13 @@ public sealed class MaintenanceVisibilityTests(MaintenanceApiFactory factory) : 
             await Data(await Edit(id, "Đổi qua đổi lại", priority));
             Assert.Equal(expected, Alerts());
         }
+
+        // The owner is told in the app too, once per level.
+        var told = (await Data(await _client.Get("/api/v1/notifications", _owner))).EnumerateArray()
+            .Where(n => n.GetProperty("title").GetString() == "Yêu cầu sửa chữa cần xử lý sớm" && n.GetProperty("referenceId").GetGuid() == id)
+            .Select(n => n.GetProperty("content").GetString()!).ToList();
+        Assert.Equal(2, told.Count);
+        Assert.Contains(told, c => c.EndsWith("cư dân đã nâng mức ưu tiên lên Khẩn cấp.", StringComparison.Ordinal));
     }
 
     [Fact]

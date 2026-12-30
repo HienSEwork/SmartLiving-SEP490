@@ -49,6 +49,13 @@ internal static class MaintenanceRules
     public static bool IsCostAnswererOf(MaintenanceRequestScope scope, Actor actor) =>
         actor.Role == AppRoles.Resident && scope.CostAnswererUserId is { } answerer && answerer == actor.UserId;
 
+    /// <summary>
+    /// An agreement binds only the person who gave it: true when the room has another room head by now, who is asked first.
+    /// With no room head left the agreement still stands, and the owner collects from whoever agreed.
+    /// </summary>
+    public static bool IsPayerChanged(MaintenanceRequestScope scope, Guid? agreedBy) =>
+        scope.PayerContractId is not null && agreedBy is not null && agreedBy != scope.PayerUserId;
+
     /// <summary>The reporter, or the room head who answers and pays for it.</summary>
     public static bool CanResidentSee(MaintenanceRequestScope scope, Actor actor) => IsResidentOf(scope, actor) || IsPayerOf(scope, actor);
 

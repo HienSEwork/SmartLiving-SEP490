@@ -80,17 +80,20 @@ public sealed class RecordAssessmentHandler(
                 "A note is required when the resident pays more than the share set when the quote was approved.", "note");
         }
 
+        var payerChanged = MaintenanceRules.IsPayerChanged(scope, work.AgreedBy);
+        var agreedShare = payerChanged ? 0 : work.AgreedShare;
+
         var now = workflow.Now;
         MaintenanceAssessment assessment;
         if (existing is null)
         {
             assessment = new MaintenanceAssessment(Guid.NewGuid(), id, costParty, materialCost, laborCost, residentShare, note,
-                actor.UserId, now, work.AgreedShare);
+                actor.UserId, now, agreedShare);
             await assessmentRepository.AddAsync(assessment, cancellationToken);
         }
         else
         {
-            existing.Revise(costParty, materialCost, laborCost, residentShare, note, actor.UserId, now, work.AgreedShare);
+            existing.Revise(costParty, materialCost, laborCost, residentShare, note, actor.UserId, now, agreedShare);
             assessment = existing;
         }
         assessment.ChargeTo(scope.PayerContractId);
@@ -121,7 +124,9 @@ public sealed class RecordAssessmentHandler(
         if (!closes)
         {
             await workflow.AddEventAsync(entity, null, MaintenanceEventAction.ConsentRequested, entity.Status,
-                $"Chờ cư dân xác nhận {MaintenanceRules.Money(residentShare)} (đã đồng ý trước khi sửa: {MaintenanceRules.Money(work.AgreedShare)})",
+                payerChanged
+                    ? $"Chờ cư dân xác nhận {MaintenanceRules.Money(residentShare)} (người đứng tên hợp đồng phòng đã thay đổi)"
+                    : $"Chờ cư dân xác nhận {MaintenanceRules.Money(residentShare)} (đã đồng ý trước khi sửa: {MaintenanceRules.Money(agreedShare)})",
                 actor.UserId, cancellationToken);
         }
         await workflow.SaveAsync(cancellationToken);
@@ -149,7 +154,7 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.CostAnswererUserId, "Chi phí sửa chữa bạn chịu", collectDirectly
+                new((collectDirectly ? work.AgreedBy : null) ?? scope.CostAnswererUserId, "Chi phí sửa chữa bạn chịu", collectDirectly
                     ? string.Create(MaintenanceRules.Vietnamese,
                         $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Phòng không có người đứng tên hợp đồng đang ở nên vui lòng trả trực tiếp cho chủ nhà.")
                     : string.Create(MaintenanceRules.Vietnamese,
@@ -162,16 +167,16 @@ public sealed class RecordAssessmentHandler(
 
     /// <summary>
     /// The latest approved quote of the completed assignment, what the resident agreed to pay before the repair (BR-38) and
-    /// the amounts older records carry on the task.
+    /// who agreed, and the amounts older records carry on the task.
     /// </summary>
-    private async Task<(MaintenanceQuoteRow? Approved, decimal AgreedShare, decimal LegacyMaterial, decimal LegacyLabor)> CompletedWorkAsync(
+    private async Task<(MaintenanceQuoteRow? Approved, decimal AgreedShare, Guid? AgreedBy, decimal LegacyMaterial, decimal LegacyLabor)> CompletedWorkAsync(
         Guid requestId, CancellationToken cancellationToken)
     {
         var completed = (await assignmentRepository.ListForRequestAsync(requestId, cancellationToken))
             .LastOrDefault(a => a.Status == AssignmentStatus.Completed);
         if (completed is null)
         {
-            return (null, 0, 0, 0);
+            return (null, 0, null, 0, 0);
         }
         var approvedQuotes = (await quoteRepository.ListForRequestAsync(requestId, cancellationToken))
             .Where(q => q.AssignmentId == completed.Id && q.Status == QuoteStatus.Approved)
@@ -180,6 +185,7 @@ public sealed class RecordAssessmentHandler(
         var agreed = completed.TaskProgress == TaskProgress.Failed
             ? 0
             : approvedQuotes.LastOrDefault(q => q.ResidentConsent == ResidentConsent.Agreed)?.ResidentShare ?? 0;
-        return (approvedQuotes.LastOrDefault(), agreed, completed.MaterialCost ?? 0, completed.LaborCost ?? 0);
+        var agreedBy = agreed > 0 ? await workflow.CostAgreedByAsync(requestId, completed.Id, cancellationToken) : null;
+        return (approvedQuotes.LastOrDefault(), agreed, agreedBy, completed.MaterialCost ?? 0, completed.LaborCost ?? 0);
     }
 }

@@ -79,6 +79,7 @@ public sealed class EditMaintenanceRequestHandler(
                 $"A request can keep at most {MaintenanceRules.MaxImages} images.", "images");
         }
 
+        var raised = MaintenancePriority.Rank(priority) < MaintenancePriority.Rank(entity.Priority);
         entity.UpdateContent(category, title, description, priority, preferredTime, now);
         var alert = entity.TakeUrgentAlert();
         workflow.RemoveImages(removed);
@@ -89,6 +90,13 @@ public sealed class EditMaintenanceRequestHandler(
         if (alert)
         {
             await workflow.AlertUrgentAsync(entity, scope.MiniHouseName, scope.RoomCode, cancellationToken);
+        }
+        // The Zalo chats belong to the operating team, so the owner is told in the app: once per level, like the alert.
+        if (alert && raised)
+        {
+            await workflow.DeliverAsync(entity.Id, [new(scope.OwnerId, "Yêu cầu sửa chữa cần xử lý sớm",
+                $"{entity.RequestNo} - {entity.Title}, phòng {scope.RoomCode}: cư dân đã nâng mức ưu tiên lên {MaintenanceRules.PriorityText(entity.Priority)}.")],
+                cancellationToken);
         }
         return await details.GetAsync(actor, id, cancellationToken);
     }

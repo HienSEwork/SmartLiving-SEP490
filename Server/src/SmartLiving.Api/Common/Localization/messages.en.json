@@ -2882,5 +2882,21 @@
  {
   "vi": "Đổi địa chỉ từ \"{0}\" sang \"{1}\", cần duyệt lại",
   "en": "Address changed from \"{0}\" to \"{1}\", a new review is needed"
+ },
+ {
+  "vi": "Yêu cầu sửa chữa cần xử lý sớm",
+  "en": "A repair request needs prompt attention"
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: cư dân đã nâng mức ưu tiên lên Khẩn cấp.",
+  "en": "{0} - {1}, room {2}: the resident raised the priority to Urgent."
+ },
+ {
+  "vi": "{0} - {1}, phòng {2}: cư dân đã nâng mức ưu tiên lên Cao.",
+  "en": "{0} - {1}, room {2}: the resident raised the priority to High."
+ },
+ {
+  "vi": "Chờ cư dân xác nhận {0} (người đứng tên hợp đồng phòng đã thay đổi)",
+  "en": "Waiting for the resident to confirm {0} (the room's contract holder has changed)"
  }
 ]

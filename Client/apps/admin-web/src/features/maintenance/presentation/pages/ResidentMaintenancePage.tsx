@@ -108,8 +108,8 @@ export function ResidentMaintenancePage() {
   const queues = useMemo(() => {
     const list = requests ?? [];
     return {
-      // BR-38: costs the resident has to agree to (before the repair) or confirm (after it).
-      confirm: list.filter((r) => r.costConsent === "WaitingResident"),
+      // BR-38: costs this account has to agree to (before the repair) or confirm (after it); a roommate only follows them.
+      confirm: list.filter((r) => r.costConsent === "WaitingResident" && r.canAnswerCost),
       pending: list.filter((r) => r.status === "Pending"),
       progress: list.filter((r) => IN_PROGRESS.includes(r.status)),
     };
@@ -185,7 +185,7 @@ export function ResidentMaintenancePage() {
                     <div className="font-mono text-[11px] font-bold text-slate-500">{r.requestNo} {t("• Phòng")} {r.roomCode}</div>
                     <div className="mt-1 line-clamp-2 text-sm font-bold text-slate-900" title={r.title}>{r.title}</div>
                     {r.needsRepairDate && <span className="text-[11px] font-bold text-amber-700">{t("Chờ chủ nhà hẹn ngày sửa")}</span>}
-                    {r.costConsent === "WaitingResident" && (
+                    {r.costConsent === "WaitingResident" && r.canAnswerCost && (
                       <div className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t("Cần bạn xác nhận chi phí")}</div>
                     )}
                     <div className="mt-0.5 text-[11px] text-slate-500">{categoryLabel(r.category)}</div>

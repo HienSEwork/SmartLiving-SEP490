@@ -80,6 +80,9 @@ public sealed class MaintenanceDetailService(
                 .Select(q => q with { DecisionNote = null })
                 .ToList();
         }
+        var payerChanged = actor.Role is AppRoles.Owner or AppRoles.Admin
+            && assignments.LastOrDefault(a => a.Status == AssignmentStatus.Completed) is { } completed
+            && MaintenanceRules.IsPayerChanged(scope, MaintenanceWorkflowService.CostAgreedBy(events, completed.Id));
         var editable = MaintenanceRules.IsResidentOf(scope, actor) && request.Status == MaintenanceRequestStatus.Pending;
         return new MaintenanceRequestDetailResponse(
             request.Id, request.RequestNo, request.Category, request.Title, request.Description, request.Priority,
@@ -97,7 +100,8 @@ public sealed class MaintenanceDetailService(
             editable, editable, quotes,
             editable && !events.Any(e => e.Action == MaintenanceEventAction.PriorityChanged),
             actor.Role == AppRoles.Owner ? null : new MaintenanceOwnerResponse(scope.OwnerName, scope.OwnerPhone),
-            MaintenanceRules.IsCostAnswererOf(scope, actor), scope.PayerContractId is null ? null : scope.PayerName);
+            MaintenanceRules.IsCostAnswererOf(scope, actor), scope.PayerContractId is null ? null : scope.PayerName,
+            payerChanged);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 
@@ -14,10 +15,29 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
             .Select(r => r.RequestNo)
             .FirstOrDefaultAsync(cancellationToken);
 
-    /// <summary>Running contracts whose holder still lives in the room: the holder answers and pays the room's repair costs.</summary>
-    private IQueryable<RentalContract> PayerContracts =>
-        Context.Contracts.AsNoTracking().Where(c => (c.Status == ContractStatus.Active || c.Status == ContractStatus.Renewed)
-            && Context.Occupancies.Any(o => o.RoomId == c.RoomId && o.ResidentId == c.ResidentId && o.Status == OccupancyStatus.Active));
+    /// <summary>Holder of a running contract who lives in the room; <see cref="LivesThereSince"/> = check-in date of that stay.</summary>
+    private sealed record RoomHead(Guid RoomId, Guid ContractId, Guid ResidentId, Guid? UserId, string FullName, DateOnly LivesThereSince);
+
+    /// <summary>
+    /// Room heads of the given rooms, the one who counts first: a renewal leaves the old contract Renewed next to the new
+    /// Active one, so the newest running contract wins.
+    /// </summary>
+    private async Task<List<RoomHead>> ListRoomHeadsAsync(IReadOnlyCollection<Guid> roomIds, CancellationToken cancellationToken) =>
+        await (from c in Context.Contracts.AsNoTracking()
+                join holder in Context.Residents on c.ResidentId equals holder.Id
+                join stay in Context.Occupancies on new { c.RoomId, c.ResidentId } equals new { stay.RoomId, stay.ResidentId }
+                where roomIds.Contains(c.RoomId) && stay.Status == OccupancyStatus.Active
+                      && (c.Status == ContractStatus.Active || c.Status == ContractStatus.Renewed)
+                orderby c.Status == ContractStatus.Active descending, c.StartDate descending
+                select new RoomHead(c.RoomId, c.Id, holder.Id, holder.UserId, holder.FullName, stay.CheckInDate))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// The room head who answers and pays for a request: only someone who already lived in the room when it was sent, so a
+    /// new tenant never sees nor pays for what was reported before they moved in.
+    /// </summary>
+    private static RoomHead? PayerOf(IEnumerable<RoomHead> heads, Guid roomId, DateTime createdAt) =>
+        heads.FirstOrDefault(h => h.RoomId == roomId && h.LivesThereSince <= VietnamTime.DateOf(createdAt));
 
     public async Task<MaintenanceRequestScope?> GetScopeAsync(Guid requestId, CancellationToken cancellationToken)
     {
@@ -34,16 +54,11 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
         {
             return null;
         }
-        // A renewal leaves the old contract Renewed next to the new Active one: the newest running contract wins.
-        var payer = await (from c in PayerContracts
-                join holder in Context.Residents on c.ResidentId equals holder.Id
-                where c.RoomId == scope.RoomId
-                orderby c.Status == ContractStatus.Active descending, c.StartDate descending
-                select new { c.Id, ResidentId = holder.Id, holder.UserId, holder.FullName })
-            .FirstOrDefaultAsync(cancellationToken);
+        var createdAt = await Set.AsNoTracking().Where(r => r.Id == requestId).Select(r => r.CreatedAt).FirstAsync(cancellationToken);
+        var payer = PayerOf(await ListRoomHeadsAsync([scope.RoomId], cancellationToken), scope.RoomId, createdAt);
         return payer is null
             ? scope
-            : scope with { PayerContractId = payer.Id, PayerResidentId = payer.ResidentId, PayerUserId = payer.UserId, PayerName = payer.FullName };
+            : scope with { PayerContractId = payer.ContractId, PayerResidentId = payer.ResidentId, PayerUserId = payer.UserId, PayerName = payer.FullName };
     }
 
     public async Task<IReadOnlyList<MaintenanceRequestRow>> SearchAsync(MaintenanceRequestFilter filter, CancellationToken cancellationToken)
@@ -63,9 +78,10 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
         {
             if (filter.IncludeRoomsPaid)
             {
-                var payers = PayerContracts;
+                // Every request of the rooms the user lives in; those they are not the room head of are left out below.
                 query = query.Where(x => x.resident.UserId == residentUserId
-                    || payers.Any(c => c.RoomId == x.room.Id && Context.Residents.Any(h => h.Id == c.ResidentId && h.UserId == residentUserId)));
+                    || Context.Occupancies.Any(o => o.RoomId == x.room.Id && o.Status == OccupancyStatus.Active
+                        && Context.Residents.Any(h => h.Id == o.ResidentId && h.UserId == residentUserId)));
             }
             else
             {
@@ -119,10 +135,11 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
             .Select(x => new
             {
                 x.r.Id, x.r.RequestNo, RoomId = x.room.Id, x.room.RoomCode, MiniHouseId = x.house.Id, MiniHouseName = x.house.Name,
-                ResidentId = x.resident.Id, ResidentName = x.resident.FullName, x.r.Category, x.r.Title, x.r.Description,
+                ResidentId = x.resident.Id, ResidentUserId = x.resident.UserId, ResidentName = x.resident.FullName, x.r.Category, x.r.Title, x.r.Description,
                 x.r.Priority, x.r.Status, x.r.PreferredTime, x.r.CreatedAt, x.r.UpdatedAt, x.r.CompletedAt, x.r.ClosedAt,
                 ReportImageCount = Context.MaintenanceAttachments.Count(a => a.RequestId == x.r.Id && a.Stage == AttachmentStage.Report),
                 HasPendingQuote = Context.Set<MaintenanceQuote>().Any(q => q.RequestId == x.r.Id && q.Status == QuoteStatus.Pending),
+                x.house.OwnerId,
                 ResidentShareDue = Context.Set<MaintenanceAssessment>()
                     .Where(a => a.RequestId == x.r.Id && (a.ShareStatus == ResidentShareStatus.Pending || a.ShareStatus == ResidentShareStatus.Unagreed))
                     .Select(a => (decimal?)a.ResidentShare).FirstOrDefault(),
@@ -135,6 +152,15 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                 ShareStatus = Context.Set<MaintenanceAssessment>().Where(a => a.RequestId == x.r.Id).Select(a => a.ShareStatus).FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
+        var answers = new HashSet<Guid>();
+        if (filter is { ResidentUserId: { } userId, IncludeRoomsPaid: true })
+        {
+            var heads = await ListRoomHeadsAsync(requests.Select(r => r.RoomId).Distinct().ToList(), cancellationToken);
+            answers = requests
+                .Where(r => (PayerOf(heads, r.RoomId, r.CreatedAt) is { } head ? head.UserId : r.ResidentUserId) == userId)
+                .Select(r => r.Id).ToHashSet();
+            requests = requests.Where(r => r.ResidentUserId == userId || answers.Contains(r.Id)).ToList();
+        }
         if (requests.Count == 0)
         {
             return [];
@@ -167,6 +193,9 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
             .GroupBy(q => q.AssignmentId)
             .ToDictionary(g => g.Key, g => g.MaxBy(q => q.DecidedAt)!.ToApprovedPrice());
 
+        var debtors = await ListShareDebtorsAsync(
+            requests.Where(r => r.ResidentShareDue is not null).ToDictionary(r => r.Id, r => r.OwnerId), cancellationToken);
+
         return requests
             .OrderByDescending(r => r.CreatedAt)
             .Select(r =>
@@ -177,9 +206,46 @@ public sealed class MaintenanceRequestRepository(SmartLivingDbContext context)
                     r.CreatedAt, r.UpdatedAt, r.CompletedAt, r.ClosedAt,
                     a?.TechnicianId, a?.FullName, a?.Progress, a?.Result, a?.FailureReason, r.ReportImageCount, r.HasPendingQuote, r.ResidentShareDue,
                     CostConsentOf(r.QuoteConsent, r.ShareStatus),
-                    a is not null && MaintenanceVisit.NeedsRepairDate(a.Progress, a.ScheduledAt, prices.GetValueOrDefault(a.Id)));
+                    a is not null && MaintenanceVisit.NeedsRepairDate(a.Progress, a.ScheduledAt, prices.GetValueOrDefault(a.Id)),
+                    answers.Contains(r.Id),
+                    r.ResidentShareDue is null ? null : debtors.GetValueOrDefault(r.Id) ?? r.ResidentName);
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// Who owes the open share of each request (request id → owner id given): the holder of the contract it is charged to,
+    /// otherwise whoever agreed to it, also after moving out. A request missing from the result is owed by its reporter.
+    /// </summary>
+    private async Task<Dictionary<Guid, string>> ListShareDebtorsAsync(Dictionary<Guid, Guid> requestOwners, CancellationToken cancellationToken)
+    {
+        if (requestOwners.Count == 0)
+        {
+            return [];
+        }
+        var ids = requestOwners.Keys.ToList();
+        var debtors = await (
+                from a in Context.Set<MaintenanceAssessment>().AsNoTracking()
+                join c in Context.Contracts on a.ContractId equals c.Id
+                join holder in Context.Residents on c.ResidentId equals holder.Id
+                where ids.Contains(a.RequestId)
+                select new { a.RequestId, holder.FullName })
+            .ToDictionaryAsync(x => x.RequestId, x => x.FullName, cancellationToken);
+        // Closed without agreement (Unagreed) means nobody agreed to this amount, whatever was agreed before the repair.
+        var agreed = await (
+                from e in Context.Set<MaintenanceEvent>().AsNoTracking()
+                join a in Context.Set<MaintenanceAssessment>() on e.RequestId equals a.RequestId
+                join resident in Context.Residents on e.ActorUserId equals resident.UserId
+                where ids.Contains(e.RequestId) && e.Action == MaintenanceEventAction.ResidentAgreed
+                      && a.ContractId == null && a.ShareStatus == ResidentShareStatus.Pending
+                select new { e.RequestId, e.CreatedAt, resident.OwnerId, resident.FullName })
+            .ToListAsync(cancellationToken);
+        foreach (var last in agreed.Where(x => x.OwnerId == requestOwners[x.RequestId]).GroupBy(x => x.RequestId)
+                     .Select(g => g.MaxBy(x => x.CreatedAt)!))
+        {
+            debtors[last.RequestId] = last.FullName;
+        }
+        return debtors;
     }
 
     /// <summary>

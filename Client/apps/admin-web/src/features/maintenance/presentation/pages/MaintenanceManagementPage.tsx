@@ -280,6 +280,7 @@ export function MaintenanceManagementPage() {
                       {r.residentShareDue != null && (
                         <div className={`mt-1 text-[10px] font-bold ${r.costConsent === "Unagreed" ? "text-slate-500" : "text-amber-700"}`}>
                           {r.costConsent === "Unagreed" ? t("Chưa thống nhất") : t("Chờ thu")} {formatMoney(r.residentShareDue)}
+                          {r.shareDebtorName && <div className="font-semibold text-slate-600">{t("Người trả: {0}", r.shareDebtorName)}</div>}
                         </div>
                       )}
                       {r.costConsent === "WaitingResident" && <div className="mt-1 text-[10px] font-bold text-amber-700">{t("Chờ cư dân đồng ý chi phí")}</div>}

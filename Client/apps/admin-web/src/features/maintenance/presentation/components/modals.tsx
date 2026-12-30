@@ -640,7 +640,8 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
   const startLabor = previous?.laborCost ?? approved?.laborCost ?? completed?.laborCost ?? 0;
   // What the resident agreed to pay before the repair; a larger share waits for their confirmation.
   const agreed = [...detail.quotes].reverse().find((q) => q.assignmentId === completed?.id && q.status === "Approved" && q.residentConsent === "Agreed");
-  const agreedShare = agreed?.residentShare ?? 0;
+  // As the server counts it: nothing when the repair failed, or when the person who agreed no longer heads the room.
+  const agreedShare = completed?.taskProgress === "Failed" || detail.costPayerChanged ? 0 : agreed?.residentShare ?? 0;
   const [costParty, setCostParty] = useState<CostParty>(previous?.costParty ?? approved?.costParty ?? "Owner");
   const [materialCost, setMaterialCost] = useState(String(startMaterial));
   const [laborCost, setLaborCost] = useState(startLabor ? String(startLabor) : "");
@@ -758,6 +759,7 @@ export function AssessmentModal({ detail, onClose, onSubmit }: {
       {share > 0 && (
         <p className={`rounded-2xl p-3 text-xs ${needsConfirmation ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}>
           {!needsConfirmation ? t("Phần cư dân chịu không vượt mức đã đồng ý.")
+            : detail.costPayerChanged ? t("Người đứng tên hợp đồng phòng đã thay đổi. Cần chờ {0} xác nhận khoản này.", detail.costPayerName ?? "")
             : agreedShare > 0 ? t("Cư dân đã đồng ý trước khi sửa: {0}. Phần cư dân chịu cao hơn mức này nên cần chờ cư dân xác nhận.", formatMoney(agreedShare))
             : t("Cần chờ cư dân xác nhận phần chi phí này.")}
         </p>

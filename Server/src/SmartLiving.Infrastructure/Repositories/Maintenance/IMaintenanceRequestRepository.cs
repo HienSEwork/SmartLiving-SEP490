@@ -26,8 +26,8 @@ public sealed record MaintenanceRequestFilter
     public Guid? ResidentUserId { get; init; }
 
     /// <summary>
-    /// With <see cref="ResidentUserId"/>: also the requests of the room whose running contract that user holds while living
-    /// there (the room head answers and pays the repair costs of the room).
+    /// With <see cref="ResidentUserId"/>: also the requests that user answers as room head (<see cref="MaintenanceRequestScope"/>),
+    /// and <see cref="MaintenanceRequestRow.CanAnswerCost"/> is filled in for that user.
     /// </summary>
     public bool IncludeRoomsPaid { get; init; }
 
@@ -53,8 +53,8 @@ public sealed record MaintenanceRequestScope(
 {
     /// <summary>
     /// Who answers the repair cost the residents are asked to pay: the holder of the room's running contract while they live
-    /// in the room (the share goes on their monthly due), otherwise the reporter, who then pays the owner directly. Null when
-    /// that resident has no login.
+    /// in the room and already lived there when the request was sent (the share goes on their monthly due), otherwise the
+    /// reporter, who then pays the owner directly. Null when that resident has no login.
     /// </summary>
     public Guid? CostAnswererUserId => PayerContractId is null ? ResidentUserId : PayerUserId;
 }
@@ -64,4 +64,5 @@ public sealed record MaintenanceRequestRow(
     Guid ResidentId, string ResidentName, string Category, string Title, string Description, string Priority,
     string Status, DateTime? PreferredTime, DateTime CreatedAt, DateTime UpdatedAt, DateTime? CompletedAt, DateTime? ClosedAt,
     Guid? TechnicianId, string? TechnicianName, string? TaskProgress, string? Result, string? FailureReason,
-    int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue, string? CostConsent = null, bool NeedsRepairDate = false);
+    int ReportImageCount, bool HasPendingQuote, decimal? ResidentShareDue, string? CostConsent = null, bool NeedsRepairDate = false,
+    bool CanAnswerCost = false, string? ShareDebtorName = null);
