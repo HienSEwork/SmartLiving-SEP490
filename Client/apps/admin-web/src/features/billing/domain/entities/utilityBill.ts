@@ -101,7 +101,7 @@ export const CHARGE_STATUS_STYLE: Record<ChargeStatus, string> = {
 /** Same limits as BillingRules on the server (an extra zero is refused). */
 export const RATE_RULES = {
   maxPrice: { Electricity: 20_000, Water: 200_000 } as Record<UtilityType, number>,
-  monthsAround: 12,
+  monthsAhead: 12,
   monthsBack: 12,
 } as const;
 

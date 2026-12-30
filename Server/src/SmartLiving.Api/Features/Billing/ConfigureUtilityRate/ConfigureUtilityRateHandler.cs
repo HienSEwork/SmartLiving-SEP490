@@ -28,13 +28,30 @@ public sealed class ConfigureUtilityRateHandler(IUtilityTariffRepository tariffs
         var label = BillingRules.Label(type);
         var price = Price(request.UnitPrice, type, label);
         var today = billing.Today;
-        var start = Month(request.EffectiveFrom, new DateOnly(today.Year, today.Month, 1));
+        var current = new DateOnly(today.Year, today.Month, 1);
+        var start = Month(request.EffectiveFrom, current);
 
         var houses = await tariffs.ListOwnerHousesAsync(actor.UserId, cancellationToken);
         var house = houses.FirstOrDefault(h => h.Id == houseId) ?? throw BusinessException.NotFound("mini-house");
 
         var list = await tariffs.ListTrackedAsync(houseId, type, cancellationToken);
+        var next = current.AddMonths(1);
+        if (start < next && list.Exists(t => t.EffectiveFrom <= current))
+        {
+            throw BillingRules.Invalid("effectiveFrom",
+                $"Đơn giá mới chỉ áp dụng từ tháng {next:MM/yyyy} trở đi: tháng này vẫn tính theo đơn giá cũ đã báo cho cư dân.");
+        }
+        var replaced = list.Where(t => t.EffectiveFrom > current && t.EffectiveFrom != start).ToList();
+        foreach (var upcoming in replaced)
+        {
+            tariffs.Remove(upcoming);
+            list.Remove(upcoming);
+        }
         var latest = list.Count == 0 ? null : list[^1];
+        if (replaced.Count > 0)
+        {
+            latest?.Reopen();
+        }
         var latestMonth = latest is null ? (DateOnly?)null : new DateOnly(latest.EffectiveFrom.Year, latest.EffectiveFrom.Month, 1);
         if (latestMonth is { } from && start < from)
         {
@@ -57,6 +74,11 @@ public sealed class ConfigureUtilityRateHandler(IUtilityTariffRepository tariffs
                 actor.UserId, billing.Now), cancellationToken);
             detail = string.Create(CultureInfo.InvariantCulture, $"{house.Name}: {type} rate {price:0} VND/{unit} from {start:yyyy-MM}")
                      + (latest is null ? "." : string.Create(CultureInfo.InvariantCulture, $" (was {latest.UnitPrice:0})."));
+        }
+        if (replaced.Count > 0)
+        {
+            detail += string.Create(CultureInfo.InvariantCulture,
+                $" Replaced the upcoming rate from {string.Join(", ", replaced.Select(t => t.EffectiveFrom.ToString("yyyy-MM", CultureInfo.InvariantCulture)))}.");
         }
         await billing.AuditAsync(actor, BillingAuditAction.ConfigureRate, nameof(UtilityTariff), houseId, detail, cancellationToken);
         await billing.SaveAsync(cancellationToken);
@@ -96,8 +118,8 @@ public sealed class ConfigureUtilityRateHandler(IUtilityTariffRepository tariffs
         {
             throw BillingRules.Invalid("effectiveFrom", "Tháng áp dụng không hợp lệ (định dạng tháng/năm).");
         }
-        var first = current.AddMonths(-BillingRules.MaxRateMonthsAround);
-        var last = current.AddMonths(BillingRules.MaxRateMonthsAround);
+        var first = current;
+        var last = current.AddMonths(BillingRules.MaxRateMonthsAhead);
         if (start < first || start > last)
         {
             throw BillingRules.Invalid("effectiveFrom",

@@ -2580,6 +2580,10 @@
   "en": "The current {0} rate applies from {1}. A new rate must apply from that month onwards."
  },
  {
+  "vi": "Đơn giá mới chỉ áp dụng từ tháng {0} trở đi: tháng này vẫn tính theo đơn giá cũ đã báo cho cư dân.",
+  "en": "A new rate can only apply from {0} onwards: this month is still charged at the old rate the residents were told."
+ },
+ {
   "vi": "Đơn giá {0} phải lớn hơn 0 và không quá {1} đ/{2}.",
   "en": "The {0} rate must be greater than 0 and at most {1} VND/{2}."
  },
