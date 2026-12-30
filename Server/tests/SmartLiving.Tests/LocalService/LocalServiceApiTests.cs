@@ -19,6 +19,7 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
     private readonly HttpClient client = factory.CreateClient();
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
     {
+        if (ServicePhotoTestHelper.SubmittedService(method, path) is { } submitted) await ServicePhotoTestHelper.EnsureAsync(factory.Services, submitted);
         using var request = new HttpRequestMessage(method, "/api/v1/" + path);
         if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null) request.Content = JsonContent.Create(body);
@@ -299,6 +300,64 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         var id = await Create(provider.Token, category);
         Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token))).GetProperty("publishStatus").GetString());
     }
+
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+
+    private async Task<HttpResponseMessage> UploadPhotos(string token, params byte[][] files)
+    {
+        using var form = new MultipartFormDataContent();
+        for (var i = 0; i < files.Length; i++) form.Add(new ByteArrayContent(files[i]), "images", $"s{i}.png");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/local-services/photos") { Content = form };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await client.SendAsync(request);
+    }
+
+    private async Task<HttpResponseMessage> SubmitRaw(string token, Guid id)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/local-services/{id}/submit");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task EachServiceHasItsOwnPhotosAndNeedsOneBeforeReview()
+    {
+        var admin = await Login("admin@smartliving.local"); var resident = await Login("resident@smartliving.local");
+        var provider = await Provider(); var other = await Provider(); var category = await Category(admin);
+        object With(string name, params Guid[] photoIds) => new { categoryId = category, name, priceFrom = 1000, priceTo = 2000, photoIds };
+        var id = (await Data(await Send(HttpMethod.Post, "local-services", provider.Token, With("Wash")))).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest, (await SubmitRaw(provider.Token, id)).StatusCode);
+
+        // Limits and content checks.
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadPhotos(provider.Token, Png, Png, Png, Png, Png, Png)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadPhotos(provider.Token, "not an image"u8.ToArray())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadPhotos(resident, Png)).StatusCode);
+        var uploaded = (await Data(await UploadPhotos(provider.Token, Png, Png, Png))).EnumerateArray().Select(p => p.GetProperty("id").GetGuid()).ToArray();
+        Assert.Equal(3, uploaded.Length);
+
+        // Another provider cannot use them, and one photo cannot serve two services.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "local-services", other.Token, With("Stolen", uploaded[0]))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, With("Wash", uploaded[1], uploaded[0]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "local-services", provider.Token, With("Iron", uploaded[0]))).StatusCode);
+        var second = await Send(HttpMethod.Post, "local-services", provider.Token, With("Iron", uploaded[2]));
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        var listed = (await Data(await Send(HttpMethod.Get, $"local-services/{id}/photos", provider.Token))).EnumerateArray().Select(p => p.GetProperty("id").GetGuid()).ToArray();
+        Assert.Equal([uploaded[1], uploaded[0]], listed);
+
+        // Hidden from residents until the service is public; the administrator sees them to review.
+        Assert.Equal(HttpStatusCode.OK, (await SubmitRaw(provider.Token, id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/{id}/photos", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"local-services/photos/{uploaded[0]}", resident)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"local-services/photos/{uploaded[0]}", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/review", admin, new { approved = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"local-services/photos/{uploaded[0]}", resident)).StatusCode);
+
+        // Saving without photo ids keeps them and stays public; changing the photos sends the service back to review.
+        var same = await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, new { categoryId = category, name = "Wash", priceFrom = 1000, priceTo = 2000 });
+        Assert.Equal("Published", (await Data(same)).GetProperty("publishStatus").GetString());
+        var changed = await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, With("Wash", uploaded[0]));
+        Assert.Equal("Pending", (await Data(changed)).GetProperty("publishStatus").GetString());
+        Assert.Equal(1, (await Data(await Send(HttpMethod.Get, $"local-services/{id}/photos", admin))).GetArrayLength());
+    }
 }
-
-

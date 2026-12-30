@@ -25,6 +25,22 @@ export function createLocalServiceApi(authFetch: (input: string, init?: RequestI
     review: (id: string, approved: boolean, reason: string | null) => request<LocalService>(`/${id}/review`, "POST", { approved, reason }),
     sponsored: (signal?: AbortSignal) => request<SponsoredLocalService[]>("/sponsored", "GET", undefined, signal),
     sponsorReview: (id: string, approved: boolean, reason: string | null) => request<LocalService>(`/${id}/sponsor-review`, "POST", { approved, reason }),
+    photosOf: async (id: string, signal?: AbortSignal) => (await request<Array<{ id: string }>>(`/${id}/photos`, "GET", undefined, signal)).map(p => p.id),
+    /** Stores photos and returns their ids; they join a service when it is saved with `photoIds`. */
+    uploadPhotos: async (files: File[]) => {
+      const data = new FormData();
+      for (const file of files) data.append("images", file, file.name);
+      const response = await authFetch(`${GATEWAY_API_URL}/local-services/photos`, { method: "POST", body: data });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success) throw new LocalServiceError(payload?.message ?? t("Không tải được ảnh. Vui lòng thử lại."), payload?.field);
+      return (payload.data as Array<{ id: string }>).map(p => p.id);
+    },
+    /** A photo needs the sign-in header, so it is fetched and shown through an object URL. */
+    photoUrl: async (id: string, signal?: AbortSignal) => {
+      const response = await authFetch(`${GATEWAY_API_URL}/local-services/photos/${encodeURIComponent(id)}`, { signal });
+      if (!response.ok) throw new LocalServiceError(t("Không mở được ảnh."));
+      return URL.createObjectURL(await response.blob());
+    },
     saveCategory: (id: string | null, input: CategoryInput) => request<ServiceCategory>(id ? `/categories/${id}` : "/categories", id ? "PUT" : "POST", input),
     deleteCategory: (id: string) => request<{id: string}>(`/categories/${id}`, "DELETE"),
     profile: (signal?: AbortSignal) => request<{ status: string; latitude: number | null; longitude: number | null } | null>("/me", "GET", undefined, signal, "providers"),

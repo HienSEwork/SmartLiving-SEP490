@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createLocalServiceApi } from "../../data/localServiceApi";
@@ -6,6 +6,9 @@ import { createBusinessProfileApi } from "../../data/businessProfileApi";
 import { ServiceLocationPicker, serviceLocationPayload } from "../widgets/ServiceLocationPicker";
 import { LocalServiceError, type LocalService, type ListingStatus, type ServiceCategory, type ServiceNotice } from "../../domain/localService";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { AnnouncementBar } from "../../../../shared/ui/AnnouncementBar";
+import { ServicePhotoPicker } from "../widgets/ServicePhotoPicker";
+import { ServicePhotos } from "../widgets/ServicePhotos";
 import { formatVnd } from "../../../minihouse";
 
 const labels: Record<ListingStatus, string> = { Draft: "Bản nháp", AwaitingSponsor: "Chờ chủ trọ xác nhận", Pending: "Chờ duyệt", Published: "Đang công khai", Unpublished: "Đã duyệt · Đang ẩn", Rejected: "Bị từ chối" };
@@ -39,6 +42,11 @@ export function LocalServiceManagementPage() {
   const [selected, setSelected] = useState<LocalService | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(blank);
+  const [photoIds, setPhotoIds] = useState<string[]>([]);
+  /** False until the photos of the service being edited have loaded: saving then keeps them as they are. */
+  const [photosReady, setPhotosReady] = useState(true);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const editorRef = useRef<HTMLElement>(null);
   const [useStation, setUseStation] = useState(true);
   const [locationLabel, setLocationLabel] = useState("");
   const [rejectId, setRejectId] = useState<string | null>(null);
@@ -66,13 +74,29 @@ export function LocalServiceManagementPage() {
     return () => controller.abort();
   }, [api, status, user?.id, user?.role, admin, reload]);
 
+  // The form opens above the list; bring it into view for a user who has scrolled down.
+  useEffect(() => { if (editing) editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [editing, selected?.id]);
+  useEffect(() => {
+    if (!editing || !selected) return;
+    const controller = new AbortController();
+    api.photosOf(selected.id, controller.signal).then(ids => { if (!controller.signal.aborted) { setPhotoIds(ids); setPhotosReady(true); } })
+      .catch(() => { if (!controller.signal.aborted) setError("Chưa tải được ảnh của dịch vụ. Bạn vẫn có thể sửa nội dung, ảnh cũ được giữ nguyên."); });
+    return () => controller.abort();
+  }, [api, editing, selected]);
+  useEffect(() => {
+    if (!selected || editing) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setSelected(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, editing]);
+
   function closeEditor() { setSelected(null); setEditing(false); setForm(blank); setUseStation(true); setLocationLabel(""); }
   function openService(service: LocalService) {
     if (editing) { setConfirmation({ text: "Bỏ các thay đổi chưa lưu?", run: () => { closeEditor(); setSelected(service); } }); return; }
     setSelected(service); setEditing(false); setError(""); setField(undefined);
   }
   function startEdit(service: LocalService | null) {
-    setSelected(service); setEditing(true); setField(undefined); setError("");
+    setSelected(service); setEditing(true); setField(undefined); setError(""); setPhotoIds([]); setPhotosReady(!service);
     setUseStation(!service || (service.latitude === null && service.longitude === null)); setLocationLabel("");
     setForm(service ? { categoryId: service.categoryId, name: service.name, description: service.description ?? "",
       priceFrom: service.priceFrom?.toString() ?? "", priceTo: service.priceTo?.toString() ?? "", priceNote: service.priceNote ?? "",
@@ -87,15 +111,17 @@ export function LocalServiceManagementPage() {
     finally { setBusy(false); }
   }
   function save(event: FormEvent) {
-    event.preventDefault();
+    event.preventDefault(); setError(""); setField(undefined);
     const number = (text: string) => text.trim() === "" ? null : Number(text);
+    if (photoBusy) { setError("Ảnh đang được tải lên, vui lòng chờ một chút rồi lưu."); return; }
     const numbers = { priceFrom: number(form.priceFrom), priceTo: number(form.priceTo) };
     if (Object.values(numbers).some(value => value !== null && !Number.isFinite(value))) { setError("Giá phải là số hợp lệ."); return; }
+    if (numbers.priceFrom !== null && numbers.priceTo !== null && numbers.priceTo < numbers.priceFrom) { setError("Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu."); setField("priceTo"); return; }
     let location;
     try { location = serviceLocationPayload({ address: locationLabel, latitude: form.latitude, longitude: form.longitude }, useStation); }
     catch (e) { if (e instanceof LocalServiceError) { setError(e.message); setField(e.field); } return; }
     const data = { ...form, ...numbers, ...location, description: form.description.trim() || null, priceNote: form.priceNote.trim() || null,
-      openingHours: form.openingHours.trim() || null, imageUrl: form.imageUrl.trim() || null };
+      openingHours: form.openingHours.trim() || null, imageUrl: form.imageUrl.trim() || null, ...(photosReady ? { photoIds } : {}) };
     void execute(() => selected ? api.update(selected.id, data) : api.create(data), "Đã lưu dịch vụ. Nội dung đã duyệt nếu thay đổi sẽ được xét duyệt lại.");
   }
   function categorySave(event: FormEvent) {
@@ -122,12 +148,12 @@ export function LocalServiceManagementPage() {
   if (status !== "authenticated" || (!admin && user?.role !== "PROVIDER")) return null;
 
   return <div className="space-y-6">
+    <AnnouncementBar kind="error" message={error} onClose={() => setError("")} />
+    <AnnouncementBar kind="success" message={message} onClose={() => setMessage("")} />
     <header>
       <h1 className="page-title">{admin ? "Dịch vụ địa phương" : "Dịch vụ của trạm"}</h1>
       <p className="mt-1 text-sm text-slate-500">{admin ? "Xét duyệt dịch vụ do các trạm đăng và quản lý danh mục." : "Tạo, gửi duyệt và công khai dịch vụ của trạm."}</p>
     </header>
-    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
     {confirmation && <section role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"><h2 id="confirm-title" className="text-lg font-bold">Xác nhận thao tác</h2><p className="mt-3">{confirmation.text}</p><div className="mt-5 flex gap-3"><button autoFocus className={primary} onClick={() => { const action = confirmation.run; setConfirmation(null); action(); }}>Xác nhận</button><button className={button} onClick={() => setConfirmation(null)}>Hủy</button></div></div></section>}
     {loading ? <div className="space-y-3">{[1, 2, 3].map(i => <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100" />)}</div> : loadFailed ? <button className={button} onClick={() => setReload(v => v + 1)}>Thử tải lại</button> : <>
       {!admin && <section className={card}><p className="text-sm font-semibold text-slate-900">Tạo nháp → Gửi xét duyệt → Được duyệt → Công khai</p>
@@ -137,6 +163,22 @@ export function LocalServiceManagementPage() {
           : profile.status !== "Approved" && <p className="mt-2 text-sm text-amber-700">Hồ sơ trạm chưa được duyệt; bạn có thể soạn bản nháp nhưng chưa thể gửi duyệt hay công khai dịch vụ.</p>}
       </section>}
       <section className="grid grid-cols-3 gap-3" aria-label="Thống kê dịch vụ">{[["Tổng dịch vụ", list.length], ["Chờ duyệt", list.filter(s => s.publishStatus === "Pending" || s.publishStatus === "AwaitingSponsor").length], ["Đang công khai", list.filter(s => s.publishStatus === "Published").length]].map(([label, count]) => <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1.5 text-xl font-bold text-slate-900">{count} dịch vụ</p></div>)}</section>
+      {editing && <section ref={editorRef} className={`${card} scroll-mt-32`} aria-label={selected ? "Chỉnh sửa dịch vụ" : "Tạo dịch vụ mới"}><h2 className="text-lg font-bold text-slate-900">{selected ? "Chỉnh sửa dịch vụ" : "Tạo dịch vụ mới"}</h2>
+        <form onSubmit={save} className="mt-4 space-y-4"><fieldset disabled={busy} className="space-y-4">
+          <label className="block text-sm">Tên dịch vụ *<input required maxLength={150} className={inputClass} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
+          <label className="block text-sm">Danh mục *<select required className={inputClass} value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })}><option value="">Chọn danh mục</option>{categories.filter(c => c.isActive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}{form.categoryId && !categories.some(c => c.id === form.categoryId && c.isActive) && <option value={form.categoryId} disabled>Danh mục đã ngừng sử dụng — hãy chọn lại</option>}</select>
+            <span className="mt-1 block text-xs text-slate-500">Mỗi dịch vụ thuộc một danh mục, có giá và ảnh riêng. Nếu trạm vừa bán tạp hóa vừa giặt ủi, hãy tạo mỗi loại thành một dịch vụ (tối đa 20 dịch vụ).</span></label>
+          <label className="block text-sm">Mô tả<textarea maxLength={2000} className={inputClass} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
+          <div className="grid gap-4 sm:grid-cols-2">{([['priceFrom', 'Giá từ (đ)'], ['priceTo', 'Giá đến (đ)']] as const).map(([key, label]) => <label key={key} className="text-sm">{label}<input type="number" min="0" step="0.01" aria-invalid={field === key} className={`${inputClass} ${field === key ? "border-rose-500" : ""}`} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}</div>
+          {photosReady ? <ServicePhotoPicker ids={photoIds} onChange={setPhotoIds} upload={api.uploadPhotos} loadUrl={api.photoUrl} onBusy={setPhotoBusy} onError={setError} /> : <p className="text-sm text-slate-500">Đang tải ảnh của dịch vụ…</p>}
+          <ServiceLocationPicker key={selected?.id ?? "new-service"} value={{ address: locationLabel, latitude: form.latitude, longitude: form.longitude }} useStation={useStation} station={stationPoint}
+            onChange={value => { setLocationLabel(value.address); setForm(current => ({ ...current, latitude: value.latitude, longitude: value.longitude })); setField(undefined); }}
+            onModeChange={value => { setUseStation(value); setLocationLabel(""); setForm(current => ({ ...current, latitude: "", longitude: "" })); setField(undefined); }}
+            search={addressApi.addresses} disabled={busy} invalid={field === "latitude" || field === "longitude"} />
+          {([['priceNote', 'Ghi chú giá', 80], ['openingHours', 'Giờ hoạt động', 80]] as const).map(([key, label, max]) => <label key={key} className="block text-sm">{label}<input type="text" maxLength={max} className={inputClass} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}
+          <div className="flex gap-2"><button className={primary} disabled={photoBusy}>Lưu {selected ? "thay đổi" : "bản nháp"}</button><button type="button" className={button} onClick={closeEditor}>Hủy chỉnh sửa</button></div>
+        </fieldset></form>
+      </section>}
       <section className={card}>
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-48 flex-1 text-sm font-medium text-slate-700">Tìm dịch vụ<input className={inputClass} value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -169,23 +211,16 @@ export function LocalServiceManagementPage() {
           </article>)}<Pagination state={servicePage} unit="dịch vụ" /></>}
         </div>
       </section>
-      {(selected || editing) && <section className={card} aria-label="Chi tiết dịch vụ"><h2 className="text-lg font-bold text-slate-900">{editing ? selected ? "Chỉnh sửa dịch vụ" : "Tạo dịch vụ mới" : selected?.name}</h2>
-        {editing ? <form onSubmit={save} className="mt-4 space-y-4"><fieldset disabled={busy} className="space-y-4">
-          <label className="block text-sm">Tên dịch vụ *<input required maxLength={150} className={inputClass} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
-          <label className="block text-sm">Danh mục *<select required className={inputClass} value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })}><option value="">Chọn danh mục</option>{categories.filter(c => c.isActive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}{form.categoryId && !categories.some(c => c.id === form.categoryId && c.isActive) && <option value={form.categoryId} disabled>Danh mục đã ngừng sử dụng — hãy chọn lại</option>}</select></label>
-          <label className="block text-sm">Mô tả<textarea maxLength={2000} className={inputClass} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
-          <div className="grid gap-4 sm:grid-cols-2">{([['priceFrom', 'Giá từ (đ)'], ['priceTo', 'Giá đến (đ)']] as const).map(([key, label]) => <label key={key} className="text-sm">{label}<input type="number" min="0" step="0.01" className={inputClass} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}</div>
-          <ServiceLocationPicker key={selected?.id ?? "new-service"} value={{ address: locationLabel, latitude: form.latitude, longitude: form.longitude }} useStation={useStation} station={stationPoint}
-            onChange={value => { setLocationLabel(value.address); setForm(current => ({ ...current, latitude: value.latitude, longitude: value.longitude })); setField(undefined); }}
-            onModeChange={value => { setUseStation(value); setLocationLabel(""); setForm(current => ({ ...current, latitude: "", longitude: "" })); setField(undefined); }}
-            search={addressApi.addresses} disabled={busy} invalid={field === "latitude" || field === "longitude"} />
-          {([['priceNote', 'Ghi chú giá', 80], ['openingHours', 'Giờ hoạt động', 80], ['imageUrl', 'Đường dẫn ảnh (http/https)', 500]] as const).map(([key, label, max]) => <label key={key} className="block text-sm">{label}<input type={key === 'imageUrl' ? 'url' : 'text'} maxLength={max} className={inputClass} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}
-          <div className="flex gap-2"><button className={primary}>Lưu {selected ? "thay đổi" : "bản nháp"}</button><button type="button" className={button} onClick={closeEditor}>Hủy chỉnh sửa</button></div>
-        </fieldset></form> : selected && <><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">{[["Trạng thái", labels[selected.publishStatus]], ["Danh mục", categoryName(selected.categoryId)], ["Mô tả", selected.description ?? "Chưa có"], ["Giá", `${money(selected.priceFrom)} – ${money(selected.priceTo)}`], ["Ghi chú giá", selected.priceNote ?? "Chưa có"], ["Giờ hoạt động", selected.openingHours ?? "Chưa có"], ["Xét duyệt gần nhất", selected.reviewedAt ? new Date(selected.reviewedAt).toLocaleString("vi-VN") : "Chưa duyệt"]].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
+      {selected && !editing && <div className="fixed inset-0 z-[60] !m-0 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8" onClick={event => { if (event.target === event.currentTarget) closeEditor(); }}>
+        <section role="dialog" aria-modal="true" aria-label="Chi tiết dịch vụ" className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-xl">
+          <div className="flex items-start justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">{selected.name}</h2><button autoFocus className="text-sm font-semibold text-slate-600 hover:underline" onClick={closeEditor}>Đóng ✕</button></div>
+          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">{[["Trạng thái", labels[selected.publishStatus]], ["Danh mục", categoryName(selected.categoryId)], ["Mô tả", selected.description ?? "Chưa có"], ["Giá", `${money(selected.priceFrom)} – ${money(selected.priceTo)}`], ["Ghi chú giá", selected.priceNote ?? "Chưa có"], ["Giờ hoạt động", selected.openingHours ?? "Chưa có"], ["Xét duyệt gần nhất", selected.reviewedAt ? new Date(selected.reviewedAt).toLocaleString("vi-VN") : "Chưa duyệt"]].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
+          <ServicePhotos serviceId={selected.id} api={api} />
           <div className="mt-4"><ServiceLocationPicker value={{ address: "", latitude: selected.latitude?.toString() ?? "", longitude: selected.longitude?.toString() ?? "" }} useStation={selected.latitude === null && selected.longitude === null}
             station={stationPoint} onChange={() => {}} onModeChange={() => {}} search={addressApi.addresses} readOnly /></div>
-          {selected.imageUrl && <a href={selected.imageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block underline">Xem ảnh dịch vụ</a>}<div className="mt-4"><button className={button} onClick={closeEditor}>Đóng chi tiết</button></div></>}
-      </section>}
+          {selected.imageUrl && <a href={selected.imageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block underline">Xem ảnh dịch vụ</a>}<div className="mt-4"><button className={button} onClick={closeEditor}>Đóng</button></div>
+        </section>
+      </div>}
       {admin && <section className={card}><div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold text-slate-900">Danh mục dịch vụ</h2><p className="mt-1 text-sm text-slate-600">Mã danh mục là duy nhất. Danh mục đang được dùng chỉ có thể ngừng sử dụng để giữ lịch sử.</p></div><button className={primary} disabled={busy || categoryOpen} onClick={() => editCategory(null)}>Thêm danh mục</button></div>
         <div className="mt-4 space-y-2">{categories.map(c => <article key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div><h3 className="font-semibold">{c.name}</h3><p className="text-sm text-slate-600">{c.code} · {c.isActive ? "Đang hoạt động" : "Ngừng sử dụng"} · Thứ tự {c.sortOrder}</p></div><div className="flex gap-2"><button className={button} disabled={busy || categoryOpen} onClick={() => editCategory(c)}>Sửa danh mục</button><button className={button} disabled={busy} onClick={() => setConfirmation({ text: `Xóa danh mục ${c.name}? Chỉ xóa được khi chưa có dịch vụ sử dụng.`, run: () => { void execute(() => api.deleteCategory(c.id), "Đã xóa danh mục chưa sử dụng."); } })}>Xóa danh mục</button></div></article>)}</div>
         {categoryOpen && <form onSubmit={categorySave} className="mt-5 space-y-3"><h3 className="font-semibold">{categoryId ? "Chỉnh sửa danh mục" : "Danh mục mới"}</h3><fieldset disabled={busy} className="space-y-3">{([['code', 'Mã danh mục *', 40], ['name', 'Tên danh mục *', 80], ['icon', 'Biểu tượng', 80]] as const).map(([key, label, max]) => <label key={key} className="block text-sm">{label}<input required={key !== 'icon'} maxLength={max} className={inputClass} value={categoryForm[key]} onChange={e => setCategoryForm({ ...categoryForm, [key]: e.target.value })} /></label>)}

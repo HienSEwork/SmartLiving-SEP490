@@ -37,6 +37,7 @@ public sealed class SmartLivingDbContext(DbContextOptions<SmartLivingDbContext> 
     public DbSet<ServiceCategory> ServiceCategories => Set<ServiceCategory>();
     public DbSet<ServiceProvider> ServiceProviders => Set<ServiceProvider>();
     public DbSet<ProviderPhoto> ProviderPhotos => Set<ProviderPhoto>();
+    public DbSet<ServicePhoto> ServicePhotos => Set<ServicePhoto>();
     public DbSet<LocalService> LocalServices => Set<LocalService>();
     public DbSet<ServiceContact> ServiceContacts => Set<ServiceContact>();
     public DbSet<ServiceReview> ServiceReviews => Set<ServiceReview>();

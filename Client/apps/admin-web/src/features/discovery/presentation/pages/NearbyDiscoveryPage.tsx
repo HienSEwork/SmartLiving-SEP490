@@ -5,7 +5,7 @@ import { DiscoveryMap } from "../widgets/DiscoveryMap";
 import { DiscoveryError, type DiscoveryService, type DiscoveryCategory, type NearbySearchParams, type DiscoveryAddress, type DiscoveryLocation } from "../../domain/discovery";
 import { formatMoney } from "../../../../shared/lib/format";
 import { ServiceReviewsPanel, serviceReviewApi } from "../../../servicereview";
-import { ProviderPhotoGallery, createBusinessProfileApi } from "../../../serviceprovider";
+import { ProviderPhotoGallery, createBusinessProfileApi, createLocalServiceApi } from "../../../serviceprovider";
 
 const input = "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-600/15 disabled:bg-slate-100";
 const button = "rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-50 disabled:opacity-50";
@@ -23,6 +23,7 @@ export function NearbyDiscoveryPage() {
   const api = useMemo(() => discoveryApi(authFetch), [authFetch]);
   const reviewApi = useMemo(() => serviceReviewApi(authFetch), [authFetch]);
   const photoApi = useMemo(() => createBusinessProfileApi(authFetch), [authFetch]);
+  const servicePhotoApi = useMemo(() => createLocalServiceApi(authFetch), [authFetch]);
   const [center, setCenter] = useState<DiscoveryLocation | null>(null);
   const [address, setAddress] = useState("");
   const [addresses, setAddresses] = useState<DiscoveryAddress[]>([]);
@@ -171,6 +172,7 @@ export function NearbyDiscoveryPage() {
           {detailError && <p role="alert" className="mt-3 text-sm text-red-700">{detailError}</p>}
           {selected && <>
             {imageLink(selected.imageUrl) && <img src={imageLink(selected.imageUrl)!} alt={selected.name} className="mt-4 h-40 w-full rounded-xl object-cover" onError={e => { e.currentTarget.hidden = true; }} />}
+            {selected.servicePhotoIds && selected.servicePhotoIds.length > 0 && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Ảnh của dịch vụ này</p><ProviderPhotoGallery photos={selected.servicePhotoIds.map(id => ({ id, kind: "Service" }))} loadUrl={(id, signal) => servicePhotoApi.photoUrl(id, signal)} /></div>}
             {selected.photos && selected.photos.length > 0 && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Ảnh cửa hàng, giúp bạn nhận ra khi tìm đến</p><ProviderPhotoGallery photos={selected.photos} loadUrl={(id, signal) => photoApi.photoUrl(id, signal)} /></div>}
             <p className="mt-3 text-sm font-semibold text-brand-700">{selected.categoryName}</p><p className="mt-1 text-sm">{selected.providerName}</p>
             <dl className="mt-4 space-y-3 text-sm">{[["Địa chỉ", selected.address], ["Giá tham khảo", price(selected)], ["Giờ hoạt động", selected.openingHours ?? "Liên hệ nhà cung cấp"], ["Mô tả", selected.description ?? "Chưa bổ sung"], ["Điện thoại", selected.phone || "Chưa bổ sung"]].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>

@@ -21,17 +21,6 @@ export interface BusinessProfile {
 }
 export type BusinessProfileInput = Pick<BusinessProfile, "businessName" | "phone" | "address" | "latitude" | "longitude" | "description" | "operatingHours">;
 
-/** One-time code an owner with a verified Mini-House or an administrator gives a business so it can create its profile. */
-export interface ProviderInvitation {
-  id: string;
-  code: string;
-  note: string | null;
-  status: "Pending" | "Accepted" | "Revoked" | "Expired";
-  createdAt: string;
-  expiresAt: string;
-  usedAt: string | null;
-  usedByBusinessName: string | null;
-}
 /** Storefront = shop front with its sign; Closeup = sign, counter or products up close. */
 export type ProviderPhotoKind = "Storefront" | "Closeup";
 export interface ProviderPhoto { id: string; kind: ProviderPhotoKind; createdAt: string }

@@ -55,6 +55,14 @@ public sealed class LocalService
         UpdatedAt = now;
     }
 
+    /// <summary>New photos are new content: a listing that was already approved goes back to review.</summary>
+    public void PhotosChanged(DateTime now)
+    {
+        if (PublishStatus is Entities.PublishStatus.Published or Entities.PublishStatus.Unpublished)
+            PublishStatus = Entities.PublishStatus.Pending;
+        UpdatedAt = now;
+    }
+
     public void Submit(DateTime now) { PublishStatus = Entities.PublishStatus.Pending; RejectReason = null; UpdatedAt = now; }
 
     /// <summary>Sends the listing to the sponsoring owner first; an earlier confirmation no longer applies to this version.</summary>

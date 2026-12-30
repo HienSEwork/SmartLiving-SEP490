@@ -1,5 +1,5 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
-import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderInvitation, type ProviderNotice, type ProviderPhoto, type ProviderPhotoKind } from "../domain/businessProfile";
+import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice, type ProviderPhoto, type ProviderPhotoKind } from "../domain/businessProfile";
 import type { ProviderAddressChoice } from "../domain/providerLocation";
 import { t } from "../../../shared/i18n/language";
 
@@ -21,9 +21,7 @@ export function createBusinessProfileApi(authFetch: (input: string, init?: Reque
   return {
     addresses: (query: string, signal?: AbortSignal) => request<ProviderAddressChoice[]>(`/addresses?query=${encodeURIComponent(query)}`, "GET", undefined, signal),
     mine: (signal?: AbortSignal) => request<BusinessProfile | null>("/me", "GET", undefined, signal),
-    create: (input: BusinessProfileInput, invitationCode: string) => request<BusinessProfile>("/me", "POST", { ...input, invitationCode }),
-    invitations: (signal?: AbortSignal) => request<ProviderInvitation[]>("/invitations", "GET", undefined, signal),
-    createInvitation: (note: string | null) => request<ProviderInvitation>("/invitations", "POST", { note }),
+    create: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "POST", input),
     update: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "PUT", input),
     photos: (signal?: AbortSignal) => request<ProviderPhoto[]>("/me/photos", "GET", undefined, signal),
     photosOf: (id: string, signal?: AbortSignal) => request<ProviderPhoto[]>(`/${encodeURIComponent(id)}/photos`, "GET", undefined, signal),

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { AnnouncementBar } from "../../../../shared/ui/AnnouncementBar";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
 import { createBusinessProfileApi } from "../../data/businessProfileApi";
@@ -35,7 +36,6 @@ export function BusinessProfilePage() {
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [form, setForm] = useState(empty);
   // Needed only to create the profile: a one-time code from an owner or an administrator.
-  const [invitationCode, setInvitationCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -94,8 +94,7 @@ export function BusinessProfilePage() {
     if ((input.latitude !== null && !Number.isFinite(input.latitude)) || (input.longitude !== null && !Number.isFinite(input.longitude))) {
       setError("Tọa độ phải là số hợp lệ."); return;
     }
-    if (!profile && !invitationCode.trim()) { setError("Vui lòng nhập mã mời do chủ trọ hoặc quản trị viên cung cấp."); setField("invitationCode"); return; }
-    void execute(() => profile ? api.update(input) : api.create(input, invitationCode.trim()), profile ? "Đã cập nhật hồ sơ." : "Đã tạo hồ sơ nháp.");
+    void execute(() => profile ? api.update(input) : api.create(input), profile ? "Đã cập nhật hồ sơ." : "Đã tạo hồ sơ nháp.");
   }
 
   // The portal guards the route; admins review every station, a station manages its own profile.
@@ -103,9 +102,9 @@ export function BusinessProfilePage() {
   if (status !== "authenticated" || user?.role !== "PROVIDER") return null;
 
   return <div className="mx-auto max-w-4xl space-y-6">
+    <AnnouncementBar kind="error" message={error} onClose={() => setError("")} />
+    <AnnouncementBar kind="success" message={message} onClose={() => setMessage("")} />
     <PageHeader title="Hồ sơ trạm dịch vụ" subtitle="Thông tin trạm hiển thị cho cư dân sau khi được duyệt." />
-    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
     {loading ? <div className="space-y-3">{[1, 2].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-100" />)}</div>
       : loadFailed ? <button type="button" onClick={() => setReload(value => value + 1)} className={secondary}>Thử tải lại</button> : <>
       <ol aria-label="Quy trình hồ sơ" className="grid grid-cols-3 gap-3 text-sm">
@@ -140,13 +139,6 @@ export function BusinessProfilePage() {
       {(!profile || editing) && <form onSubmit={save}>
         <h2 className="mb-4 text-base font-semibold text-slate-900">{profile ? "Chỉnh sửa hồ sơ" : "Tạo hồ sơ trạm dịch vụ"}</h2>
         <fieldset disabled={busy || !editable} className="grid gap-4 sm:grid-cols-2">
-          {!profile && <label className="block text-sm font-medium text-slate-700 sm:col-span-2" htmlFor="invitationCode">Mã mời *
-            <input id="invitationCode" name="invitationCode" required maxLength={20} autoComplete="off" value={invitationCode}
-              aria-invalid={field?.toLowerCase() === "invitationcode"} placeholder="Ví dụ K7QH4MPZ"
-              onChange={event => { setInvitationCode(event.target.value.toUpperCase()); setField(undefined); setError(""); }}
-              className={`${inputClass} font-mono tracking-widest`} />
-            <span className="mt-1 block text-xs font-normal text-slate-500">Trạm mới cần được chủ trọ có nhà trọ đã xác minh hoặc quản trị viên giới thiệu. Xin mã mời từ họ; mỗi mã chỉ dùng một lần và hết hạn sau 14 ngày.</span>
-          </label>}
           {([
             ["businessName", "Tên trạm dịch vụ", 150, true], ["phone", "Số điện thoại", 20, true],
           ] as const).map(([key, label, maxLength, required]) => <label key={key} className="block text-sm font-medium text-slate-700" htmlFor={key}>
@@ -280,11 +272,11 @@ function ProviderAdministration() {
     ...(metersBetween(profile, other) < 30 ? [`Ghim cách trạm "${other.businessName}" chưa tới 30 m.`] : []),
   ]);
   return <div className="space-y-6">
+    <AnnouncementBar kind="error" message={error} onClose={() => setError("")} />
+    <AnnouncementBar kind="success" message={message} onClose={() => setMessage("")} />
     <PageHeader title="Trạm dịch vụ" subtitle="Hồ sơ trạm dịch vụ, xét duyệt đăng ký và ngừng hoạt động." />
     <div className="grid grid-cols-3 gap-3">{([["Tổng số trạm", profiles.length], ["Chờ duyệt", profiles.filter(p => p.status === "Pending").length], ["Đã duyệt", profiles.filter(p => p.status === "Approved").length]] as const).map(([label, count]) =>
       <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-1.5 text-xl font-bold text-slate-900">{count} trạm</p></div>)}</div>
-    {error && <div role="alert" className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}<button type="button" disabled={!!busy} onClick={() => setReload(value => value + 1)} className="font-semibold hover:underline">Thử lại</button></div>}
-    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
     <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
       <label className="flex-1"><span className="sr-only">Tìm trạm dịch vụ</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Tên trạm, số điện thoại hoặc địa chỉ" className={`${inputClass} mt-0`} /></label>
       <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label="Lọc theo trạng thái" className={`${inputClass} mt-0 sm:w-52`}><option value="all">Mọi trạng thái</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
@@ -302,7 +294,7 @@ function ProviderAdministration() {
           <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Mô tả</dt><dd className="text-slate-900">{profile.description || "Chưa bổ sung"}</dd></div>
           {profile.rejectReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do từ chối</dt><dd className="text-rose-700">{profile.rejectReason}</dd></div>}
           {profile.status === "Suspended" && profile.suspendReason && <div className="sm:col-span-2"><dt className="text-xs font-medium text-slate-500">Lý do đình chỉ</dt><dd className="text-rose-700">{profile.suspendReason}</dd></div>}
-          <div><dt className="text-xs font-medium text-slate-500">Được giới thiệu bởi</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? "Tài khoản đã xóa" : "Trạm tạo trước khi có mã mời")}</dd></div>
+          {profile.invitedByName && <div><dt className="text-xs font-medium text-slate-500">Được giới thiệu bởi</dt><dd className="text-slate-900">{profile.invitedByName}</dd></div>}
         </dl>
         <AdminPhotos api={api} profile={profile} />
         {profile.status === "Pending" && warnings(profile).length > 0 && <ul role="alert" className="mt-3 list-disc space-y-1 rounded-xl border border-amber-200 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-800">

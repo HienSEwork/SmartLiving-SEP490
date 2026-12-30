@@ -39,7 +39,7 @@ export function ProviderPhotoUploader({ api, editable, onComplete }: {
 
   return <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6" aria-label="Ảnh cửa hàng">
     <h2 className="text-base font-semibold text-slate-900">Ảnh cửa hàng (bắt buộc)</h2>
-    <p className="mt-1 text-sm text-slate-500">Cần ít nhất 1 ảnh mặt tiền và 2 ảnh cận cảnh mới gửi duyệt được. Ảnh được quản trị viên xem để xác nhận cửa hàng tồn tại, và cư dân xem sau khi cửa hàng được duyệt.</p>
+    <p className="mt-1 text-sm text-slate-500">Ảnh này chứng minh cửa hàng của bạn có thật: quản trị viên xem để duyệt trạm, cư dân xem để nhận ra cửa hàng. Cần ít nhất 1 ảnh mặt tiền và 2 ảnh cận cảnh. Ảnh của từng dịch vụ thì đăng riêng khi bạn tạo dịch vụ.</p>
     {error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
     <div className="mt-4 grid gap-5 sm:grid-cols-2">{SECTIONS.map(({ kind, title, hint }) => {
       const mine = photos.filter(p => p.kind === kind); const { min, max } = PHOTO_RULES[kind];

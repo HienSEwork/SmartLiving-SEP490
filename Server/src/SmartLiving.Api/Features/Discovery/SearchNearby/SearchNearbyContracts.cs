@@ -31,6 +31,8 @@ public sealed record DiscoveryServiceResponse
     public string Source => "SmartLiving";
     /// <summary>Photos of the business (shop front first); only the detail of one service fills them.</summary>
     public IReadOnlyList<DiscoveryPhoto> Photos { get; init; } = [];
+    /// <summary>Photos of this service itself, in the provider's order (detail only); open with <c>GET api/v1/local-services/photos/{id}</c>.</summary>
+    public IReadOnlyList<Guid> ServicePhotoIds { get; init; } = [];
 }
 
 /// <summary>A business photo; open it with <c>GET api/v1/providers/photos/{id}</c>.</summary>

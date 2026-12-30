@@ -7,7 +7,8 @@ using SmartLiving.Infrastructure.Repositories;
 namespace SmartLiving.Api.Features.Discovery;
 
 public sealed class GetDiscoveryServiceHandler(ILocalServiceRepository services, IServiceProviderRepository providers,
-    IServiceCategoryRepository categories, IGenericRepository<ProviderPhoto> photos, IMapper mapper)
+    IServiceCategoryRepository categories, IGenericRepository<ProviderPhoto> photos,
+    IGenericRepository<ServicePhoto> servicePhotos, IMapper mapper)
 {
     public async Task<DiscoveryServiceResponse> HandleAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -22,6 +23,8 @@ public sealed class GetDiscoveryServiceHandler(ILocalServiceRepository services,
         var providerPhotos = (await photos.FindAsync(p => p.ProviderId == provider.Id, cancellationToken))
             .OrderBy(p => p.Kind == ProviderPhotoKind.Storefront ? 0 : 1).ThenBy(p => p.CreatedAt)
             .Select(p => new DiscoveryPhoto(p.Id, p.Kind)).ToList();
-        return DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, category, location.Latitude, location.Longitude) with { Photos = providerPhotos };
+        var servicePhotoIds = (await servicePhotos.FindAsync(p => p.ServiceId == listing.Id, cancellationToken))
+            .OrderBy(p => p.SortOrder).Select(p => p.Id).ToList();
+        return DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, category, location.Latitude, location.Longitude) with { Photos = providerPhotos, ServicePhotoIds = servicePhotoIds };
     }
 }

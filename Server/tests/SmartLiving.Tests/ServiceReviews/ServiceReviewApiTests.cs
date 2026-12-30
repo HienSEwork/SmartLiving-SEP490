@@ -7,6 +7,7 @@ using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
 using SmartLiving.Tests.Auth;
+using SmartLiving.Tests.LocalServices;
 using Xunit;
 
 namespace SmartLiving.Tests.ServiceReviews;
@@ -17,6 +18,7 @@ public sealed class ServiceReviewApiTests(AuthApiFactory factory) : IClassFixtur
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
     {
+        if (ServicePhotoTestHelper.SubmittedService(method, path) is { } submitted) await ServicePhotoTestHelper.EnsureAsync(factory.Services, submitted);
         using var request = new HttpRequestMessage(method, "/api/v1/" + path);
         if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null) request.Content = JsonContent.Create(body);

@@ -6,7 +6,7 @@ using SmartLiving.Infrastructure.Repositories;
 namespace SmartLiving.Api.Features.LocalServices;
 
 public sealed class CreateLocalServiceHandler(
-    ILocalServiceRepository localServiceRepository, LocalServiceAccessService access, IUnitOfWork unitOfWork, IMapper mapper, TimeProvider clock)
+    ILocalServiceRepository localServiceRepository, LocalServiceAccessService access, ServicePhotoService photos, IUnitOfWork unitOfWork, IMapper mapper, TimeProvider clock)
 {
     public async Task<LocalServiceResponse> HandleAsync(Guid userId, SaveLocalServiceRequest request, CancellationToken cancellationToken)
     {
@@ -17,6 +17,7 @@ public sealed class CreateLocalServiceHandler(
             LocalServiceRules.Clean(request.Description), request.PriceFrom, request.PriceTo, LocalServiceRules.Clean(request.OpeningHours), now);
         LocalServiceRules.Apply(entity, request, now);
         await localServiceRepository.AddAsync(entity, cancellationToken);
+        await photos.ApplyAsync(entity, request.PhotoIds, now, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return mapper.Map<LocalServiceResponse>(entity);
     }

@@ -4,9 +4,12 @@ import { useAuth } from "../../../auth";
 import { isExternalLink, userAdminApi } from "../../data/userAdminApi";
 import { AUDIT_ACTION_LABEL, DOCUMENT_KIND_LABEL, type AuditLogItem, type PendingReview, type ReviewDocument } from "../../domain/user-admin";
 import { ConfirmDialog, EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
+import { ProviderReviewDetails } from "../../../serviceprovider";
+import { Link } from "react-router-dom";
 import { t } from "../../../../shared/i18n/language";
 
 const KIND_LABEL = { minihouse: t("Nhà trọ"), provider: t("Trạm dịch vụ") } as const;
+type KindFilter = "all" | PendingReview["kind"];
 type Loaded<T> = T | "loading" | { error: string };
 
 /** UC-95 Review Property and Provider Verification: approve or reject what is waiting, oldest first. */
@@ -17,6 +20,8 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
   const [error, setError] = useState<string>();
   const [openDocs, setOpenDocs] = useState<Record<string, Loaded<ReviewDocument[]>>>({});
   const [openHistory, setOpenHistory] = useState<Record<string, Loaded<AuditLogItem[]>>>({});
+  const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
+  const [kind, setKind] = useState<KindFilter>("all");
   const [fileError, setFileError] = useState<string>();
 
   const [decision, setDecision] = useState<{ item: PendingReview; approved: boolean } | null>(null);
@@ -113,17 +118,31 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
     return <div className="space-y-3">{[1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-white" />)}</div>;
   }
 
+  const shown = items.filter((i) => kind === "all" || i.kind === kind);
+  const filters: [KindFilter, string][] = [["all", t("Tất cả")], ["minihouse", t("Duyệt nhà trọ")], ["provider", t("Duyệt trạm dịch vụ")]];
+
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("Loại hồ sơ")}>
+        {filters.map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)} className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${kind === value ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
+            {label} ({items.filter((i) => value === "all" || i.kind === value).length})
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-slate-500">
+        {t("Ở đây chỉ duyệt hồ sơ nhà trọ và hồ sơ trạm. Từng dịch vụ của trạm được duyệt riêng ở trang")}{" "}
+        <Link to="/local-services" className="font-semibold text-blue-700 hover:underline">{t("Dịch vụ địa phương")}</Link>.
+      </p>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {fileError && <ErrorBanner message={fileError} />}
-      {items.length === 0 && !error ? (
+      {shown.length === 0 && !error ? (
         <div className="rounded-2xl border border-slate-200 bg-white">
           <EmptyState>{t("Không có hồ sơ nào đang chờ duyệt.")}</EmptyState>
         </div>
       ) : (
         <ul className="space-y-3">
-          {items.map((item) => {
+          {shown.map((item) => {
             const docs = openDocs[item.id];
             const history = openHistory[item.id];
             const Icon = item.kind === "minihouse" ? Building2 : Store;
@@ -136,7 +155,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                       <Icon className="h-5 w-5" strokeWidth={1.7} aria-hidden="true" />
                     </span>
                     <div>
-                      <p className="text-xs font-semibold text-blue-600">{KIND_LABEL[item.kind]}</p>
+                      <span className={`mb-1 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${item.kind === "minihouse" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800"}`}>{KIND_LABEL[item.kind]}</span>
                       <p className="font-semibold text-slate-900">{item.name}</p>
                       <p className="text-sm text-slate-500">{item.address}</p>
                       {item.ownerEmail && (
@@ -165,6 +184,12 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-3">
+                  {item.kind === "provider" && (
+                    <button type="button" onClick={() => setOpenDetails((s) => ({ ...s, [item.id]: !s[item.id] }))} aria-expanded={!!openDetails[item.id]} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
+                      <ChevronDown className={`h-4 w-4 transition-transform ${openDetails[item.id] ? "rotate-180" : ""}`} aria-hidden="true" />
+                      {openDetails[item.id] ? t("Ẩn chi tiết hồ sơ") : t("Xem chi tiết và ảnh cửa hàng")}
+                    </button>
+                  )}
                   {item.kind === "minihouse" && (
                     <button type="button" onClick={() => toggle(item, openDocs, setOpenDocs, (token) => userAdminApi.listMiniHouseDocuments(token, item.id))} aria-expanded={!!docs} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
                       <ChevronDown className={`h-4 w-4 transition-transform ${docs ? "rotate-180" : ""}`} aria-hidden="true" />
@@ -176,6 +201,8 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                     {history ? t("Ẩn lịch sử xét duyệt") : t("Lịch sử xét duyệt")}
                   </button>
                 </div>
+
+                {item.kind === "provider" && openDetails[item.id] && <ProviderReviewDetails providerId={item.id} />}
 
                 {docs === "loading" && <p className="mt-2 text-sm text-slate-400">{t("Đang tải tài liệu…")}</p>}
                 {docs && typeof docs === "object" && "error" in docs && <div className="mt-2"><ErrorBanner message={docs.error} /></div>}
