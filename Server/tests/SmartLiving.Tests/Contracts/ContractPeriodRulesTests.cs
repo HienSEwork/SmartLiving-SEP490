@@ -217,7 +217,9 @@ public sealed class ContractPeriodRulesTests(OccupancyApiFactory factory) : ICla
         {
             var request = new MaintenanceRequest(Guid.NewGuid(), $"YC-T-{Guid.NewGuid():N}"[..20], place.Room, place.Holder,
                 "Plumbing", "Vòi nước hỏng", "Vòi nước bồn rửa bị gãy", "Medium", null, DateTime.UtcNow);
-            db.AddRange(request, new MaintenanceAssessment(Guid.NewGuid(), request.Id, CostParty.Resident, 150_000m, 0m, 150_000m, null, Owner, DateTime.UtcNow));
+            var cost = new MaintenanceAssessment(Guid.NewGuid(), request.Id, CostParty.Resident, 150_000m, 0m, 150_000m, null, Owner, DateTime.UtcNow);
+            cost.ChargeTo(place.Contract);   // set when the cost was agreed, while the holder still lived there
+            db.AddRange(request, cost);
             return await db.SaveChangesAsync();
         });
         var preview = await Done(await _client.Get($"/api/v1/contracts/{place.Contract}/holder-change", token));
