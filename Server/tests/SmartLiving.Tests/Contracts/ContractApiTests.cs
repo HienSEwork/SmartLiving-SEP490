@@ -306,7 +306,7 @@ public sealed class ContractApiTests(OccupancyApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
         Assert.Equal("OCCUPANCY_STILL_ACTIVE", await Code(blocked));
 
-        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-out", new { checkOutDate = "2026-12-31" }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-out", new { checkOutDate = "2026-12-10" }, token)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Terminate(token, contract)).StatusCode);
         Assert.Equal(["CONTRACT_CREATED", "CONTRACT_ACTIVATED", "CONTRACT_TERMINATED"], await HistoryActions(token, contract));
     }

@@ -444,7 +444,7 @@ public sealed class ResidentApiTests(OccupancyApiFactory factory) : IClassFixtur
         Assert.Equal("RESIDENT_HAS_OCCUPANCY", await Code(await Delete($"/api/v1/residents/{id}", token)));
 
         // Leaving the room ends the resident record; the stay stays in the history.
-        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-out", new { checkOutDate = "2027-10-31" }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-out", new { checkOutDate = "2026-12-10" }, token)).StatusCode);
         var detail = await Detail(id, token);
         Assert.Equal("Inactive", detail.GetProperty("resident").GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("resident").GetProperty("currentRoomCode").ValueKind);

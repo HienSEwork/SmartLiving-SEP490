@@ -157,8 +157,9 @@ public sealed class ResidentHistoryAndAccountTests(OccupancyApiFactory factory) 
         await Added(token, room, email, identity);
 
         // Newest first; the cancelled room assignment is gone from the stays, but not from the history.
-        Assert.Equal(["RESIDENT_RETURNED", "RESIDENT_REMOVED", "RESIDENT_ACCOUNT_ISSUED", "RESIDENT_ADDED"], await Events(id, token));
-        var removed = (await Detail(id, token)).GetProperty("events")[1];
+        Assert.Equal(["RESIDENT_REPRESENTATIVE_GIVEN", "RESIDENT_RETURNED", "RESIDENT_REMOVED",
+            "RESIDENT_ACCOUNT_ISSUED", "RESIDENT_REPRESENTATIVE_GIVEN", "RESIDENT_ADDED"], await Events(id, token));
+        var removed = (await Detail(id, token)).GetProperty("events")[2];
         Assert.Contains("H101", removed.GetProperty("detail").GetString());
         Assert.False(string.IsNullOrEmpty(removed.GetProperty("actorName").GetString()));
         Assert.NotEqual(default, removed.GetProperty("at").GetDateTime());
@@ -173,7 +174,8 @@ public sealed class ResidentHistoryAndAccountTests(OccupancyApiFactory factory) 
         var holder = await Login(account);
         Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/me/account-links/{id}/accept", new { }, holder)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Delete($"/api/v1/me/account-links/{id}", holder)).StatusCode);
-        Assert.Equal(["RESIDENT_LINK_REMOVED", "RESIDENT_LINK_ACCEPTED", "RESIDENT_LINK_REQUESTED", "RESIDENT_ADDED"], await Events(id, token));
+        Assert.Equal(["RESIDENT_LINK_REMOVED", "RESIDENT_LINK_ACCEPTED", "RESIDENT_LINK_REQUESTED",
+            "RESIDENT_REPRESENTATIVE_GIVEN", "RESIDENT_ADDED"], await Events(id, token));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -9,6 +10,7 @@ namespace SmartLiving.Api.Features.Occupancies;
 public sealed class AssignOccupancyHandler(
     SmartLivingDbContext context,
     OccupancyAccessService access,
+    OccupancyHistoryService history,
     IOccupancyRepository occupancyRepository,
     TimeProvider clock)
 {
@@ -39,7 +41,8 @@ public sealed class AssignOccupancyHandler(
 
         await access.EnsureCapacityAsync(room, null, cancellationToken);
         await access.EnsureNoActiveResidentAsync(resident.Id, resident.FullName, null, cancellationToken);
-        await access.EnsureSingleRepresentativeAsync(room.Id, room.RoomCode, request.IsRepresentative, null, cancellationToken);
+        await access.EnsureAfterLastStayAsync(resident.Id, request.CheckInDate, cancellationToken);
+        var (represents, _) = await access.DecideRepresentativeAsync(room, movesInNow: false, request.IsRepresentative, null, cancellationToken);
 
         var now = clock.GetUtcNow().UtcDateTime;
         var occupancy = new Occupancy(
@@ -47,13 +50,19 @@ public sealed class AssignOccupancyHandler(
             room.Id,
             resident.Id,
             request.CheckInDate,
-            request.IsRepresentative,
+            represents,
             OccupancyValidation.Clean(request.TempResidenceNote),
             null,
             OccupancyStatus.Assigned,
             now);
 
         await occupancyRepository.AddAsync(occupancy, cancellationToken);
+        await history.RecordAsync(ResidentHistory.Assigned, resident.Id,
+            OccupancyHistoryService.Place(room, house, $"{request.CheckInDate:dd/MM/yyyy}"), actorId, cancellationToken);
+        if (represents)
+        {
+            await history.RepresentativeChangedAsync(null, occupancy, room, house, actorId, leaving: false, cancellationToken);
+        }
         await access.SaveAsync(cancellationToken);
 
         return occupancy.ToResponse(room, house, resident);

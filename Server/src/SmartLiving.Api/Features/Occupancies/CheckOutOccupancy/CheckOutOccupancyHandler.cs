@@ -3,14 +3,13 @@ using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
-using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Occupancies;
 
 public sealed class CheckOutOccupancyHandler(
     SmartLivingDbContext context,
     OccupancyAccessService access,
-    IOccupancyRepository occupancyRepository,
+    OccupancyHistoryService history,
     TimeProvider clock)
 {
     public async Task<OccupancyResponse> HandleAsync(
@@ -22,12 +21,15 @@ public sealed class CheckOutOccupancyHandler(
     {
         var occupancy = await access.GetManagedOccupancyAsync(occupancyId, actorId, isAdmin, cancellationToken);
 
-        if (occupancy.Status is not (OccupancyStatus.Active or OccupancyStatus.Assigned))
+        // Someone who never moved in has nothing to give back: their waiting room is cancelled instead.
+        if (occupancy.Status == OccupancyStatus.Assigned)
         {
-            throw new BusinessException(
-                ErrorKind.Conflict,
-                "OCCUPANCY_ALREADY_FINISHED",
-                $"Không thể trả phòng khi trạng thái là '{occupancy.Status}'. Chỉ có thể trả phòng cho trạng thái 'Active' hoặc 'Assigned'.");
+            throw new BusinessException(ErrorKind.Conflict, "OCCUPANCY_NOT_CHECKED_IN",
+                "Cư dân chưa nhận phòng nên không thể trả phòng. Hãy huỷ xếp phòng.");
+        }
+        if (occupancy.Status != OccupancyStatus.Active)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "OCCUPANCY_ALREADY_FINISHED", "Lượt lưu trú này đã kết thúc trước đó.");
         }
 
         var (room, house) = await access.AuthorizeRoomAsync(occupancy.RoomId, actorId, isAdmin, cancellationToken);
@@ -37,37 +39,36 @@ public sealed class CheckOutOccupancyHandler(
         var checkOutDate = request.CheckOutDate ?? VietnamTime.DateOf(now);
 
         OccupancyValidation.ValidateDates(occupancy.CheckInDate, checkOutDate);
+        OccupancyValidation.EnsureNotInFuture(checkOutDate, VietnamTime.DateOf(now), "checkOutDate",
+            "Ngày trả phòng không được sau hôm nay. Hãy ghi nhận khi cư dân đã rời phòng.");
         if (!string.IsNullOrWhiteSpace(request.Note))
         {
             OccupancyValidation.ValidateNote(request.Note);
         }
 
+        // BR-23: a roommate takes over as representative when the representative leaves.
         var wasRepresentative = occupancy.IsRepresentative;
+        var successor = await access.ChooseSuccessorAsync(occupancy, request.NextRepresentativeOccupancyId, cancellationToken);
         occupancy.CheckOut(checkOutDate, now);
-        if (!string.IsNullOrWhiteSpace(request.Note))
-        {
-            var cleanNote = OccupancyValidation.Clean(request.Note);
-            occupancy.UpdateDetails(occupancy.CheckInDate, checkOutDate, false,
-                string.IsNullOrWhiteSpace(occupancy.TempResidenceNote) ? cleanNote : $"{occupancy.TempResidenceNote} | Check-out: {cleanNote}",
-                now);
-        }
-        else
-        {
-            occupancy.SetRepresentative(false, now);
-        }
+        var note = OccupancyValidation.Clean(request.Note);
+        occupancy.UpdateDetails(occupancy.CheckInDate, checkOutDate, false,
+            note is null ? occupancy.TempResidenceNote : OccupancyValidation.JoinNotes(occupancy.TempResidenceNote, $"Trả phòng: {note}"), now);
 
         // A resident only exists while renting, so leaving the room ends the resident record (history is kept).
         resident?.Deactivate(now);
 
-        // Other occupants still in the room; this stay is only changed in memory until SaveAsync.
-        var remainingActiveCount = await occupancyRepository.CountActiveByRoomAsync(room.Id, occupancy.Id, cancellationToken);
-        if (remainingActiveCount == 0 && room.Status == RoomStatus.Occupied)
-        {
-            room.SetStatus(RoomStatus.Vacant, now);
-        }
+        await access.FreeRoomIfEmptyAsync(room, occupancy.Id, now, cancellationToken);
 
-        // BR-23: a roommate takes over as representative when the representative leaves.
-        await access.SaveDepartureAsync(occupancy, wasRepresentative, now, cancellationToken);
+        await history.RecordAsync(ResidentHistory.CheckedOut, occupancy.ResidentId,
+            OccupancyHistoryService.Place(room, house, $"{checkOutDate:dd/MM/yyyy}", note), actorId, cancellationToken);
+        await history.TellAsync(resident, occupancy.Id, $"Bạn đã trả phòng {room.RoomCode}",
+            $"Chủ trọ ghi nhận bạn trả phòng {room.RoomCode} ngày {checkOutDate:dd/MM/yyyy}. "
+            + "Tài khoản của bạn vẫn dùng được để xem hoá đơn cũ và thanh toán khoản còn nợ.", cancellationToken);
+        if (wasRepresentative)
+        {
+            await history.RepresentativeChangedAsync(occupancy, successor, room, house, actorId, leaving: true, cancellationToken);
+        }
+        await access.SaveDepartureAsync(successor, now, cancellationToken);
         return occupancy.ToResponse(room, house, resident);
     }
 }
