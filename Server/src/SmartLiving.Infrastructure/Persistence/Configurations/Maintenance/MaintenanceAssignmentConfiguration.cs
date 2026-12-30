@@ -12,6 +12,7 @@ public sealed class MaintenanceAssignmentConfiguration : IEntityTypeConfiguratio
         {
             t.HasCheckConstraint("CK_MaintenanceAssignments_Status", ModelConstraints.In("Status", AssignmentStatus.Active, AssignmentStatus.Reassigned, AssignmentStatus.Cancelled, AssignmentStatus.Completed));
             t.HasCheckConstraint("CK_MaintenanceAssignments_CostLimit", "CostLimit IS NULL OR CostLimit >= 0");
+            t.HasCheckConstraint("CK_MaintenanceAssignments_Duration", "DurationMinutes BETWEEN 30 AND 480");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Note).HasMaxLength(300);

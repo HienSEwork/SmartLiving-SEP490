@@ -73,20 +73,30 @@ public sealed class RecordAssessmentHandler(
                 "A note is required when the final cost differs from the approved quote.", "note");
         }
         var residentShare = MaintenanceRules.ResidentPart(costParty, request.ResidentShare, total);
+        // The resident has to read why before answering: paying more than the share set with the quote needs a reason.
+        if (residentShare > (work.Approved?.ResidentShare ?? 0) && note is null)
+        {
+            throw new BusinessException(ErrorKind.Validation, "MSG02",
+                "A note is required when the resident pays more than the share set when the quote was approved.", "note");
+        }
+
+        var payerChanged = MaintenanceRules.IsPayerChanged(scope, work.AgreedBy);
+        var agreedShare = payerChanged ? 0 : work.AgreedShare;
 
         var now = workflow.Now;
         MaintenanceAssessment assessment;
         if (existing is null)
         {
             assessment = new MaintenanceAssessment(Guid.NewGuid(), id, costParty, materialCost, laborCost, residentShare, note,
-                actor.UserId, now, work.AgreedShare);
+                actor.UserId, now, agreedShare);
             await assessmentRepository.AddAsync(assessment, cancellationToken);
         }
         else
         {
-            existing.Revise(costParty, materialCost, laborCost, residentShare, note, actor.UserId, now, work.AgreedShare);
+            existing.Revise(costParty, materialCost, laborCost, residentShare, note, actor.UserId, now, agreedShare);
             assessment = existing;
         }
+        assessment.ChargeTo(scope.PayerContractId);
         var from = entity.Status;
         var closes = assessment.IsSettledForClosing;
         if (closes)
@@ -99,6 +109,12 @@ public sealed class RecordAssessmentHandler(
         {
             summary += string.Create(MaintenanceRules.Vietnamese, $" (báo giá đã duyệt {approved.TotalCost:#,0.##})");
         }
+        // No running contract held by someone living in the room: no monthly due to add the share to.
+        var collectDirectly = closes && residentShare > 0 && scope.PayerContractId is null;
+        if (collectDirectly)
+        {
+            summary += $". {MaintenanceRules.CollectDirectlyNote}";
+        }
         if (existing is not null)
         {
             summary = $"Đánh giá lại. {summary}";
@@ -108,7 +124,9 @@ public sealed class RecordAssessmentHandler(
         if (!closes)
         {
             await workflow.AddEventAsync(entity, null, MaintenanceEventAction.ConsentRequested, entity.Status,
-                $"Chờ cư dân xác nhận {MaintenanceRules.Money(residentShare)} (đã đồng ý trước khi sửa: {MaintenanceRules.Money(work.AgreedShare)})",
+                payerChanged
+                    ? $"Chờ cư dân xác nhận {MaintenanceRules.Money(residentShare)} (người đứng tên hợp đồng phòng đã thay đổi)"
+                    : $"Chờ cư dân xác nhận {MaintenanceRules.Money(residentShare)} (đã đồng ý trước khi sửa: {MaintenanceRules.Money(agreedShare)})",
                 actor.UserId, cancellationToken);
         }
         await workflow.SaveAsync(cancellationToken);
@@ -119,7 +137,7 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.ResidentUserId, "Xác nhận chi phí sửa chữa",
+                new(scope.CostAnswererUserId, "Xác nhận chi phí sửa chữa",
                     $"{entity.RequestNo} - {entity.Title}: chủ nhà đề nghị bạn chịu {MaintenanceRules.Money(residentShare)} trên tổng " +
                     $"{MaintenanceRules.Money(total)}. Vui lòng xác nhận hoặc phản đối trong {MaintenanceAssessment.ConfirmWaitDays} ngày."),
             ], cancellationToken);
@@ -128,7 +146,7 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.ResidentUserId, "Chủ nhà chịu toàn bộ chi phí sửa chữa",
+                new(scope.CostAnswererUserId, "Chủ nhà chịu toàn bộ chi phí sửa chữa",
                     $"{entity.RequestNo} - {entity.Title}: sau khi xem ý kiến của bạn, chủ nhà chịu toàn bộ chi phí. Hồ sơ đã đóng."),
             ], cancellationToken);
         }
@@ -136,8 +154,11 @@ public sealed class RecordAssessmentHandler(
         {
             await workflow.DeliverAsync(entity.Id,
             [
-                new(scope.ResidentUserId, "Chi phí sửa chữa bạn chịu", string.Create(MaintenanceRules.Vietnamese,
-                    $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.")),
+                new((collectDirectly ? work.AgreedBy : null) ?? scope.CostAnswererUserId, "Chi phí sửa chữa bạn chịu", collectDirectly
+                    ? string.Create(MaintenanceRules.Vietnamese,
+                        $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Phòng không có người đứng tên hợp đồng đang ở nên vui lòng trả trực tiếp cho chủ nhà.")
+                    : string.Create(MaintenanceRules.Vietnamese,
+                        $"{entity.RequestNo} - {entity.Title}: bạn chịu {residentShare:#,0} đ trên tổng {total:#,0} đ. Khoản này sẽ được cộng vào khoản thu tháng tới của bạn.")),
             ], cancellationToken);
         }
 
@@ -146,16 +167,16 @@ public sealed class RecordAssessmentHandler(
 
     /// <summary>
     /// The latest approved quote of the completed assignment, what the resident agreed to pay before the repair (BR-38) and
-    /// the amounts older records carry on the task.
+    /// who agreed, and the amounts older records carry on the task.
     /// </summary>
-    private async Task<(MaintenanceQuoteRow? Approved, decimal AgreedShare, decimal LegacyMaterial, decimal LegacyLabor)> CompletedWorkAsync(
+    private async Task<(MaintenanceQuoteRow? Approved, decimal AgreedShare, Guid? AgreedBy, decimal LegacyMaterial, decimal LegacyLabor)> CompletedWorkAsync(
         Guid requestId, CancellationToken cancellationToken)
     {
         var completed = (await assignmentRepository.ListForRequestAsync(requestId, cancellationToken))
             .LastOrDefault(a => a.Status == AssignmentStatus.Completed);
         if (completed is null)
         {
-            return (null, 0, 0, 0);
+            return (null, 0, null, 0, 0);
         }
         var approvedQuotes = (await quoteRepository.ListForRequestAsync(requestId, cancellationToken))
             .Where(q => q.AssignmentId == completed.Id && q.Status == QuoteStatus.Approved)
@@ -164,6 +185,7 @@ public sealed class RecordAssessmentHandler(
         var agreed = completed.TaskProgress == TaskProgress.Failed
             ? 0
             : approvedQuotes.LastOrDefault(q => q.ResidentConsent == ResidentConsent.Agreed)?.ResidentShare ?? 0;
-        return (approvedQuotes.LastOrDefault(), agreed, completed.MaterialCost ?? 0, completed.LaborCost ?? 0);
+        var agreedBy = agreed > 0 ? await workflow.CostAgreedByAsync(requestId, completed.Id, cancellationToken) : null;
+        return (approvedQuotes.LastOrDefault(), agreed, agreedBy, completed.MaterialCost ?? 0, completed.LaborCost ?? 0);
     }
 }
