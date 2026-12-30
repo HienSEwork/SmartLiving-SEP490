@@ -1,21 +1,26 @@
 namespace SmartLiving.Domain.Entities;
 
+/// <summary>Three levels are used: Medium (shown as "Bình thường"), High and Urgent.</summary>
 public static class MaintenancePriority
 {
+    /// <summary>Only on requests from before the levels were reduced to three; it counts as <see cref="Medium"/>.</summary>
     public const string Low = "Low";
     public const string Medium = "Medium";
     public const string High = "High";
     public const string Urgent = "Urgent";
 
-    public static readonly IReadOnlyList<string> All = [Low, Medium, High, Urgent];
+    /// <summary>The levels a person can choose.</summary>
+    public static readonly IReadOnlyList<string> Choices = [Medium, High, Urgent];
+
+    /// <summary>The same level for people: an old Low request is a normal (Medium) one.</summary>
+    public static bool Same(string first, string second) => Rank(first) == Rank(second);
 
     /// <summary>Sort weight: Urgent first.</summary>
     public static int Rank(string priority) => priority switch
     {
         Urgent => 0,
         High => 1,
-        Medium => 2,
-        _ => 3,
+        _ => 2,
     };
 }
 
@@ -52,6 +57,8 @@ public sealed class MaintenanceRequest
     public string Description { get; private set; } = string.Empty;
     public string Priority { get; private set; } = MaintenancePriority.Medium;
     public string Status { get; private set; } = MaintenanceRequestStatus.Pending;
+    /// <summary>Highest urgent level (High, Urgent) the owner was already alerted about; null when never.</summary>
+    public string? AlertedPriority { get; private set; }
     public DateTime? PreferredTime { get; private set; }
     public string? RejectReason { get; private set; }
     public string? CancelReason { get; private set; }
@@ -90,6 +97,12 @@ public sealed class MaintenanceRequest
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// Something that belongs to the request changed (quote, cost answer): saving updates this row too, so its RowVersion
+    /// refuses a second change made from the same old data.
+    /// </summary>
+    public void Touch(DateTime now) => UpdatedAt = now;
+
     public void Complete(DateTime now)
     {
         Status = MaintenanceRequestStatus.Completed;
@@ -120,6 +133,22 @@ public sealed class MaintenanceRequest
     {
         Priority = priority;
         UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// True when the owner has to be alerted about the current priority: High or Urgent, and above every level already
+    /// alerted. The level is remembered, so lowering and raising the priority again does not repeat the alert.
+    /// </summary>
+    public bool TakeUrgentAlert()
+    {
+        var rank = MaintenancePriority.Rank(Priority);
+        if (rank > MaintenancePriority.Rank(MaintenancePriority.High)
+            || (AlertedPriority is not null && MaintenancePriority.Rank(AlertedPriority) <= rank))
+        {
+            return false;
+        }
+        AlertedPriority = Priority;
+        return true;
     }
 
     /// <summary>BR-37: the owner's cost assessment closes the record.</summary>

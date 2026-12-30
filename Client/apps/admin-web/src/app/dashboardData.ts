@@ -32,7 +32,7 @@ export interface MonthRevenue {
 }
 
 export const OPEN_REQUEST_STATUSES: readonly RequestSummary["status"][] = ["Pending", "Assigned", "Accepted", "InProgress"];
-const PRIORITY_ORDER: Record<RequestSummary["priority"], number> = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
+const PRIORITY_ORDER: Record<RequestSummary["priority"], number> = { Urgent: 0, High: 1, Medium: 2, Low: 2 };
 const EXPIRY_WINDOW_DAYS = 60;
 const DAY_MS = 86_400_000;
 

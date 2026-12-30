@@ -20,7 +20,8 @@ public sealed class RespondToQuoteShareHandler(
     MaintenanceDetailService details)
 {
     /// <exception cref="BusinessException">
-    /// NOT_FOUND when the quote is not about the resident's own request, MSG02/MSG03 invalid answer or missing reason,
+    /// NOT_FOUND when the quote is not about a request the resident can see, NOT_ROOM_PAYER when the room head answers it
+    /// (the reporter is a roommate), MSG02/MSG03 invalid answer or missing reason,
     /// INVALID_STATUS when nothing waits for the resident (already answered, decided by the owner, assignment ended),
     /// COST_CHANGED when the amount differs from the one the resident saw.
     /// </exception>
@@ -29,9 +30,13 @@ public sealed class RespondToQuoteShareHandler(
     {
         var quote = await quoteRepository.GetByIdAsync(quoteId, cancellationToken) ?? throw BusinessException.NotFound("quote");
         var scope = await workflow.GetScopeAsync(quote.RequestId, cancellationToken);
-        if (!MaintenanceRules.IsResidentOf(scope, actor) || quote.ResidentConsent == ResidentConsent.NotNeeded)
+        if (!MaintenanceRules.CanResidentSee(scope, actor) || quote.ResidentConsent == ResidentConsent.NotNeeded)
         {
             throw BusinessException.NotFound("quote");
+        }
+        if (!MaintenanceRules.IsCostAnswererOf(scope, actor))
+        {
+            throw MaintenanceRules.NotCostAnswerer();
         }
         var assignment = await assignmentRepository.GetByIdAsync(quote.AssignmentId, cancellationToken)
                          ?? throw BusinessException.NotFound("assignment");
@@ -60,7 +65,7 @@ public sealed class RespondToQuoteShareHandler(
         [
             new(scope.OwnerId, agreed ? "Cư dân đồng ý chi phí sửa chữa" : "Cư dân không đồng ý chi phí sửa chữa",
                 agreed
-                    ? $"{entity.RequestNo} - {entity.Title}: cư dân đồng ý chịu {amount}. Kỹ thuật viên có thể bắt đầu sửa."
+                    ? $"{entity.RequestNo} - {entity.Title}: cư dân đồng ý chịu {amount}. Hãy hẹn ngày sửa nếu kỹ thuật viên chưa sửa ngay."
                     : $"{entity.RequestNo} - {entity.Title}: cư dân không đồng ý chịu {amount}. Lý do: {note}"),
         ];
         if (agreed)

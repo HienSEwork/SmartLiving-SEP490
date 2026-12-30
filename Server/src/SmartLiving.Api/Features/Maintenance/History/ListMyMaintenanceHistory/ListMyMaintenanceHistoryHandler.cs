@@ -11,12 +11,14 @@ public sealed class ListMyMaintenanceHistoryHandler(
     ITechnicianRepository technicianRepository,
     IMapper mapper)
 {
-    /// <summary>Residents see only their own requests; technicians only the requests they were assigned to.</summary>
+    /// <summary>Residents see their own requests and those they pay for as room head; technicians only the requests they were assigned to.</summary>
     public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> HandleAsync(Actor actor, CancellationToken cancellationToken)
     {
         if (actor.Role != AppRoles.Technician)
         {
-            var own = await requestRepository.SearchAsync(new MaintenanceRequestFilter { ResidentUserId = actor.UserId }, cancellationToken);
+            // The same requests as the resident's list (UC-46): also those they answer and pay for as room head.
+            var own = await requestRepository.SearchAsync(
+                new MaintenanceRequestFilter { ResidentUserId = actor.UserId, IncludeRoomsPaid = true }, cancellationToken);
             return mapper.Map<List<MaintenanceHistoryItemResponse>>(own);
         }
 
