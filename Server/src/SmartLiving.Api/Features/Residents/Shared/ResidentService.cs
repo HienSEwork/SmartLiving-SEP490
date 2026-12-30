@@ -169,6 +169,12 @@ public sealed partial class ResidentService(
         }
     }
 
+    /// <summary>Tells the account holder, if any, about a change of their stay; saved with the caller's unit of work.</summary>
+    public Task TellAsync(Resident resident, Guid occupancyId, string title, string content, CancellationToken cancellationToken) =>
+        resident.UserId is { } userId
+            ? notifications.EnqueueSystemAsync(userId, title, content, nameof(Occupancy), occupancyId, cancellationToken)
+            : Task.CompletedTask;
+
     /// <summary>Adds an entry to the resident's history; saved with the caller's unit of work.</summary>
     public Task RecordAsync(string action, Resident resident, string? detail, CancellationToken cancellationToken) =>
         audit.AddAsync(action, ResidentHistory.EntityName, resident.Id, detail, resident.OwnerId, cancellationToken);
@@ -281,6 +287,11 @@ public sealed partial class ResidentService(
         try
         {
             await save();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "CONCURRENCY_CONFLICT",
+                "Thông tin cư dân vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.");
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql)
         {

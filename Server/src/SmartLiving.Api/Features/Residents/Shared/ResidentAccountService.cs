@@ -74,7 +74,13 @@ public sealed partial class ResidentAccountService(
 
         var password = NewTemporaryPassword();
         var detail = email == user.Email ? email : $"{user.Email} → {email}";
-        user.ReissueTemporaryPassword(email, passwordHasher.Hash(password), clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow().UtcDateTime;
+        // A new resident gives one email, used both to sign in and as contact: one typing mistake, one correction.
+        if (email != user.Email && string.Equals(resident.Email, user.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            resident.CorrectEmail(email, now);
+        }
+        user.ReissueTemporaryPassword(email, passwordHasher.Hash(password), now);
         await audit.AddAsync(ResidentHistory.AccountReissued, ResidentHistory.EntityName, resident.Id, detail, ownerId, cancellationToken);
         return new IssuedAccountResponse(user.Email, password, EmailSent: false);
     }

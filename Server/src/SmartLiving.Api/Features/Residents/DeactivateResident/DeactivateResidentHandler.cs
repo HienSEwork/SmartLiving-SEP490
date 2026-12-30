@@ -46,11 +46,20 @@ public sealed class DeactivateResidentHandler(ResidentService residents, SmartLi
         resident.Deactivate(residents.Now);
         var place = waiting is null ? null : await residents.DescribeRoomAsync(waiting.RoomId, cancellationToken);
         await residents.RecordAsync(ResidentHistory.Removed, resident, place, cancellationToken);
+        var roomCode = waiting is null ? null : (await context.Set<Room>().FirstAsync(r => r.Id == waiting.RoomId, cancellationToken)).RoomCode;
+        if (waiting is not null)
+        {
+            // Same notice as cancelling the assignment on the occupancy screen (FE-06).
+            await residents.TellAsync(resident, waiting.Id, $"Đã huỷ xếp phòng {roomCode}",
+                $"Chủ trọ đã huỷ việc xếp bạn vào phòng {place}.", cancellationToken);
+        }
         if (successor is not null)
         {
             var next = await context.Set<Resident>().FirstAsync(r => r.Id == successor.ResidentId, cancellationToken);
             await residents.RecordAsync(ResidentHistory.RepresentativeEnded, resident, $"{place} → {next.FullName}", cancellationToken);
             await residents.RecordAsync(ResidentHistory.RepresentativeGiven, next, place, cancellationToken);
+            await residents.TellAsync(next, successor.Id, $"Bạn là người đại diện phòng {roomCode}",
+                $"Chủ trọ ghi nhận bạn là người đại diện phòng {roomCode}. Hoá đơn điện nước của phòng sẽ ghi tên bạn.", cancellationToken);
         }
         await residents.SaveInOrderAsync(() => successor?.SetRepresentative(true, residents.Now), cancellationToken);
         return await residents.ToResponseAsync(resident, cancellationToken);

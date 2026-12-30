@@ -41,7 +41,8 @@ Resident body adds `userId`, `accountEmail`, `status` and where the resident liv
   there is no account. The old password and its sessions stop working.
 - `events` come from the append-only audit log (entity `Resident`): added, returned, removed, account issued / reissued,
   link requested / accepted / declined / removed. A cancelled assignment leaves the stays but not this history.
-- Removing a waiting representative hands the room to a roommate (BR-23).
+- Removing someone still waiting hands the room to a roommate when they represented it (BR-23); both are notified.
+- Correcting a mistyped sign-in email also corrects the contact email when it was the same address.
 
 ## Rules
 
