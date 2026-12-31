@@ -6,14 +6,16 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.ServiceProviders;
 
-/// <summary>Audit actions written by the provider profile review (UC-95, BR-44).</summary>
+/// <summary>Audit actions of administrator decisions on provider profiles: review (UC-95), suspension and its lifting (BR-44).</summary>
 public static class ProviderAuditAction
 {
     public const string Approved = "PROVIDER_APPROVED";
     public const string Rejected = "PROVIDER_REJECTED";
+    public const string Suspended = "PROVIDER_SUSPENDED";
+    public const string Reinstated = "PROVIDER_REINSTATED";
 }
 
-/// <summary>Audit entry and concurrency-safe save of a provider review decision (UC-95).</summary>
+/// <summary>Audit entry and concurrency-safe save of an administrator decision on a provider profile.</summary>
 public sealed class ServiceProviderAuditService(
     IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,

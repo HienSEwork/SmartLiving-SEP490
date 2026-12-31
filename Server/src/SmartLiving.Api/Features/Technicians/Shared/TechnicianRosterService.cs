@@ -33,7 +33,7 @@ public sealed class TechnicianRosterService(
         {
             throw BusinessException.NotFound("technician");
         }
-        var open = await taskRepository.ListForTechnicianAsync(technician.Id, DateTime.MaxValue, cancellationToken);
+        var open = await taskRepository.ListForTechnicianAsync([technician.Id], DateTime.MaxValue, cancellationToken);
         var response = (await WithAccountAsync([mapper.Map<TechnicianResponse>(technician) with { OpenTaskCount = open.Count }],
             cancellationToken))[0];
         return new TechnicianDetailResponse(response, mapper.Map<List<TechnicianAssignmentResponse>>(open));

@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
@@ -56,6 +57,8 @@ public sealed class MaintenanceChargeBillingTests(PaymentApiFactory factory) : I
             "Electrical", "Ổ điện cháy", "Cư dân làm chập ổ điện.", MaintenancePriority.High, null, now);
         var assessment = new MaintenanceAssessment(Guid.NewGuid(), request.Id, CostParty.Shared, 0, share * 2, share, null,
             DatabaseInitializer.DemoIds.Owner, now);
+        // The assessment records the room head's contract the share goes on (FE-13).
+        assessment.ChargeTo(contract.Id);
         db.Add(request);
         db.Add(assessment);
         await db.SaveChangesAsync();
@@ -73,7 +76,7 @@ public sealed class MaintenanceChargeBillingTests(PaymentApiFactory factory) : I
     {
         await factory.SeedAsync();
         var charge = await AddChargeAsync(Repair);
-        var period = DateTime.UtcNow.AddMonths(-4).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var period = VietnamTime.DateOf(DateTime.UtcNow).AddMonths(-4).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
         // The preview shows the charge the new due will carry.
         var preview = A101(await Data(await Send(HttpMethod.Get, $"/api/v1/dues/preview?period={period}")));
@@ -92,7 +95,7 @@ public sealed class MaintenanceChargeBillingTests(PaymentApiFactory factory) : I
         // A billed charge is no longer settled by hand, and never goes on a second due.
         var settle = await Send(HttpMethod.Post, $"/api/v1/maintenance/history/{billed.RequestId}/resident-share", new { outcome = "Collected" });
         Assert.Equal(HttpStatusCode.Conflict, settle.StatusCode);
-        var nextPeriod = DateTime.UtcNow.AddMonths(-3).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var nextPeriod = VietnamTime.DateOf(DateTime.UtcNow).AddMonths(-3).ToString("yyyy-MM", CultureInfo.InvariantCulture);
         var next = A101((await Data(await Send(HttpMethod.Get, $"/api/v1/dues/preview?period={nextPeriod}"))));
         Assert.Equal(0m, next.GetProperty("otherAmount").GetDecimal());
 

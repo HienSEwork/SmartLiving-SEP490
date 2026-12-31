@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
@@ -50,7 +51,7 @@ public sealed class MiniHouseDeactivationTests(OccupancyApiFactory factory) : IC
     private Task<(Guid House, Guid Contract)> HouseWithSignedContract() => Db(async db =>
     {
         var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
+        var today = VietnamTime.DateOf(now);
         var houseId = Guid.NewGuid();
         db.MiniHouses.Add(new MiniHouse(houseId, DatabaseInitializer.DemoIds.Owner, $"Nhà trọ {houseId:N}",
             "56 Nguyễn Văn Cừ", null, "Ninh Kiều", "Cần Thơ", null, null, now));

@@ -1,6 +1,8 @@
 namespace SmartLiving.Api.Features.Auth;
 
-public sealed record AuthUserDto(Guid Id, string Email, string DisplayName, string? Phone, string Role, string Status);
+/// <summary><see cref="MustChangePassword"/>: still on a temporary password, so only the password can be changed.</summary>
+public sealed record AuthUserDto(Guid Id, string Email, string DisplayName, string? Phone, string Role, string Status,
+    bool MustChangePassword = false);
 
 /// <summary>
 /// Access token (short-lived) and rotating refresh token of a new session. <see cref="RefreshToken"/> is null for browser

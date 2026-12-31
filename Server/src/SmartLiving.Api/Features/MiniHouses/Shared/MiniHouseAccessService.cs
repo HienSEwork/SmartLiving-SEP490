@@ -12,6 +12,7 @@ public static class MiniHouseAuditAction
 {
     public const string VerificationApproved = "MINIHOUSE_VERIFICATION_APPROVED";
     public const string VerificationRejected = "MINIHOUSE_VERIFICATION_REJECTED";
+    public const string VerificationReset = "MINIHOUSE_VERIFICATION_RESET";
     public const string Deactivated = "MINIHOUSE_DEACTIVATED";
     public const string Activated = "MINIHOUSE_ACTIVATED";
 }
@@ -48,15 +49,28 @@ public sealed class MiniHouseAccessService(
         return house;
     }
 
-    /// <summary>Legal documents are frozen while an administrator reviews them (verification Pending).</summary>
-    public static void EnsureDocumentsEditable(MiniHouse house)
+    /// <summary>The whole file (details and documents) is frozen while an administrator reviews it (verification Pending).</summary>
+    public static void EnsureNotUnderReview(MiniHouse house)
     {
         if (house.VerificationStatus == VerificationStatus.Pending)
         {
             throw new BusinessException(
                 ErrorKind.Conflict,
                 "MINIHOUSE_UNDER_REVIEW",
-                "Hồ sơ đang chờ quản trị viên duyệt nên không thể thêm hoặc xoá tài liệu.");
+                "Hồ sơ đang chờ quản trị viên duyệt nên không thể thay đổi thông tin hoặc tài liệu.");
+        }
+    }
+
+    /// <summary>Documents change only before a decision or after a rejection: those of a verified house are its evidence (BR-11).</summary>
+    public static void EnsureDocumentsEditable(MiniHouse house)
+    {
+        EnsureNotUnderReview(house);
+        if (house.VerificationStatus == VerificationStatus.Verified)
+        {
+            throw new BusinessException(
+                ErrorKind.Conflict,
+                "MINIHOUSE_ALREADY_VERIFIED",
+                "Nhà trọ đã được xác minh nên tài liệu được giữ làm căn cứ, không thể thêm hoặc xoá.");
         }
     }
 

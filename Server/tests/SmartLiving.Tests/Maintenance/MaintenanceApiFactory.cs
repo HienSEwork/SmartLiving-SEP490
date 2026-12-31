@@ -13,12 +13,14 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Persistence.Database;
 using SmartLiving.Infrastructure.Email;
 using SmartLiving.Infrastructure.Storage;
+using SmartLiving.Infrastructure.Zalo;
 using SmartLiving.Tests.Auth;
 
 namespace SmartLiving.Tests.Maintenance;
@@ -49,6 +51,9 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
     /// <summary>Emails (invitations, OTPs) are captured instead of being sent.</summary>
     public CapturingEmailSender Emails { get; } = new();
 
+    /// <summary>Urgent Zalo alerts are captured instead of being sent.</summary>
+    public CapturingZaloSender Zalo { get; } = new();
+
     protected override void ConfigureClient(HttpClient client)
     {
         base.ConfigureClient(client);
@@ -73,6 +78,8 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IFileStorage, MemoryFileStorage>();
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(Emails);
+            services.RemoveAll<IZaloAlertSender>();
+            services.AddSingleton<IZaloAlertSender>(Zalo);
         });
     }
 
@@ -108,7 +115,7 @@ public sealed class MaintenanceApiFactory : WebApplicationFactory<Program>
             var resident = new Resident(Guid.NewGuid(), owner, DatabaseInitializer.DemoIds.Resident, "Demo Resident", "093203000111", "0900000003", ResidentEmail, null, now);
             var resident2 = new Resident(Guid.NewGuid(), owner, resident2User.Id, "Second Resident", "089202000222", "0900000007", Resident2Email, null, now);
             db.Residents.AddRange(resident, resident2);
-            var today = DateOnly.FromDateTime(now);
+            var today = VietnamTime.DateOf(now);
             foreach (var occupancy in new[]
                      {
                          new Occupancy(Guid.NewGuid(), RoomA101, resident.Id, today, true, now),
@@ -227,5 +234,16 @@ internal static class MultipartExtensions
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = form };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         return await client.SendAsync(request);
+    }
+}
+
+public sealed class CapturingZaloSender : IZaloAlertSender
+{
+    public ConcurrentQueue<string> Sent { get; } = new();
+
+    public Task SendAsync(string text, CancellationToken cancellationToken)
+    {
+        Sent.Enqueue(text);
+        return Task.CompletedTask;
     }
 }

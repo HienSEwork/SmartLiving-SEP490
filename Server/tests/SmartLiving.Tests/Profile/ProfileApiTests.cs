@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartLiving.Api.Extensions;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure;
 using SmartLiving.Infrastructure.Persistence;
@@ -21,8 +22,8 @@ namespace SmartLiving.Tests.Profile;
 /// <summary>End-to-end tests of FE-02 Profile Management (UC-07 … UC-10) through the HTTP API.</summary>
 public sealed class ProfileApiTests : IClassFixture<AuthApiFactory>, IDisposable
 {
-    private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
-    private static readonly byte[] PdfBytes = "%PDF-1.7\n%test document\n"u8.ToArray();
+    private static readonly byte[] PngBytes = SampleFiles.Png;
+    private static readonly byte[] PdfBytes = SampleFiles.Pdf;
 
     private readonly string _storageRoot = Path.Combine(Path.GetTempPath(), $"smartliving-tests-{Guid.NewGuid():N}");
     private readonly WebApplicationFactory<Program> _factory;
@@ -194,7 +195,7 @@ public sealed class ProfileApiTests : IClassFixture<AuthApiFactory>, IDisposable
     public async Task UserMustBeAtLeastSixteen()
     {
         var (_, token) = await NewUser(UserRoles.Resident);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = VietnamTime.DateOf(DateTime.UtcNow);
 
         var tooYoung = await _client.Put("/api/v1/profile", new { displayName = "Name", dateOfBirth = today.AddYears(-16).AddDays(1) }, token);
         var sixteen = await _client.Put("/api/v1/profile", new { displayName = "Name", dateOfBirth = today.AddYears(-16).AddDays(-1) }, token);
@@ -235,6 +236,20 @@ public sealed class ProfileApiTests : IClassFixture<AuthApiFactory>, IDisposable
         Assert.Equal("MSG03", await Code(fake));
         Assert.Equal(HttpStatusCode.BadRequest, pdf.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.Get("/api/v1/profile/avatar", token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task IdentityDocumentsThatOnlyFakeTheFileHeaderAreRefused()
+    {
+        var (_, token) = await NewUser(UserRoles.Resident);
+        var cut = SampleFiles.Png[..20];   // PNG signature and IHDR, but the image never ends
+
+        var forged = await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", token, SampleFiles.ForgedPdf, "cccd.pdf", "application/pdf", "IdCard");
+        var truncated = await Upload(HttpMethod.Post, "/api/v1/profile/identity-documents", token, cut, "cccd.png", "image/png", "IdCard");
+
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, truncated.StatusCode);
+        Assert.Empty((await Body(await _client.Get("/api/v1/profile/identity-documents", token))).GetProperty("data").EnumerateArray());
     }
 
     [Fact]

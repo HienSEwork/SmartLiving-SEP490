@@ -1,3 +1,4 @@
+using SmartLiving.Api.Common;
 using SmartLiving.Api.Features.Auth;
 
 namespace SmartLiving.Api.Extensions;
@@ -20,6 +21,7 @@ public static class FeatureRegistration
         }, typeof(FeatureRegistration).Assembly);
 
         services.AddHttpContextAccessor();
+        services.AddScoped<AuditTrail>();
         services.AddSingleton(configuration.GetSection(AuthOptions.Section).Get<AuthOptions>() ?? new AuthOptions());
 
         // Every use-case handler ({UseCase}Handler) is injected into its endpoint by its concrete type;

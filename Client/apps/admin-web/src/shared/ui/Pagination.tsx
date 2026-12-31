@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "../i18n/language";
 
 // Client-side paging shared by every list of the portal. Page sizes stay between 10 and 20: compact table rows use
 // 20, content-heavy cards fewer.
@@ -40,7 +41,7 @@ function pageNumbers(page: number, count: number): (number | "gap")[] {
 }
 
 /** Pager under a list. Hidden when everything fits on one page. `unit` names the items, e.g. "nhà trọ". */
-export function Pagination<T>({ state, unit = "mục", className = "" }: { state: PageState<T>; unit?: string; className?: string }) {
+export function Pagination<T>({ state, unit = t("mục"), className = "" }: { state: PageState<T>; unit?: string; className?: string }) {
   const { page, pageCount, pageSize, total, setPage } = state;
   if (pageCount <= 1) return null;
 
@@ -52,13 +53,13 @@ export function Pagination<T>({ state, unit = "mục", className = "" }: { state
   const btn = "flex h-8 min-w-8 items-center justify-center rounded-lg px-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <nav aria-label="Phân trang" className={`flex flex-wrap items-center justify-between gap-3 px-1 py-3 text-sm text-slate-600 ${className}`}>
+    <nav aria-label={t("Phân trang")} className={`flex flex-wrap items-center justify-between gap-3 px-1 py-3 text-sm text-slate-600 ${className}`}>
       <span>
-        Hiển thị <b className="text-slate-900">{from}–{to}</b> / {total} {unit}
+        {t("Hiển thị")} <b className="text-slate-900">{from}–{to}</b> / {total} {unit}
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center gap-1">
         <button type="button" className={`${btn} border border-slate-200 bg-white text-slate-700 hover:border-blue-300`} disabled={page <= 1} onClick={() => go(page - 1)}>
-          Trước
+          {t("Trước")}
         </button>
         {pageNumbers(page, pageCount).map((n, i) =>
           n === "gap" ? (

@@ -39,7 +39,7 @@ public sealed partial class BillingService(
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public DateOnly Today => DateOnly.FromDateTime(Now);
+    public DateOnly Today => VietnamTime.DateOf(Now);
 
     /// <summary>An owner sees the bills of their Mini-Houses, a resident their own; other roles are denied.</summary>
     public static BillingScope ScopeOf(Actor actor) => actor.Role switch

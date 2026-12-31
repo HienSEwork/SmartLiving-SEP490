@@ -4,7 +4,8 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Profiles;
 
-public sealed class GetProfileHandler(IUserRepository userRepository, IUserProfileRepository userProfileRepository, IMapper mapper)
+public sealed class GetProfileHandler(
+    IUserRepository userRepository, IUserProfileRepository userProfileRepository, ProfileStoreService store, IMapper mapper)
 {
     /// <exception cref="BusinessException">NOT_FOUND when the user does not exist.</exception>
     public async Task<ProfileResponse> HandleAsync(Guid userId, CancellationToken cancellationToken)
@@ -12,6 +13,6 @@ public sealed class GetProfileHandler(IUserRepository userRepository, IUserProfi
         var user = await userRepository.GetByIdAsync(userId, cancellationToken)
             ?? throw BusinessException.NotFound("user");
         var profile = await userProfileRepository.GetByIdAsync(userId, cancellationToken);
-        return mapper.Map<ProfileResponse>(new UserWithProfile(user, profile));
+        return mapper.Map<ProfileResponse>(new UserWithProfile(user, profile, await store.SpecialtyOfAsync(user, cancellationToken)));
     }
 }

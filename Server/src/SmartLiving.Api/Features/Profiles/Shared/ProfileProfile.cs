@@ -4,7 +4,7 @@ using SmartLiving.Domain.Entities;
 namespace SmartLiving.Api.Features.Profiles;
 
 /// <summary>Source of <see cref="ProfileResponse"/>: the account plus its optional personal profile.</summary>
-public sealed record UserWithProfile(User User, UserProfile? Profile);
+public sealed record UserWithProfile(User User, UserProfile? Profile, string? Specialty = null);
 
 /// <summary>AutoMapper profile of FE-02 Profile.</summary>
 public sealed class ProfileProfile : Profile
@@ -23,7 +23,8 @@ public sealed class ProfileProfile : Profile
             .ForCtorParam(nameof(ProfileResponse.AvatarUrl), o => o.MapFrom(s => AvatarUrl(s.Profile)))
             .ForCtorParam(nameof(ProfileResponse.DateOfBirth), o => o.MapFrom(s => s.Profile == null ? null : s.Profile.DateOfBirth))
             .ForCtorParam(nameof(ProfileResponse.Gender), o => o.MapFrom(s => s.Profile == null ? null : s.Profile.Gender))
-            .ForCtorParam(nameof(ProfileResponse.Address), o => o.MapFrom(s => s.Profile == null ? null : s.Profile.Address));
+            .ForCtorParam(nameof(ProfileResponse.Address), o => o.MapFrom(s => s.Profile == null ? null : s.Profile.Address))
+            .ForCtorParam(nameof(ProfileResponse.Specialty), o => o.MapFrom(s => s.Specialty));
 
         CreateMap<IdentityDocument, IdentityDocumentResponse>();
     }

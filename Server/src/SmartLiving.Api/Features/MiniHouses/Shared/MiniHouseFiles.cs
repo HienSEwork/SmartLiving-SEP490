@@ -1,48 +1,38 @@
+using SmartLiving.Api.Common;
+using SmartLiving.Domain.Exceptions;
+
 namespace SmartLiving.Api.Features.MiniHouses;
 
 /// <summary>
 /// BR-08 for Mini-House verification documents: PDF or an image (JPEG, PNG, WEBP), at most 10 MB. The type is detected
-/// from the first bytes of the file; the file name and the content type sent by the client are not trusted.
+/// from the content (<see cref="FileSignature"/>); the file name and the content type sent by the client are not trusted.
 /// </summary>
 internal static class MiniHouseFiles
 {
     public const long MaxDocumentBytes = 10 * 1024 * 1024;
 
-    /// <summary>The detected content type, or null when the file is not a supported document.</summary>
-    public static async Task<string?> DetectContentTypeAsync(Stream content, CancellationToken cancellationToken)
+    /// <summary>Request-size ceiling of the multipart endpoint (file plus form fields); the file limit above is stricter.</summary>
+    public const long MaxUploadBytes = 11 * 1024 * 1024;
+
+    private const int MaxLinkLength = 500;
+
+    /// <summary>
+    /// A document given as a link must be a web address. Uploaded files are saved under a storage key in the same column,
+    /// so any other text could name (and then open) a private file of someone else (BR-05, BR-08).
+    /// </summary>
+    public static string RequireWebLink(string fileUrl)
     {
-        var header = new byte[12];
-        var read = 0;
-        while (read < header.Length)
+        var link = fileUrl.Trim();
+        if (link.Length > MaxLinkLength || !Uri.TryCreate(link, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) || uri.Host.Length == 0)
         {
-            var n = await content.ReadAsync(header.AsMemory(read), cancellationToken);
-            if (n == 0)
-            {
-                break;
-            }
-            read += n;
+            throw new BusinessException(ErrorKind.Validation, "INVALID_DOCUMENT_LINK",
+                $"Đường dẫn tài liệu phải bắt đầu bằng https:// hoặc http:// và tối đa {MaxLinkLength} ký tự.", "fileUrl");
         }
-        return Detect(header.AsSpan(0, read));
+        return link;
     }
 
-    private static string? Detect(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.Length >= 5 && bytes[..5].SequenceEqual("%PDF-"u8))
-        {
-            return "application/pdf";
-        }
-        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
-        {
-            return "image/jpeg";
-        }
-        if (bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }))
-        {
-            return "image/png";
-        }
-        if (bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8))
-        {
-            return "image/webp";
-        }
-        return null;
-    }
+    /// <summary>The detected content type, or null when the file is not a supported document.</summary>
+    public static Task<string?> DetectContentTypeAsync(Stream content, CancellationToken cancellationToken) =>
+        FileSignature.DetectAsync(content, cancellationToken);
 }

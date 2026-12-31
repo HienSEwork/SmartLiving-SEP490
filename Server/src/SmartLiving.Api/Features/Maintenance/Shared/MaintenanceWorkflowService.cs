@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartLiving.Api.Features.Notifications;
 using SmartLiving.Domain.Entities;
@@ -5,6 +6,7 @@ using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Repositories;
 using SmartLiving.Infrastructure.Storage;
+using SmartLiving.Infrastructure.Zalo;
 
 namespace SmartLiving.Api.Features.Maintenance;
 
@@ -12,11 +14,14 @@ namespace SmartLiving.Api.Features.Maintenance;
 public static class MaintenanceAuditAction
 {
     public const string RequestCancelled = "MAINTENANCE_REQUEST_CANCELLED";
+    public const string RequestRejected = "MAINTENANCE_REQUEST_REJECTED";
     public const string AssignmentCancelled = "MAINTENANCE_ASSIGNMENT_CANCELLED";
     public const string QuoteApproved = "MAINTENANCE_QUOTE_APPROVED";
     public const string QuoteRejected = "MAINTENANCE_QUOTE_REJECTED";
     public const string ShareCollected = "MAINTENANCE_RESIDENT_SHARE_COLLECTED";
     public const string ShareWaived = "MAINTENANCE_RESIDENT_SHARE_WAIVED";
+    /// <summary>BR-38: the owner went ahead, or closed the record, without the resident's agreement.</summary>
+    public const string CostOwnerDecided = "MAINTENANCE_COST_OWNER_DECIDED";
 }
 
 /// <summary>Notification about a request, sent by <see cref="MaintenanceWorkflowService.DeliverAsync"/>; skipped when <see cref="UserId"/> is null (no login).</summary>
@@ -34,6 +39,7 @@ public sealed partial class MaintenanceWorkflowService(
     IAuditLogRepository auditLogRepository,
     IFileStorage fileStorage,
     IUnitOfWork unitOfWork,
+    IZaloAlertSender zalo,
     IHttpContextAccessor httpContextAccessor,
     ILogger<MaintenanceWorkflowService> logger,
     TimeProvider clock)
@@ -53,14 +59,27 @@ public sealed partial class MaintenanceWorkflowService(
         ?? throw BusinessException.NotFound("maintenance request");
 
     // ---------------------------------------------------------------- timeline and notifications
+    /// <summary>Adds a timeline entry and touches the request, so every recorded action takes part in the RowVersion check.</summary>
     public async Task<MaintenanceEvent> AddEventAsync(MaintenanceRequest request, Guid? assignmentId, string action,
         string? fromStatus, string? note, Guid actorUserId, CancellationToken cancellationToken)
     {
         var entry = new MaintenanceEvent(Guid.NewGuid(), request.Id, assignmentId, action, fromStatus, request.Status,
             note, actorUserId, Now);
         await eventRepository.AddAsync(entry, cancellationToken);
+        request.Touch(entry.CreatedAt);
         return entry;
     }
+
+    /// <summary>
+    /// Who agreed to the cost last, or null when nobody did. An agreement binds only that person: the room may have another
+    /// contract holder since. <paramref name="assignmentId"/> limits it to the quote of that assignment.
+    /// </summary>
+    public async Task<Guid?> CostAgreedByAsync(Guid requestId, Guid? assignmentId, CancellationToken cancellationToken) =>
+        CostAgreedBy(await eventRepository.ListForRequestAsync(requestId, cancellationToken), assignmentId);
+
+    public static Guid? CostAgreedBy(IEnumerable<MaintenanceEventRow> events, Guid? assignmentId) =>
+        events.LastOrDefault(e => e.Action == MaintenanceEventAction.ResidentAgreed && (assignmentId is null || e.AssignmentId == assignmentId))
+            ?.ActorUserId;
 
     /// <summary>
     /// Sends the notices through FE-19 (<see cref="INotificationService"/>: the recipient's preferences, in-app and push)
@@ -90,6 +109,25 @@ public sealed partial class MaintenanceWorkflowService(
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Notification about maintenance request {RequestId} to user {UserId} failed; the change itself was committed.")]
     private static partial void LogNotificationFailed(ILogger logger, Exception exception, Guid requestId, Guid userId);
+
+    /// <summary>
+    /// Urgent maintenance on the Zalo bot, when <see cref="MaintenanceRequest.TakeUrgentAlert"/> says an alert is due: a request
+    /// arrives as High or Urgent, or reaches one of them for the first time.
+    /// No resident name or phone leaves the system. Called after the commit; sending never fails the action (CR12).
+    /// </summary>
+    public Task AlertUrgentAsync(MaintenanceRequest request, string houseName, string roomCode, CancellationToken cancellationToken)
+    {
+        var level = request.Priority == MaintenancePriority.Urgent ? "KHẨN CẤP" : "CAO";
+        string[] lines =
+        [
+            $"SmartLiving - Yêu cầu sửa chữa mức {level}",
+            $"Mã: {request.RequestNo}",
+            $"Nhà trọ: {houseName} - Phòng {roomCode}",
+            $"Nội dung: {request.Title}",
+            "Vui lòng mở SmartLiving để phân công.",
+        ];
+        return zalo.SendAsync(string.Join('\n', lines), cancellationToken);
+    }
 
     // ---------------------------------------------------------------- images
     public async Task StoreImagesAsync(IReadOnlyList<UploadedFile> images, Guid requestId, string stage, Guid uploadedBy,
@@ -139,14 +177,17 @@ public sealed partial class MaintenanceWorkflowService(
     }
 
     // ---------------------------------------------------------------- saving
-    /// <summary>Commits; a concurrent change of the same request (RowVersion) becomes 409 CONCURRENCY_CONFLICT.</summary>
+    /// <summary>
+    /// Commits; a concurrent change of the same request (RowVersion), quote or cost, or a second record where only one is
+    /// allowed (unique index), becomes 409 CONCURRENCY_CONFLICT.
+    /// </summary>
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (IsConflict(exception))
         {
             throw ConcurrencyConflict();
         }
@@ -159,13 +200,16 @@ public sealed partial class MaintenanceWorkflowService(
         {
             await unitOfWork.ExecuteInTransactionAsync(work, cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException exception) when (IsConflict(exception))
         {
             throw ConcurrencyConflict();
         }
     }
 
     public Task SaveInsideTransactionAsync(CancellationToken cancellationToken) => unitOfWork.SaveChangesAsync(cancellationToken);
+
+    private static bool IsConflict(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException || exception.InnerException is SqlException { Number: 2601 or 2627 };
 
     private static BusinessException ConcurrencyConflict() =>
         new(ErrorKind.Conflict, "CONCURRENCY_CONFLICT", "The request was changed by someone else. Please reload and try again.");

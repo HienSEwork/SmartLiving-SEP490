@@ -13,6 +13,8 @@ export interface AuthUser {
   phone: string | null;
   role: Role;
   status: AccountStatus;
+  /** Still on the temporary password an owner handed over: only the password can be changed. */
+  mustChangePassword?: boolean;
 }
 
 /**
@@ -26,7 +28,11 @@ export interface Session {
   user: AuthUser;
 }
 
+/** Accounts a guest can create; residents get theirs from their owner, technicians by invitation. */
+export type RegistrationRole = "OWNER" | "PROVIDER";
+
 export interface RegisterInput {
+  role: RegistrationRole;
   fullName: string;
   email: string;
   phone: string;
@@ -43,15 +49,13 @@ export interface RegisterResult {
 
 /**
  * Roles allowed into the web portal. Property Owners and Administrators manage everything; Residents and
- * Technicians get only their maintenance screens (FE-10, FE-12); service stations manage their profile and services.
+ * Technicians get only their maintenance screens (FE-10, FE-12); service providers manage their profile and services.
  */
 export const WEB_PORTAL_ROLES: readonly Role[] = ["OWNER", "ADMIN", "RESIDENT", "TECHNICIAN", "PROVIDER"];
 
 /** Roles that manage properties in the portal; every other portal role sees only its own screens. */
 export const MANAGEMENT_ROLES: readonly Role[] = ["OWNER", "ADMIN"];
 
-/** Accounts registered on the web portal are Property Owner accounts. */
-export const WEB_REGISTRATION_ROLE: Role = "OWNER";
 
 export const OTP_LENGTH = 6;
 export const OTP_RESEND_SECONDS = 60;

@@ -4,7 +4,7 @@ $headers = @{ Authorization = "Bearer $token" }
 
 Write-Host "1. Testing Same Password (PASSWORD_UNCHANGED)..."
 try {
-    $body = @{ currentPassword = "Demo@123"; newPassword = "Demo@123"; confirmPassword = "Demo@123" } | ConvertTo-Json
+    $body = @{ currentPassword = $env:SEED_PASSWORD; newPassword = $env:SEED_PASSWORD; confirmPassword = $env:SEED_PASSWORD } | ConvertTo-Json
     Invoke-RestMethod -Uri 'http://localhost:8089/api/v1/auth/password/change' -Method PUT -Headers $headers -Body $body -ContentType 'application/json'
     Write-Host "FAILED: Should have rejected same password."
 } catch {
@@ -21,7 +21,7 @@ try {
 }
 
 Write-Host "3. Testing Valid Password Change..."
-$body = @{ currentPassword = "Demo@123"; newPassword = "NewPassword@456"; confirmPassword = "NewPassword@456" } | ConvertTo-Json
+$body = @{ currentPassword = $env:SEED_PASSWORD; newPassword = "NewPassword@456"; confirmPassword = "NewPassword@456" } | ConvertTo-Json
 $changeRes = Invoke-RestMethod -Uri 'http://localhost:8089/api/v1/auth/password/change' -Method PUT -Headers $headers -Body $body -ContentType 'application/json'
 Write-Host "PASSED: Password changed! New Token received:" ($changeRes.data.accessToken.Length -gt 20)
 
@@ -30,9 +30,9 @@ $newLoginBody = @{ email = "unverified@smartliving.local"; password = "NewPasswo
 $newLoginRes = Invoke-RestMethod -Uri 'http://localhost:8089/api/v1/auth/login' -Method POST -Body $newLoginBody -ContentType 'application/json'
 Write-Host "PASSED: Login with new password succeeded! User:" $newLoginRes.data.user.email
 
-# Revert password back to Demo@123 so demo remains standard
+# Revert password back to the seed password so demo remains standard
 $revertToken = $newLoginRes.data.accessToken
 $revertHeaders = @{ Authorization = "Bearer $revertToken" }
-$revertBody = @{ currentPassword = "NewPassword@456"; newPassword = "Demo@123"; confirmPassword = "Demo@123" } | ConvertTo-Json
+$revertBody = @{ currentPassword = "NewPassword@456"; newPassword = $env:SEED_PASSWORD; confirmPassword = $env:SEED_PASSWORD } | ConvertTo-Json
 Invoke-RestMethod -Uri 'http://localhost:8089/api/v1/auth/password/change' -Method PUT -Headers $revertHeaders -Body $revertBody -ContentType 'application/json' | Out-Null
-Write-Host "Restored password back to Demo@123."
+Write-Host "Restored password back to the seed password."

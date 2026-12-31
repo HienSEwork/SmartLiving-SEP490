@@ -4,6 +4,7 @@ import { WEB_PORTAL_ROLES } from "../domain/auth";
 import { useAuth } from "./AuthProvider";
 import { portalHome } from "../../../shared/ui/PublicChrome";
 import { AuthShell } from "./components";
+import { FirstPasswordPage } from "./pages/FirstPasswordPage";
 import { t } from "../../../shared/i18n/language";
 
 /** Guards portal routes: anonymous users go to Login; unknown roles see a notice. */
@@ -21,7 +22,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return (
       <AuthShell
         title={t("Tài khoản chưa dùng được")}
-        subtitle={t("Cổng web dành cho chủ trọ, quản trị viên, cư dân, kỹ thuật viên và trạm dịch vụ.")}
+        subtitle={t("Cổng web dành cho chủ trọ, quản trị viên, cư dân, kỹ thuật viên và nhà cung cấp dịch vụ.")}
       >
         <p className="text-sm text-slate-600">
           {t("Bạn đang đăng nhập bằng")} <b>{user.email}</b>{t(". Tài khoản này chưa dùng được trên cổng web, vui lòng liên hệ quản trị viên.")}
@@ -35,6 +36,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
         </button>
       </AuthShell>
     );
+  }
+  if (user.mustChangePassword) {
+    return <FirstPasswordPage />;
   }
   return <>{children}</>;
 }

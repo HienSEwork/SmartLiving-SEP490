@@ -41,20 +41,20 @@ public sealed class ListMiniHousesHandler(
 
         if (!string.IsNullOrWhiteSpace(city))
         {
-            var cleanCity = $"%{city.Trim()}%";
-            query = query.Where(h => h.City != null && EF.Functions.Like(h.City, cleanCity));
+            var cleanCity = Pattern(city);
+            query = query.Where(h => h.City != null && EF.Functions.Like(h.City, cleanCity, "\\"));
         }
 
         if (!string.IsNullOrWhiteSpace(district))
         {
-            var cleanDistrict = $"%{district.Trim()}%";
-            query = query.Where(h => h.District != null && EF.Functions.Like(h.District, cleanDistrict));
+            var cleanDistrict = Pattern(district);
+            query = query.Where(h => h.District != null && EF.Functions.Like(h.District, cleanDistrict, "\\"));
         }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var cleanSearch = $"%{search.Trim()}%";
-            query = query.Where(h => EF.Functions.Like(h.Name, cleanSearch) || EF.Functions.Like(h.Address, cleanSearch));
+            var cleanSearch = Pattern(search);
+            query = query.Where(h => EF.Functions.Like(h.Name, cleanSearch, "\\") || EF.Functions.Like(h.Address, cleanSearch, "\\"));
         }
 
         var houses = await query
@@ -66,4 +66,8 @@ public sealed class ListMiniHousesHandler(
 
         return houses.Select(h => mapper.ToResponse(h, counts)).ToList();
     }
+
+    /// <summary>A "contains" pattern in which %, _ and [ typed by the user are plain characters.</summary>
+    private static string Pattern(string text) =>
+        "%" + text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[") + "%";
 }

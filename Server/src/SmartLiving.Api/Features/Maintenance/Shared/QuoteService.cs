@@ -13,18 +13,32 @@ public sealed class QuoteService(IMaintenanceQuoteRepository quoteRepository)
     public static decimal Amount(decimal? value, string field) =>
         value is null ? 0m : value is < 0 or > MaxAmount ? throw MaintenanceRules.Invalid(field) : value.Value;
 
+    /// <summary>The price agreed on an assignment: its latest approved quote, or null.</summary>
+    public static MaintenanceVisit.ApprovedPrice? LatestApproved(IEnumerable<MaintenanceQuoteRow> quotes, Guid assignmentId) =>
+        quotes.Where(q => q.AssignmentId == assignmentId && q.Status == QuoteStatus.Approved).MaxBy(q => q.DecidedAt) is { } q
+            ? new(q.ResidentConsent, q.DecidedAt, q.ConsentRequestedAt, q.ResidentRespondedAt)
+            : null;
+
     /// <summary>
     /// When the owner required a quote, work can start only after one was approved: QUOTE_REQUIRED if none was sent,
     /// QUOTE_NOT_APPROVED while the latest is waiting for the owner or was rejected.
     /// </summary>
+    /// BR-38: whether a quote was required or not, the latest approved quote whose resident share waits for the resident
+    /// (or was refused and not settled by the owner yet) blocks the work: RESIDENT_CONSENT_PENDING.
     public async Task EnsureApprovedWhenRequiredAsync(Guid assignmentId, bool quoteRequired, CancellationToken cancellationToken)
     {
+        var quotes = await quoteRepository.FindAsync(q => q.AssignmentId == assignmentId, cancellationToken);
+        var latestApproved = quotes.Where(q => q.Status == QuoteStatus.Approved).MaxBy(q => q.DecidedAt);
+        if (latestApproved is not null && ResidentConsent.BlocksWork(latestApproved.ResidentConsent))
+        {
+            throw new BusinessException(ErrorKind.Conflict, "RESIDENT_CONSENT_PENDING",
+                "The resident has not agreed to pay their part of the quote yet. Wait until the owner tells you to start.");
+        }
         if (!quoteRequired)
         {
             return;
         }
-        var quotes = await quoteRepository.FindAsync(q => q.AssignmentId == assignmentId, cancellationToken);
-        if (quotes.Any(q => q.Status == QuoteStatus.Approved))
+        if (latestApproved is not null)
         {
             return;
         }
@@ -35,7 +49,22 @@ public sealed class QuoteService(IMaintenanceQuoteRepository quoteRepository)
                 "The owner requires an approved quote before the repair. Send a quote first.");
     }
 
-    /// <summary>An undecided quote lapses when its assignment is reassigned or cancelled.</summary>
+    /// <summary>
+    /// BR-38: a newer approved quote of the same assignment replaces an older one, so only the latest approved quote can
+    /// still wait for the resident or the owner. INVALID_STATUS otherwise.
+    /// </summary>
+    public async Task EnsureLatestApprovedAsync(MaintenanceQuote quote, CancellationToken cancellationToken)
+    {
+        var approved = await quoteRepository.FindAsync(q => q.AssignmentId == quote.AssignmentId && q.Status == QuoteStatus.Approved,
+            cancellationToken);
+        if (approved.MaxBy(q => q.DecidedAt)?.Id != quote.Id)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "INVALID_STATUS",
+                "A newer approved quote replaced this one. Reload the request.");
+        }
+    }
+
+    /// <summary>An undecided quote lapses when its assignment is completed (repaired or not), reassigned or cancelled.</summary>
     public async Task CancelPendingAsync(Guid assignmentId, DateTime now, CancellationToken cancellationToken)
     {
         var pending = await quoteRepository.GetPendingForAssignmentAsync(assignmentId, cancellationToken);

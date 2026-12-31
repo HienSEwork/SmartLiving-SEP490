@@ -7,8 +7,12 @@ import {
   type AssessmentForm,
   type Availability,
   type CompleteForm,
+  type CostShareForm,
   type HistoryFilter,
   type HistoryItem,
+  type JoinedTeam,
+  type MyTechnicianInvitation,
+  type MyTechnicianProfile,
   type Priority,
   type QuoteForm,
   type ReportableRoom,
@@ -19,6 +23,8 @@ import {
   type TaskDetail,
   type TaskProgress,
   type TaskSummary,
+  type MyBusyTime,
+  type TechnicianBusySlot,
   type TechnicianOption,
 } from "../../domain/entities/maintenance";
 import { t } from "../../../../shared/i18n/language";
@@ -125,7 +131,6 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         description: input.description,
         priority: input.priority,
         preferredTime: input.preferredTime,
-        aiDiagnosisId: input.aiDiagnosisId,
       }, images),
     updateRequest: (id: string, input: RequestForm, images: File[]) =>
       send<RequestDetail>(authFetch, withQuery(`/maintenance/requests/${id}`), form({
@@ -136,13 +141,18 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         preferredTime: input.preferredTime,
         removeAttachmentIds: input.removeAttachmentIds,
       }, images, "PUT")),
+    /** FE-11 the owner turns a pending request down (a reason is required, the resident sees it). */
+    rejectRequest: (id: string, reason: string) => post<RequestDetail>(`/maintenance/requests/${id}/reject`, { reason }),
+    /** FE-11 the owner corrects the priority while the request is open; lowering it needs a reason. */
+    changePriority: (id: string, priority: Priority, reason?: string) =>
+      post<RequestDetail>(`/maintenance/requests/${id}/priority`, { priority, reason: reason || null }),
     cancelRequest: (id: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/requests/${id}/cancel`, { reason: reason || null }),
 
     // FE-11 assignment
-    board: (query: { miniHouseId?: string; priority?: Priority | ""; sortBy?: string; sortDirection?: string } = {}) =>
-      get<RequestSummary[]>("/maintenance/board", query),
     availableTechnicians: (specialty?: string) => get<TechnicianOption[]>("/technicians/available", { specialty }),
+    technicianBusySlots: (technicianId: string, from: Date, to: Date) =>
+      get<TechnicianBusySlot[]>(`/maintenance/technicians/${technicianId}/busy-slots`, { from: from.toISOString(), to: to.toISOString() }),
     assign: (requestId: string, body: AssignBody) =>
       post<RequestDetail>(`/maintenance/requests/${requestId}/assign`, {
         technicianId: body.technicianId,
@@ -161,8 +171,31 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         costLimit: body.costLimit ?? null,
       }),
     /** UC-52/53 extension: the owner approves or rejects the technician's quote (a reason is required to reject). */
-    decideQuote: (quoteId: string, decision: "Approve" | "Reject", note?: string) =>
-      post<RequestDetail>(`/maintenance/quotes/${quoteId}/decision`, { decision, note: note || null }),
+    decideQuote: (quoteId: string, decision: "Approve" | "Reject", note?: string, share?: CostShareForm) =>
+      post<RequestDetail>(`/maintenance/quotes/${quoteId}/decision`, {
+        decision,
+        note: note || null,
+        costParty: share?.costParty ?? null,
+        residentShare: share?.residentShare ?? null,
+        proceedNow: !!share?.proceedNow,
+      }),
+    /** BR-38 the resident agrees or disagrees to pay their part of an approved quote (the amount they saw is checked). */
+    answerQuoteShare: (quoteId: string, agree: boolean, residentShare: number | null, note?: string) =>
+      post<RequestDetail>(`/maintenance/quotes/${quoteId}/resident-response`, {
+        decision: agree ? "Agree" : "Disagree",
+        note: note || null,
+        residentShare,
+      }),
+    /** BR-38 the owner revises the split once after a refusal, or lets the repair go ahead. */
+    resolveQuoteShare: (quoteId: string, action: "Revise" | "Proceed", share?: CostShareForm, note?: string) =>
+      post<RequestDetail>(`/maintenance/quotes/${quoteId}/cost-share`, {
+        action,
+        costParty: share?.costParty ?? null,
+        residentShare: share?.residentShare ?? null,
+        note: note || null,
+      }),
+    rescheduleAssignment: (assignmentId: string, scheduledAt: string) =>
+      post<RequestDetail>(`/maintenance/assignments/${assignmentId}/reschedule`, { scheduledAt }),
     cancelAssignment: (assignmentId: string, reason?: string) =>
       post<RequestDetail>(`/maintenance/assignments/${assignmentId}/cancel`, { reason: reason || null }),
 
@@ -176,14 +209,24 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         laborCost: input.laborCost ?? null,
         note: input.note,
       }),
-    acceptTask: (id: string) => post<TaskDetail>(`/maintenance/tasks/${id}/accept`),
+    acceptTask: (id: string, durationMinutes: number) => post<TaskDetail>(`/maintenance/tasks/${id}/accept`, { durationMinutes }),
     recordProgress: (id: string, note: string, images: File[]) =>
       postForm<TaskDetail>(`/maintenance/tasks/${id}/progress`, { note }, images),
     completeTask: (id: string, input: CompleteForm, images: File[]) =>
       postForm<TaskDetail>(`/maintenance/tasks/${id}/complete`, { ...input }, images),
-    myProfile: () => get<TechnicianOption>("/technicians/me"),
+    myBusyTimes: () => get<MyBusyTime[]>("/maintenance/technicians/me/busy-times"),
+    addBusyTime: (start: Date, end: Date, note: string) =>
+      post<MyBusyTime>("/maintenance/technicians/me/busy-times", { start: start.toISOString(), end: end.toISOString(), note: note || null }),
+    removeBusyTime: (id: string) =>
+      send<null>(authFetch, withQuery(`/maintenance/technicians/me/busy-times/${id}`), { method: "DELETE" }),
+    myProfile: () => get<MyTechnicianProfile>("/technicians/me"),
     setMyAvailability: (availability: Availability) =>
-      put<TechnicianOption>("/technicians/me/availability", { availability }),
+      put<MyTechnicianProfile>("/technicians/me/availability", { availability }),
+    myInvitations: () => get<MyTechnicianInvitation[]>("/technician-invitations/mine"),
+    /** `details` is needed only while the account has no phone or specialty yet. */
+    acceptMyInvitation: (id: string, details?: { phone: string; specialty: string }) =>
+      post<JoinedTeam>(`/technician-invitations/${id}/accept`, details ? { ...details } : undefined),
+    declineMyInvitation: (id: string) => post<null>(`/technician-invitations/${id}/decline`),
 
     // FE-13 history
     history: (filter: HistoryFilter = {}) => get<HistoryItem[]>("/maintenance/history", { ...filter }),
@@ -201,6 +244,16 @@ export function createMaintenanceApi(authFetch: AuthFetch) {
         residentShare: input.residentShare ?? null,
         note: input.note || null,
       }),
+    /** BR-38 the resident confirms or disputes a cost assessed above what they agreed. */
+    answerAssessment: (id: string, agree: boolean, residentShare: number, note?: string) =>
+      post<RequestDetail>(`/maintenance/history/${id}/assessment/resident-response`, {
+        decision: agree ? "Agree" : "Disagree",
+        note: note || null,
+        residentShare,
+      }),
+    /** BR-38 the owner closes without the resident's agreement (after a dispute or 1 day); nothing is billed automatically. */
+    closeUnagreed: (id: string, note?: string) =>
+      post<RequestDetail>(`/maintenance/history/${id}/assessment/close`, { note: note || null }),
     technicians: () => get<TechnicianOption[]>("/technicians"),
   };
 }

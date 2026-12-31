@@ -54,7 +54,7 @@ Manual run
 Restart Core API: dotnet run --project .\Server\src\SmartLiving.Api
 The existing migration runner applies V13 on startup. Keep gateway/frontend running and refresh.
 Open http://localhost:5173/local-services as PROVIDER or ADMIN; provider profile has a "Quản lý dịch vụ (FE-18)" link.
-Development demo only: provider@smartliving.local / Demo@123; admin@smartliving.local / Demo@123.
+Development demo only: provider@smartliving.local; admin@smartliving.local (password in Report 6 (Software User Guides), section 2.3.7).
 Owner's pre-existing hub remains for other portal roles. FE-15 map/discovery implementation is not modified by this task.
 
 Suggested commit (member reviews and commits manually)

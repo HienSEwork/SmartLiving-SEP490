@@ -6,6 +6,7 @@ import type {
   ContractRoomOption,
   ContractStatus,
   CreateContractPayload,
+  HolderChange,
   RenewContractPayload,
   RentalContractItem,
 } from "../../domain/entities/contract";
@@ -73,10 +74,14 @@ export const contractApi = {
     toItem(await request<ContractDto>(`/contracts/${id}/activate`, token, post(payload))),
   renew: async (token: string, id: string, payload: RenewContractPayload) =>
     toItem(await request<ContractDto>(`/contracts/${id}/renew`, token, post(payload))),
-  terminate: async (token: string, id: string, reason: string) =>
-    toItem(await request<ContractDto>(`/contracts/${id}/terminate`, token, post({ reason }))),
+  terminate: async (token: string, id: string, reason: string,
+    settlement?: { depositRefunded: number; depositDeducted: number; settlementNote?: string }) =>
+    toItem(await request<ContractDto>(`/contracts/${id}/terminate`, token, post({ reason, ...settlement }))),
+  previewHolderChange: (token: string, id: string) => request<HolderChange>(`/contracts/${id}/holder-change`, token),
+  changeHolder: async (token: string, id: string, residentId: string, reason: string) =>
+    toItem(await request<ContractDto>(`/contracts/${id}/holder-change`, token, post({ residentId, reason }))),
 
-  /** Active rooms of the owner, labelled with their Mini-House. */
+  /** Rooms of the owner that can take a tenancy (in use, not under repair), labelled with their Mini-House. */
   async roomOptions(token: string): Promise<ContractRoomOption[]> {
     const [houses, rooms] = await Promise.all([
       request<{ id: string; name: string }[]>("/rooms/houses", token),
@@ -84,16 +89,16 @@ export const contractApi = {
     ]);
     const names = new Map(houses.map((h) => [h.id, h.name]));
     return rooms
-      .filter((r) => r.status !== "Inactive")
+      .filter((r) => r.status !== "Inactive" && r.status !== "Maintenance")
       .map((r) => ({ ...r, monthlyPrice: Number(r.monthlyPrice), miniHouseName: names.get(r.miniHouseId) ?? "" }))
       .sort((a, b) => a.miniHouseName.localeCompare(b.miniHouseName, "vi") || a.roomCode.localeCompare(b.roomCode, "vi"));
   },
 
   async residentOptions(token: string): Promise<ContractResidentOption[]> {
-    const residents = await request<{ id: string; fullName: string; phone: string | null; status: string }[]>("/residents?status=Active", token);
+    const residents = await request<(ContractResidentOption & { status: string })[]>("/residents?status=Active", token);
     return residents
       .filter((r) => r.status === "Active")
-      .map(({ id, fullName, phone }) => ({ id, fullName, phone }))
+      .map(({ id, fullName, phone, currentRoomId, currentRoomCode }) => ({ id, fullName, phone, currentRoomId, currentRoomCode }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, "vi"));
   },
 };

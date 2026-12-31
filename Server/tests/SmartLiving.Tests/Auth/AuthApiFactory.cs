@@ -121,6 +121,9 @@ public sealed class CapturingEmailSender : IEmailSender
 
     public int Count(string email) => _sent.TryGetValue(email, out var list) ? list.Count : 0;
 
+    public Task SendResidentAccountAsync(string email, string residentName, string ownerName, string signInLink,
+        CancellationToken cancellationToken) => Task.CompletedTask;
+
     private readonly ConcurrentDictionary<string, List<string>> _passwordNotices = new(StringComparer.OrdinalIgnoreCase);
 
     public Task SendPasswordChangedAsync(string email, string fullName, string how, DateTime changedAtUtc, CancellationToken cancellationToken)

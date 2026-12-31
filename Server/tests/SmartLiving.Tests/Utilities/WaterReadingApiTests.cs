@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Tests.Billing;
 using Xunit;
@@ -15,8 +16,8 @@ public sealed class WaterReadingApiTests(BillingApiFactory factory) : IClassFixt
 {
     private const string Water = "/api/v1/utility/readings/water";
     private readonly HttpClient client = factory.CreateClient();
-    private static string Period => DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-    private static string PreviousPeriod => DateTime.UtcNow.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private static string Period => VietnamTime.DateOf(DateTime.UtcNow).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private static string PreviousPeriod => VietnamTime.DateOf(DateTime.UtcNow).AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, object? body = null, string? email = null)
     {

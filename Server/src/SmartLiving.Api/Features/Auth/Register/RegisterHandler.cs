@@ -28,7 +28,7 @@ public sealed class RegisterHandler(
             throw AuthRules.Invalid("phone");
         }
         AuthRules.ValidateNewPassword(request.Password, request.ConfirmPassword, "password");
-        var role = string.IsNullOrWhiteSpace(request.Role) ? UserRoles.Resident : request.Role.Trim().ToUpperInvariant();
+        var role = string.IsNullOrWhiteSpace(request.Role) ? UserRoles.Owner : request.Role.Trim().ToUpperInvariant();
         if (!UserRoles.SelfRegistrable.Contains(role))
         {
             throw AuthRules.Invalid("role");

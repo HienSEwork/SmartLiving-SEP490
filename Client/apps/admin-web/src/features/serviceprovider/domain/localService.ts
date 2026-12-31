@@ -1,4 +1,4 @@
-/** AwaitingSponsor: the owner who invited the station must confirm the listing before an administrator reviews it. */
+/** AwaitingSponsor is a retired step (owners confirming invited providers' listings); such listings now wait as Pending. */
 export type ListingStatus = "Draft" | "AwaitingSponsor" | "Pending" | "Published" | "Unpublished" | "Rejected";
 export interface LocalService {
   id: string; providerId: string; categoryId: string; name: string; description: string | null;
@@ -6,11 +6,9 @@ export interface LocalService {
   imageUrl: string | null; publishStatus: ListingStatus; rejectReason: string | null;
   reviewedBy: string | null; reviewedAt: string | null; latitude: number | null; longitude: number | null;
   createdAt: string; updatedAt: string;
-  /** Owner who confirmed this version of the listing, for stations invited by an owner. */
+  /** Owner who confirmed this version of the listing, for providers invited by an owner. */
   sponsorConfirmedBy?: string | null; sponsorConfirmedAt?: string | null;
 }
-/** A listing of a station the signed-in owner invited. */
-export interface SponsoredLocalService { service: LocalService; providerName: string; providerAddress: string }
 export type LocalServiceInput = Pick<LocalService, "categoryId" | "name" | "description" | "priceFrom" | "priceTo" | "priceNote" | "openingHours" | "imageUrl" | "latitude" | "longitude"> & {
   /** The full ordered list of the service's photos; leaving it out keeps the current ones. */
   photoIds?: string[];

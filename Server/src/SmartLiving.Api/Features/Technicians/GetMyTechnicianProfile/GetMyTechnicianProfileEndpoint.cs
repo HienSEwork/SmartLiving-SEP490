@@ -17,7 +17,7 @@ namespace SmartLiving.Api.Features.Technicians;
 public sealed class GetMyTechnicianProfileEndpoint(GetMyTechnicianProfileHandler handler) : ControllerBase
 {
     [HttpGet("me")]
-    [ProducesResponseType(typeof(ApiResponse<TechnicianResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<MyTechnicianProfileResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Handle(CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await handler.HandleAsync(User.GetActor(), cancellationToken)));
 }

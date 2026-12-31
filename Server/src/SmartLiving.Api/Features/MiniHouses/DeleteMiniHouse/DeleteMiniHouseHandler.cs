@@ -1,29 +1,37 @@
+using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.MiniHouses;
 
 /// <summary>
-/// UC-14 Deactivate Mini-House. BR-12: refused while a room is occupied or has an Active contract (a signed contract
-/// blocks it even before the resident moves in). The change is written to the audit log; history stays linked.
+/// UC-14 Deactivate Mini-House. BR-12: refused while someone lives in or is assigned to a room, or a room has an Active
+/// contract (a signed contract blocks it even before the resident moves in). A pending review is withdrawn. The change
+/// is written to the audit log; history stays linked.
 /// </summary>
 public sealed class DeleteMiniHouseHandler(
     MiniHouseAccessService access,
     IRoomRepository roomRepository,
+    IOccupancyRepository occupancyRepository,
     IContractRepository contractRepository,
     TimeProvider clock)
 {
     public async Task HandleAsync(Guid id, Guid actorId, bool isAdmin, CancellationToken cancellationToken)
     {
         var house = await access.GetManagedHouseAsync(id, actorId, isAdmin, cancellationToken);
+        if (house.Status == ActiveStatus.Inactive)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "MINIHOUSE_ALREADY_INACTIVE", "Nhà trọ đã ngừng hoạt động.");
+        }
 
         var counts = await roomRepository.CountByMiniHouseAsync([id], cancellationToken);
-        if (counts.TryGetValue(id, out var count) && count.Occupied > 0)
+        if ((counts.TryGetValue(id, out var count) && count.Occupied > 0)
+            || await occupancyRepository.HasCurrentForMiniHouseAsync(id, cancellationToken))
         {
             throw new BusinessException(
                 ErrorKind.Conflict,
                 "MINIHOUSE_HAS_OCCUPIED_ROOMS",
-                "Không thể vô hiệu hóa toà nhà khi vẫn còn phòng đang có người thuê hoặc lưu trú.");
+                "Không thể vô hiệu hóa toà nhà khi vẫn còn phòng đang có người ở hoặc đã xếp cho cư dân chờ nhận phòng.");
         }
         if (await contractRepository.HasActiveForMiniHouseAsync(id, cancellationToken))
         {

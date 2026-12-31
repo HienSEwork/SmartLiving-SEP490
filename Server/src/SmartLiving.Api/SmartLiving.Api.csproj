@@ -3,6 +3,8 @@
        References Infrastructure (and through it Domain). ArchitectureTests enforce the feature boundaries. -->
   <PropertyGroup>
     <RootNamespace>SmartLiving.Api</RootNamespace>
+    <!-- Local secrets (e.g. the Zalo bot token) live outside the repository: dotnet user-secrets. -->
+    <UserSecretsId>smartliving-api</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\SmartLiving.Infrastructure\SmartLiving.Infrastructure.csproj" />

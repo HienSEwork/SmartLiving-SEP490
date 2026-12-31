@@ -135,7 +135,8 @@ public sealed class InvoiceRepository(SmartLivingDbContext context)
             .ToHashSet();
 
         var dueDays = await (from contract in Context.Contracts.AsNoTracking()
-                             where ids.Contains(contract.RoomId) && contract.Status == ContractStatus.Active
+                             where ids.Contains(contract.RoomId)
+                                   && (contract.Status == ContractStatus.Active || contract.Status == ContractStatus.Renewed)
                                    && contract.StartDate <= periodEnd && contract.EndDate >= periodStart
                              select new { contract.RoomId, contract.PaymentDueDay })
             .ToListAsync(cancellationToken);

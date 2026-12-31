@@ -7,7 +7,6 @@ using SmartLiving.Infrastructure.Repositories;
 namespace SmartLiving.Api.Features.Technicians;
 
 public sealed class ChangeTechnicianStatusHandler(
-    ITechnicianRepository technicianRepository,
     IMaintenanceAssignmentRepository assignmentRepository,
     ITechnicianInvitationRepository invitationRepository,
     IAuditLogRepository auditLogRepository,
@@ -23,7 +22,7 @@ public sealed class ChangeTechnicianStatusHandler(
 
     /// <exception cref="BusinessException">
     /// MSG02/MSG03 invalid input, NOT_FOUND outside the owner's roster, INVALID_STATUS when unchanged,
-    /// TECHNICIAN_HAS_OPEN_TASKS (BR-32), MSG04 duplicate phone on reactivation.
+    /// TECHNICIAN_HAS_OPEN_TASKS (BR-32).
     /// </exception>
     public async Task<TechnicianDetailResponse> HandleAsync(Actor actor, Guid id, ChangeTechnicianStatusRequest request,
         CancellationToken cancellationToken)
@@ -51,21 +50,7 @@ public sealed class ChangeTechnicianStatusHandler(
         }
         else
         {
-            // Eligibility is restored only after the owner has reviewed the contact and the specialty.
-            if (string.IsNullOrWhiteSpace(request.Phone))
-            {
-                throw new BusinessException(ErrorKind.Validation, "MSG02", TechnicianRules.Msg02("phone"), "phone");
-            }
-            if (string.IsNullOrWhiteSpace(request.Specialty))
-            {
-                throw new BusinessException(ErrorKind.Validation, "MSG02", TechnicianRules.Msg02("specialty"), "specialty");
-            }
-            var (fullName, phone, specialty) = TechnicianRules.ValidateInfo(technician.FullName, request.Phone, request.Specialty);
-            if (await technicianRepository.PhoneExistsAsync(actor.UserId, phone, technician.Id, cancellationToken))
-            {
-                throw TechnicianRules.DuplicatePhone();
-            }
-            technician.UpdateInfo(fullName, phone, specialty, now);
+            // The name, phone and specialty are the technician's own profile, so the owner only turns the entry back on.
             technician.Activate(now);
         }
 

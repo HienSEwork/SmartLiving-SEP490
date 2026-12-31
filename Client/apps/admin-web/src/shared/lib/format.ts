@@ -25,6 +25,12 @@ export function parseApiDate(value: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * Today in Vietnam (yyyy-mm-dd), the calendar the server uses. `toISOString` gives yesterday before 07:00, and the
+ * browser's own zone may not be Vietnam's.
+ */
+export const todayInVietnam = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+
 /** "29/11/2026". */
 export function formatDate(value: string | null | undefined, empty = "—"): string {
   const date = parseApiDate(value);

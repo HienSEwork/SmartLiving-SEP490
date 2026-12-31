@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from "../../../../shared/ui/WorkspaceUi";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../auth";
@@ -9,23 +10,38 @@ import {
   SPECIALTY_SUGGESTIONS,
   STATUS_LABEL,
   describeTechnicianError,
+  type InviteResult,
+  type OwnerInvitation,
   type Technician,
   type TechnicianAccountStatus,
   type TechnicianAvailability,
   type TechnicianDetail,
-  type TechnicianInput,
   type TechnicianQuery,
   type TechnicianStatus,
 } from "../../domain/entities/technician";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { codeLabel, formatDateTime } from "../../../../shared/lib/format";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
+import { t } from "../../../../shared/i18n/language";
 
 const inputClass =
-  "mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-900 focus:border-brand-500 focus:outline-none";
+  "mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-900 focus:border-brand-600 focus:outline-none";
 const primaryBtn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-700 disabled:opacity-50";
 const secondaryBtn = "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 transition-all hover:bg-slate-50 disabled:opacity-50";
 
-/** FE-14 Technician Management (UC-65 … UC-67, UC-69). */
+/** What the owner is told after an invitation went out. */
+function inviteMessage(email: string, result: InviteResult): string {
+  return result.existingAccount
+    ? t("{0} đã có tài khoản kỹ thuật viên. Lời mời đã được gửi trong ứng dụng và đang chờ kỹ thuật viên chấp nhận.", email)
+    : result.emailSent
+      ? t("Đã gửi lời mời tới {0}. Liên kết có hiệu lực 7 ngày.", email)
+      : t("Đã tạo lời mời nhưng chưa gửi được email tới {0}. Hãy bấm \"Gửi lại lời mời\".", email);
+}
+
+/**
+ * FE-14 Technician Management (UC-65, UC-66, UC-69). The owner adds a technician by email only; the technician
+ * enters and later edits their own profile (UC-67), so the owner cannot change it here.
+ */
 export function TechnicianRosterPage() {
   const { authFetch, user } = useAuth();
   const api = useMemo(() => createTechnicianApi(authFetch), [authFetch]);
@@ -33,13 +49,15 @@ export function TechnicianRosterPage() {
 
   const [query, setQuery] = useState<TechnicianQuery>({});
   const [technicians, setTechnicians] = useState<Technician[] | null>(null);
+  const [invitations, setInvitations] = useState<OwnerInvitation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [editTarget, setEditTarget] = useState<Technician | null>(null);
   const [statusTarget, setStatusTarget] = useState<Technician | null>(null);
   const [inviteTarget, setInviteTarget] = useState<Technician | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<Technician | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OwnerInvitation | null>(null);
+  const [resending, setResending] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -51,77 +69,84 @@ export function TechnicianRosterPage() {
     });
   }, [api, query]);
 
+  const loadInvitations = useCallback(() => {
+    if (!isOwner) return;
+    api.invitations().then(setInvitations).catch((e) => setError(describeTechnicianError(e)));
+  }, [api, isOwner]);
+
+  useEffect(loadInvitations, [loadInvitations]);
+
   // Debounce typing in the search box.
   useEffect(() => {
     const timer = window.setTimeout(load, 250);
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  useToastMessage(toast, () => setToast(null));
 
   const done = (message: string) => {
     setToast(message);
     load();
+    loadInvitations();
     setReloadKey((k) => k + 1);
+  };
+
+  const resend = async (invitation: OwnerInvitation) => {
+    setResending(invitation.id);
+    try {
+      done(inviteMessage(invitation.email, await api.add(invitation.email)));
+    } catch (e) {
+      setError(describeTechnicianError(e));
+    } finally {
+      setResending(null);
+    }
   };
 
   const list = technicians ?? [];
   const technicianPage = usePagination(list, 10);
   const stats = {
     total: list.length,
-    available: list.filter((t) => t.status === "Active" && t.availability === "Available").length,
-    busy: list.filter((t) => t.status === "Active" && t.availability !== "Available").length,
-    inactive: list.filter((t) => t.status === "Inactive").length,
+    available: list.filter((row) => row.status === "Active" && row.availability === "Available").length,
+    busy: list.filter((row2) => row2.status === "Active" && row2.availability !== "Available").length,
+    inactive: list.filter((row3) => row3.status === "Inactive").length,
   };
   const set = (patch: Partial<TechnicianQuery>) => setQuery((q) => ({ ...q, ...patch }));
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="page-title">Đội ngũ kỹ thuật viên</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Quản lý chuyên môn, thông tin liên hệ, trạng thái sẵn sàng và khối lượng công việc của từng kỹ thuật viên.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link to="/maintenance" className={secondaryBtn}>Điều phối bảo trì</Link>
+      <WorkspaceHeading title={t("Kỹ thuật viên")} description={t("Theo dõi chuyên môn, tình trạng nhận việc và liên hệ của từng kỹ thuật viên.")} actions={<>
+          <Link to="/maintenance" className={secondaryBtn}>{t("Điều phối bảo trì")}</Link>
           {isOwner && (
             <button type="button" onClick={() => setAdding(true)} className={primaryBtn}>
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M12 4v16m8-8H4" /></svg>
-              Thêm kỹ thuật viên
+              {t("Thêm kỹ thuật viên")}
             </button>
           )}
-        </div>
-      </div>
+        </>} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Tổng kỹ thuật viên" value={stats.total} hint="Theo bộ lọc hiện tại" tone="text-slate-900" />
-        <Kpi label="Sẵn sàng nhận việc" value={stats.available} hint="Có thể nhận việc mới" tone="text-emerald-700" />
-        <Kpi label="Đang bận hoặc nghỉ" value={stats.busy} hint="Tạm không nhận việc mới" tone="text-amber-700" />
-        <Kpi label="Ngưng hoạt động" value={stats.inactive} hint="Ẩn khỏi danh sách phân công" tone="text-slate-600" />
+        <Kpi label={t("Tổng kỹ thuật viên")} value={stats.total} hint={t("Theo bộ lọc hiện tại")} tone="text-slate-900" />
+        <Kpi label={t("Sẵn sàng nhận việc")} value={stats.available} hint={t("Có thể nhận việc mới")} tone="text-emerald-700" />
+        <Kpi label={t("Đang bận hoặc nghỉ")} value={stats.busy} hint={t("Tạm không nhận việc mới")} tone="text-amber-700" />
+        <Kpi label={t("Ngưng hoạt động")} value={stats.inactive} hint={t("Ẩn khỏi danh sách phân công")} tone="text-slate-600" />
       </div>
 
       <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-[11px] font-bold text-slate-500">Tìm theo tên / SĐT
-          <input className={inputClass} value={query.search ?? ""} onChange={(e) => set({ search: e.target.value })} placeholder="VD: Nước, 0900..." />
+        <label className="text-[11px] font-bold text-slate-500">{t("Tìm theo tên / SĐT")}
+          <input className={inputClass} value={query.search ?? ""} onChange={(e) => set({ search: e.target.value })} placeholder={t("VD: Nước, 0900...")} />
         </label>
-        <label className="text-[11px] font-bold text-slate-500">Chuyên môn
-          <input className={inputClass} list="specialties" value={query.specialty ?? ""} onChange={(e) => set({ specialty: e.target.value })} placeholder="Tất cả" />
+        <label className="text-[11px] font-bold text-slate-500">{t("Chuyên môn")}
+          <input className={inputClass} list="specialties" value={query.specialty ?? ""} onChange={(e) => set({ specialty: e.target.value })} placeholder={t("Tất cả")} />
         </label>
-        <label className="text-[11px] font-bold text-slate-500">Trạng thái
+        <label className="text-[11px] font-bold text-slate-500">{t("Trạng thái")}
           <select className={inputClass} value={query.status ?? ""} onChange={(e) => set({ status: e.target.value as TechnicianStatus | "" })}>
-            <option value="">Tất cả</option>
+            <option value="">{t("Tất cả")}</option>
             {(["Active", "Inactive"] as TechnicianStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </select>
         </label>
-        <label className="text-[11px] font-bold text-slate-500">Sẵn sàng
+        <label className="text-[11px] font-bold text-slate-500">{t("Sẵn sàng")}
           <select className={inputClass} value={query.availability ?? ""} onChange={(e) => set({ availability: e.target.value as TechnicianAvailability | "" })}>
-            <option value="">Tất cả</option>
+            <option value="">{t("Tất cả")}</option>
             {(["Available", "Busy", "Off"] as TechnicianAvailability[]).map((a) => <option key={a} value={a}>{AVAILABILITY_LABEL[a]}</option>)}
           </select>
         </label>
@@ -130,66 +155,94 @@ export function TechnicianRosterPage() {
 
       {error && <Alert message={error} onClose={() => setError(null)} />}
 
+      {isOwner && invitations.length > 0 && (
+        <section className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm">
+          <h3 className="text-sm font-bold text-slate-900">{t("Lời mời đang chờ")} ({invitations.length})</h3>
+          <ul className="mt-3 divide-y divide-sky-100">
+            {invitations.map((invitation) => (
+              <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                <div>
+                  <b className="text-slate-900">{invitation.email}</b>
+                  <span className={`ml-2 ${invitation.expired ? "font-semibold text-rose-700" : "text-slate-500"}`}>
+                    {invitation.expired
+                      ? t("Lời mời đã hết hạn, hãy gửi lại")
+                      : t("Gửi lúc {0} • hết hạn {1}", formatDate(invitation.createdAt), formatDate(invitation.expiresAt))}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" disabled={resending === invitation.id} onClick={() => void resend(invitation)}
+                    className="rounded-xl border border-brand-600 bg-white px-3 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-50">
+                    {resending === invitation.id ? t("Đang gửi...") : t("Gửi lại lời mời")}
+                  </button>
+                  <button type="button" onClick={() => setCancelTarget(invitation)}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                    {t("Thu hồi lời mời")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {technicians === null ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Đang tải danh sách kỹ thuật viên...</div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{t("Đang tải danh sách kỹ thuật viên...")}</div>
       ) : list.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-          <p className="text-sm font-semibold text-slate-900">Không có kỹ thuật viên phù hợp</p>
-          <p className="mt-1 text-xs text-slate-500">Thử đổi bộ lọc hoặc thêm kỹ thuật viên mới.</p>
+          <p className="text-sm font-semibold text-slate-900">{t("Không có kỹ thuật viên phù hợp")}</p>
+          <p className="mt-1 text-xs text-slate-500">{t("Thử đổi bộ lọc hoặc thêm kỹ thuật viên mới.")}</p>
         </div>
       ) : (
         <>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {technicianPage.items.map((t) => (
-            <div key={t.id} className={`flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:shadow-md ${t.status === "Inactive" ? "opacity-70" : ""}`}>
+          {technicianPage.items.map((row4) => (
+            <div key={row4.id} className={`flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:shadow-md ${row4.status === "Inactive" ? "opacity-70" : ""}`}>
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-4">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-lg font-extrabold text-brand-700">
-                      {initials(t.fullName)}
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-100 text-lg font-extrabold text-brand-700">
+                      {initials(row4.fullName)}
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-slate-900">{t.fullName}</h3>
-                      <p className="mt-0.5 text-xs text-slate-500">Điện thoại: {t.phone}</p>
-                      <span className="mt-1 inline-block rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">{codeLabel(t.specialty)}</span>
+                      <h3 className="text-base font-bold text-slate-900">{row4.fullName}</h3>
+                      <p className="mt-0.5 text-xs text-slate-500">{t("Điện thoại:")} {row4.phone}</p>
+                      <span className="mt-1 inline-block rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">{codeLabel(row4.specialty)}</span>
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <AvailabilityPill availability={t.availability} />
-                    <StatusPill status={t.status} />
+                    <StatePill status={row4.status} availability={row4.availability} />
                   </div>
                 </div>
                 <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                  <div><span className="text-[11px] text-slate-500">Việc đang mở</span><p className="font-bold text-slate-900">{t.openTaskCount}</p></div>
-                  <div><span className="text-[11px] text-slate-500">Đánh giá</span><p className="font-bold text-slate-900">{t.rating !== null ? `⭐ ${t.rating}` : "—"}</p></div>
-                  <div><span className="text-[11px] text-slate-500">Tài khoản</span><p className={`font-bold ${ACCOUNT_TONE[t.accountStatus]}`}>{ACCOUNT_STATUS_LABEL[t.accountStatus]}</p></div>
+                  <div><span className="text-[11px] text-slate-500">{t("Việc đang mở")}</span><p className="font-bold text-slate-900">{row4.openTaskCount}</p></div>
+                  <div><span className="text-[11px] text-slate-500">{t("Đánh giá")}</span><p className="font-bold text-slate-900">{row4.rating !== null ? `⭐ ${row4.rating}` : "—"}</p></div>
+                  <div><span className="text-[11px] text-slate-500">{t("Tài khoản")}</span><p className={`font-bold ${ACCOUNT_TONE[row4.accountStatus]}`}>{ACCOUNT_STATUS_LABEL[row4.accountStatus]}</p></div>
                 </div>
-                {t.invitedEmail && (t.accountStatus === "Invited" || t.accountStatus === "InvitationExpired") && (
+                {row4.invitedEmail && (row4.accountStatus === "Invited" || row4.accountStatus === "InvitationExpired") && (
                   <p className="mt-2 text-[11px] text-slate-500">
-                    Đã mời <b className="text-slate-900">{t.invitedEmail}</b>
-                    {t.accountStatus === "Invited" && t.invitationExpiresAt ? ` • hết hạn ${formatDate(t.invitationExpiresAt)}` : " • lời mời đã hết hạn, hãy gửi lại"}
+                    {t("Đã mời")} <b className="text-slate-900">{row4.invitedEmail}</b>
+                    {row4.accountStatus === "Invited" && row4.invitationExpiresAt ? t(" • hết hạn {0}", formatDate(row4.invitationExpiresAt)) : t(" • lời mời đã hết hạn, hãy gửi lại")}
                   </p>
                 )}
               </div>
               <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
-                <button type="button" onClick={() => setDetailId(t.id)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-50">Chi tiết</button>
+                <button type="button" onClick={() => setDetailId(row4.id)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-50">{t("Chi tiết")}</button>
                 {isOwner && (
                   <>
-                    {t.status === "Active" && t.accountStatus !== "Linked" && (
-                      <button type="button" onClick={() => setInviteTarget(t)} className="rounded-xl border border-brand-500 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-50">
-                        {t.accountStatus === "None" ? "Mời tạo tài khoản" : "Gửi lại lời mời"}
+                    {row4.status === "Active" && row4.accountStatus !== "Linked" && (
+                      <button type="button" onClick={() => setInviteTarget(row4)} className="rounded-xl border border-brand-600 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-100">
+                        {row4.accountStatus === "None" ? t("Gửi lời mời") : t("Gửi lại lời mời")}
                       </button>
                     )}
-                    {t.accountStatus === "Invited" && (
-                      <button type="button" onClick={() => setRevokeTarget(t)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">Thu hồi lời mời</button>
+                    {row4.accountStatus === "Invited" && (
+                      <button type="button" onClick={() => setRevokeTarget(row4)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">{t("Thu hồi lời mời")}</button>
                     )}
-                    <button type="button" onClick={() => setEditTarget(t)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-50">Sửa</button>
                     <button
                       type="button"
-                      onClick={() => setStatusTarget(t)}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold ${t.status === "Active" ? "border border-rose-200 bg-white text-rose-700 hover:bg-rose-50" : "bg-brand-600 text-white hover:bg-brand-700"}`}
+                      onClick={() => setStatusTarget(row4)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold ${row4.status === "Active" ? "border border-slate-300 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700" : "bg-brand-600 text-white hover:bg-brand-700"}`}
                     >
-                      {t.status === "Active" ? "Ngưng hoạt động" : "Kích hoạt lại"}
+                      {row4.status === "Active" ? t("Ngưng hoạt động") : t("Kích hoạt lại")}
                     </button>
                   </>
                 )}
@@ -197,28 +250,28 @@ export function TechnicianRosterPage() {
             </div>
           ))}
         </div>
-        <Pagination state={technicianPage} unit="kỹ thuật viên" />
+        <Pagination state={technicianPage} unit={t("kỹ thuật viên")} />
         </>
       )}
 
       {adding && (
-        <TechnicianFormModal
+        <InviteModal
           onClose={() => setAdding(false)}
-          onSubmit={async (input) => {
-            const created = await api.create(input);
+          onSubmit={async (email) => {
+            const result = await api.add(email);
             setAdding(false);
-            done(`Đã thêm ${created.technician.fullName}.`);
+            done(inviteMessage(email, result));
           }}
         />
       )}
-      {editTarget && (
-        <TechnicianFormModal
-          initial={editTarget}
-          onClose={() => setEditTarget(null)}
-          onSubmit={async (input) => {
-            await api.update(editTarget.id, input);
-            setEditTarget(null);
-            done(`Đã cập nhật ${input.fullName}. Lịch sử phân công vẫn được giữ nguyên.`);
+      {cancelTarget && (
+        <RevokeInvitationModal
+          email={cancelTarget.email}
+          onClose={() => setCancelTarget(null)}
+          onSubmit={async () => {
+            await api.cancelInvitation(cancelTarget.id);
+            setCancelTarget(null);
+            done(t("Đã thu hồi lời mời gửi tới {0}. Liên kết cũ không còn dùng được.", cancelTarget.email));
           }}
         />
       )}
@@ -226,11 +279,11 @@ export function TechnicianRosterPage() {
         <StatusModal
           technician={statusTarget}
           onClose={() => setStatusTarget(null)}
-          onSubmit={async (review) => {
+          onSubmit={async () => {
             const next: TechnicianStatus = statusTarget.status === "Active" ? "Inactive" : "Active";
-            await api.changeStatus(statusTarget.id, next, review);
+            await api.changeStatus(statusTarget.id, next);
             setStatusTarget(null);
-            done(next === "Active" ? `Đã kích hoạt lại ${statusTarget.fullName}.` : `${statusTarget.fullName} đã ngưng hoạt động.`);
+            done(next === "Active" ? t("Đã kích hoạt lại {0}.", statusTarget.fullName) : t("{0} đã ngưng hoạt động.", statusTarget.fullName));
           }}
         />
       )}
@@ -241,32 +294,24 @@ export function TechnicianRosterPage() {
           onSubmit={async (email) => {
             const result = await api.invite(inviteTarget.id, email);
             setInviteTarget(null);
-            done(result.linked
-              ? `${email} đã có tài khoản kỹ thuật viên nên được liên kết ngay với ${inviteTarget.fullName}.`
-              : result.emailSent
-                ? `Đã gửi lời mời tới ${email}. Liên kết có hiệu lực 7 ngày.`
-                : `Đã tạo lời mời nhưng chưa gửi được email tới ${email}. Hãy bấm "Gửi lại lời mời".`);
+            done(inviteMessage(email, result));
           }}
         />
       )}
       {revokeTarget && (
         <RevokeInvitationModal
-          technician={revokeTarget}
+          email={revokeTarget.invitedEmail ?? ""}
+          subtitle={revokeTarget.fullName}
           onClose={() => setRevokeTarget(null)}
           onSubmit={async () => {
             await api.revokeInvitation(revokeTarget.id);
             setRevokeTarget(null);
-            done(`Đã thu hồi lời mời của ${revokeTarget.fullName}. Liên kết cũ không còn dùng được.`);
+            done(t("Đã thu hồi lời mời của {0}. Liên kết cũ không còn dùng được.", revokeTarget.fullName));
           }}
         />
       )}
       {detailId && <DetailDrawer load={() => api.get(detailId)} reloadKey={reloadKey} onClose={() => setDetailId(null)} />}
 
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[60] rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-xs font-semibold text-emerald-700 shadow-card-hover" role="status">
-          ✔ {toast}
-        </div>
-      )}
     </div>
   );
 }
@@ -279,73 +324,76 @@ const ACCOUNT_TONE: Record<TechnicianAccountStatus, string> = {
   None: "text-amber-700",
 };
 
-/** Invite (or invite again): the technician gets a one-time link to set their own password. */
+/**
+ * UC-65 Add Technician by email, or invite the technician of an old entry without a login (`technician`).
+ * A new technician gets a one-time link to enter their own profile and password.
+ */
 function InviteModal({ technician, onClose, onSubmit }: {
-  technician: Technician;
+  technician?: Technician;
   onClose: () => void;
   onSubmit: (email: string) => Promise<void>;
 }) {
-  const [email, setEmail] = useState(technician.invitedEmail ?? "");
+  const [email, setEmail] = useState(technician?.invitedEmail ?? "");
   const { busy, error, setError, run } = useSubmit();
-  const again = technician.accountStatus !== "None";
+  const again = technician !== undefined && technician.accountStatus !== "None";
   const submit = () => {
     const value = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError("Vui lòng nhập email hợp lệ của kỹ thuật viên.");
+      setError(t("Vui lòng nhập email hợp lệ của kỹ thuật viên."));
       return;
     }
     void run(() => onSubmit(value));
   };
   return (
     <Modal
-      title={again ? "Gửi lại lời mời" : "Mời tạo tài khoản"}
-      subtitle={`${technician.fullName} • ${technician.phone}`}
+      title={!technician ? t("Thêm kỹ thuật viên") : again ? t("Gửi lại lời mời") : t("Gửi lời mời")}
+      subtitle={technician ? `${technician.fullName} • ${technician.phone}` : undefined}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className={secondaryBtn} onClick={onClose}>Huỷ</button>
-          <button type="button" className={primaryBtn} disabled={busy} onClick={submit}>{busy ? "Đang gửi..." : "Gửi lời mời"}</button>
+          <button type="button" className={secondaryBtn} onClick={onClose}>{t("Huỷ")}</button>
+          <button type="button" className={primaryBtn} disabled={busy} onClick={submit}>{busy ? t("Đang gửi...") : t("Gửi lời mời")}</button>
         </>
       }
     >
       {error && <Alert message={error} onClose={() => setError(null)} />}
       <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
-        Kỹ thuật viên nhận email có liên kết dùng một lần, hiệu lực 7 ngày, để tự đặt mật khẩu. Bạn không đặt và không biết mật khẩu của họ.
-        Nếu email đã là tài khoản kỹ thuật viên, hệ thống liên kết ngay mà không gửi email.
-        {again && " Gửi lại sẽ làm liên kết cũ hết hiệu lực."}
+        {t("Kỹ thuật viên sẽ nhận email chứa liên kết hiệu lực 7 ngày để tự tạo tài khoản. Nếu email đã thuộc một tài khoản kỹ thuật viên, lời mời sẽ được gửi đến kỹ thuật viên để xác nhận.")}
+        {again && t(" Gửi lại sẽ làm liên kết cũ hết hiệu lực.")}
       </p>
       <label className="block text-xs font-bold text-slate-900">
-        Email của kỹ thuật viên <span className="text-rose-500">*</span>
+        {t("Email của kỹ thuật viên")} <span className="text-rose-500">*</span>
         <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="VD: tho.dien@gmail.com" autoFocus />
       </label>
     </Modal>
   );
 }
 
-function RevokeInvitationModal({ technician, onClose, onSubmit }: {
-  technician: Technician;
+function RevokeInvitationModal({ email, subtitle, onClose, onSubmit }: {
+  email: string;
+  subtitle?: string;
   onClose: () => void;
   onSubmit: () => Promise<void>;
 }) {
   const { busy, error, setError, run } = useSubmit();
   return (
     <Modal
-      title="Thu hồi lời mời"
-      subtitle={technician.fullName}
+      title={t("Thu hồi lời mời")}
+      subtitle={subtitle}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className={secondaryBtn} onClick={onClose}>Đóng</button>
+          <button type="button" className={secondaryBtn} onClick={onClose}>{t("Đóng")}</button>
           <button type="button" disabled={busy} onClick={() => void run(onSubmit)}
             className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50">
-            {busy ? "Đang thu hồi..." : "Thu hồi lời mời"}
+            {busy ? t("Đang thu hồi...") : t("Thu hồi lời mời")}
           </button>
         </>
       }
     >
       {error && <Alert message={error} onClose={() => setError(null)} />}
       <p className="text-xs text-slate-500">
-        Liên kết đã gửi tới <b className="text-slate-900">{technician.invitedEmail}</b> sẽ không dùng được nữa. Bạn có thể mời lại bất cứ lúc nào.
+        {t("Liên kết đã gửi tới")} <b className="text-slate-900">{email}</b> {t("sẽ không dùng được nữa. Bạn có thể mời lại bất cứ lúc nào.")}
       </p>
     </Modal>
   );
@@ -359,7 +407,7 @@ function initials(name: string): string {
 function Kpi({ label, value, hint, tone }: { label: string; value: number; hint: string; tone: string }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <span className="text-xs font-medium text-slate-500">{label}</span>
+      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
       <div className={`mt-3 text-3xl font-extrabold ${tone}`}>{value}</div>
       <div className="mt-1 text-xs text-slate-500">{hint}</div>
     </div>
@@ -371,21 +419,16 @@ function AvailabilityPill({ availability }: { availability: TechnicianAvailabili
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${style}`}>{AVAILABILITY_LABEL[availability]}</span>;
 }
 
-function StatusPill({ status }: { status: TechnicianStatus }) {
-  return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-      {STATUS_LABEL[status]}
-    </span>
-  );
+/** One pill per card: a stopped technician reads "Ngưng hoạt động"; an active one shows whether they are free. */
+function StatePill({ status, availability }: { status: TechnicianStatus; availability: TechnicianAvailability }) {
+  if (status !== "Active") {
+    return <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500">{STATUS_LABEL[status]}</span>;
+  }
+  return <AvailabilityPill availability={availability} />;
 }
 
-function Alert({ message, onClose }: { message: string; onClose?: () => void }) {
-  return (
-    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">
-      <span className="flex-1">{message}</span>
-      {onClose && <button type="button" onClick={onClose} className="font-bold" aria-label="Đóng">×</button>}
-    </div>
-  );
+function Alert({ message }: { message: string; onClose?: () => void }) {
+  return <ErrorToast message={message} />;
 }
 
 function Modal({ title, subtitle, onClose, children, footer }: {
@@ -422,101 +465,39 @@ function useSubmit() {
   return { busy, error, setError, run };
 }
 
-/** UC-65 Add Technician / UC-67 Update Technician Information. */
-function TechnicianFormModal({ initial, onClose, onSubmit }: {
-  initial?: Technician; onClose: () => void; onSubmit: (input: TechnicianInput) => Promise<void>;
-}) {
-  const [fullName, setFullName] = useState(initial?.fullName ?? "");
-  const [phone, setPhone] = useState(initial?.phone ?? "");
-  const [specialty, setSpecialty] = useState(initial?.specialty ?? "");
-  const [userEmail, setUserEmail] = useState("");
-  const { busy, error, setError, run } = useSubmit();
-  const submit = () => {
-    if (!fullName.trim() || !phone.trim() || !specialty.trim()) {
-      setError("Vui lòng nhập họ tên, số điện thoại và chuyên môn.");
-      return;
-    }
-    void run(() => onSubmit({ fullName: fullName.trim(), phone: phone.trim(), specialty: specialty.trim(), userEmail: userEmail.trim() || undefined }));
-  };
-  return (
-    <Modal
-      title={initial ? "Cập nhật kỹ thuật viên" : "Thêm kỹ thuật viên"}
-      subtitle={initial ? "Thay đổi chỉ áp dụng cho thông tin liên hệ và chuyên môn; lịch sử phân công được giữ nguyên." : "Kỹ thuật viên sẽ được thêm vào đội ngũ của bạn."}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className={secondaryBtn} onClick={onClose}>Huỷ</button>
-          <button type="button" className={primaryBtn} disabled={busy} onClick={submit}>{busy ? "Đang lưu..." : "Lưu"}</button>
-        </>
-      }
-    >
-      {error && <Alert message={error} />}
-      <label className="block text-xs font-bold text-slate-900">Họ và tên *
-        <input className={inputClass} maxLength={150} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="VD: Phạm Văn Sơn" />
-      </label>
-      <label className="block text-xs font-bold text-slate-900">Số điện thoại *
-        <input className={inputClass} maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="VD: 0912345678" />
-        <span className="mt-1 block text-[11px] font-normal text-slate-400">8–15 chữ số, không trùng với kỹ thuật viên khác của bạn.</span>
-      </label>
-      <label className="block text-xs font-bold text-slate-900">Chuyên môn *
-        <input className={inputClass} list="specialty-options" maxLength={80} value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="VD: Điện" />
-        <datalist id="specialty-options">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s}>{codeLabel(s)}</option>)}</datalist>
-      </label>
-      {!initial && (
-        <label className="block text-xs font-bold text-slate-900">Email tài khoản SmartLiving (tuỳ chọn)
-          <input type="email" className={inputClass} value={userEmail} onChange={(e) => setUserEmail(e.target.value)} placeholder="VD: technician@smartliving.local" />
-          <span className="mt-1 block text-[11px] font-normal text-slate-400">
-            Tài khoản phải được quản trị viên cấp vai trò Kỹ thuật viên trước. Nếu chưa liên kết tài khoản, kỹ thuật viên sẽ chưa thể nhận việc.
-          </span>
-        </label>
-      )}
-    </Modal>
-  );
-}
-
-/** UC-69: deactivation is blocked by open work; reactivation needs the reviewed phone and specialty. */
+/** UC-69: deactivation is blocked by open work; the profile is the technician's own, so reactivation asks nothing else. */
 function StatusModal({ technician, onClose, onSubmit }: {
-  technician: Technician; onClose: () => void; onSubmit: (review?: { phone: string; specialty: string }) => Promise<void>;
+  technician: Technician; onClose: () => void; onSubmit: () => Promise<void>;
 }) {
   const activating = technician.status === "Inactive";
-  const [phone, setPhone] = useState(technician.phone);
-  const [specialty, setSpecialty] = useState(technician.specialty);
   const { busy, error, run } = useSubmit();
   return (
     <Modal
-      title={activating ? "Kích hoạt lại kỹ thuật viên" : "Ngưng hoạt động kỹ thuật viên"}
+      title={activating ? t("Kích hoạt lại kỹ thuật viên") : t("Ngưng hoạt động kỹ thuật viên")}
       subtitle={technician.fullName}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className={secondaryBtn} onClick={onClose}>Đóng</button>
+          <button type="button" className={secondaryBtn} onClick={onClose}>{t("Đóng")}</button>
           <button
             type="button"
             disabled={busy}
-            onClick={() => void run(() => onSubmit(activating ? { phone: phone.trim(), specialty: specialty.trim() } : undefined))}
+            onClick={() => void run(onSubmit)}
             className={activating ? primaryBtn : "inline-flex items-center rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"}
           >
-            {busy ? "Đang lưu..." : activating ? "Xác nhận kích hoạt" : "Ngưng hoạt động"}
+            {busy ? t("Đang lưu...") : activating ? t("Xác nhận kích hoạt") : t("Ngưng hoạt động")}
           </button>
         </>
       }
     >
       {error && <Alert message={error} />}
       {activating ? (
-        <>
-          <p className="text-xs text-slate-500">Hãy xác nhận lại liên hệ và chuyên môn trước khi cho kỹ thuật viên nhận việc trở lại.</p>
-          <label className="block text-xs font-bold text-slate-900">Số điện thoại đã xác minh *
-            <input className={inputClass} value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </label>
-          <label className="block text-xs font-bold text-slate-900">Chuyên môn đã xác minh *
-            <input className={inputClass} list="specialty-review" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
-            <datalist id="specialty-review">{SPECIALTY_SUGGESTIONS.map((s) => <option key={s} value={s}>{codeLabel(s)}</option>)}</datalist>
-          </label>
-        </>
+        <p className="text-xs text-slate-500">
+          {t("Kỹ thuật viên sẽ xuất hiện lại trong danh sách phân công. Thông tin liên hệ và chuyên môn do kỹ thuật viên tự cập nhật.")}
+        </p>
       ) : (
         <p className="text-xs text-slate-500">
-          Kỹ thuật viên sẽ bị ẩn khỏi danh sách phân công. Không thể ngưng hoạt động khi còn việc chưa hoàn thành
-          (hiện có <b>{technician.openTaskCount}</b> việc đang mở).
+          {t("Kỹ thuật viên sẽ bị ẩn khỏi danh sách phân công. Không thể ngưng hoạt động khi còn việc chưa hoàn thành (hiện có")} <b>{technician.openTaskCount}</b> {t("việc đang mở).")}
         </p>
       )}
     </Modal>
@@ -534,33 +515,33 @@ function DetailDrawer({ load, reloadKey, onClose }: { load: () => Promise<Techni
       cancelled = true;
     };
   }, [reloadKey]); // `load` changes on every render; reload only when the roster changes
-  const t = detail?.technician;
+  const row5 = detail?.technician;
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onMouseDown={onClose}>
       <aside className="flex h-full w-full max-w-xl flex-col bg-slate-50 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between border-b border-slate-200 bg-white p-6">
           <div>
-            <div className="text-lg font-bold text-slate-900">{t?.fullName ?? "Chi tiết kỹ thuật viên"}</div>
-            {t && <div className="mt-1 text-xs text-slate-500">{codeLabel(t.specialty)} • {t.phone}</div>}
+            <div className="text-lg font-bold text-slate-900">{row5?.fullName ?? t("Chi tiết kỹ thuật viên")}</div>
+            {row5 && <div className="mt-1 text-xs text-slate-500">{codeLabel(row5.specialty)} • {row5.phone}</div>}
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-xl leading-none text-slate-500 hover:bg-slate-50" aria-label="Đóng">×</button>
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-xl leading-none text-slate-500 hover:bg-slate-50" aria-label={t("Đóng")}>×</button>
         </div>
         <div className="flex-1 space-y-5 overflow-y-auto p-6">
           {error && <Alert message={error} />}
-          {!detail && !error && <p className="text-sm text-slate-500">Đang tải...</p>}
-          {t && detail && (
+          {!detail && !error && <p className="text-sm text-slate-500">{t("Đang tải...")}</p>}
+          {row5 && detail && (
             <>
-              <div className="flex flex-wrap gap-2"><AvailabilityPill availability={t.availability} /><StatusPill status={t.status} /></div>
+              <div className="flex flex-wrap gap-2"><StatePill status={row5.status} availability={row5.availability} /></div>
               <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
-                <div><dt className="text-[11px] text-slate-500">Tài khoản đăng nhập</dt><dd className="font-semibold">{t.userId ? "Đã liên kết" : "Chưa liên kết"}</dd></div>
-                <div><dt className="text-[11px] text-slate-500">Việc đang mở</dt><dd className="font-semibold">{t.openTaskCount}</dd></div>
-                <div><dt className="text-[11px] text-slate-500">Thêm vào lúc</dt><dd className="font-semibold">{formatDate(t.createdAt)}</dd></div>
-                <div><dt className="text-[11px] text-slate-500">Cập nhật</dt><dd className="font-semibold">{formatDate(t.updatedAt)}</dd></div>
+                <div><dt className="text-[11px] text-slate-500">{t("Tài khoản đăng nhập")}</dt><dd className="font-semibold">{row5.userId ? t("Đã liên kết") : t("Chưa liên kết")}</dd></div>
+                <div><dt className="text-[11px] text-slate-500">{t("Việc đang mở")}</dt><dd className="font-semibold">{row5.openTaskCount}</dd></div>
+                <div><dt className="text-[11px] text-slate-500">{t("Thêm vào lúc")}</dt><dd className="font-semibold">{formatDate(row5.createdAt)}</dd></div>
+                <div><dt className="text-[11px] text-slate-500">{t("Cập nhật")}</dt><dd className="font-semibold">{formatDate(row5.updatedAt)}</dd></div>
               </dl>
               <section>
-                <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Phân công đang mở ({detail.openAssignments.length})</h4>
+                <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{t("Phân công đang mở (")}{detail.openAssignments.length})</h4>
                 {detail.openAssignments.length === 0 ? (
-                  <p className="text-xs italic text-slate-400">Không có việc nào đang mở.</p>
+                  <p className="text-xs italic text-slate-500">{t("Không có việc nào đang mở.")}</p>
                 ) : (
                   <ul className="space-y-2">
                     {detail.openAssignments.map((a) => (
@@ -570,7 +551,7 @@ function DetailDrawer({ load, reloadKey, onClose }: { load: () => Promise<Techni
                           <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">{PROGRESS_LABEL[a.progress] ?? a.progress}</span>
                         </div>
                         <div className="mt-1 font-semibold text-slate-900">{a.title}</div>
-                        <div className="text-[11px] text-slate-500">Phòng {a.roomCode} • {a.miniHouseName} • giao lúc {formatDate(a.assignedAt)}</div>
+                        <div className="text-[11px] text-slate-500">{t("Phòng")} {a.roomCode} • {a.miniHouseName} {t("• giao lúc")} {formatDate(a.assignedAt)}</div>
                       </li>
                     ))}
                   </ul>

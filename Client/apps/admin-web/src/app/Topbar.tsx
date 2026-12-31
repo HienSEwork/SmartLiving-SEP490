@@ -1,46 +1,54 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Menu, PanelTop, Search } from "lucide-react";
 import { LogoutButton, useAuth } from "../features/auth";
 import { useUnreadNotificationCount } from "../features/notification";
 import { profileApi } from "../features/profile";
+import { LanguageSwitcher } from "../shared/i18n/LanguageSwitcher";
 import { findNav, homeForRole, navForRole } from "./navigation";
 import { PORTAL_NAME, ROLE_LABEL } from "./Sidebar";
+import { t } from "../shared/i18n/language";
 
 /** Portal top bar: breadcrumb, quick jump to any screen of the role (Ctrl+K), notifications and account menu. */
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const [accountSlot, setAccountSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width:1024px)");
+    const position = () => setAccountSlot(desktop.matches ? document.getElementById("portal-account-slot") : null);
+    position();
+    desktop.addEventListener("change", position);
+    return () => desktop.removeEventListener("change", position);
+  }, [user?.role]);
   const unread = useUnreadNotificationCount();
   const current = findNav(pathname);
-  const pageTitle = pathname === "/dashboard" ? "Tổng quan" : current?.item.label ?? "SmartLiving";
+  const pageTitle = pathname === "/dashboard" ? t("Tổng quan") : current?.item.label ?? "SmartLiving";
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
-      <button type="button" onClick={onOpenMenu} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Mở menu">
-        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-          <path d="M4 7h16M4 12h16M4 17h16" />
-        </svg>
+    <header className={pathname === "/dashboard" ? "sl-topbar sl-owner-overview" : "sl-topbar"}>
+      <button type="button" onClick={onOpenMenu} className="sl-topbar-icon lg:hidden" aria-controls="portal-navigation" aria-haspopup="dialog" aria-label={t("Mở menu")}>
+        <Menu size={20} aria-hidden="true" />
       </button>
-
-      <nav aria-label="Breadcrumb" className="min-w-0">
-        <ol className="flex items-center gap-1.5 text-xs text-slate-500">
-          <li><Link to={homeForRole(user?.role)} className="hover:text-blue-700">{PORTAL_NAME[user?.role ?? ""] ?? "Cổng chủ trọ"}</Link></li>
-          {current && (
-            <>
-              <li aria-hidden="true">/</li>
-              <li className="truncate">{current.group.title}</li>
-            </>
-          )}
-        </ol>
-        <p className="truncate text-sm font-bold text-slate-900">{pageTitle}</p>
+      {pathname === "/dashboard" && <Link to="/dashboard" className="sl-overview-brand">SmartLiving <span>{t("Cổng chủ trọ")}</span></Link>}
+      <nav aria-label={t("Đường dẫn trang")} className="sl-breadcrumb">
+        <Link to={homeForRole(user?.role)} title={PORTAL_NAME[user?.role ?? ""] ?? t("Cổng chủ trọ")}>
+          <PanelTop size={16} aria-hidden="true" /><span>{PORTAL_NAME[user?.role ?? ""] ?? t("Cổng chủ trọ")}</span>
+        </Link>
+        {current && <><span className="sl-crumb-separator" aria-hidden="true">/</span>
+          <span className="sl-crumb-group">{current.group.title}</span></>}
+        <span className="sl-crumb-separator" aria-hidden="true">/</span>
+        <span className="sl-crumb-title" aria-current="page">{pageTitle}</span>
       </nav>
-
-      <div className="ml-auto flex items-center gap-2">
+      <div className="sl-topbar-controls">
         <QuickJump role={user?.role} />
+        {pathname === "/dashboard" && user?.role === "OWNER" && <div id="owner-house-slot" />}
+        <LanguageSwitcher className="hidden lg:inline-flex" />
         <Link
           to="/notifications"
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-          aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}
+          className="sl-topbar-icon relative"
+          aria-label={unread ? t("Thông báo, {0} chưa đọc", unread) : t("Thông báo")}
         >
           <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
@@ -51,7 +59,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
             </span>
           )}
         </Link>
-        <AccountMenu />
+        {accountSlot ? createPortal(<AccountMenu />, accountSlot) : <AccountMenu />}
       </div>
     </header>
   );
@@ -88,12 +96,9 @@ function QuickJump({ role }: { role: Parameters<typeof navForRole>[0] }) {
 
   return (
     <div className="relative hidden md:block">
-      <label className="flex w-64 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 focus-within:border-blue-500 focus-within:bg-white lg:w-72">
-        <svg className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="M21 21l-4.3-4.3" />
-        </svg>
-        <span className="sr-only">Tìm chức năng</span>
+      <label className="sl-topbar-search">
+        <Search size={16} className="shrink-0" aria-hidden="true" />
+        <span className="sr-only">{t("Tìm chức năng")}</span>
         <input
           ref={inputRef}
           value={query}
@@ -104,7 +109,7 @@ function QuickJump({ role }: { role: Parameters<typeof navForRole>[0] }) {
             if (e.key === "Enter" && matches[0]) go(matches[0].to);
             if (e.key === "Escape") inputRef.current?.blur();
           }}
-          placeholder="Tìm chức năng…"
+          placeholder={t("Tìm chức năng…")}
           className="w-full bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
         />
         <kbd className="hidden whitespace-nowrap rounded border border-slate-200 bg-white px-1.5 text-[10px] font-semibold text-slate-400 lg:inline">Ctrl K</kbd>
@@ -114,14 +119,14 @@ function QuickJump({ role }: { role: Parameters<typeof navForRole>[0] }) {
           {matches.length ? (
             matches.map((m) => (
               <li key={m.to}>
-                <button type="button" onMouseDown={() => go(m.to)} className="block w-full px-3 py-2 text-left hover:bg-slate-50">
+                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => go(m.to)} className="block w-full px-3 py-2 text-left hover:bg-slate-50">
                   <span className="block text-sm font-semibold text-slate-900">{m.label}</span>
                   <span className="block truncate text-xs text-slate-500">{m.group} · {m.summary}</span>
                 </button>
               </li>
             ))
           ) : (
-            <li className="px-3 py-3 text-sm text-slate-500">Không tìm thấy chức năng phù hợp.</li>
+            <li className="px-3 py-3 text-sm text-slate-500">{t("Không tìm thấy chức năng phù hợp.")}</li>
           )}
         </ul>
       )}
@@ -162,7 +167,7 @@ function Avatar({ url, initials, size }: { url: string | null; initials: string;
   return url ? (
     <img src={url} alt="" className={`${size} shrink-0 rounded-full object-cover ring-2 ring-white`} />
   ) : (
-    <span className={`${size} flex shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white`}>{initials}</span>
+    <span className={`${size} flex shrink-0 items-center justify-center sl-avatar-initials rounded-full text-xs font-bold`}>{initials}</span>
   );
 }
 
@@ -183,7 +188,13 @@ function AccountMenu() {
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    // The logout confirmation is a <dialog> rendered in <body>, outside this menu. A press inside it must not close the
+    // menu: closing unmounts the dialog before its button receives the click, so the sign-out never ran.
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!ref.current || !target || ref.current.contains(target) || target.closest?.("dialog")) return;
+      setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
@@ -203,11 +214,11 @@ function AccountMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label="Tài khoản"
-        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-slate-100"
+        aria-label={t("Tài khoản")}
+        className="sl-profile-toggle"
       >
         <Avatar url={avatar} initials={initials} size="h-8 w-8" />
-        <span className="hidden text-left leading-tight sm:block">
+        <span className="sl-profile-meta hidden text-left leading-tight sm:block">
           <span className="block max-w-[140px] truncate text-xs font-bold text-slate-900">{user?.displayName}</span>
           <span className="block text-[11px] text-slate-500">{ROLE_LABEL[user?.role ?? ""] ?? user?.role}</span>
         </span>
@@ -243,7 +254,7 @@ function AccountMenu() {
               <svg className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 20z" />
               </svg>
-              <span>Về trang giới thiệu</span>
+              <span>{t("Về trang giới thiệu")}</span>
             </Link>
           </div>
           <div className="border-t border-slate-100 pt-1.5">

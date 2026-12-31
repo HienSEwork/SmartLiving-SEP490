@@ -11,7 +11,7 @@ import {
   type RequestSummary,
 } from "../../domain/entities/maintenance";
 import { ReasonModal, RequestFormModal } from "../components/modals";
-import { RequestDetailDrawer } from "../components/RequestDetailDrawer";
+import { RequestDetailDrawer, StatusNotice, type PendingCost } from "../components/RequestDetailDrawer";
 import {
   Button,
   Card,
@@ -32,16 +32,17 @@ import {
   useMaintenanceApi,
 } from "../components/ui";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
+import { t } from "../../../../shared/i18n/language";
 
-type Tab = "pending" | "progress" | "charges" | "history" | "room";
-type CardTab = "pending" | "progress" | "charges";
+type Tab = "confirm" | "pending" | "progress" | "history" | "room";
+type CardTab = "confirm" | "pending" | "progress";
 const IN_PROGRESS: RequestStatus[] = ["Assigned", "Accepted", "InProgress"];
-const FINISHED: RequestStatus[] = ["Completed", "Closed", "Cancelled"];
+const FINISHED: RequestStatus[] = ["Completed", "Closed", "Rejected", "Cancelled"];
 
 const EMPTY_TAB: Record<CardTab, { title: string; hint: string }> = {
-  pending: { title: "Không có yêu cầu nào chờ phân công", hint: "Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng." },
-  progress: { title: "Không có yêu cầu nào đang xử lý", hint: "Yêu cầu đã có kỹ thuật viên phụ trách sẽ ở đây." },
-  charges: { title: "Bạn không có khoản chi phí nào cần trả", hint: "Khi chủ nhà đánh giá bạn chịu một phần chi phí sửa chữa, khoản đó sẽ ở đây đến khi được cộng vào khoản thu tháng của bạn hoặc chủ nhà xác nhận đã thu." },
+  confirm: { title: t("Không có chi phí nào cần bạn xác nhận"), hint: t("Khi chủ nhà đề nghị bạn chịu một phần chi phí sửa chữa, yêu cầu sẽ ở đây để bạn đồng ý hoặc không đồng ý.") },
+  pending: { title: t("Không có yêu cầu nào chờ phân công"), hint: t("Bấm “Báo sự cố mới” khi trong phòng có thiết bị hư hỏng.") },
+  progress: { title: t("Không có yêu cầu nào đang xử lý"), hint: t("Yêu cầu đã có kỹ thuật viên phụ trách sẽ ở đây.") },
 };
 
 /** Resident screens of FE-10 (UC-45 … UC-49), "My Maintenance History" (UC-63) and the history of the occupied room (UC-62). */
@@ -71,6 +72,13 @@ export function ResidentMaintenancePage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editTarget, setEditTarget] = useState<RequestDetail | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RequestDetail | null>(null);
+  // BR-38: the resident's answer to the cost they are asked to pay (before or after the repair).
+  const [disagreeTarget, setDisagreeTarget] = useState<{ cost: PendingCost; detail: RequestDetail } | null>(null);
+  const [answering, setAnswering] = useState(false);
+  const answer = async (cost: PendingCost, detail: RequestDetail, agree: boolean, note?: string) => {
+    if (cost.quote) await api.answerQuoteShare(cost.quote.id, agree, cost.residentShare, note);
+    else await api.answerAssessment(detail.id, agree, cost.residentShare, note);
+  };
 
   const load = useCallback(() => {
     api.listRequests().then(setRequests).catch((e) => {
@@ -96,37 +104,47 @@ export function ResidentMaintenancePage() {
     };
   }, [requests]);
 
-  // Each tab is what the resident can still do or follow: edit / cancel, watch the repair, pay their share.
+  // Each tab is what the resident can still do or follow: edit / cancel, watch the repair.
   const queues = useMemo(() => {
     const list = requests ?? [];
     return {
+      // BR-38: costs this account has to agree to (before the repair) or confirm (after it); a roommate only follows them.
+      confirm: list.filter((r) => r.costConsent === "WaitingResident" && r.canAnswerCost),
       pending: list.filter((r) => r.status === "Pending"),
       progress: list.filter((r) => IN_PROGRESS.includes(r.status)),
-      charges: list.filter((r) => r.residentShareDue != null),
     };
   }, [requests]);
-  const visible = tab === "pending" || tab === "progress" || tab === "charges" ? queues[tab] : [];
+  const isCardTab = tab === "confirm" || tab === "pending" || tab === "progress";
+  const visible = isCardTab ? queues[tab] : [];
+  // Open on the costs to confirm when there are any, so the resident does not miss them.
+  const [autoTab, setAutoTab] = useState(false);
+  useEffect(() => {
+    if (!autoTab && requests) {
+      setAutoTab(true);
+      if (queues.confirm.length > 0) setTab("confirm");
+    }
+  }, [autoTab, requests, queues.confirm.length]);
   const requestPage = usePagination(visible, 10);
   const ownRequestIds = useMemo(() => new Set((requests ?? []).map((r) => r.id)), [requests]);
-  const owed = queues.charges.reduce((sum, r) => sum + (r.residentShareDue ?? 0), 0);
+  const confirmIds = useMemo(() => new Set(queues.confirm.map((r) => r.id)), [queues.confirm]);
 
   return (
     <div className="space-y-6">
       <PageBanner
-        eyebrow="Cư dân"
-        title="Yêu cầu sửa chữa của tôi"
-        description="Báo sự cố trong phòng bạn đang ở, đính kèm hình ảnh, theo dõi tiến độ xử lý và xem lại lịch sử sửa chữa."
+        eyebrow={t("Cư dân")}
+        title={t("Yêu cầu sửa chữa của tôi")}
+        description={t("Báo sự cố trong phòng bạn đang ở, theo dõi tiến độ xử lý và xem lại lịch sử sửa chữa.")}
         actions={
           <Button onClick={() => setCreating(true)}>
-            <Icon path={ICONS.plus} className="h-4 w-4" /> Báo sự cố mới
+            <Icon path={ICONS.plus} className="h-4 w-4" /> {t("Báo sự cố mới")}
           </Button>
         }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <KpiCard label="Đang chờ phân công" value={counts.pending} hint="Bạn vẫn có thể sửa hoặc huỷ" tone="blue" icon={ICONS.inbox} />
-        <KpiCard label="Đang được xử lý" value={counts.progress} hint="Đã có kỹ thuật viên phụ trách" tone="amber" icon={ICONS.wrench} />
-        <KpiCard label="Đã hoàn thành" value={counts.done} hint="Đã sửa xong hoặc đã đóng hồ sơ" tone="emerald" icon={ICONS.check} />
+        <KpiCard label={t("Đang chờ phân công")} value={counts.pending} hint={t("Bạn vẫn có thể sửa hoặc huỷ")} tone="blue" icon={ICONS.inbox} />
+        <KpiCard label={t("Đang được xử lý")} value={counts.progress} hint={t("Đã có kỹ thuật viên phụ trách")} tone="amber" icon={ICONS.wrench} />
+        <KpiCard label={t("Đã hoàn thành")} value={counts.done} hint={t("Đã sửa xong hoặc đã đóng hồ sơ")} tone="emerald" icon={ICONS.check} />
       </div>
 
       <ErrorBanner message={error} onClose={() => setError(null)} />
@@ -136,19 +154,18 @@ export function ResidentMaintenancePage() {
           value={tab}
           onChange={setTab}
           items={[
-            { value: "pending", label: "Chờ phân công", count: requests ? queues.pending.length : undefined },
-            { value: "progress", label: "Đang xử lý", count: requests ? queues.progress.length : undefined },
-            { value: "charges", label: "Chi phí cần trả", count: requests ? queues.charges.length : undefined },
-            { value: "history", label: "Lịch sử sửa chữa", count: history ? finished.length : undefined },
-            { value: "room", label: "Lịch sử phòng" },
+            ...(queues.confirm.length > 0 || tab === "confirm"
+              ? [{ value: "confirm" as Tab, label: t("Cần bạn xác nhận"), count: queues.confirm.length }]
+              : []),
+            { value: "pending", label: t("Chờ phân công"), count: requests ? queues.pending.length : undefined },
+            { value: "progress", label: t("Đang xử lý"), count: requests ? queues.progress.length : undefined },
+            { value: "history", label: t("Lịch sử sửa chữa"), count: history ? finished.length : undefined },
+            { value: "room", label: t("Lịch sử phòng") },
           ]}
         />
-        {tab === "charges" && queues.charges.length > 0 && (
-          <span className="text-xs text-slate-500">Tổng cần trả chủ nhà: <b className="text-amber-700">{formatMoney(owed)}</b></span>
-        )}
       </Card>
 
-      {tab === "pending" || tab === "progress" || tab === "charges" ? (
+      {isCardTab ? (
         requests === null ? (
           <Card><Loading /></Card>
         ) : visible.length === 0 ? (
@@ -165,23 +182,26 @@ export function ResidentMaintenancePage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="font-mono text-[11px] font-bold text-slate-500">{r.requestNo} • Phòng {r.roomCode}</div>
-                    <div className="mt-1 text-sm font-bold text-slate-900">{r.title}</div>
+                    <div className="font-mono text-[11px] font-bold text-slate-500">{r.requestNo} {t("• Phòng")} {r.roomCode}</div>
+                    <div className="mt-1 line-clamp-2 text-sm font-bold text-slate-900" title={r.title}>{r.title}</div>
+                    {r.needsRepairDate && <span className="text-[11px] font-bold text-amber-700">{t("Chờ chủ nhà hẹn ngày sửa")}</span>}
+                    {r.costConsent === "WaitingResident" && r.canAnswerCost && (
+                      <div className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t("Cần bạn xác nhận chi phí")}</div>
+                    )}
                     <div className="mt-0.5 text-[11px] text-slate-500">{categoryLabel(r.category)}</div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <StatusBadge status={r.status} />
-                    {r.residentShareDue != null && <span className="text-[10px] font-bold text-amber-700">Cần trả {formatMoney(r.residentShareDue)}</span>}
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                  <span className="flex items-center gap-2"><PriorityBadge priority={r.priority} /> Gửi lúc {formatDateTime(r.createdAt)}</span>
-                  <span>{r.technicianName ? <>Kỹ thuật viên: <b className="text-slate-900">{r.technicianName}</b></> : "Chưa có kỹ thuật viên"}</span>
+                  <span className="flex items-center gap-2"><PriorityBadge priority={r.priority} /> {t("Gửi lúc")} {formatDateTime(r.createdAt)}</span>
+                  <span>{r.technicianName ? <>{t("Kỹ thuật viên:")} <b className="text-slate-900">{r.technicianName}</b></> : t("Chưa có kỹ thuật viên")}</span>
                 </div>
               </button>
             ))}
           </div>
-          <Pagination state={requestPage} unit="yêu cầu" />
+          <Pagination state={requestPage} unit={t("yêu cầu")} />
           </>
         )
       ) : tab === "room" ? (
@@ -191,34 +211,37 @@ export function ResidentMaintenancePage() {
           {history === null ? (
             <Loading />
           ) : finished.length === 0 ? (
-            <EmptyState title="Chưa có lịch sử sửa chữa" hint="Yêu cầu đã hoàn thành, đã đóng hoặc đã huỷ sẽ ở đây." />
+            <EmptyState title={t("Chưa có lịch sử sửa chữa")} hint={t("Yêu cầu đã hoàn thành, đã đóng hoặc đã huỷ sẽ ở đây.")} />
           ) : (
             <>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Mã</th>
-                  <th className="px-4 py-3">Sự cố</th>
-                  <th className="px-4 py-3">Kỹ thuật viên</th>
-                  <th className="px-4 py-3">Kết quả</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <th className="px-4 py-3">{t("Mã")}</th>
+                  <th className="px-4 py-3">{t("Sự cố")}</th>
+                  <th className="px-4 py-3">{t("Kỹ thuật viên")}</th>
+                  <th className="px-4 py-3">{t("Kết quả")}</th>
+                  <th className="px-4 py-3">{t("Trạng thái")}</th>
+                  <th className="px-4 py-3 text-right">{t("Thao tác")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {historyPage.items.map((h) => (
                   <tr key={h.id} className="cursor-pointer hover:bg-slate-50/60" onClick={() => setDetailId(h.id)}>
-                    <td className="px-4 py-3 font-mono font-bold">{h.requestNo}</td>
-                    <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">Phòng {h.roomCode}</div></td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono font-bold">{h.requestNo}</td>
+                    <td className="px-4 py-3"><b className="line-clamp-2" title={h.title}>{h.title}</b><div className="text-[11px] text-slate-500">{t("Phòng")} {h.roomCode}</div></td>
                     <td className="px-4 py-3">{h.technicianName ?? "—"}</td>
                     <td className="px-4 py-3">{h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}{h.result && <div className="mt-1 text-[11px] text-slate-500">{h.result}</div>}</td>
-                    <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
-                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="secondary" onClick={() => setDetailId(h.id)}>Chi tiết</Button></td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={h.status} />
+                      {confirmIds.has(h.id) && <div className="mt-1 text-[10px] font-bold text-amber-500">{t("Cần bạn xác nhận chi phí")}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="secondary" onClick={() => setDetailId(h.id)}>{t("Chi tiết")}</Button></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <Pagination state={historyPage} unit="hồ sơ bảo trì" />
+            <Pagination state={historyPage} unit={t("hồ sơ bảo trì")} />
             </>
           )}
         </Card>
@@ -232,13 +255,64 @@ export function ResidentMaintenancePage() {
           actions={(d) =>
             d.canEdit || d.canCancel ? (
               <>
-                {d.canEdit && <Button size="sm" variant="secondary" onClick={() => setEditTarget(d)}>Sửa yêu cầu</Button>}
-                {d.canCancel && <Button size="sm" variant="danger" onClick={() => setCancelTarget(d)}>Huỷ yêu cầu</Button>}
+                {d.canEdit && <Button size="sm" variant="secondary" onClick={() => setEditTarget(d)}>{t("Sửa yêu cầu")}</Button>}
+                {d.canCancel && <Button size="sm" variant="danger" onClick={() => setCancelTarget(d)}>{t("Huỷ yêu cầu")}</Button>}
               </>
             ) : (
-              <span className="text-[11px] italic text-slate-400">Yêu cầu đã được tiếp nhận xử lý nên không thể chỉnh sửa hoặc huỷ.</span>
+              <StatusNotice detail={d} viewer="Resident" />
             )
           }
+          viewer="Resident"
+          costActions={(cost, d) => !d.canAnswerCost ? (
+            <span className="text-[11px] italic text-slate-600">
+              {cost.state === "WaitingResident"
+                ? t("Đang chờ {0} (người đứng tên hợp đồng phòng) xác nhận chi phí.", d.costPayerName ?? "")
+                : t("{0} (người đứng tên hợp đồng phòng) đã gửi ý kiến. Đang chờ chủ nhà phản hồi.", d.costPayerName ?? "")}
+            </span>
+          ) : cost.state === "WaitingResident" ? (
+            <>
+              <Button
+                size="sm"
+                busy={answering}
+                onClick={async () => {
+                  setAnswering(true);
+                  try {
+                    await answer(cost, d, true);
+                    done(cost.stage === "Quote"
+                      ? t("Bạn đã đồng ý chi phí. Kỹ thuật viên sẽ bắt đầu sửa.")
+                      : t("Bạn đã xác nhận chi phí. Hồ sơ đã đóng."));
+                  } catch (e) {
+                    setError(describeError(e));
+                  } finally {
+                    setAnswering(false);
+                  }
+                }}
+              >
+                {cost.stage === "Quote" ? t("Đồng ý trả {0}", formatMoney(cost.residentShare)) : t("Xác nhận trả {0}", formatMoney(cost.residentShare))}
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => setDisagreeTarget({ cost, detail: d })}>{t("Không đồng ý")}</Button>
+            </>
+          ) : (
+            <span className="text-[11px] italic text-slate-600">{t("Bạn đã gửi ý kiến. Đang chờ chủ nhà phản hồi.")}</span>
+          )}
+        />
+      )}
+
+      {disagreeTarget && (
+        <ReasonModal
+          danger
+          required
+          title={t("Không đồng ý chi phí")}
+          subtitle={disagreeTarget.detail.requestNo}
+          amount={{ label: t("Chi phí đề nghị bạn chịu"), value: disagreeTarget.cost.residentShare }}
+          label={t("Lý do")}
+          confirmText={t("Gửi ý kiến")}
+          onClose={() => setDisagreeTarget(null)}
+          onSubmit={async (reason) => {
+            await answer(disagreeTarget.cost, disagreeTarget.detail, false, reason);
+            setDisagreeTarget(null);
+            done(t("Đã gửi ý kiến cho chủ nhà."));
+          }}
         />
       )}
 
@@ -248,7 +322,7 @@ export function ResidentMaintenancePage() {
           onSubmit={async (input, images) => {
             const created = await api.createRequest(input, images);
             setCreating(false);
-            done(`Đã gửi yêu cầu ${created.requestNo}. Chủ nhà đã được thông báo.`);
+            done(t("Đã gửi yêu cầu {0}. Chủ nhà đã được thông báo.", created.requestNo));
             setDetailId(created.id);
           }}
         />
@@ -260,22 +334,22 @@ export function ResidentMaintenancePage() {
           onSubmit={async (input, images) => {
             await api.updateRequest(editTarget.id, input, images);
             setEditTarget(null);
-            done(`Đã cập nhật ${editTarget.requestNo}.`);
+            done(t("Đã cập nhật {0}.", editTarget.requestNo));
           }}
         />
       )}
       {cancelTarget && (
         <ReasonModal
           danger
-          title="Huỷ yêu cầu sửa chữa"
+          title={t("Huỷ yêu cầu sửa chữa")}
           subtitle={`${cancelTarget.requestNo} • ${cancelTarget.title}`}
-          label="Lý do huỷ (không bắt buộc)"
-          confirmText="Huỷ yêu cầu"
+          label={t("Lý do huỷ (không bắt buộc)")}
+          confirmText={t("Huỷ yêu cầu")}
           onClose={() => setCancelTarget(null)}
           onSubmit={async (reason) => {
             await api.cancelRequest(cancelTarget.id, reason);
             setCancelTarget(null);
-            done(`Đã huỷ ${cancelTarget.requestNo}.`);
+            done(t("Đã huỷ {0}.", cancelTarget.requestNo));
           }}
         />
       )}
@@ -329,36 +403,36 @@ function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>;
       {rooms !== null && rooms.length > 1 && (
         <div className="border-b border-slate-200 p-4">
           <select
-            className="rounded-xl border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-brand-500 focus:outline-none"
+            className="rounded-xl border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-brand-600 focus:outline-none"
             value={roomId}
             onChange={(e) => setRoomId(e.target.value)}
           >
-            {rooms.map((r) => <option key={r.roomId} value={r.roomId}>Phòng {r.roomCode} • {r.miniHouseName}</option>)}
+            {rooms.map((r) => <option key={r.roomId} value={r.roomId}>{t("Phòng")} {r.roomCode} • {r.miniHouseName}</option>)}
           </select>
         </div>
       )}
       {rooms === null || (roomId && items === null) ? (
         <Loading />
       ) : rooms.length === 0 ? (
-        <EmptyState title="Bạn chưa có phòng đang ở" hint="Lịch sử phòng chỉ xem được khi bạn đang ở phòng đó." />
+        <EmptyState title={t("Bạn chưa có phòng đang ở")} hint={t("Lịch sử phòng chỉ xem được khi bạn đang ở phòng đó.")} />
       ) : items !== null && items.length === 0 ? (
-        <EmptyState title={MSG01} hint="Phòng này chưa có sự cố nào được ghi nhận." />
+        <EmptyState title={MSG01} hint={t("Phòng này chưa có sự cố nào được ghi nhận.")} />
       ) : (
         <table className="w-full text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             <tr>
-              <th className="px-4 py-3">Ngày báo</th>
-              <th className="px-4 py-3">Sự cố</th>
-              <th className="px-4 py-3">Kết quả xử lý</th>
-              <th className="px-4 py-3">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
+              <th className="px-4 py-3">{t("Ngày báo")}</th>
+              <th className="px-4 py-3">{t("Sự cố")}</th>
+              <th className="px-4 py-3">{t("Kết quả xử lý")}</th>
+              <th className="px-4 py-3">{t("Trạng thái")}</th>
+              <th className="px-4 py-3 text-right">{t("Thao tác")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {(items ?? []).map((h) => (
               <tr key={h.id} className={ownRequestIds.has(h.id) ? "cursor-pointer hover:bg-slate-50/60" : undefined} onClick={ownRequestIds.has(h.id) ? () => onOpen(h.id) : undefined}>
                 <td className="px-4 py-3 text-slate-500">{formatDateTime(h.createdAt)}</td>
-                <td className="px-4 py-3"><b>{h.title}</b><div className="text-[11px] text-slate-500">{categoryLabel(h.category)}</div></td>
+                <td className="px-4 py-3"><b className="line-clamp-2" title={h.title}>{h.title}</b><div className="text-[11px] text-slate-500">{categoryLabel(h.category)}</div></td>
                 <td className="px-4 py-3">
                   {h.taskProgress ? <ProgressBadge progress={h.taskProgress} /> : "—"}
                   {(h.result || h.failureReason) && (
@@ -368,8 +442,8 @@ function RoomHistoryTab({ ownRequestIds, onOpen }: { ownRequestIds: Set<string>;
                 <td className="px-4 py-3"><StatusBadge status={h.status} /></td>
                 <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                   {ownRequestIds.has(h.id)
-                    ? <Button size="sm" variant="secondary" onClick={() => onOpen(h.id)}>Chi tiết</Button>
-                    : <span className="text-[10px] italic text-slate-400">Người thuê trước báo</span>}
+                    ? <Button size="sm" variant="secondary" onClick={() => onOpen(h.id)}>{t("Chi tiết")}</Button>
+                    : <span className="text-[10px] italic text-slate-500">{t("Người khác báo")}</span>}
                 </td>
               </tr>
             ))}

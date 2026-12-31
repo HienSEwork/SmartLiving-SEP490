@@ -2,6 +2,7 @@ using System.Globalization;
 using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -53,7 +54,7 @@ public sealed class ElectricityReadingService(IMeterReadingRepository readings, 
     private void Period(string? period)
     {
         if (!DateOnly.TryParseExact(period + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            || date > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
+            || date > VietnamTime.DateOf(clock.GetUtcNow().UtcDateTime))
             throw Invalid("Kỳ phải có dạng yyyy-MM và không ở tương lai.", "periodMonth");
     }
 

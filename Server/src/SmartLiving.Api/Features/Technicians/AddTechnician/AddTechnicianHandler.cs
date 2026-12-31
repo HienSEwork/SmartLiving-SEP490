@@ -1,66 +1,16 @@
-using System.Net.Mail;
 using SmartLiving.Api.Common;
-using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
-using SmartLiving.Infrastructure.Persistence;
-using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Technicians;
 
-public sealed class AddTechnicianHandler(
-    ITechnicianRepository technicianRepository,
-    IUserRepository userRepository,
-    TechnicianRosterService roster,
-    IUnitOfWork unitOfWork,
-    TimeProvider clock)
+public sealed class AddTechnicianHandler(TechnicianInviteService invites)
 {
-    /// <exception cref="BusinessException">MSG02/MSG03 invalid input, MSG04 duplicate phone or account, TECHNICIAN_ROLE_REQUIRED, ACCOUNT_LOCKED.</exception>
-    public async Task<TechnicianDetailResponse> HandleAsync(Actor actor, CreateTechnicianRequest request, CancellationToken cancellationToken)
-    {
-        var (fullName, phone, specialty) = TechnicianRules.ValidateInfo(request.FullName, request.Phone, request.Specialty);
-        if (await technicianRepository.PhoneExistsAsync(actor.UserId, phone, null, cancellationToken))
-        {
-            throw TechnicianRules.DuplicatePhone();
-        }
-
-        Guid? userId = null;
-        if (!string.IsNullOrWhiteSpace(request.UserEmail))
-        {
-            userId = (await GetLinkableUserAsync(request.UserEmail, cancellationToken)).Id;
-        }
-
-        var technician = new Technician(Guid.NewGuid(), actor.UserId, userId, fullName, phone, specialty, clock.GetUtcNow().UtcDateTime);
-        await technicianRepository.AddAsync(technician, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await roster.GetDetailAsync(actor, technician.Id, cancellationToken);
-    }
-
-    /// <summary>BR-33: the account must exist, be usable and already hold the Technician role; one roster entry per account.</summary>
-    private async Task<User> GetLinkableUserAsync(string email, CancellationToken cancellationToken)
-    {
-        var normalized = User.NormalizeEmail(email);
-        if (normalized.Length > 254 || !MailAddress.TryCreate(normalized, out _))
-        {
-            throw TechnicianRules.Invalid("userEmail");
-        }
-        var user = await userRepository.GetByEmailAsync(normalized, cancellationToken);
-        if (user is null)
-        {
-            throw BusinessException.NotFound("user account");
-        }
-        if (user.Role != UserRoles.Technician)
-        {
-            throw new BusinessException(ErrorKind.Validation, "TECHNICIAN_ROLE_REQUIRED",
-                "Tài khoản liên kết chưa có vai trò kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền trước.", "userEmail");
-        }
-        if (user.Status == UserStatus.Locked)
-        {
-            throw new BusinessException(ErrorKind.Validation, "ACCOUNT_LOCKED", "Tài khoản liên kết đang bị khoá.", "userEmail");
-        }
-        if (await technicianRepository.AnyAsync(t => t.UserId == user.Id, cancellationToken))
-        {
-            throw new BusinessException(ErrorKind.Conflict, "MSG04", TechnicianRules.Msg04, "userEmail");
-        }
-        return user;
-    }
+    /// <summary>
+    /// UC-65: the owner enters only the technician's email. A new technician gets a one-time link to enter their name, phone,
+    /// specialty and password; a technician who already has an account accepts in the app. The roster entry is created on
+    /// acceptance from the technician's own profile, so nobody is put on a roster without agreeing to it.
+    /// </summary>
+    /// <exception cref="BusinessException">See <see cref="TechnicianInviteService.InviteAsync"/>.</exception>
+    public Task<InviteTechnicianResponse> HandleAsync(Actor actor, CreateTechnicianRequest request, CancellationToken cancellationToken) =>
+        invites.InviteAsync(actor, null, request.Email, cancellationToken);
 }

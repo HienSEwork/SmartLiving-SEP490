@@ -1,5 +1,5 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
-import { LocalServiceError, type LocalService, type LocalServiceInput, type ServiceCategory, type CategoryInput, type ServiceNotice, type SponsoredLocalService } from "../domain/localService";
+import { LocalServiceError, type LocalService, type LocalServiceInput, type ServiceCategory, type CategoryInput, type ServiceNotice } from "../domain/localService";
 import { t } from "../../../shared/i18n/language";
 
 export function createLocalServiceApi(authFetch: (input: string, init?: RequestInit) => Promise<Response>) {
@@ -23,8 +23,6 @@ export function createLocalServiceApi(authFetch: (input: string, init?: RequestI
     submit: (id: string) => request<LocalService>(`/${id}/submit`, "POST"),
     publish: (id: string, published: boolean) => request<LocalService>(`/${id}/publish`, "POST", { published }),
     review: (id: string, approved: boolean, reason: string | null) => request<LocalService>(`/${id}/review`, "POST", { approved, reason }),
-    sponsored: (signal?: AbortSignal) => request<SponsoredLocalService[]>("/sponsored", "GET", undefined, signal),
-    sponsorReview: (id: string, approved: boolean, reason: string | null) => request<LocalService>(`/${id}/sponsor-review`, "POST", { approved, reason }),
     photosOf: async (id: string, signal?: AbortSignal) => (await request<Array<{ id: string }>>(`/${id}/photos`, "GET", undefined, signal)).map(p => p.id),
     /** Stores photos and returns their ids; they join a service when it is saved with `photoIds`. */
     uploadPhotos: async (files: File[]) => {

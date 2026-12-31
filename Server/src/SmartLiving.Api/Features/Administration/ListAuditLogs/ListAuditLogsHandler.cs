@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -9,6 +10,9 @@ namespace SmartLiving.Api.Features.Administration;
 public sealed class ListAuditLogsHandler(SmartLivingDbContext context)
 {
     public const int MaxPageSize = 100;
+
+    /// <summary>The code Auth writes when a session is renewed (AuthAuditService.TokenRefresh).</summary>
+    private const string SessionRefreshAction = "TOKEN_REFRESH";
 
     public async Task<AuditLogPage> HandleAsync(ListAuditLogsQuery query, CancellationToken cancellationToken)
     {
@@ -34,6 +38,11 @@ public sealed class ListAuditLogsHandler(SmartLivingDbContext context)
                 .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
             logs = logs.Where(l => EF.Functions.Like(l.Action, action, "\\"));
         }
+        else if (query.HideSessionRefresh)
+        {
+            // A silent session renewal is logged every few minutes per signed-in user and buries the real actions.
+            logs = logs.Where(l => l.Action != SessionRefreshAction);
+        }
         if (!string.IsNullOrWhiteSpace(query.EntityName))
         {
             var entity = query.EntityName.Trim();
@@ -50,12 +59,12 @@ public sealed class ListAuditLogsHandler(SmartLivingDbContext context)
         }
         if (query.From is { } start)
         {
-            var since = start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var since = VietnamTime.StartOfDayUtc(start);
             logs = logs.Where(l => l.CreatedAt >= since);
         }
         if (query.To is { } end)
         {
-            var before = end.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var before = VietnamTime.StartOfDayUtc(end.AddDays(1));
             logs = logs.Where(l => l.CreatedAt < before);
         }
 

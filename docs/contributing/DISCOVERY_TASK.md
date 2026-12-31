@@ -44,7 +44,7 @@ Verification
 - Temporary verification servers stopped after tests. Isolated database retained. Main database and existing QA credentials unchanged.
 
 Manual run
-Restart Core API and keep normal gateway/frontend running. Open http://localhost:5173/discovery as a resident (demo: resident@smartliving.local / Demo@123, development only).
+Restart Core API and keep normal gateway/frontend running. Open http://localhost:5173/discovery as a resident (demo: resident@smartliving.local, development only).
 For existing Can Tho demo services use latitude 10.0305, longitude 105.7679, radius 1 km. Search 'cong so', choose categories and open details. New real services come from approved/published FE-17/18 data, not hardcoded frontend entries.
 
 Suggested commit (member reviews and commits manually)

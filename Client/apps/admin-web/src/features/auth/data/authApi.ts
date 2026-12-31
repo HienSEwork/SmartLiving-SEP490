@@ -9,7 +9,6 @@ import {
   type RegisterInput,
   type RegisterResult,
   type Session,
-  WEB_REGISTRATION_ROLE,
 } from "../domain/auth";
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
 import { t } from "../../../shared/i18n/language";
@@ -77,7 +76,7 @@ async function call<T>(path: string, method: string, body?: unknown, accessToken
 export const authApi = {
   /** UC-01 */
   register: (input: RegisterInput) =>
-    call<RegisterResult>("/register", "POST", { ...input, phone: input.phone || null, role: WEB_REGISTRATION_ROLE }),
+    call<RegisterResult>("/register", "POST", { ...input, phone: input.phone || null }),
 
   /** Resend OTP (UC-04, UC-06); the answer carries the resend cooldown left on the server. */
   sendOtp: (email: string, purpose: OtpPurpose) => call<OtpSendResult>("/otp/send", "POST", { email, purpose }),

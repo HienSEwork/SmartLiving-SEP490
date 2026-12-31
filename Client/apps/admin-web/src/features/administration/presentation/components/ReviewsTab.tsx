@@ -1,14 +1,15 @@
+import { ErrorToast } from "../../../../shared/ui/Toaster";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Building2, Check, ChevronDown, Clock, ExternalLink, FileText, History, Store, X } from "lucide-react";
 import { useAuth } from "../../../auth";
 import { isExternalLink, userAdminApi } from "../../data/userAdminApi";
-import { AUDIT_ACTION_LABEL, DOCUMENT_KIND_LABEL, type AuditLogItem, type PendingReview, type ReviewDocument } from "../../domain/user-admin";
+import { AUDIT_ACTION_LABEL, DOCUMENT_KIND_LABEL, type AuditLogItem, type PendingReview, type ProviderReviewDetail, type ReviewDocument } from "../../domain/user-admin";
 import { ConfirmDialog, EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
-import { ProviderReviewDetails } from "../../../serviceprovider";
+import { ProviderReviewPhotos } from "../../../serviceprovider";
 import { Link } from "react-router-dom";
 import { t } from "../../../../shared/i18n/language";
 
-const KIND_LABEL = { minihouse: t("Nhà trọ"), provider: t("Trạm dịch vụ") } as const;
+const KIND_LABEL = { minihouse: t("Nhà trọ"), provider: t("Nhà cung cấp dịch vụ") } as const;
 type KindFilter = "all" | PendingReview["kind"];
 type Loaded<T> = T | "loading" | { error: string };
 
@@ -19,8 +20,8 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [openDocs, setOpenDocs] = useState<Record<string, Loaded<ReviewDocument[]>>>({});
+  const [openProfiles, setOpenProfiles] = useState<Record<string, Loaded<ProviderReviewDetail>>>({});
   const [openHistory, setOpenHistory] = useState<Record<string, Loaded<AuditLogItem[]>>>({});
-  const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
   const [kind, setKind] = useState<KindFilter>("all");
   const [fileError, setFileError] = useState<string>();
 
@@ -119,7 +120,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
   }
 
   const shown = items.filter((i) => kind === "all" || i.kind === kind);
-  const filters: [KindFilter, string][] = [["all", t("Tất cả")], ["minihouse", t("Duyệt nhà trọ")], ["provider", t("Duyệt trạm dịch vụ")]];
+  const filters: [KindFilter, string][] = [["all", t("Tất cả")], ["minihouse", t("Duyệt nhà trọ")], ["provider", t("Duyệt nhà cung cấp dịch vụ")]];
 
   return (
     <div className="space-y-4">
@@ -131,11 +132,11 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
         ))}
       </div>
       <p className="text-sm text-slate-500">
-        {t("Ở đây chỉ duyệt hồ sơ nhà trọ và hồ sơ trạm. Từng dịch vụ của trạm được duyệt riêng ở trang")}{" "}
+        {t("Ở đây chỉ duyệt hồ sơ nhà trọ và hồ sơ nhà cung cấp. Từng dịch vụ được duyệt riêng ở trang")}{" "}
         <Link to="/local-services" className="font-semibold text-blue-700 hover:underline">{t("Dịch vụ địa phương")}</Link>.
       </p>
       {error && <ErrorBanner message={error} onRetry={load} />}
-      {fileError && <ErrorBanner message={fileError} />}
+      <ErrorToast message={fileError} />
       {shown.length === 0 && !error ? (
         <div className="rounded-2xl border border-slate-200 bg-white">
           <EmptyState>{t("Không có hồ sơ nào đang chờ duyệt.")}</EmptyState>
@@ -144,6 +145,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
         <ul className="space-y-3">
           {shown.map((item) => {
             const docs = openDocs[item.id];
+            const provider = openProfiles[item.id];
             const history = openHistory[item.id];
             const Icon = item.kind === "minihouse" ? Building2 : Store;
             const late = item.waitingDays >= 3;
@@ -184,16 +186,16 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-3">
-                  {item.kind === "provider" && (
-                    <button type="button" onClick={() => setOpenDetails((s) => ({ ...s, [item.id]: !s[item.id] }))} aria-expanded={!!openDetails[item.id]} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
-                      <ChevronDown className={`h-4 w-4 transition-transform ${openDetails[item.id] ? "rotate-180" : ""}`} aria-hidden="true" />
-                      {openDetails[item.id] ? t("Ẩn chi tiết hồ sơ") : t("Xem chi tiết và ảnh cửa hàng")}
-                    </button>
-                  )}
                   {item.kind === "minihouse" && (
                     <button type="button" onClick={() => toggle(item, openDocs, setOpenDocs, (token) => userAdminApi.listMiniHouseDocuments(token, item.id))} aria-expanded={!!docs} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
                       <ChevronDown className={`h-4 w-4 transition-transform ${docs ? "rotate-180" : ""}`} aria-hidden="true" />
                       {docs ? t("Ẩn tài liệu pháp lý") : t("Xem tài liệu pháp lý")}
+                    </button>
+                  )}
+                  {item.kind === "provider" && (
+                    <button type="button" onClick={() => toggle(item, openProfiles, setOpenProfiles, (token) => userAdminApi.getProviderReview(token, item.id))} aria-expanded={!!provider} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
+                      <ChevronDown className={`h-4 w-4 transition-transform ${provider ? "rotate-180" : ""}`} aria-hidden="true" />
+                      {provider ? t("Ẩn chi tiết hồ sơ") : t("Xem chi tiết và ảnh cửa hàng")}
                     </button>
                   )}
                   <button type="button" onClick={() => toggle(item, openHistory, setOpenHistory, (token) => userAdminApi.listReviewHistory(token, item.kind, item.id))} aria-expanded={!!history} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:underline">
@@ -201,8 +203,6 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                     {history ? t("Ẩn lịch sử xét duyệt") : t("Lịch sử xét duyệt")}
                   </button>
                 </div>
-
-                {item.kind === "provider" && openDetails[item.id] && <ProviderReviewDetails providerId={item.id} />}
 
                 {docs === "loading" && <p className="mt-2 text-sm text-slate-400">{t("Đang tải tài liệu…")}</p>}
                 {docs && typeof docs === "object" && "error" in docs && <div className="mt-2"><ErrorBanner message={docs.error} /></div>}
@@ -230,6 +230,10 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                     </ul>
                   )
                 )}
+
+                {provider === "loading" && <p className="mt-2 text-sm text-slate-400">{t("Đang tải hồ sơ…")}</p>}
+                {provider && typeof provider === "object" && "error" in provider && <div className="mt-2"><ErrorBanner message={provider.error} /></div>}
+                {provider && typeof provider === "object" && "profile" in provider && <ProviderDetail detail={provider} />}
 
                 {history === "loading" && <p className="mt-2 text-sm text-slate-400">{t("Đang tải lịch sử…")}</p>}
                 {history && typeof history === "object" && "error" in history && <div className="mt-2"><ErrorBanner message={history.error} /></div>}
@@ -276,6 +280,40 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
           )}
         </ConfirmDialog>
       )}
+    </div>
+  );
+}
+
+/** What to check before approving a provider: contact, map pin, who vouches for it and signs of a copied registration. */
+function ProviderDetail({ detail: { profile, warnings } }: { detail: ProviderReviewDetail }) {
+  const missing = t("Chưa bổ sung");
+  const hasPin = profile.latitude !== null && profile.longitude !== null;
+  const label = "text-xs font-medium text-slate-500";
+  return (
+    <div className="mt-2 rounded-lg bg-slate-50 p-3">
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <div><dt className={label}>{t("Điện thoại")}</dt><dd><a href={`tel:${profile.phone}`} className="font-semibold text-blue-700 hover:underline">{profile.phone}</a></dd></div>
+        <div><dt className={label}>{t("Giờ hoạt động")}</dt><dd className="text-slate-900">{profile.operatingHours || missing}</dd></div>
+        <div>
+          <dt className={label}>{t("Tọa độ")}</dt>
+          <dd className="text-slate-900">
+            {hasPin ? (
+              <a href={`https://www.google.com/maps?q=${profile.latitude},${profile.longitude}`} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 hover:underline">
+                {profile.latitude}, {profile.longitude} {t("· Xem trên bản đồ")}
+              </a>
+            ) : missing}
+          </dd>
+        </div>
+        <div><dt className={label}>{t("Được giới thiệu bởi")}</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? t("Tài khoản đã xóa") : t("Nhà cung cấp tự đăng ký"))}</dd></div>
+        <div className="sm:col-span-2"><dt className={label}>{t("Mô tả")}</dt><dd className="whitespace-pre-line break-words text-slate-900">{profile.description || missing}</dd></div>
+      </dl>
+      <ProviderReviewPhotos providerId={profile.id} />
+      {warnings.length > 0 && (
+        <ul role="alert" className="mt-3 list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 py-2 pl-7 pr-3 text-sm text-amber-800">
+          {warnings.map((text) => <li key={text}>{text}</li>)}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-slate-500">{t("Trước khi duyệt: mở bản đồ để kiểm tra ghim có đúng mặt tiền cửa hàng tại địa chỉ đã khai, và gọi thử số điện thoại.")}</p>
     </div>
   );
 }

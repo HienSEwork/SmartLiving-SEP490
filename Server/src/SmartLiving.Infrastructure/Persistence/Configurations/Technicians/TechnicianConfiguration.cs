@@ -22,7 +22,9 @@ public sealed class TechnicianConfiguration : IEntityTypeConfiguration<Technicia
         builder.Property(x => x.Availability).HasMaxLength(20).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.HasIndex(x => x.OwnerId);
-        builder.HasIndex(x => x.UserId, "UX_Technicians_UserId").IsUnique().HasFilter("UserId IS NOT NULL");
+        // One login can work for several owners, but appears at most once in each owner's roster.
+        builder.HasIndex(x => new { x.OwnerId, x.UserId }, "UX_Technicians_OwnerId_UserId").IsUnique().HasFilter("UserId IS NOT NULL");
+        builder.HasIndex(x => x.UserId, "IX_Technicians_UserId");
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }

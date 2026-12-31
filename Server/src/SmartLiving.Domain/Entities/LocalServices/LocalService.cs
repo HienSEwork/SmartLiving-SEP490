@@ -3,7 +3,7 @@ namespace SmartLiving.Domain.Entities;
 public static class PublishStatus
 {
     public const string Draft = "Draft";
-    /// <summary>Waiting for the owner who invited the station (FE-17) to confirm it before an administrator reviews it.</summary>
+    /// <summary>Waiting for the owner who invited the provider (FE-17) to confirm it before an administrator reviews it.</summary>
     public const string AwaitingSponsor = "AwaitingSponsor";
     public const string Pending = "Pending";
     public const string Published = "Published";
@@ -34,7 +34,7 @@ public sealed class LocalService
     public DateTime? ReviewedAt { get; private set; }
     public decimal? Latitude { get; private set; }
     public decimal? Longitude { get; private set; }
-    /// <summary>Owner who vouched for this version of the listing, when the station was invited by an owner.</summary>
+    /// <summary>Owner who vouched for this version of the listing, when the provider was invited by an owner.</summary>
     public Guid? SponsorConfirmedBy { get; private set; }
     public DateTime? SponsorConfirmedAt { get; private set; }
 

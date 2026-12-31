@@ -3,14 +3,16 @@ import type {
   AssignOccupancyPayload,
   CheckInPayload,
   CheckOutPayload,
+  Departure,
   OccupancyRecord,
   OccupancyStatus,
   RoomOption,
   TransferPayload,
 } from "../../domain/entities/occupancy";
+import { t } from "../../../../shared/i18n/language";
 
 /** MSG15: shown when the Core API cannot be reached or answers without a message. */
-export const OCCUPANCY_UNAVAILABLE = "Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau.";
+export const OCCUPANCY_UNAVAILABLE = t("Không thể kết nối máy chủ SmartLiving. Vui lòng thử lại sau.");
 
 
 function mapStatus(raw: string): OccupancyStatus {
@@ -88,6 +90,26 @@ export async function fetchOccupancies(token: string, filters?: {
   return (rows ?? []).map(toRecord);
 }
 
+/**
+ * Read-only stay list for screens that already hold useAuth().authFetch (owner dashboard, resident directory).
+ * Same endpoint and mapping as fetchOccupancies.
+ */
+export async function listOccupancies(
+  authFetch: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<OccupancyRecord[]> {
+  let res: Response;
+  try {
+    res = await authFetch(`${GATEWAY_API_URL}/occupancies`, { headers: { Accept: "application/json" } });
+  } catch {
+    throw new Error(OCCUPANCY_UNAVAILABLE);
+  }
+  const envelope = await res.json().catch(() => null);
+  if (!res.ok || !envelope?.success || !Array.isArray(envelope.data)) {
+    throw new Error(envelope?.message || OCCUPANCY_UNAVAILABLE);
+  }
+  return envelope.data.map(toRecord);
+}
+
 /** Rooms of the owner's Mini-Houses, with the house name, for the transfer form. */
 export async function fetchRoomOptions(token: string): Promise<RoomOption[]> {
   const [rooms, houses] = await Promise.all([
@@ -124,6 +146,14 @@ export async function transferOccupancy(token: string, id: string, payload: Tran
 
 export async function setRepresentative(token: string, id: string, isRepresentative: boolean): Promise<OccupancyRecord> {
   return toRecord(await send(token, `/occupancies/${id}/representative`, "POST", { isRepresentative }));
+}
+
+export function fetchDeparture(token: string, id: string): Promise<Departure> {
+  return send<Departure>(token, `/occupancies/${id}/departure`, "GET");
+}
+
+export async function updateTemporaryResidence(token: string, id: string, note: string): Promise<OccupancyRecord> {
+  return toRecord(await send(token, `/occupancies/${id}/temporary-residence`, "PUT", { note: note.trim() || null }));
 }
 
 export async function cancelOccupancy(token: string, id: string): Promise<void> {

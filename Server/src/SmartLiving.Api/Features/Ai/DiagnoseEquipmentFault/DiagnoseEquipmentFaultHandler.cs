@@ -125,13 +125,8 @@ public sealed partial class DiagnoseEquipmentFaultHandler(
         return (bytes, KindOf(bytes) ?? throw BadImage());
     }
 
-    private static (string ContentType, string Extension)? KindOf(byte[] b) => b switch
-    {
-        [0xFF, 0xD8, 0xFF, ..] => ("image/jpeg", ".jpg"),
-        [0x89, 0x50, 0x4E, 0x47, ..] => ("image/png", ".png"),
-        [0x52, 0x49, 0x46, 0x46, _, _, _, _, 0x57, 0x45, 0x42, 0x50, ..] => ("image/webp", ".webp"),
-        _ => null,
-    };
+    private static (string ContentType, string Extension)? KindOf(byte[] b) =>
+        FileSignature.Detect(b) is { } type && FileSignature.Images.Contains(type) ? (type, FileSignature.Extension(type)) : null;
 
     private async Task<Occupancy> ResolveOccupancyAsync(Guid userId, Guid? roomId, CancellationToken cancellationToken)
     {

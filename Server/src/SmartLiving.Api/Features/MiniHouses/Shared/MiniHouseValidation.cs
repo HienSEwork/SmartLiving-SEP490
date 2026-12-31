@@ -29,6 +29,9 @@ internal static class MiniHouseValidation
         if (longitude.HasValue && (longitude.Value < -180m || longitude.Value > 180m))
             throw Invalid("longitude", "Kinh độ (Longitude) phải nằm trong khoảng từ -180 đến 180.");
 
+        if (latitude.HasValue != longitude.HasValue)
+            throw Invalid(latitude.HasValue ? "longitude" : "latitude", "Vui lòng nhập đủ cả vĩ độ và kinh độ, hoặc để trống cả hai.");
+
         if (Clean(description)?.Length > 2000)
             throw Invalid("description", "Mô tả tối đa 2000 ký tự.");
     }

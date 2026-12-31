@@ -20,7 +20,8 @@ public sealed class MaintenanceQuoteRepository(SmartLivingDbContext context)
                 where q.RequestId == requestId
                 select new MaintenanceQuoteRow(q.Id, q.AssignmentId, q.RequestId, q.MaterialCost, q.LaborCost, q.TotalCost,
                     q.Note, q.Status, q.SubmittedBy, submitter.DisplayName, q.SubmittedAt, q.DecidedBy,
-                    decider == null ? null : decider.DisplayName, q.DecidedAt, q.DecisionNote))
+                    decider == null ? null : decider.DisplayName, q.DecidedAt, q.DecisionNote, q.CostParty, q.ResidentShare,
+                    q.ResidentConsent, q.ConsentRequestedAt, q.ResidentNote, q.ResidentRespondedAt, q.ConsentRevisions))
             .ToListAsync(cancellationToken);
         return rows.OrderBy(r => r.SubmittedAt).ToList();
     }

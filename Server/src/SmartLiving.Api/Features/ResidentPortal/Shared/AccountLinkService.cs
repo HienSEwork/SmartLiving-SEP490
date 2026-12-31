@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Api.Common;
 using SmartLiving.Api.Features.Notifications;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -26,6 +28,7 @@ public sealed record MyAccountLinkResponse(
 public sealed class AccountLinkService(
     SmartLivingDbContext context,
     INotificationService notifications,
+    AuditTrail audit,
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
@@ -67,6 +70,7 @@ public sealed class AccountLinkService(
     {
         var resident = await GetPendingAsync(residentId, userId, cancellationToken);
         resident.AcceptAccountLink(Now);
+        await RecordAsync(ResidentHistory.LinkAccepted, residentId, userId, cancellationToken);
         await NotifyOwnerAsync(resident, "Cư dân đã đồng ý liên kết tài khoản",
             $"{resident.FullName} đã đồng ý liên kết tài khoản ứng dụng với hồ sơ cư dân.", cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -77,6 +81,7 @@ public sealed class AccountLinkService(
     {
         var resident = await GetPendingAsync(residentId, userId, cancellationToken);
         resident.RemoveAccountLink(Now);
+        await RecordAsync(ResidentHistory.LinkDeclined, residentId, userId, cancellationToken);
         await NotifyOwnerAsync(resident, "Cư dân từ chối liên kết tài khoản",
             $"Chủ tài khoản đã từ chối liên kết với hồ sơ cư dân {resident.FullName}. Hãy kiểm tra lại email tài khoản.",
             cancellationToken);
@@ -89,6 +94,7 @@ public sealed class AccountLinkService(
         var resident = await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == residentId && r.UserId == userId, cancellationToken)
             ?? throw new BusinessException(ErrorKind.NotFound, "ACCOUNT_LINK_NOT_FOUND", "Không tìm thấy liên kết tài khoản.");
         resident.RemoveAccountLink(Now);
+        await RecordAsync(ResidentHistory.LinkRemoved, residentId, userId, cancellationToken);
         await NotifyOwnerAsync(resident, "Cư dân đã gỡ liên kết tài khoản",
             $"{resident.FullName} đã gỡ liên kết tài khoản ứng dụng khỏi hồ sơ cư dân.", cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -98,6 +104,9 @@ public sealed class AccountLinkService(
         await context.Set<Resident>().FirstOrDefaultAsync(r => r.Id == residentId && r.PendingUserId == userId
             && r.Status == ActiveStatus.Active, cancellationToken)
         ?? throw new BusinessException(ErrorKind.NotFound, "ACCOUNT_LINK_NOT_FOUND", "Không tìm thấy yêu cầu liên kết đang chờ.");
+
+    private Task RecordAsync(string action, Guid residentId, Guid userId, CancellationToken cancellationToken) =>
+        audit.AddAsync(action, ResidentHistory.EntityName, residentId, null, userId, cancellationToken);
 
     private Task NotifyOwnerAsync(Resident resident, string title, string content, CancellationToken cancellationToken) =>
         notifications.EnqueueSystemAsync(resident.OwnerId, title, content, Reference, resident.Id, cancellationToken);

@@ -25,19 +25,40 @@ export interface Technician {
   invitationExpiresAt: string | null;
 }
 
-/** Result of an invitation: linked at once (existing technician account) or an email was (or could not be) sent. */
+/**
+ * An invitation of the owner. `technicianId` is set only for an old roster entry without a login;
+ * otherwise the entry is created when the technician accepts.
+ */
+export interface OwnerInvitation {
+  id: string;
+  email: string;
+  technicianId: string | null;
+  createdAt: string;
+  expiresAt: string;
+  expired: boolean;
+}
+
+/**
+ * Result of an invitation. An existing technician account gets an in-app invitation it must accept;
+ * a new email gets a one-time link (which may or may not have been sent).
+ */
 export interface InviteResult {
-  technician: TechnicianDetail;
-  linked: boolean;
+  invitation: OwnerInvitation;
+  existingAccount: boolean;
   emailSent: boolean;
 }
 
-/** What the public invitation page shows; the email is masked by the server. */
+/**
+ * What the public invitation page shows; the email is masked by the server. Name, phone and specialty
+ * are only given for an old roster entry, to fill the form in.
+ */
 export interface InvitationPreview {
-  technicianName: string;
+  technicianName: string | null;
   ownerName: string;
   email: string;
   expiresAt: string;
+  phone: string | null;
+  specialty: string | null;
 }
 
 /** Open assignment shown on the technician details (UC-66). */
@@ -68,12 +89,11 @@ export interface TechnicianQuery {
   availability?: TechnicianAvailability | "";
 }
 
+/** The technician's own profile, entered on the invitation page or edited on "Hồ sơ của tôi". */
 export interface TechnicianInput {
   fullName: string;
   phone: string;
   specialty: string;
-  /** UC-65 only: email of an existing account that already has the Technician role. */
-  userEmail?: string;
 }
 
 export const AVAILABILITY_LABEL: Record<TechnicianAvailability, string> = {
@@ -91,7 +111,7 @@ export const ACCOUNT_STATUS_LABEL: Record<TechnicianAccountStatus, string> = {
   Linked: t("Đã liên kết"),
   Invited: t("Đã mời, chờ tạo"),
   InvitationExpired: t("Lời mời hết hạn"),
-  None: t("Chưa có"),
+  None: t("Chưa có tài khoản"),
 };
 
 export const PROGRESS_LABEL: Record<string, string> = {
@@ -118,19 +138,20 @@ export class TechnicianApiError extends Error {
 const CODE_MESSAGE: Record<string, string> = {
   MSG02: t("Vui lòng nhập đầy đủ thông tin bắt buộc."),
   MSG03: t("Dữ liệu không hợp lệ, vui lòng kiểm tra lại."),
-  MSG04: t("Thông tin đã tồn tại (trùng số điện thoại hoặc tài khoản đã được liên kết)."),
-  NOT_FOUND: t("Không tìm thấy kỹ thuật viên hoặc tài khoản."),
-  TECHNICIAN_ROLE_REQUIRED: t("Tài khoản liên kết chưa có vai trò Kỹ thuật viên. Hãy nhờ quản trị viên cấp quyền."),
-  ACCOUNT_LOCKED: t("Tài khoản liên kết đang bị khoá."),
+  MSG04: t("Kỹ thuật viên này đã có trong danh sách kỹ thuật viên của bạn."),
+  NOT_FOUND: t("Không tìm thấy kỹ thuật viên hoặc lời mời."),
+  ACCOUNT_LOCKED: t("Tài khoản của kỹ thuật viên này đang bị khoá. Vui lòng liên hệ quản trị viên."),
   TECHNICIAN_HAS_OPEN_TASKS: t("Kỹ thuật viên còn việc chưa hoàn thành. Hãy giao lại hoặc huỷ phân công trước."),
   INVALID_STATUS: t("Kỹ thuật viên đã ở trạng thái này."),
   TECHNICIAN_INACTIVE: t("Kỹ thuật viên đã ngưng hoạt động. Hãy kích hoạt lại trước khi mời."),
+  TECHNICIAN_IN_ROSTER_INACTIVE: t("Kỹ thuật viên này đang ngưng hoạt động trong danh sách của bạn. Hãy chọn \"Kích hoạt lại\" trên thẻ của kỹ thuật viên."),
   TECHNICIAN_ALREADY_LINKED: t("Kỹ thuật viên này đã có tài khoản."),
-  EMAIL_IN_USE: t("Email này đã thuộc một tài khoản SmartLiving khác (ví dụ cư dân hoặc chủ nhà) nên không dùng được cho lời mời này."),
-  INVITATION_INVALID: t("Lời mời không hợp lệ, đã được dùng hoặc đã hết hạn. Hãy nhờ chủ nhà gửi lại lời mời."),
+  EMAIL_IN_USE: t("Email này đang được sử dụng cho tài khoản cư dân hoặc chủ nhà. Vui lòng dùng email khác của kỹ thuật viên."),
+  INVITATION_INVALID: t("Lời mời không hợp lệ, đã được sử dụng hoặc đã hết hạn. Vui lòng liên hệ chủ nhà để được gửi lại."),
+  CONCURRENCY_CONFLICT: t("Dữ liệu vừa được thay đổi bởi một thao tác khác. Vui lòng tải lại trang và thử lại."),
   PASSWORD_POLICY: t("Mật khẩu tối thiểu 8 ký tự, gồm cả chữ và số."),
   PASSWORD_MISMATCH: t("Mật khẩu xác nhận không khớp."),
-  NETWORK: t("Không kết nối được máy chủ SmartLiving. Hãy kiểm tra API Gateway đang chạy."),
+  NETWORK: t("Không kết nối được máy chủ SmartLiving. Vui lòng thử lại sau."),
   HTTP_401: t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."),
   HTTP_403: t("Bạn không có quyền thực hiện thao tác này."),
 };
@@ -139,7 +160,6 @@ const FIELD_LABEL: Record<string, string> = {
   fullName: t("họ tên"),
   phone: t("số điện thoại"),
   specialty: t("chuyên môn"),
-  userEmail: t("email tài khoản"),
   email: "email",
   password: t("mật khẩu"),
   confirmPassword: t("xác nhận mật khẩu"),
@@ -148,8 +168,10 @@ const FIELD_LABEL: Record<string, string> = {
 
 export function describeTechnicianError(error: unknown): string {
   if (!(error instanceof TechnicianApiError)) return t("Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.");
-  const base = CODE_MESSAGE[error.code] ?? error.message;
+  // Name the field only for "missing" / "invalid"; the other messages already say what is wrong.
   // The invitation link is not a field the user can fix.
   const field = error.field && error.field !== "token" ? FIELD_LABEL[error.field] ?? error.field : null;
-  return field ? t("{0} (Trường: {1})", base, field) : base;
+  if (field && error.code === "MSG02") return t("Vui lòng nhập {0}.", field);
+  if (field && error.code === "MSG03") return t("Vui lòng kiểm tra lại {0}.", field);
+  return CODE_MESSAGE[error.code] ?? error.message;
 }

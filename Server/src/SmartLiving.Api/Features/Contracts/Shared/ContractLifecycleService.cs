@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartLiving.Api.Features.Notifications;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Infrastructure.Persistence;
 using SmartLiving.Infrastructure.Repositories;
@@ -24,7 +25,7 @@ public sealed class ContractLifecycleService(
     public async Task<(int Expired, int Reminded)> RunAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var today = DateOnly.FromDateTime(now);
+        var today = VietnamTime.DateOf(now);
         var soon = today.AddDays(ReminderDays);
 
         var rows = await (

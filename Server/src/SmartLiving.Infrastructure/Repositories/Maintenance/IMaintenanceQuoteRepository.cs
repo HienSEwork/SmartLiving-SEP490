@@ -16,4 +16,6 @@ public interface IMaintenanceQuoteRepository : IGenericRepository<MaintenanceQuo
 public sealed record MaintenanceQuoteRow(
     Guid Id, Guid AssignmentId, Guid RequestId, decimal MaterialCost, decimal LaborCost, decimal TotalCost, string Note,
     string Status, Guid SubmittedBy, string SubmittedByName, DateTime SubmittedAt, Guid? DecidedBy, string? DecidedByName,
-    DateTime? DecidedAt, string? DecisionNote);
+    DateTime? DecidedAt, string? DecisionNote, string? CostParty = null, decimal? ResidentShare = null,
+    string ResidentConsent = "NotNeeded", DateTime? ConsentRequestedAt = null, string? ResidentNote = null,
+    DateTime? ResidentRespondedAt = null, int ConsentRevisions = 0);

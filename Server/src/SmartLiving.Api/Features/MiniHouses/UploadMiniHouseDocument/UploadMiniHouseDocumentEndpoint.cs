@@ -10,12 +10,12 @@ namespace SmartLiving.Api.Features.MiniHouses;
 [ApiController]
 [Tags("MiniHouses")]
 [Route("api/v1/minihouses/{id:guid}/documents")]
-[Authorize(Roles = AppRoles.OwnerOrAdmin)]
+[Authorize(Roles = AppRoles.Owner)]
 [Produces("application/json")]
 public sealed class UploadMiniHouseDocumentEndpoint(UploadMiniHouseDocumentHandler handler) : ControllerBase
 {
     [HttpPost]
-    [RequestSizeLimit(10 * 1024 * 1024)]
+    [RequestSizeLimit(MiniHouseFiles.MaxUploadBytes)]
     [ProducesResponseType(typeof(ApiResponse<MiniHouseDocumentResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]

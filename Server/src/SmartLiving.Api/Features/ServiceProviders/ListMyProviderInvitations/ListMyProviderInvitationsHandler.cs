@@ -4,7 +4,7 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.ServiceProviders;
 
-/// <summary>FE-17: the invitation codes the caller issued, newest first, with the station that used each one.</summary>
+/// <summary>FE-17: the invitation codes the caller issued, newest first, with the provider that used each one.</summary>
 public sealed class ListMyProviderInvitationsHandler(
     IGenericRepository<ProviderInvitation> invitations, IServiceProviderRepository providers, TimeProvider clock)
 {

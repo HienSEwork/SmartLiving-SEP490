@@ -5,7 +5,10 @@ using SmartLiving.Domain.Constants;
 
 namespace SmartLiving.Api.Features.Technicians;
 
-/// <summary>FE-14 Invite a technician to create their own login (sending again replaces the earlier link) (owner: PhucNV).</summary>
+/// <summary>
+/// FE-14 Invite the technician of an old roster entry that has no login yet: a new technician gets an email link, a technician who
+/// already has an account accepts in the app. Sending again replaces the earlier invitation (owner: PhucNV).
+/// </summary>
 [ApiController]
 [Tags("Technicians")]
 [Route("api/v1/technicians")]
@@ -22,11 +25,6 @@ public sealed class InviteTechnicianEndpoint(InviteTechnicianHandler handler) : 
     public async Task<IActionResult> Handle(Guid id, InviteTechnicianRequest request, CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(User.GetActor(), id, request, cancellationToken);
-        var message = result.Linked
-            ? "Email đã có tài khoản kỹ thuật viên nên được liên kết ngay."
-            : result.EmailSent
-                ? "Đã gửi lời mời tạo tài khoản."
-                : "Đã tạo lời mời nhưng chưa gửi được email. Hãy gửi lại.";
-        return Ok(ApiResponse.Ok(result, message));
+        return Ok(ApiResponse.Ok(result, InvitationMessages.Sent(result)));
     }
 }

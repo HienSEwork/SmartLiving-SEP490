@@ -10,11 +10,11 @@ public sealed class MaintenanceTaskRepository(SmartLivingDbContext context)
     public Task<MaintenanceTask?> GetByAssignmentAsync(Guid assignmentId, CancellationToken cancellationToken) =>
         Set.FirstOrDefaultAsync(t => t.AssignmentId == assignmentId, cancellationToken);
 
-    public async Task<IReadOnlyList<MaintenanceTaskRow>> ListForTechnicianAsync(Guid technicianId, DateTime finishedSince,
+    public async Task<IReadOnlyList<MaintenanceTaskRow>> ListForTechnicianAsync(IReadOnlyCollection<Guid> technicianIds, DateTime finishedSince,
         CancellationToken cancellationToken)
     {
         var rows = await Project(Joined()
-                .Where(x => x.Assignment.TechnicianId == technicianId
+                .Where(x => technicianIds.Contains(x.Assignment.TechnicianId)
                             && (x.Assignment.Status == AssignmentStatus.Active
                                 || (x.Assignment.Status == AssignmentStatus.Completed && x.Task.CompletedAt >= finishedSince))))
             .ToListAsync(cancellationToken);
@@ -32,7 +32,8 @@ public sealed class MaintenanceTaskRepository(SmartLivingDbContext context)
         join room in Context.Rooms on r.RoomId equals room.Id
         join house in Context.MiniHouses on room.MiniHouseId equals house.Id
         join resident in Context.Residents on r.ResidentId equals resident.Id
-        select new TaskJoin { Task = task, Assignment = a, Request = r, Room = room, House = house, Resident = resident };
+        join owner in Context.Users on house.OwnerId equals owner.Id
+        select new TaskJoin { Task = task, Assignment = a, Request = r, Room = room, House = house, Resident = resident, Owner = owner };
 
     private static IQueryable<MaintenanceTaskRow> Project(IQueryable<TaskJoin> query) =>
         query.Select(x => new MaintenanceTaskRow(x.Task.Id, x.Assignment.Id, x.Assignment.TechnicianId, x.Assignment.Status,
@@ -41,7 +42,8 @@ public sealed class MaintenanceTaskRepository(SmartLivingDbContext context)
             x.House.Name, x.House.Address, x.House.Latitude, x.House.Longitude, x.Resident.FullName, x.Resident.Phone,
             x.Assignment.AssignedAt, x.Assignment.ScheduledAt, x.Assignment.Note, x.Task.Note, x.Task.Result,
             x.Task.FailureReason, x.Task.MaterialCost, x.Task.LaborCost, x.Task.StartedAt, x.Task.CompletedAt,
-            x.Task.UpdatedAt, x.Assignment.QuoteRequired, x.Assignment.CostLimit));
+            x.Task.UpdatedAt, x.Assignment.QuoteRequired, x.Assignment.CostLimit,
+            x.Assignment.DurationMinutes, x.Owner.DisplayName, x.Owner.Phone));
 
     private sealed class TaskJoin
     {
@@ -51,5 +53,6 @@ public sealed class MaintenanceTaskRepository(SmartLivingDbContext context)
         public required Room Room { get; init; }
         public required MiniHouse House { get; init; }
         public required Resident Resident { get; init; }
+        public required User Owner { get; init; }
     }
 }

@@ -11,29 +11,31 @@ public sealed class ListMyMaintenanceHistoryHandler(
     ITechnicianRepository technicianRepository,
     IMapper mapper)
 {
-    /// <summary>Residents see only their own requests; technicians only the requests they were assigned to.</summary>
+    /// <summary>Residents see their own requests and those they pay for as room head; technicians only the requests they were assigned to.</summary>
     public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> HandleAsync(Actor actor, CancellationToken cancellationToken)
     {
         if (actor.Role != AppRoles.Technician)
         {
-            var own = await requestRepository.SearchAsync(new MaintenanceRequestFilter { ResidentUserId = actor.UserId }, cancellationToken);
+            // The same requests as the resident's list (UC-46): also those they answer and pay for as room head.
+            var own = await requestRepository.SearchAsync(
+                new MaintenanceRequestFilter { ResidentUserId = actor.UserId, IncludeRoomsPaid = true }, cancellationToken);
             return mapper.Map<List<MaintenanceHistoryItemResponse>>(own);
         }
 
-        var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken);
-        if (technician is null)
+        var mine = (await technicianRepository.ListByUserIdAsync(actor.UserId, cancellationToken)).Select(t => t.Id).ToHashSet();
+        if (mine.Count == 0)
         {
             return [];
         }
         var items = mapper.Map<List<MaintenanceHistoryItemResponse>>(
-            await requestRepository.SearchAsync(new MaintenanceRequestFilter { TechnicianId = technician.Id }, cancellationToken));
+            await requestRepository.SearchAsync(new MaintenanceRequestFilter { TechnicianIds = mine }, cancellationToken));
 
         // A technician sees the outcome of their own work only, not the later work of whoever replaced them.
         var result = new List<MaintenanceHistoryItemResponse>(items.Count);
         foreach (var item in items)
         {
             var own = (await assignmentRepository.ListForRequestAsync(item.Id, cancellationToken))
-                .LastOrDefault(a => a.TechnicianId == technician.Id);
+                .LastOrDefault(a => mine.Contains(a.TechnicianId));
             result.Add(own is null || item.TechnicianId == own.TechnicianId
                 ? item
                 : item with

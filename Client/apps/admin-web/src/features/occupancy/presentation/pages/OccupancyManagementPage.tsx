@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import type { OccupancyRecord, RoomOption } from "../../domain/entities/occupancy";
+import type { Departure, OccupancyRecord, RoomOption } from "../../domain/entities/occupancy";
 import {
   cancelOccupancy,
   checkInOccupancy,
   checkOutOccupancy,
+  fetchDeparture,
   fetchOccupancies,
   fetchRoomOptions,
   setRepresentative,
   transferOccupancy,
+  updateTemporaryResidence,
 } from "../../data/datasources/occupancyApi";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { useAuth } from "../../../auth";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
+import { t } from "../../../../shared/i18n/language";
+import { todayInVietnam } from "../../../../shared/lib/format";
+import { formatVnd } from "../../../minihouse";
 
 type Tab = "ASSIGNED" | "ACTIVE" | "ENDED";
 type Dialog =
@@ -22,7 +28,7 @@ type Dialog =
   | { kind: "cancel"; record: OccupancyRecord }
   | { kind: "detail"; record: OccupancyRecord };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayInVietnam;
 /** dd/MM/yyyy (CR11). */
 const formatDate = (iso?: string) => {
   if (!iso) return "—";
@@ -31,10 +37,10 @@ const formatDate = (iso?: string) => {
 };
 
 const STATUS_LABEL: Record<OccupancyRecord["status"], { text: string; tone: string; dot: string }> = {
-  ASSIGNED: { text: "Chờ nhận phòng", tone: "bg-amber-50 text-amber-700", dot: "bg-amber-500" },
-  ACTIVE: { text: "Đang lưu trú", tone: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
-  COMPLETED: { text: "Đã trả phòng", tone: "bg-purple-50 text-purple-700", dot: "bg-purple-500" },
-  TRANSFERRED: { text: "Đã chuyển phòng", tone: "bg-sky-50 text-sky-700", dot: "bg-sky-500" },
+  ASSIGNED: { text: t("Chờ nhận phòng"), tone: "bg-amber-50 text-amber-700", dot: "bg-amber-500" },
+  ACTIVE: { text: t("Đang lưu trú"), tone: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
+  COMPLETED: { text: t("Đã trả phòng"), tone: "bg-purple-50 text-purple-700", dot: "bg-purple-500" },
+  TRANSFERRED: { text: t("Đã chuyển phòng"), tone: "bg-sky-50 text-sky-700", dot: "bg-sky-500" },
 };
 
 const input =
@@ -44,7 +50,7 @@ const ghostButton =
 const rowButton =
   "rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-900 transition-all hover:bg-slate-50";
 
-const SESSION_EXPIRED = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+const SESSION_EXPIRED = t("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
 
 export function OccupancyManagementPage() {
   const { getAccessToken } = useAuth();
@@ -58,6 +64,7 @@ export function OccupancyManagementPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useToastMessage(notice, () => setNotice(null));
   const [activeTab, setActiveTab] = useState<Tab>("ACTIVE");
   const [searchQuery, setSearchQuery] = useState("");
   const [houseFilter, setHouseFilter] = useState("");
@@ -71,7 +78,9 @@ export function OccupancyManagementPage() {
   const [note, setNote] = useState("");
   const [rooms, setRooms] = useState<RoomOption[]>([]);
   const [newRoomId, setNewRoomId] = useState("");
-  const [makeRepresentative, setMakeRepresentative] = useState(false);
+  /** What to settle before this person leaves: who takes over, the contract they hold, what they owe. */
+  const [departure, setDeparture] = useState<{ stayId: string; check: Departure } | null>(null);
+  const [successorId, setSuccessorId] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -121,10 +130,23 @@ export function OccupancyManagementPage() {
   const open = async (next: Dialog) => {
     setDialog(next);
     setDialogError(null);
-    setDate(today());
-    setNote(next.record.tempResidenceNote ?? "");
-    setMakeRepresentative(next.record.isRepresentative);
+    // Someone still waiting keeps the planned day when they get another room.
+    setDate(next.kind === "transfer" && next.record.status === "ASSIGNED" ? next.record.checkInDate.slice(0, 10) : today());
+    // A note about leaving is its own text; the temporary-residence note is edited on check-in and in the details.
+    setNote(next.kind === "checkin" || next.kind === "detail" ? next.record.tempResidenceNote ?? "" : "");
     setNewRoomId("");
+    setDeparture(null);
+    setSuccessorId("");
+    if (next.kind === "checkout" || next.kind === "transfer") {
+      const stayId = next.record.id;
+      token()
+        .then((value) => fetchDeparture(value, stayId))
+        .then((check) => {
+          setDeparture({ stayId, check });
+          setSuccessorId(check.successors[0]?.occupancyId ?? "");
+        })
+        .catch((err: Error) => setDialogError(err.message));
+    }
     if (next.kind === "transfer") {
       try {
         setRooms(await fetchRoomOptions(await token()));
@@ -158,20 +180,21 @@ export function OccupancyManagementPage() {
     e.preventDefault();
     if (!dialog) return;
     const r = dialog.record;
+    const handOverTo = departure?.stayId === r.id && departure.check.isRepresentative ? successorId || undefined : undefined;
     switch (dialog.kind) {
       case "checkin":
         return run(
           async () => checkInOccupancy(await token(), r.id, { checkInDate: date, tempResidenceNote: note.trim() || undefined }),
-          `Đã nhận phòng ${r.roomCode} cho ${r.residentName}.`,
+          t("Đã nhận phòng {0} cho {1}.", r.roomCode, r.residentName),
         );
       case "checkout":
         return run(
-          async () => checkOutOccupancy(await token(), r.id, { checkOutDate: date, note: note.trim() || undefined }),
-          `Đã trả phòng ${r.roomCode} cho ${r.residentName}.`,
+          async () => checkOutOccupancy(await token(), r.id, { checkOutDate: date, note: note.trim() || undefined, nextRepresentativeOccupancyId: handOverTo }),
+          t("Đã trả phòng {0} cho {1}.", r.roomCode, r.residentName),
         );
       case "transfer":
         if (!newRoomId) {
-          setDialogError("Vui lòng chọn phòng chuyển đến.");
+          setDialogError(t("Vui lòng chọn phòng chuyển đến."));
           return;
         }
         return run(
@@ -179,15 +202,17 @@ export function OccupancyManagementPage() {
             transferOccupancy(await token(), r.id, {
               newRoomId,
               transferDate: date,
-              isRepresentative: makeRepresentative,
               note: note.trim() || undefined,
+              nextRepresentativeOccupancyId: handOverTo,
             }),
-          `Đã chuyển ${r.residentName} sang phòng mới.`,
+          t("Đã chuyển {0} sang phòng mới.", r.residentName),
         );
       case "representative":
-        return run(async () => setRepresentative(await token(), r.id, true), `${r.residentName} đã là người đại diện phòng ${r.roomCode}.`);
+        return run(async () => setRepresentative(await token(), r.id, true), t("{0} đã là người đại diện phòng {1}.", r.residentName, r.roomCode));
+      case "detail":
+        return run(async () => updateTemporaryResidence(await token(), r.id, note), t("Đã lưu thông tin tạm trú của {0}.", r.residentName));
       case "cancel":
-        return run(async () => cancelOccupancy(await token(), r.id), `Đã huỷ xếp phòng ${r.roomCode} cho ${r.residentName}.`);
+        return run(async () => cancelOccupancy(await token(), r.id), t("Đã huỷ xếp phòng {0} cho {1}.", r.roomCode, r.residentName));
       default:
         return undefined;
     }
@@ -214,15 +239,23 @@ export function OccupancyManagementPage() {
   );
 
   const record = dialog?.record;
-  const transferRooms = rooms.filter((room) => record && room.id !== record.roomId && room.status !== "Inactive");
+  const leaving = departure && departure.stayId === record?.id ? departure.check : null;
+  const isCurrent = record?.status === "ACTIVE" || record?.status === "ASSIGNED";
+  // BR-23: someone living in a room represents it before someone still on the way.
+  const newRoomRepresented = !!newRoomId && occupancies.some((o) => o.roomId === newRoomId
+    && (o.status === "ACTIVE" ? o.isRepresentative || record?.status === "ASSIGNED" : o.status === "ASSIGNED" && o.isRepresentative && record?.status === "ASSIGNED"));
+  // Only rooms someone can move into: in use, not under repair and not already full.
+  const transferRooms = rooms.filter((room) => record && room.id !== record.roomId
+    && room.status !== "Inactive" && room.status !== "Maintenance"
+    && occupancies.filter((o) => o.roomId === room.id && (o.status === "ACTIVE" || o.status === "ASSIGNED")).length < room.capacity);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="page-title">Lưu trú</h1>
+          <h1 className="page-title">{t("Lưu trú")}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Cư dân đang ở từng phòng: nhận phòng, trả phòng, chuyển phòng và người đại diện.
+            {t("Cư dân đang ở từng phòng: nhận phòng, trả phòng, chuyển phòng và người đại diện.")}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -230,60 +263,52 @@ export function OccupancyManagementPage() {
             to="/rooms"
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900 transition-all hover:bg-slate-50"
           >
-            Danh sách phòng
+            {t("Danh sách phòng")}
           </Link>
           <Link
             to="/residents"
             className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-700"
           >
-            Xếp cư dân vào phòng
+            {t("Xếp cư dân vào phòng")}
           </Link>
         </div>
       </div>
 
-      {notice && (
-        <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-emerald-700 hover:underline">
-            Đóng
-          </button>
-        </div>
-      )}
       {loadError && (
         <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
           <span>{loadError}</span>
           <button type="button" onClick={() => void load()} className="text-rose-700 hover:underline">
-            Thử lại
+            {t("Thử lại")}
           </button>
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpi("Chờ nhận phòng", `${byTab.ASSIGNED.length}`, "Đã xếp phòng, chưa nhận phòng", "text-amber-700")}
-        {kpi("Đang lưu trú", `${byTab.ACTIVE.length} người`, `${occupiedRooms.size} phòng có người ở`, "text-slate-900")}
-        {kpi("Đã trả / chuyển", `${byTab.ENDED.length}`, "Lịch sử lưu trú được giữ lại", "text-purple-700")}
+        {kpi(t("Chờ nhận phòng"), `${byTab.ASSIGNED.length}`, t("Đã xếp phòng, chưa nhận phòng"), "text-amber-700")}
+        {kpi(t("Đang lưu trú"), t("{0} người", byTab.ACTIVE.length), t("{0} phòng có người ở", occupiedRooms.size), "text-slate-900")}
+        {kpi(t("Đã trả / chuyển"), `${byTab.ENDED.length}`, t("Lịch sử lưu trú được giữ lại"), "text-purple-700")}
         {kpi(
-          "Phòng có đại diện",
+          t("Phòng có đại diện"),
           `${roomsWithRepresentative.size}/${occupiedRooms.size}`,
-          "Mỗi phòng đang ở cần 1 người đại diện",
+          t("Mỗi phòng đang ở cần 1 người đại diện"),
           roomsWithRepresentative.size === occupiedRooms.size ? "text-emerald-700" : "text-amber-700",
         )}
       </div>
 
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          {tabButton("ASSIGNED", "Chờ nhận phòng")}
-          {tabButton("ACTIVE", "Đang lưu trú")}
-          {tabButton("ENDED", "Đã trả / chuyển")}
+          {tabButton("ASSIGNED", t("Chờ nhận phòng"))}
+          {tabButton("ACTIVE", t("Đang lưu trú"))}
+          {tabButton("ENDED", t("Đã trả / chuyển"))}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <select
             value={houseFilter}
             onChange={(e) => setHouseFilter(e.target.value)}
-            aria-label="Lọc theo nhà trọ"
+            aria-label={t("Lọc theo nhà trọ")}
             className="rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-brand-500 focus:outline-none"
           >
-            <option value="">Tất cả nhà trọ</option>
+            <option value="">{t("Tất cả nhà trọ")}</option>
             {houses.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -294,7 +319,7 @@ export function OccupancyManagementPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo phòng, tên, SĐT, CCCD..."
+            placeholder={t("Tìm theo phòng, tên, SĐT, CCCD...")}
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-brand-500 focus:outline-none sm:w-72"
           />
         </div>
@@ -302,14 +327,14 @@ export function OccupancyManagementPage() {
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">Đang tải dữ liệu lưu trú...</div>
+          <div className="p-8 text-center text-sm text-slate-500">{t("Đang tải dữ liệu lưu trú...")}</div>
         ) : displayedRecords.length === 0 ? (
           <div className="p-12 text-center">
-            <p className="text-sm font-semibold text-slate-900">Không có lượt lưu trú nào</p>
+            <p className="text-sm font-semibold text-slate-900">{t("Không có lượt lưu trú nào")}</p>
             <p className="mt-1 text-xs text-slate-500">
               {activeTab === "ASSIGNED"
-                ? "Cư dân mới thêm ở trang Cư dân sẽ hiện ở đây để nhận phòng."
-                : "Chưa có dữ liệu cho mục này hoặc bộ lọc không khớp."}
+                ? t("Cư dân mới thêm ở trang Cư dân sẽ hiện ở đây để nhận phòng.")
+                : t("Chưa có dữ liệu cho mục này hoặc bộ lọc không khớp.")}
             </p>
           </div>
         ) : (
@@ -318,12 +343,12 @@ export function OccupancyManagementPage() {
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="px-4 py-3.5">Phòng & Tòa nhà</th>
-                    <th className="px-4 py-3.5">Cư dân</th>
-                    <th className="px-4 py-3.5">Ngày nhận phòng</th>
-                    {activeTab === "ENDED" && <th className="px-4 py-3.5">Ngày trả / chuyển</th>}
-                    <th className="px-4 py-3.5">Trạng thái</th>
-                    <th className="px-4 py-3.5 text-right">Thao tác</th>
+                    <th className="px-4 py-3.5">{t("Phòng & Tòa nhà")}</th>
+                    <th className="px-4 py-3.5">{t("Cư dân")}</th>
+                    <th className="px-4 py-3.5">{t("Ngày nhận phòng")}</th>
+                    {activeTab === "ENDED" && <th className="px-4 py-3.5">{t("Ngày trả / chuyển")}</th>}
+                    <th className="px-4 py-3.5">{t("Trạng thái")}</th>
+                    <th className="px-4 py-3.5 text-right">{t("Thao tác")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -332,14 +357,14 @@ export function OccupancyManagementPage() {
                     return (
                       <tr key={r.id} className="transition-colors hover:bg-slate-50/60">
                         <td className="px-4 py-3">
-                          <div className="font-bold text-slate-900">Phòng {r.roomCode}</div>
+                          <div className="font-bold text-slate-900">{t("Phòng")} {r.roomCode}</div>
                           <div className="text-[11px] text-slate-500">{r.miniHouseName}</div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900">
                             <span>{r.residentName}</span>
                             {r.isRepresentative && (
-                              <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-700">Đại diện</span>
+                              <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-700">{t("Đại diện")}</span>
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500">{r.residentPhone || "—"}</div>
@@ -357,7 +382,7 @@ export function OccupancyManagementPage() {
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
                             <button type="button" className={rowButton} onClick={() => void open({ kind: "detail", record: r })}>
-                              Chi tiết
+                              {t("Chi tiết")}
                             </button>
                             {r.status === "ASSIGNED" && (
                               <>
@@ -366,10 +391,13 @@ export function OccupancyManagementPage() {
                                   className="rounded-lg bg-brand-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-brand-700"
                                   onClick={() => void open({ kind: "checkin", record: r })}
                                 >
-                                  Nhận phòng
+                                  {t("Nhận phòng")}
+                                </button>
+                                <button type="button" className={rowButton} onClick={() => void open({ kind: "transfer", record: r })}>
+                                  {t("Đổi phòng")}
                                 </button>
                                 <button type="button" className={rowButton} onClick={() => void open({ kind: "cancel", record: r })}>
-                                  Huỷ xếp phòng
+                                  {t("Huỷ xếp phòng")}
                                 </button>
                               </>
                             )}
@@ -377,18 +405,18 @@ export function OccupancyManagementPage() {
                               <>
                                 {!r.isRepresentative && (
                                   <button type="button" className={rowButton} onClick={() => void open({ kind: "representative", record: r })}>
-                                    Đặt đại diện
+                                    {t("Đặt đại diện")}
                                   </button>
                                 )}
                                 <button type="button" className={rowButton} onClick={() => void open({ kind: "transfer", record: r })}>
-                                  Chuyển phòng
+                                  {t("Chuyển phòng")}
                                 </button>
                                 <button
                                   type="button"
                                   className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
                                   onClick={() => void open({ kind: "checkout", record: r })}
                                 >
-                                  Trả phòng
+                                  {t("Trả phòng")}
                                 </button>
                               </>
                             )}
@@ -400,7 +428,7 @@ export function OccupancyManagementPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination state={recordPage} unit="lượt lưu trú" />
+            <Pagination state={recordPage} unit={t("lượt lưu trú")} />
           </>
         )}
       </div>
@@ -413,20 +441,20 @@ export function OccupancyManagementPage() {
                 <h3 className="text-lg font-bold text-slate-900">
                   {
                     {
-                      checkin: "Nhận phòng",
-                      checkout: "Trả phòng",
-                      transfer: "Chuyển phòng",
-                      representative: "Đặt người đại diện",
-                      cancel: "Huỷ xếp phòng",
-                      detail: "Chi tiết lưu trú",
+                      checkin: t("Nhận phòng"),
+                      checkout: t("Trả phòng"),
+                      transfer: record.status === "ASSIGNED" ? t("Đổi phòng") : t("Chuyển phòng"),
+                      representative: t("Đặt người đại diện"),
+                      cancel: t("Huỷ xếp phòng"),
+                      detail: t("Chi tiết lưu trú"),
                     }[dialog.kind]
                   }
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Phòng {record.roomCode} • {record.miniHouseName} • {record.residentName}
+                  {t("Phòng")} {record.roomCode} • {record.miniHouseName} • {record.residentName}
                 </p>
               </div>
-              <button type="button" onClick={close} aria-label="Đóng" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-50">
+              <button type="button" onClick={close} aria-label={t("Đóng")} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-50">
                 ✕
               </button>
             </div>
@@ -435,13 +463,13 @@ export function OccupancyManagementPage() {
               <div className="mt-4 space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    ["Cư dân", record.residentName],
-                    ["Số điện thoại", record.residentPhone || "—"],
+                    [t("Cư dân"), record.residentName],
+                    [t("Số điện thoại"), record.residentPhone || "—"],
                     ["CCCD", record.residentIdentityNo || "—"],
-                    ["Trạng thái", STATUS_LABEL[record.status].text],
-                    ["Ngày nhận phòng", formatDate(record.checkInDate)],
-                    ["Ngày trả / chuyển", formatDate(record.checkOutDate)],
-                    ["Người đại diện", record.isRepresentative ? "Có" : "Không"],
+                    [t("Trạng thái"), STATUS_LABEL[record.status].text],
+                    [t("Ngày nhận phòng"), formatDate(record.checkInDate)],
+                    [t("Ngày trả / chuyển"), formatDate(record.checkOutDate)],
+                    [t("Người đại diện"), record.isRepresentative ? t("Có") : t("Không")],
                   ].map(([k, v]) => (
                     <div key={k} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <span className="text-[11px] font-bold uppercase text-slate-500">{k}</span>
@@ -449,27 +477,45 @@ export function OccupancyManagementPage() {
                     </div>
                   ))}
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <span className="font-bold text-slate-900">Ghi chú tạm trú: </span>
-                  <span className="text-slate-500">{record.tempResidenceNote || "—"}</span>
-                </div>
-                <div className="flex justify-end">
-                  <button type="button" onClick={close} className="rounded-xl bg-brand-600 px-5 py-2 text-xs font-bold text-white hover:bg-brand-700">
-                    Đóng
-                  </button>
-                </div>
+                {isCurrent ? (
+                  <form onSubmit={submit} className="space-y-3">
+                    <label className="block text-xs font-bold text-slate-900">
+                      {t("Thông tin đăng ký tạm trú")}
+                      <textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("VD: Đã đăng ký tại Công an phường ngày 05/12/2026")} className={input} />
+                    </label>
+                    <ErrorToast message={dialogError} />
+                    <div className="flex justify-end gap-3">
+                      <button type="button" onClick={close} disabled={busy} className={ghostButton}>{t("Đóng")}</button>
+                      <button type="submit" disabled={busy || note.trim() === (record.tempResidenceNote ?? "")} className="rounded-xl bg-brand-600 px-5 py-2 text-xs font-bold text-white hover:bg-brand-700 disabled:opacity-60">
+                        {busy ? t("Đang lưu...") : t("Lưu")}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="break-words rounded-xl bg-slate-50 p-3">
+                      <span className="font-bold text-slate-900">{t("Ghi chú tạm trú:")} </span>
+                      <span className="text-slate-500">{record.tempResidenceNote || "—"}</span>
+                    </div>
+                    <div className="flex justify-end">
+                      <button type="button" onClick={close} className="rounded-xl bg-brand-600 px-5 py-2 text-xs font-bold text-white hover:bg-brand-700">
+                        {t("Đóng")}
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <form onSubmit={submit} className="mt-4 space-y-4">
                 {dialog.kind === "checkin" && (
                   <>
-                    <p className="text-xs text-slate-500">Phòng phải có hợp đồng thuê đang hiệu lực trước khi nhận phòng.</p>
+                    <p className="text-xs text-slate-500">{t("Phòng phải có hợp đồng thuê đang hiệu lực trước khi nhận phòng.")}</p>
                     <label className="block text-xs font-bold text-slate-900">
-                      Ngày nhận phòng *
-                      <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
+                      {t("Ngày nhận phòng *")}
+                      <input type="date" required value={date} max={today()} onChange={(e) => setDate(e.target.value)} className={input} />
                     </label>
                     <label className="block text-xs font-bold text-slate-900">
-                      Ghi chú đăng ký tạm trú
+                      {t("Ghi chú đăng ký tạm trú")}
                       <textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} className={input} />
                     </label>
                   </>
@@ -477,75 +523,106 @@ export function OccupancyManagementPage() {
                 {dialog.kind === "checkout" && (
                   <>
                     <label className="block text-xs font-bold text-slate-900">
-                      Ngày trả phòng *
-                      <input type="date" required value={date} min={record.checkInDate?.slice(0, 10)} onChange={(e) => setDate(e.target.value)} className={input} />
+                      {t("Ngày trả phòng *")}
+                      <input type="date" required value={date} max={today()} min={record.checkInDate?.slice(0, 10)} onChange={(e) => setDate(e.target.value)} className={input} />
                     </label>
                     <label className="block text-xs font-bold text-slate-900">
-                      Ghi chú
+                      {t("Ghi chú")}
                       <textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} className={input} />
                     </label>
-                    {record.isRepresentative && (
-                      <p className="rounded-xl bg-slate-50 p-3 text-[11px] text-brand-700">
-                        {record.residentName} đang là người đại diện: nếu phòng còn người ở, người ở lâu nhất sẽ tự trở thành đại diện.
-                      </p>
-                    )}
                     <p className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-800">
-                      Chốt chỉ số điện, nước cuối kỳ của phòng tại trang{" "}
-                      <Link to="/utility" className="font-bold underline">Chỉ số điện nước</Link> trước khi lập hoá đơn.
+                      {t("Chốt chỉ số điện, nước cuối kỳ của phòng tại trang")}{" "}
+                      <Link to="/utility" className="font-bold underline">{t("Chỉ số điện nước")}</Link> {t("trước khi lập hoá đơn.")}
                     </p>
                   </>
                 )}
                 {dialog.kind === "transfer" && (
                   <>
                     <label className="block text-xs font-bold text-slate-900">
-                      Phòng chuyển đến *
+                      {t("Phòng chuyển đến *")}
                       <select required value={newRoomId} onChange={(e) => setNewRoomId(e.target.value)} className={input}>
-                        <option value="">— Chọn phòng —</option>
+                        <option value="">{t("— Chọn phòng —")}</option>
                         {transferRooms.map((room) => (
                           <option key={room.id} value={room.id}>
-                            {room.miniHouseName} – Phòng {room.roomCode} ({room.status === "Vacant" ? "Trống" : room.status === "Occupied" ? "Đang có người" : room.status}, tối đa {room.capacity})
+                            {room.miniHouseName} {t("– Phòng")} {room.roomCode} ({room.status === "Vacant" ? t("Trống") : room.status === "Occupied" ? t("Đang có người") : room.status}{t(", tối đa")} {room.capacity})
                           </option>
                         ))}
                       </select>
                     </label>
                     <label className="block text-xs font-bold text-slate-900">
-                      Ngày chuyển *
-                      <input type="date" required value={date} min={record.checkInDate?.slice(0, 10)} onChange={(e) => setDate(e.target.value)} className={input} />
+                      {record.status === "ASSIGNED" ? t("Ngày dự kiến vào ở *") : t("Ngày chuyển *")}
+                      <input type="date" required value={date} min={record.status === "ASSIGNED" ? undefined : record.checkInDate?.slice(0, 10)} max={record.status === "ASSIGNED" ? undefined : today()} onChange={(e) => setDate(e.target.value)} className={input} />
                     </label>
-                    <label className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                      <input type="checkbox" checked={makeRepresentative} onChange={(e) => setMakeRepresentative(e.target.checked)} className="h-4 w-4" />
-                      Làm người đại diện ở phòng mới
-                    </label>
+                    {newRoomId && (
+                      <p className="text-[11px] text-slate-500">
+                        {newRoomRepresented ? t("Phòng chuyển đến đã có người đại diện.") : t("{0} sẽ là người đại diện của phòng chuyển đến.", record.residentName)}
+                      </p>
+                    )}
                     <label className="block text-xs font-bold text-slate-900">
-                      Ghi chú
+                      {t("Ghi chú")}
                       <textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} className={input} />
                     </label>
-                    <p className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-800">
-                      Ghi chỉ số chốt phòng cũ và chỉ số đầu phòng mới tại trang{" "}
-                      <Link to="/utility" className="font-bold underline">Chỉ số điện nước</Link> (mục chuyển phòng).
-                    </p>
+                    {record.status === "ACTIVE" && <p className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-800">
+                      {t("Ghi chỉ số chốt phòng cũ và chỉ số đầu phòng mới tại trang")}{" "}
+                      <Link to="/utility" className="font-bold underline">{t("Chỉ số điện nước")}</Link> {t("(mục chuyển phòng).")}
+                    </p>}
                   </>
                 )}
                 {dialog.kind === "representative" && (
                   <p className="text-xs text-slate-900">
-                    Đặt <b>{record.residentName}</b> làm người đại diện phòng {record.roomCode}? Người đại diện hiện tại (nếu có) sẽ được thay thế.
+                    {t("Đặt")} <b>{record.residentName}</b> {t("làm người đại diện phòng")} {record.roomCode}{t("? Người đại diện hiện tại (nếu có) sẽ được thay thế.")}
                   </p>
                 )}
                 {dialog.kind === "cancel" && (
                   <p className="text-xs text-slate-900">
-                    Huỷ xếp phòng {record.roomCode} cho <b>{record.residentName}</b>? Cư dân sẽ chuyển sang ngưng hoạt động; có thể thêm lại sau.
+                    {t("Huỷ xếp phòng")} {record.roomCode} {t("cho")} <b>{record.residentName}</b>{t("? Cư dân sẽ chuyển sang ngưng hoạt động; có thể thêm lại sau.")}
                   </p>
                 )}
 
-                {dialogError && (
-                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">
-                    {dialogError}
+                {leaving?.isRepresentative && (
+                  leaving.successors.length > 0 ? (
+                    <label className="block text-xs font-bold text-slate-900">
+                      {t("Người đại diện mới của phòng {0} *", record.roomCode)}
+                      <select required value={successorId} onChange={(e) => setSuccessorId(e.target.value)} className={input}>
+                        {leaving.successors.map((s, i) => (
+                          <option key={s.occupancyId} value={s.occupancyId}>
+                            {s.residentName} ({t("từ {0}", formatDate(s.checkInDate))}{i === 0 ? ` · ${t("gợi ý")}` : ""})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <p className="rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600">{t("Không còn ai ở lại phòng {0}, phòng sẽ trống.", record.roomCode)}</p>
+                  )
+                )}
+                {leaving && leaving.unpaidCount > 0 && (
+                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] font-semibold text-rose-700">
+                    {t("{0} còn nợ {1} khoản, tổng {2}. Khoản nợ vẫn đứng tên người này sau khi rời phòng.", record.residentName, leaving.unpaidCount, formatVnd(leaving.unpaidAmount))}{" "}
+                    <Link to="/payments" className="underline">{t("Xem khoản thu")}</Link>
                   </p>
                 )}
+                {leaving && leaving.pendingRepairAmount > 0 && (
+                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] font-semibold text-rose-700">
+                    {t("{0} còn {1} chi phí sửa chữa chưa thu. Hãy thu trước khi họ rời phòng.", record.residentName, formatVnd(leaving.pendingRepairAmount))}{" "}
+                    <Link to="/maintenance/history" className="underline">{t("Mở lịch sử bảo trì")}</Link>
+                  </p>
+                )}
+                {leaving?.heldContract && leaving.heldContract.status === "Active" && (
+                  <div role="alert" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold text-amber-800">
+                    <p>
+                      {leaving.stayingCount > 0
+                        ? t("{0} đang đứng tên hợp đồng {1}. Phòng còn {2} người ở lại: làm xong bước này, hãy mở hợp đồng và đổi người đứng tên để họ tiếp tục thuê.", record.residentName, leaving.heldContract.contractNo, leaving.stayingCount)
+                        : t("{0} đang đứng tên hợp đồng {1} còn hiệu lực. Làm xong bước này, hãy mở hợp đồng để chấm dứt và quyết toán cọc.", record.residentName, leaving.heldContract.contractNo)}{" "}
+                      <Link to={`/contracts?contract=${leaving.heldContract.id}`} className="underline">{t("Mở hợp đồng")}</Link>
+                    </p>
+                  </div>
+                )}
+
+                <ErrorToast message={dialogError} />
 
                 <div className="flex justify-end gap-3 border-t border-slate-200 pt-3">
                   <button type="button" onClick={close} disabled={busy} className={ghostButton}>
-                    Huỷ
+                    {t("Huỷ")}
                   </button>
                   <button
                     type="submit"
@@ -555,8 +632,8 @@ export function OccupancyManagementPage() {
                     }`}
                   >
                     {busy
-                      ? "Đang lưu..."
-                      : { checkin: "Xác nhận nhận phòng", checkout: "Xác nhận trả phòng", transfer: "Xác nhận chuyển phòng", representative: "Xác nhận", cancel: "Huỷ xếp phòng" }[dialog.kind]}
+                      ? t("Đang lưu...")
+                      : { checkin: t("Xác nhận nhận phòng"), checkout: t("Xác nhận trả phòng"), transfer: t("Xác nhận chuyển phòng"), representative: t("Xác nhận"), cancel: t("Huỷ xếp phòng") }[dialog.kind]}
                   </button>
                 </div>
               </form>

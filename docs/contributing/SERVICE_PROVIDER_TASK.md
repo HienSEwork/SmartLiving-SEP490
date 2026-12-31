@@ -63,7 +63,7 @@ Verification
 Manual run
 - Restart Core API so new code and V12 are loaded: dotnet run --project .\Server\src\SmartLiving.Api
 - Run Gateway and admin-web as usual; open http://localhost:5173/provider-profile.
-- Public demo credentials (development only): provider@smartliving.local / Demo@123; admin@smartliving.local / Demo@123.
+- Public demo credentials (development only): provider@smartliving.local; admin@smartliving.local (password in Report 6 (Software User Guides), section 2.3.7).
 
 Suggested commit (member reviews and commits manually)
 feat(serviceprovider): complete provider profile lifecycle

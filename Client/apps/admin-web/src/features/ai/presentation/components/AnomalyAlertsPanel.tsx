@@ -15,6 +15,7 @@ import {
 } from "../../domain/entities/ai";
 import { Pagination, usePagination } from "../../../../shared/ui/Pagination";
 import { formatDateTime } from "../../../../shared/lib/format";
+import { useToastMessage } from "../../../../shared/ui/Toaster";
 import { t } from "../../../../shared/i18n/language";
 
 const SEVERITY_STYLE = {
@@ -92,6 +93,7 @@ export function AnomalyAlertsPanel({ isOwner }: { isOwner: boolean }) {
   const [removing, setRemoving] = useState<AnomalyAlert | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  useToastMessage(notice, () => setNotice(null));
 
   const dismiss = async () => {
     if (!removing) return;
@@ -165,12 +167,6 @@ export function AnomalyAlertsPanel({ isOwner }: { isOwner: boolean }) {
         </div>
       </div>
 
-      {notice && (
-        <div role="status" className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${notice.kind === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>
-          {notice.text}
-          <button type="button" onClick={() => setNotice(null)} aria-label={t("Đóng")} className="shrink-0"><X className="h-4 w-4" /></button>
-        </div>
-      )}
 
       {removing && (
         <ConfirmDialog title={t("Xoá cảnh báo?")} confirmLabel={t("Xoá")} tone="danger" busy={busy} onConfirm={() => void dismiss()} onClose={() => setRemoving(null)}>

@@ -3,6 +3,7 @@ import { CheckCircle2, Inbox, TriangleAlert, X } from "lucide-react";
 import { ROLE_LABEL, STATUS_LABEL, type UserRole, type UserStatus } from "../../domain/user-admin";
 import { formatDateTime as formatApiDateTime } from "../../../../shared/lib/format";
 import { t } from "../../../../shared/i18n/language";
+import { useToastMessage, ErrorToast } from "../../../../shared/ui/Toaster";
 
 // Small building blocks shared by the three FE-20 tabs.
 
@@ -56,17 +57,10 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
   );
 }
 
+/** Success message: handed to the shared top-right toaster, then cleared. */
 export function Toast({ message, onDone }: { message: string; onDone: () => void }) {
-  useEffect(() => {
-    const timer = window.setTimeout(onDone, 3500);
-    return () => window.clearTimeout(timer);
-  }, [message, onDone]);
-  return (
-    <div role="status" className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
-      <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-      {message}
-    </div>
-  );
+  useToastMessage(message, onDone);
+  return null;
 }
 
 /** Confirmation dialog. Cancel, Escape or a click outside leaves everything unchanged (AC-03). */
@@ -107,7 +101,7 @@ export function ConfirmDialog({
           </button>
         </div>
         <div className="mt-3 space-y-3 text-sm text-slate-600">{children}</div>
-        {error && <div className="mt-4"><ErrorBanner message={error} /></div>}
+        <ErrorToast message={error} />
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             {t("Huỷ")}

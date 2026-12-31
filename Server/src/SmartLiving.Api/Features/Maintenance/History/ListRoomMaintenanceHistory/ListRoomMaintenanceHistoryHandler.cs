@@ -18,7 +18,7 @@ public sealed class ListRoomMaintenanceHistoryHandler(
 {
     /// <summary>
     /// Records of one room, optionally of one equipment category, with issue description and outcome, so recurring
-    /// problems can be spotted. The list carries no resident names, so earlier occupants are not exposed.
+    /// problems can be spotted. The list carries no resident names, so other occupants are not exposed.
     /// </summary>
     /// <exception cref="BusinessException">NOT_FOUND when the room is outside the caller's scope (BR-05), MSG03 category too long.</exception>
     public async Task<IReadOnlyList<MaintenanceHistoryItemResponse>> HandleAsync(Actor actor, Guid roomId,
@@ -30,7 +30,17 @@ public sealed class ListRoomMaintenanceHistoryHandler(
             throw BusinessException.NotFound("room");
         }
         var filter = new MaintenanceRequestFilter { RoomId = roomId, Category = MaintenanceRules.Optional(category, "category", 50) };
-        return mapper.Map<List<MaintenanceHistoryItemResponse>>(await requestRepository.SearchAsync(filter, cancellationToken));
+        var rows = await requestRepository.SearchAsync(filter, cancellationToken);
+        var items = mapper.Map<List<MaintenanceHistoryItemResponse>>(rows);
+        if (actor.Role != AppRoles.Resident)
+        {
+            return items;
+        }
+
+        // The description is free text that can hold personal details: a resident reads only the ones they wrote.
+        var own = (await residentRepository.FindAsync(r => r.UserId == actor.UserId, cancellationToken)).Select(r => r.Id).ToHashSet();
+        var ownRequests = rows.Where(r => own.Contains(r.ResidentId)).Select(r => r.Id).ToHashSet();
+        return items.Select(i => ownRequests.Contains(i.Id) ? i : i with { Description = "" }).ToList();
     }
 
     /// <summary>
@@ -53,9 +63,9 @@ public sealed class ListRoomMaintenanceHistoryHandler(
                 return residentIds.Count > 0 && await occupancyRepository.AnyAsync(
                     o => o.RoomId == room.Id && residentIds.Contains(o.ResidentId) && o.Status == OccupancyStatus.Active, cancellationToken);
             case AppRoles.Technician:
-                var technician = await technicianRepository.GetByUserIdAsync(actor.UserId, cancellationToken);
-                return technician is not null && (await requestRepository.SearchAsync(
-                    new MaintenanceRequestFilter { RoomId = room.Id, TechnicianId = technician.Id }, cancellationToken)).Count > 0;
+                var mine = (await technicianRepository.ListByUserIdAsync(actor.UserId, cancellationToken)).Select(t => t.Id).ToList();
+                return mine.Count > 0 && (await requestRepository.SearchAsync(
+                    new MaintenanceRequestFilter { RoomId = room.Id, TechnicianIds = mine }, cancellationToken)).Count > 0;
             default:
                 return false;
         }

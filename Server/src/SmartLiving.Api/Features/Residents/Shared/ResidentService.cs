@@ -1,7 +1,9 @@
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using SmartLiving.Api.Common;
 using SmartLiving.Api.Features.Notifications;
+using SmartLiving.Domain.Constants;
 using SmartLiving.Domain.Entities;
 using SmartLiving.Domain.Exceptions;
 using SmartLiving.Infrastructure.Persistence;
@@ -9,10 +11,14 @@ using SmartLiving.Infrastructure.Repositories;
 
 namespace SmartLiving.Api.Features.Residents;
 
-/// <summary>Validated values of <see cref="SaveResidentRequest"/>, trimmed, with the linked account resolved.</summary>
+/// <summary>
+/// Validated values of <see cref="SaveResidentRequest"/>, trimmed, with the sign-in email resolved: either an existing
+/// Resident account (<see cref="AccountId"/>) or an email that has no account yet (<see cref="NewAccountEmail"/>).
+/// </summary>
 public sealed record ResidentInput(
     string FullName, string IdentityNo, string? Phone, string? Email, DateOnly? DateOfBirth, string? Gender,
-    string? HometownAddress, string? EmergencyContactName, string? EmergencyContactPhone, Guid? AccountId);
+    string? HometownAddress, string? EmergencyContactName, string? EmergencyContactPhone, Guid? AccountId,
+    string? NewAccountEmail);
 
 /// <summary>
 /// Shared by the FE-05 use cases: owner scope (BR-05, BR-16), input rules, identity-number uniqueness per owner
@@ -22,6 +28,7 @@ public sealed partial class ResidentService(
     SmartLivingDbContext context,
     IUserRepository users,
     INotificationService notifications,
+    AuditTrail audit,
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
@@ -60,7 +67,7 @@ public sealed partial class ResidentService(
         if (phone is not null && !PhonePattern().IsMatch(phone)) throw Invalid("phone", "Số điện thoại không hợp lệ.");
         var email = Clean(request.Email)?.ToLowerInvariant();
         if (email is not null && (email.Length > 254 || !EmailPattern().IsMatch(email))) throw Invalid("email", "Email không hợp lệ.");
-        if (request.DateOfBirth is { } dob && dob > DateOnly.FromDateTime(Now)) throw Invalid("dateOfBirth", "Ngày sinh không được sau hôm nay.");
+        if (request.DateOfBirth is { } dob && dob > VietnamTime.DateOf(Now)) throw Invalid("dateOfBirth", "Ngày sinh không được sau hôm nay.");
         var gender = Clean(request.Gender);
         if (gender is not null && !Genders.Contains(gender)) throw Invalid("gender", "Giới tính không hợp lệ.");
         var hometown = Clean(request.HometownAddress);
@@ -77,23 +84,44 @@ public sealed partial class ResidentService(
         }
 
         Guid? userId = null;
-        if (Clean(request.AccountEmail) is { } accountEmail)
+        string? newAccountEmail = null;
+        if (ParseSignInEmail(request.AccountEmail, "accountEmail") is { } signIn)
         {
-            var account = await users.GetByEmailAsync(User.NormalizeEmail(accountEmail), cancellationToken);
-            if (account is null || account.Role != UserRoles.Resident)
+            var account = await users.GetByEmailAsync(signIn, cancellationToken);
+            if (account is null)
             {
-                throw Invalid("accountEmail", "Không tìm thấy tài khoản cư dân với email này.");
+                newAccountEmail = signIn;
             }
-            if (await context.Set<Resident>().AnyAsync(r => r.OwnerId == ownerId && (r.UserId == account.Id || r.PendingUserId == account.Id)
-                    && r.Status == ActiveStatus.Active && (!excludeId.HasValue || r.Id != excludeId.Value), cancellationToken))
+            else
             {
-                throw Duplicate("accountEmail", "Tài khoản này đã được liên kết với một cư dân khác của bạn.");
+                if (account.Role != UserRoles.Resident)
+                {
+                    throw Invalid("accountEmail", "Email này đang dùng cho một tài khoản không phải cư dân. Hãy nhập email khác của cư dân.");
+                }
+                if (await context.Set<Resident>().AnyAsync(r => r.OwnerId == ownerId && (r.UserId == account.Id || r.PendingUserId == account.Id)
+                        && r.Status == ActiveStatus.Active && (!excludeId.HasValue || r.Id != excludeId.Value), cancellationToken))
+                {
+                    throw Duplicate("accountEmail", "Tài khoản này đã được liên kết với một cư dân khác của bạn.");
+                }
+                userId = account.Id;
             }
-            userId = account.Id;
         }
 
         return new ResidentInput(fullName, identityNo, phone, email, request.DateOfBirth, gender, hometown,
-            emergencyName, emergencyPhone, userId);
+            emergencyName, emergencyPhone, userId, newAccountEmail);
+    }
+
+    /// <summary>
+    /// One resident, one sign-in: an email without an account (often a typing mistake) never adds a second account that
+    /// would cut the resident off from the one they already use.
+    /// </summary>
+    public static void EnsureNoSecondAccount(Resident? resident, ResidentInput input)
+    {
+        if (resident?.UserId is not null && input.NewAccountEmail is not null)
+        {
+            throw new BusinessException(ErrorKind.Conflict, "RESIDENT_HAS_ACCOUNT",
+                "Cư dân đã có tài khoản đăng nhập, không tạo thêm tài khoản khác. Hãy kiểm tra lại email.", "accountEmail");
+        }
     }
 
     /// <summary>
@@ -102,17 +130,82 @@ public sealed partial class ResidentService(
     /// </summary>
     public async Task RequestAccountLinkAsync(Resident resident, Guid? accountId, Room? room, CancellationToken cancellationToken)
     {
-        if (!resident.RequestAccountLink(accountId, Now) || accountId is not { } userId)
+        var linkedBefore = resident.UserId;
+        var requested = resident.RequestAccountLink(accountId, Now);
+        var ownerName = await context.Set<User>().AsNoTracking().Where(u => u.Id == resident.OwnerId)
+            .Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken);
+        if (linkedBefore is { } former && resident.UserId is null)
+        {
+            // The account stops seeing the tenancy, its bills included: its holder is told why.
+            await RecordAsync(ResidentHistory.LinkRemoved, resident, null, cancellationToken);
+            await notifications.EnqueueSystemAsync(former, "Chủ trọ đã gỡ liên kết tài khoản",
+                $"Chủ trọ {ownerName} đã gỡ tài khoản của bạn khỏi hồ sơ cư dân {resident.FullName}. "
+                + "Bạn không còn thấy phòng, hợp đồng và khoản thu của hồ sơ này. Nếu bạn vẫn đang thuê, hãy liên hệ chủ trọ.",
+                AccountLinkReference, resident.Id, cancellationToken);
+        }
+        if (!requested || accountId is not { } userId)
         {
             return;
         }
-        var ownerName = await context.Set<User>().AsNoTracking().Where(u => u.Id == resident.OwnerId)
-            .Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken);
+        await RecordAsync(ResidentHistory.LinkRequested, resident, null, cancellationToken);
         var place = room is null ? string.Empty : $" (phòng {room.RoomCode})";
         await notifications.EnqueueSystemAsync(userId, "Yêu cầu liên kết tài khoản cư dân",
             $"Chủ trọ {ownerName} muốn liên kết tài khoản của bạn với hồ sơ cư dân {resident.FullName}{place}. "
             + "Chủ trọ chỉ xem được giấy tờ của bạn và bạn chỉ thấy phòng, hợp đồng, khoản thu sau khi bạn đồng ý. "
             + "Nếu không quen chủ trọ này, hãy từ chối.", AccountLinkReference, resident.Id, cancellationToken);
+    }
+
+    /// <summary>
+    /// A former tenant is back: the account they accepted earlier follows the record, so its holder is told at once
+    /// and can remove the link if it is not them.
+    /// </summary>
+    public async Task NotifyReturnAsync(Resident resident, Room room, CancellationToken cancellationToken)
+    {
+        if (resident.UserId is { } userId)
+        {
+            await notifications.EnqueueSystemAsync(userId, "Bạn được thêm lại vào phòng trọ",
+                $"Chủ trọ đã thêm bạn trở lại phòng {room.RoomCode}. Tài khoản và lịch sử thuê trước đây được dùng tiếp.",
+                AccountLinkReference, resident.Id, cancellationToken);
+        }
+    }
+
+    /// <summary>Tells the account holder, if any, about a change of their stay; saved with the caller's unit of work.</summary>
+    public Task TellAsync(Resident resident, Guid occupancyId, string title, string content, CancellationToken cancellationToken) =>
+        resident.UserId is { } userId
+            ? notifications.EnqueueSystemAsync(userId, title, content, nameof(Occupancy), occupancyId, cancellationToken)
+            : Task.CompletedTask;
+
+    /// <summary>Adds an entry to the resident's history; saved with the caller's unit of work.</summary>
+    public Task RecordAsync(string action, Resident resident, string? detail, CancellationToken cancellationToken) =>
+        audit.AddAsync(action, ResidentHistory.EntityName, resident.Id, detail, resident.OwnerId, cancellationToken);
+
+    /// <summary>Stays of one person never overlap: someone who rented before moves in on or after their last move-out.</summary>
+    public async Task EnsureAfterLastStayAsync(Guid residentId, DateOnly checkInDate, CancellationToken cancellationToken)
+    {
+        var leftOn = await context.Set<Occupancy>().Where(o => o.ResidentId == residentId).MaxAsync(o => o.CheckOutDate, cancellationToken);
+        if (leftOn is { } left && checkInDate < left)
+        {
+            throw Invalid("checkInDate", $"Cư dân trả phòng lần trước ngày {left:dd/MM/yyyy}. Ngày vào ở không được trước ngày này.");
+        }
+    }
+
+    /// <summary>A sign-in email typed by the owner, normalised; null when none was given.</summary>
+    public static string? ParseSignInEmail(string? value, string field)
+    {
+        if (Clean(value) is not { } text) return null;
+        var email = User.NormalizeEmail(text);
+        return email.Length <= 254 && EmailPattern().IsMatch(email) ? email : throw Invalid(field, "Email không hợp lệ.");
+    }
+
+    /// <summary>"Phòng B201 · Nhà trọ An Cư", as written in the history.</summary>
+    public async Task<string> DescribeRoomAsync(Guid roomId, CancellationToken cancellationToken)
+    {
+        var place = await (from room in context.Set<Room>().AsNoTracking()
+                join house in context.Set<MiniHouse>().AsNoTracking() on room.MiniHouseId equals house.Id
+                where room.Id == roomId
+                select new { room.RoomCode, house.Name })
+            .FirstAsync(cancellationToken);
+        return $"{place.RoomCode} · {place.Name}";
     }
 
     /// <summary>Reference type of account-link notifications (the resident record).</summary>
@@ -174,14 +267,39 @@ public sealed partial class ResidentService(
     public Task<int> CountOccupantsAsync(Guid roomId, CancellationToken cancellationToken) =>
         context.Set<Occupancy>().CountAsync(o => o.RoomId == roomId && CurrentStay.Contains(o.Status), cancellationToken);
 
-    public async Task SaveAsync(CancellationToken cancellationToken)
+    public Task SaveAsync(CancellationToken cancellationToken) =>
+        MapConflictsAsync(() => unitOfWork.SaveChangesAsync(cancellationToken));
+
+    /// <summary>
+    /// Saves the pending "release" before <paramref name="claim"/>, in one transaction: at most one representative per
+    /// room is enforced by a unique index (UX_Occupancies_Representative).
+    /// </summary>
+    public Task SaveInOrderAsync(Action claim, CancellationToken cancellationToken) =>
+        MapConflictsAsync(() => unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            claim();
+            await unitOfWork.SaveChangesAsync(ct);
+        }, cancellationToken));
+
+    private static async Task MapConflictsAsync(Func<Task> save)
     {
         try
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await save();
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateConcurrencyException)
         {
+            throw new BusinessException(ErrorKind.Conflict, "CONCURRENCY_CONFLICT",
+                "Thông tin cư dân vừa được thay đổi ở nơi khác. Vui lòng tải lại và thử lại.");
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql)
+        {
+            // The email got an account between the check and the save: saving again asks its holder to accept.
+            if (sql.Message.Contains("IX_Users_Email", StringComparison.OrdinalIgnoreCase))
+            {
+                throw Duplicate("accountEmail", "Email này vừa có tài khoản. Hãy bấm lưu lại để gửi yêu cầu liên kết.");
+            }
             throw Duplicate("identityNo", "Số CCCD/CMND này đã có trong danh sách cư dân của bạn.");
         }
     }
@@ -205,18 +323,19 @@ public sealed partial class ResidentService(
             .ToListAsync(cancellationToken);
         var emails = await context.Set<User>().AsNoTracking()
             .Where(u => userIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.Email, cancellationToken);
+            .ToDictionaryAsync(u => u.Id, u => new { u.Email, u.MustChangePassword }, cancellationToken);
 
         return residents.Select(r =>
         {
             var stay = stays.FirstOrDefault(s => s.ResidentId == r.Id);
             var contract = contracts.OrderBy(c => c.Status == ContractStatus.Active ? 0 : 1).FirstOrDefault(c => c.ResidentId == r.Id);
-            var account = r.UserId ?? r.PendingUserId;
-            return new ResidentResponse(r.Id, r.UserId, account is { } uid && emails.TryGetValue(uid, out var mail) ? mail : null,
+            var account = (r.UserId ?? r.PendingUserId) is { } uid ? emails.GetValueOrDefault(uid) : null;
+            return new ResidentResponse(r.Id, r.UserId, account?.Email,
                 r.FullName, r.IdentityNo, r.Phone, r.Email, r.DateOfBirth, r.Gender, r.HometownAddress,
                 r.EmergencyContactName, r.EmergencyContactPhone, r.Status, stay?.Id, stay?.RoomCode, stay?.HouseName,
                 stay?.Status, contract?.ContractNo, contract?.Status, r.CreatedAt, r.UpdatedAt,
-                r.UserId is not null ? AccountLinkStatus.Linked : r.PendingUserId is not null ? AccountLinkStatus.Pending : null);
+                r.UserId is not null ? AccountLinkStatus.Linked : r.PendingUserId is not null ? AccountLinkStatus.Pending : null,
+                AwaitingFirstSignIn: r.UserId is not null && account?.MustChangePassword == true);
         }).ToList();
     }
 

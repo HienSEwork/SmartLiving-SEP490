@@ -15,8 +15,11 @@ public static class UserRoles
     public const string Provider = "PROVIDER";
     public const string Admin = "ADMIN";
 
-    /// <summary>Roles a guest may choose when self-registering. Technicians are added by owners; admins are provisioned.</summary>
-    public static readonly IReadOnlySet<string> SelfRegistrable = new HashSet<string> { Resident, Owner, Provider };
+    /// <summary>
+    /// Roles a guest may choose when self-registering. Residents get their account from their owner, technicians are
+    /// invited by owners and administrators are provisioned.
+    /// </summary>
+    public static readonly IReadOnlySet<string> SelfRegistrable = new HashSet<string> { Owner, Provider };
 }
 
 public sealed class User
@@ -34,6 +37,11 @@ public sealed class User
     public string? LockReason { get; private set; }
     public int FailedLoginAttempts { get; private set; }
     public DateTime? LockoutEndsAt { get; private set; }
+    /// <summary>
+    /// True while the password is the temporary one handed to an owner who created the account (UC-21). The holder has
+    /// to replace it before using anything else.
+    /// </summary>
+    public bool MustChangePassword { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -82,9 +90,30 @@ public sealed class User
         UpdatedAt = now;
     }
 
+    /// <summary>A password the holder chose themselves (change or reset): a temporary one is over.</summary>
     public void ChangePasswordHash(string passwordHash, DateTime now)
     {
         PasswordHash = passwordHash;
+        MustChangePassword = false;
+        UpdatedAt = now;
+    }
+
+    /// <summary>UC-21: an account created for someone else starts with a temporary password.</summary>
+    public void RequirePasswordChange() => MustChangePassword = true;
+
+    /// <summary>
+    /// UC-23: a new temporary password (and a corrected sign-in email) for an account its holder has not taken over yet.
+    /// Once they chose their own password nobody else can change either.
+    /// </summary>
+    public void ReissueTemporaryPassword(string email, string passwordHash, DateTime now)
+    {
+        if (!MustChangePassword)
+        {
+            throw new InvalidOperationException("Only an account still on its temporary password can be issued again.");
+        }
+        Email = NormalizeEmail(email);
+        PasswordHash = passwordHash;
+        ResetFailedLogins();
         UpdatedAt = now;
     }
 

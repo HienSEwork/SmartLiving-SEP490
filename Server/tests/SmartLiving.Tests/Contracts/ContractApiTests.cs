@@ -306,7 +306,7 @@ public sealed class ContractApiTests(OccupancyApiFactory factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
         Assert.Equal("OCCUPANCY_STILL_ACTIVE", await Code(blocked));
 
-        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-out", new { checkOutDate = "2026-12-31" }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/occupancies/{occupancy}/check-out", new { checkOutDate = "2026-12-10" }, token)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Terminate(token, contract)).StatusCode);
         Assert.Equal(["CONTRACT_CREATED", "CONTRACT_ACTIVATED", "CONTRACT_TERMINATED"], await HistoryActions(token, contract));
     }
@@ -364,6 +364,76 @@ public sealed class ContractApiTests(OccupancyApiFactory factory) : IClassFixtur
         var token = await Login(email);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.Get("/api/v1/contracts", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Create(token, Guid.NewGuid(), Guid.NewGuid())).StatusCode);
+    }
+
+    [Fact]
+    public async Task ARoomWithPeopleIsContractedToOneOfThem()
+    {
+        var token = await Login();
+        var room = await Room();
+        var living = await Resident();
+        var outsider = await Resident();
+        // Drafted while the room was still empty: allowed, anyone may be about to move in.
+        var early = await NewContract(token, room, outsider);
+        await Db(async db =>
+        {
+            db.Set<Occupancy>().Add(new Occupancy(Guid.NewGuid(), room, living, new DateOnly(2026, 10, 1), true, null, null,
+                OccupancyStatus.Assigned, DateTime.UtcNow));
+            return await db.SaveChangesAsync();
+        });
+
+        using var forOutsider = await Create(token, room, outsider);
+        Assert.Equal(HttpStatusCode.Conflict, forOutsider.StatusCode);
+        Assert.Equal("HOLDER_NOT_IN_ROOM", await Code(forOutsider));
+        using var activateEarly = await Activate(token, early);
+        Assert.Equal("HOLDER_NOT_IN_ROOM", await Code(activateEarly));
+
+        var theirs = await NewContract(token, room, living, activate: true);
+        // The holder leaves for good: the contract can be ended but not renewed in their name.
+        await Db(async db =>
+        {
+            var resident = await db.Set<Resident>().FindAsync(living);
+            resident!.Deactivate(DateTime.UtcNow);
+            return await db.SaveChangesAsync();
+        });
+        using var renewed = await Renew(token, theirs);
+        Assert.Equal(HttpStatusCode.Conflict, renewed.StatusCode);
+        Assert.Equal("RESIDENT_INACTIVE", await Code(renewed));
+    }
+
+    [Fact]
+    public async Task ARenewalMadeEarlyKeepsTheRoomUnderContractUntilTheOldEndDate()
+    {
+        var token = await Login();
+        var room = await Room();
+        var holder = await Resident();
+        var roommate = await Resident();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        var current = await ActiveContract(room, holder, today.AddMonths(-1), today.AddMonths(6));
+        using var renewed = await Renew(token, current, today.AddMonths(18).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(HttpStatusCode.Created, renewed.StatusCode);
+        var successor = (await Data(renewed)).GetProperty("id").GetGuid();
+
+        // Still in force today: a roommate can move in and no second contract can claim the same days.
+        var stay = await Db(async db =>
+        {
+            var o = new Occupancy(Guid.NewGuid(), room, roommate, today, false, null, null, OccupancyStatus.Assigned, DateTime.UtcNow);
+            db.Set<Occupancy>().Add(o);
+            await db.SaveChangesAsync();
+            return o.Id;
+        });
+        using var checkIn = await _client.Post($"/api/v1/occupancies/{stay}/check-in", new { checkInDate = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }, token);
+        Assert.Equal(HttpStatusCode.OK, checkIn.StatusCode);
+        using var overlapping = await Create(token, room, roommate, today.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            today.AddMonths(2).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("CONTRACT_OVERLAP", await Code(overlapping));
+
+        // Ending the renewal ends the tenancy, not only next year's part of it.
+        using var checkOut = await _client.Post($"/api/v1/occupancies/{stay}/check-out", new { }, token);
+        Assert.Equal(HttpStatusCode.OK, checkOut.StatusCode);
+        using var ended = await Terminate(token, successor);
+        Assert.Equal(HttpStatusCode.OK, ended.StatusCode);
+        Assert.Equal("Terminated", (await Data(await _client.Get($"/api/v1/contracts/{current}", token))).GetProperty("status").GetString());
     }
 
     [Fact]

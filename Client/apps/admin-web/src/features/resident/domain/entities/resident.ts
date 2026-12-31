@@ -30,8 +30,10 @@ export const CONTRACT_STATUS_LABEL: Record<string, string> = {
 export interface ResidentItem {
   id: string;
   userId: string | null;
-  /** Email of the linked mobile-app account. */
+  /** Email of the account the owner entered; shown also while the resident has not agreed yet. */
   accountEmail: string | null;
+  /** "Pending": waiting for the resident to agree; "Linked": agreed; null: no account. */
+  accountLinkStatus?: "Pending" | "Linked" | null;
   fullName: string;
   identityNo: string;
   phone: string | null;
@@ -50,6 +52,25 @@ export interface ResidentItem {
   contractNo: string | null;
   contractStatus: string | null;
   createdAt: string;
+  /** Only in the answer of the save that created the resident's account. */
+  issuedAccount?: IssuedAccount | null;
+  /** The resident still has the temporary password: it can be issued again if it was lost. */
+  awaitingFirstSignIn?: boolean;
+}
+
+/** One entry of the resident's history; `action` is named by RESIDENT_EVENT_LABEL. */
+export interface ResidentEvent {
+  at: string;
+  action: string;
+  detail: string | null;
+  actorName: string | null;
+}
+
+/** A sign-in just created for a resident; the temporary password cannot be read again. */
+export interface IssuedAccount {
+  email: string;
+  temporaryPassword: string;
+  emailSent: boolean;
 }
 
 export interface ResidentStay {
@@ -75,6 +96,7 @@ export interface ResidentDetail {
   resident: ResidentItem;
   stays: ResidentStay[];
   contracts: ResidentContract[];
+  events: ResidentEvent[];
 }
 
 /** A room a new resident can move into (`GET /residents/rooms`). */
@@ -99,7 +121,7 @@ export interface SaveResidentPayload {
   hometownAddress?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
-  /** Email of an existing Resident account to link. */
+  /** The resident's sign-in: a new email gets an account created, an existing Resident account is asked to link. */
   accountEmail?: string;
 }
 
