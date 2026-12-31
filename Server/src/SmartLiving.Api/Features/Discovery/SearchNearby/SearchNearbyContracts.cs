@@ -15,6 +15,7 @@ public sealed record DiscoveryServiceResponse
     public string Name { get; init; } = string.Empty;
     public string? Description { get; init; }
     public Guid CategoryId { get; init; }
+    /// <summary>Names of every active category of the service, separated by commas.</summary>
     public string CategoryName { get; init; } = string.Empty;
     public Guid ProviderId { get; init; }
     public string ProviderName { get; init; } = string.Empty;

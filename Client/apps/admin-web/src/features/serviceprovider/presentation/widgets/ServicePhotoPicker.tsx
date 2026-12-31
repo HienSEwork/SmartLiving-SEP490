@@ -29,7 +29,7 @@ export function ServicePhotoPicker({ ids, onChange, upload, loadUrl, onBusy, onE
 
   return <section aria-label={t("Ảnh của dịch vụ")} className="rounded-xl border border-slate-200 p-4">
     <h3 className="text-sm font-semibold text-slate-900">{t("Ảnh của dịch vụ này")} * <span className={ids.length > 0 ? "text-emerald-700" : "text-amber-700"}>({ids.length}/{MAX_SERVICE_PHOTOS})</span></h3>
-    <p className="mt-1 text-xs text-slate-500">{t("Chụp đúng dịch vụ bạn đang đăng, ví dụ máy giặt, món ăn hoặc bảng giá. Mỗi dịch vụ có ảnh riêng, khác với ảnh cửa hàng trong hồ sơ nhà cung cấp. Cần ít nhất 1 ảnh để gửi duyệt.")}</p>
+    <p className="mt-1 text-xs text-slate-500">{t("Chụp đúng dịch vụ bạn đang đăng, ví dụ máy giặt, món ăn hoặc bảng giá. Nên có một ảnh thấy rõ quán hoặc bảng hiệu tại địa chỉ này. Cần ít nhất 1 ảnh để gửi duyệt.")}</p>
     {ids.length > 0 && <ul className="mt-3 flex flex-wrap gap-3">{ids.map(id => <li key={id} className="text-center">
       <ProviderPhotoGallery photos={[{ id, kind: "Service" }]} loadUrl={loadUrl} />
       <button type="button" disabled={busy} onClick={() => onChange(ids.filter(x => x !== id))} className="mt-1 text-xs font-semibold text-rose-700 hover:underline">{t("Bỏ ảnh")}</button>

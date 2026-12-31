@@ -13,6 +13,6 @@ public sealed class ListLocalServicesHandler(
         var entities = await localServiceRepository.FindAsync(s => s.IsActive && s.PublishStatus == PublishStatus.Published, cancellationToken);
         var approvedIds = (await providerRepository.FindAsync(p => p.Status == ProviderStatus.Approved, cancellationToken)).Select(p => p.Id).ToHashSet();
         var categoryIds = (await categories.FindAsync(c => c.IsActive, cancellationToken)).Select(c => c.Id).ToHashSet();
-        return mapper.Map<List<LocalServiceResponse>>(entities.Where(s => approvedIds.Contains(s.ProviderId) && categoryIds.Contains(s.CategoryId)));
+        return mapper.Map<List<LocalServiceResponse>>(entities.Where(s => approvedIds.Contains(s.ProviderId) && s.CategoryIds.Any(categoryIds.Contains)));
     }
 }

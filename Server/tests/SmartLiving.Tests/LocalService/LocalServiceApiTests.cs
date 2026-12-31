@@ -181,15 +181,53 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, $"local-services/categories/{unused}", admin)).StatusCode);
     }
     [Fact]
+    public async Task ServiceMayBelongToSeveralCategories()
+    {
+        var admin = await Login("admin@smartliving.local"); var resident = await Login("resident@smartliving.local"); var provider = await Provider();
+        var first = await Category(admin); var second = await Category(admin); var third = await Category(admin);
+        object With(params Guid[] categoryIds) => new { categoryIds, name = "Laundry and groceries", priceFrom = 1000, priceTo = 2000 };
+        static Guid[] Ids(JsonElement service) => service.GetProperty("categoryIds").EnumerateArray().Select(c => c.GetGuid()).Order().ToArray();
+        async Task<bool> Found(Guid category) => (await Data(await Send(HttpMethod.Get, $"discovery/nearby?latitude=10&longitude=105&radiusMeters=500&categoryId={category}", resident)))
+            .EnumerateArray().Any(s => s.GetProperty("providerId").GetGuid() == provider.ProfileId);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "local-services", provider.Token, With())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "local-services", provider.Token, With(first, first))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "local-services", provider.Token, With(first, Guid.NewGuid()))).StatusCode);
+        var created = await Data(await Send(HttpMethod.Post, "local-services", provider.Token, With(first, second)));
+        var id = created.GetProperty("id").GetGuid();
+        Assert.Equal(new[] { first, second }.Order(), Ids(created));
+        await Approve(provider.Token, admin, id);
+        await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true });
+
+        // Residents find it under each of its categories; a category in use cannot be deleted.
+        Assert.True(await Found(first)); Assert.True(await Found(second)); Assert.False(await Found(third));
+        Assert.Equal("Laundry, Laundry", (await Data(await Send(HttpMethod.Get, $"discovery/services/{id}", resident))).GetProperty("categoryName").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Delete, $"local-services/categories/{second}", admin)).StatusCode);
+
+        // The same categories in another order change nothing; other ones, even without the main one, need a new review.
+        Assert.Equal("Published", (await Data(await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, With(second, first)))).GetProperty("publishStatus").GetString());
+        var changed = await Data(await Send(HttpMethod.Put, $"local-services/{id}", provider.Token, With(second, third)));
+        Assert.Equal("Pending", changed.GetProperty("publishStatus").GetString());
+        var stored = Assert.Single((await Data(await Send(HttpMethod.Get, "local-services/me", provider.Token))).EnumerateArray());
+        Assert.Equal(new[] { second, third }.Order(), Ids(stored));
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, $"local-services/categories/{first}", admin)).StatusCode);
+    }
+    [Fact]
     public async Task ProviderApprovalAndSuspensionGatePublishingWithoutRemovingHistory()
     {
         var admin = await Login("admin@smartliving.local"); var provider = await Provider(false); var category = await Category(admin);
-        var id = await Create(provider.Token, category);
-        // A provider whose business profile is not approved can draft listings but cannot send them to review.
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token)).StatusCode);
-        await SmartLiving.Tests.ServiceProvider.ProviderPhotoTestHelper.EnsureAsync(factory.Services, client, provider.Token);
+        // The business profile comes first: no service can be created before it is approved.
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "local-services", provider.Token, Input(category))).StatusCode);
+        await Send(HttpMethod.Put, "providers/me", provider.Token,
+            new { businessName = "FE18 shop", phone = "09" + Random.Shared.Next(10_000_000, 99_999_999), description = "Laundry" });
         await Send(HttpMethod.Post, "providers/me/submit", provider.Token);
         await Send(HttpMethod.Post, $"providers/{provider.ProfileId}/review", admin, new { approved = true });
+        var id = await Create(provider.Token, category);
+        // Editing the approved profile sends it back to review: services wait until it is approved again.
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", provider.Token,
+            new { businessName = "FE18 shop moved", phone = "09" + Random.Shared.Next(10_000_000, 99_999_999), address = "Can Tho", latitude = 10m, longitude = 105m })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"local-services/{id}/submit", provider.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{provider.ProfileId}/review", admin, new { approved = true })).StatusCode);
         await Approve(provider.Token, admin, id);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true })).StatusCode);
         await Send(HttpMethod.Post, "providers/me/deactivate", provider.Token);
@@ -213,6 +251,37 @@ public sealed class LocalServiceApiTests(AuthApiFactory factory) : IClassFixture
         var far = await Send(HttpMethod.Post, "local-services", provider.Token, Input(category, "Own location", latitude: 10.05m, longitude: 105.02m));
         Assert.Equal(HttpStatusCode.Created, far.StatusCode);
         Assert.Equal(10.05m, (await Data(far)).GetProperty("latitude").GetDecimal());
+    }
+    [Fact]
+    public async Task OneAccountOffersServicesInDifferentPlaces()
+    {
+        var admin = await Login("admin@smartliving.local"); var resident = await Login("resident@smartliving.local");
+        var provider = await Provider(); var category = await Category(admin);
+        using (var scope = factory.Services.CreateScope())
+        {
+            // An account without any place of its own, as new profiles are.
+            var db = scope.ServiceProvider.GetRequiredService<SmartLivingDbContext>();
+            var profile = (await db.ServiceProviders.FindAsync(provider.ProfileId))!;
+            db.Entry(profile).Property(p => p.Address).CurrentValue = "";
+            db.Entry(profile).Property(p => p.Latitude).CurrentValue = null;
+            db.Entry(profile).Property(p => p.Longitude).CurrentValue = null;
+            await db.SaveChangesAsync();
+        }
+        object At(string name, string? address, decimal? latitude, decimal? longitude) => new { categoryId = category, name, address, latitude, longitude };
+        async Task<HttpStatusCode> Submit(object input) =>
+            (await Send(HttpMethod.Post, $"local-services/{(await Data(await Send(HttpMethod.Post, "local-services", provider.Token, input))).GetProperty("id").GetGuid()}/submit", provider.Token)).StatusCode;
+        Assert.Equal(HttpStatusCode.BadRequest, await Submit(At("Nowhere", null, null, null)));
+        Assert.Equal(HttpStatusCode.BadRequest, await Submit(At("No address", null, 10.2m, 105.2m)));
+
+        foreach (var (name, address, latitude, longitude) in new[] { ("Rice", "1 Ninh Kieu", 10.21m, 105.21m), ("Laundry", "2 Cai Rang", 10.31m, 105.31m) })
+        {
+            var id = (await Data(await Send(HttpMethod.Post, "local-services", provider.Token, At(name, address, latitude, longitude)))).GetProperty("id").GetGuid();
+            await Approve(provider.Token, admin, id);
+            await Send(HttpMethod.Post, $"local-services/{id}/publish", provider.Token, new { published = true });
+            var shown = await Data(await Send(HttpMethod.Get, $"discovery/services/{id}", resident));
+            Assert.Equal(address, shown.GetProperty("address").GetString());
+            Assert.Equal((double)latitude, shown.GetProperty("latitude").GetDouble());
+        }
     }
     [Fact]
     public async Task ProviderCannotExceedTheActiveListingLimit()

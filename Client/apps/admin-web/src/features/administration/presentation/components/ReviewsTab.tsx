@@ -5,7 +5,6 @@ import { useAuth } from "../../../auth";
 import { isExternalLink, userAdminApi } from "../../data/userAdminApi";
 import { AUDIT_ACTION_LABEL, DOCUMENT_KIND_LABEL, type AuditLogItem, type PendingReview, type ProviderReviewDetail, type ReviewDocument } from "../../domain/user-admin";
 import { ConfirmDialog, EmptyState, ErrorBanner, fieldClass, formatDateTime } from "./AdminUi";
-import { ProviderReviewPhotos } from "../../../serviceprovider";
 import { Link } from "react-router-dom";
 import { t } from "../../../../shared/i18n/language";
 
@@ -159,7 +158,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                     <div>
                       <span className={`mb-1 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${item.kind === "minihouse" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800"}`}>{KIND_LABEL[item.kind]}</span>
                       <p className="font-semibold text-slate-900">{item.name}</p>
-                      <p className="text-sm text-slate-500">{item.address}</p>
+                      {item.address && <p className="text-sm text-slate-500">{item.address}</p>}
                       {item.ownerEmail && (
                         <p className="mt-1 text-sm text-slate-600">
                           {t("Chủ hồ sơ:")} <span className="font-medium">{item.ownerName}</span> <span className="text-slate-400">({item.ownerEmail})</span>
@@ -195,7 +194,7 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
                   {item.kind === "provider" && (
                     <button type="button" onClick={() => toggle(item, openProfiles, setOpenProfiles, (token) => userAdminApi.getProviderReview(token, item.id))} aria-expanded={!!provider} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline">
                       <ChevronDown className={`h-4 w-4 transition-transform ${provider ? "rotate-180" : ""}`} aria-hidden="true" />
-                      {provider ? t("Ẩn chi tiết hồ sơ") : t("Xem chi tiết và ảnh cửa hàng")}
+                      {provider ? t("Ẩn chi tiết hồ sơ") : t("Xem chi tiết hồ sơ")}
                     </button>
                   )}
                   <button type="button" onClick={() => toggle(item, openHistory, setOpenHistory, (token) => userAdminApi.listReviewHistory(token, item.kind, item.id))} aria-expanded={!!history} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:underline">
@@ -284,36 +283,23 @@ export function ReviewsTab({ onDone, onCount }: { onDone: (message: string) => v
   );
 }
 
-/** What to check before approving a provider: contact, map pin, who vouches for it and signs of a copied registration. */
+/** What to check before approving a provider: contact, what it offers, who vouches for it and signs of a copied registration. */
 function ProviderDetail({ detail: { profile, warnings } }: { detail: ProviderReviewDetail }) {
   const missing = t("Chưa bổ sung");
-  const hasPin = profile.latitude !== null && profile.longitude !== null;
   const label = "text-xs font-medium text-slate-500";
   return (
     <div className="mt-2 rounded-lg bg-slate-50 p-3">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <div><dt className={label}>{t("Điện thoại")}</dt><dd><a href={`tel:${profile.phone}`} className="font-semibold text-blue-700 hover:underline">{profile.phone}</a></dd></div>
-        <div><dt className={label}>{t("Giờ hoạt động")}</dt><dd className="text-slate-900">{profile.operatingHours || missing}</dd></div>
-        <div>
-          <dt className={label}>{t("Tọa độ")}</dt>
-          <dd className="text-slate-900">
-            {hasPin ? (
-              <a href={`https://www.google.com/maps?q=${profile.latitude},${profile.longitude}`} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 hover:underline">
-                {profile.latitude}, {profile.longitude} {t("· Xem trên bản đồ")}
-              </a>
-            ) : missing}
-          </dd>
-        </div>
         <div><dt className={label}>{t("Được giới thiệu bởi")}</dt><dd className="text-slate-900">{profile.invitedByName ?? (profile.invitedBy ? t("Tài khoản đã xóa") : t("Nhà cung cấp tự đăng ký"))}</dd></div>
-        <div className="sm:col-span-2"><dt className={label}>{t("Mô tả")}</dt><dd className="whitespace-pre-line break-words text-slate-900">{profile.description || missing}</dd></div>
+        <div className="sm:col-span-2"><dt className={label}>{t("Dịch vụ cung cấp")}</dt><dd className="whitespace-pre-line break-words text-slate-900">{profile.description || missing}</dd></div>
       </dl>
-      <ProviderReviewPhotos providerId={profile.id} />
       {warnings.length > 0 && (
         <ul role="alert" className="mt-3 list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 py-2 pl-7 pr-3 text-sm text-amber-800">
           {warnings.map((text) => <li key={text}>{text}</li>)}
         </ul>
       )}
-      <p className="mt-3 text-xs text-slate-500">{t("Trước khi duyệt: mở bản đồ để kiểm tra ghim có đúng mặt tiền cửa hàng tại địa chỉ đã khai, và gọi thử số điện thoại.")}</p>
+      <p className="mt-3 text-xs text-slate-500">{t("Trước khi duyệt: gọi thử số điện thoại để xác nhận người bán và dịch vụ họ cung cấp. Địa chỉ và ảnh sẽ kiểm tra khi duyệt từng dịch vụ.")}</p>
     </div>
   );
 }

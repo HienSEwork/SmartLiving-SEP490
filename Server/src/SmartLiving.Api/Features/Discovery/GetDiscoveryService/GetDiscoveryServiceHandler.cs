@@ -16,8 +16,8 @@ public sealed class GetDiscoveryServiceHandler(ILocalServiceRepository services,
         if (listing is null || !listing.IsActive || listing.PublishStatus != PublishStatus.Published)
             throw BusinessException.NotFound("published service");
         var provider = await providers.GetByIdAsync(listing.ProviderId, cancellationToken);
-        var category = await categories.GetByIdAsync(listing.CategoryId, cancellationToken);
-        if (provider is null || provider.Status != ProviderStatus.Approved || category is null || !category.IsActive)
+        var active = await categories.FindAsync(c => listing.CategoryIds.Contains(c.Id) && c.IsActive, cancellationToken);
+        if (provider is null || provider.Status != ProviderStatus.Approved || active.Count == 0)
             throw BusinessException.NotFound("published service");
         var location = DiscoveryProfile.Location(listing, provider) ?? throw BusinessException.NotFound("service location");
         var providerPhotos = (await photos.FindAsync(p => p.ProviderId == provider.Id, cancellationToken))
@@ -25,6 +25,6 @@ public sealed class GetDiscoveryServiceHandler(ILocalServiceRepository services,
             .Select(p => new DiscoveryPhoto(p.Id, p.Kind)).ToList();
         var servicePhotoIds = (await servicePhotos.FindAsync(p => p.ServiceId == listing.Id, cancellationToken))
             .OrderBy(p => p.SortOrder).Select(p => p.Id).ToList();
-        return DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, category, location.Latitude, location.Longitude) with { Photos = providerPhotos, ServicePhotoIds = servicePhotoIds };
+        return DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, active, location.Latitude, location.Longitude) with { Photos = providerPhotos, ServicePhotoIds = servicePhotoIds };
     }
 }

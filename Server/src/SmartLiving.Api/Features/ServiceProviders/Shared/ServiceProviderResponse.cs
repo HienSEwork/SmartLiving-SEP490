@@ -7,8 +7,9 @@ public sealed record ServiceProviderResponse(Guid Id, string BusinessName, strin
     string? SuspendReason = null, DateTime? SuspendedAt = null, Guid? InvitedBy = null, string? InvitedByName = null);
 
 /// <summary>
-/// Business profile fields the provider fills in (create and update). <see cref="InvitationCode"/> is required only when the
-/// profile is created and ignored afterwards.
+/// Who the provider is: name, phone and what they offer. Places and photos belong to each service (FE-18), so the address,
+/// coordinates and opening hours are optional here; leaving them out keeps what an older profile already stores.
+/// <see cref="InvitationCode"/> is optional and only read when the profile is created.
 /// </summary>
-public sealed record SaveProviderProfileRequest(string BusinessName, string Phone, string Address,
-    decimal? Latitude, decimal? Longitude, string? Description, string? OperatingHours = null, string? InvitationCode = null);
+public sealed record SaveProviderProfileRequest(string BusinessName, string Phone, string? Address = null,
+    decimal? Latitude = null, decimal? Longitude = null, string? Description = null, string? OperatingHours = null, string? InvitationCode = null);

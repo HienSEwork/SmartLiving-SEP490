@@ -12,7 +12,7 @@ public sealed class GetLocalServiceByIdHandler(
     {
         var entity = await access.GetListingAsync(id, cancellationToken);
         if (!entity.IsActive || entity.PublishStatus != PublishStatus.Published
-            || !await categories.AnyAsync(c => c.Id == entity.CategoryId && c.IsActive, cancellationToken))
+            || !await categories.AnyAsync(c => entity.CategoryIds.Contains(c.Id) && c.IsActive, cancellationToken))
             throw BusinessException.NotFound("local service");
         var provider = await providerRepository.GetByIdAsync(entity.ProviderId, cancellationToken);
         if (provider is null || provider.Status != ProviderStatus.Approved) throw BusinessException.NotFound("service provider");

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { t } from "../../../../shared/i18n/language";
 
-const KIND_LABEL = { Storefront: "Mặt tiền", Closeup: "Cận cảnh", Service: "Ảnh dịch vụ" } as const;
+const KIND_LABEL = { Service: "Ảnh dịch vụ" } as const;
 
 /** Photos of a business as thumbnails, shop front first; a click opens the photo larger in a new tab. */
 export function ProviderPhotoGallery({ photos, loadUrl }: {

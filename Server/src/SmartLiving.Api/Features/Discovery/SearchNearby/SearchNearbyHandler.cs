@@ -23,21 +23,24 @@ public sealed class SearchNearbyHandler(ILocalServiceRepository services, IServi
         var approved = (await providers.FindAsync(p => p.Status == ProviderStatus.Approved, cancellationToken)).ToDictionary(p => p.Id);
         var activeCategories = (await categories.FindAsync(c => c.IsActive, cancellationToken)).ToDictionary(c => c.Id);
         var listings = await services.FindAsync(s => s.IsActive && s.PublishStatus == PublishStatus.Published
-            && (!request.CategoryId.HasValue || s.CategoryId == request.CategoryId.Value), cancellationToken);
+            && (!request.CategoryId.HasValue || s.CategoryId == request.CategoryId.Value
+                || s.OtherCategories.Any(c => c.CategoryId == request.CategoryId.Value)), cancellationToken);
         var keyword = SearchText(request.Keyword ?? string.Empty);
         var results = new List<DiscoveryServiceResponse>();
         foreach (var listing in listings)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!approved.TryGetValue(listing.ProviderId, out var provider)
-                || !activeCategories.TryGetValue(listing.CategoryId, out var category)) continue;
+            if (!approved.TryGetValue(listing.ProviderId, out var provider)) continue;
+            var shown = listing.CategoryIds.Where(activeCategories.ContainsKey).Select(id => activeCategories[id]).ToList();
+            // A category that is no longer used cannot be searched, even if the listing has another one.
+            if (shown.Count == 0 || (request.CategoryId is { } wanted && !activeCategories.ContainsKey(wanted))) continue;
             var location = DiscoveryProfile.Location(listing, provider);
             if (location is null) continue;
             var distance = Distance(request.Latitude.Value, request.Longitude.Value, location.Value.Latitude, location.Value.Longitude);
             if (distance > request.RadiusMeters) continue;
-            if (keyword.Length != 0 && !SearchText($"{listing.Name} {listing.Description} {provider.BusinessName} {provider.Address}")
+            if (keyword.Length != 0 && !SearchText($"{listing.Name} {listing.Description} {provider.BusinessName} {DiscoveryProfile.Address(listing.Address, provider)}")
                 .Contains(keyword, StringComparison.Ordinal)) continue;
-            results.Add(DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, category,
+            results.Add(DiscoveryProfile.Complete(mapper.Map<DiscoveryServiceResponse>(listing), provider, shown,
                 location.Value.Latitude, location.Value.Longitude) with { DistanceMeters = Math.Round(distance, 1) });
         }
         return results.OrderBy(s => s.DistanceMeters).ThenBy(s => s.Name, StringComparer.Ordinal).ThenBy(s => s.Id).ToList();

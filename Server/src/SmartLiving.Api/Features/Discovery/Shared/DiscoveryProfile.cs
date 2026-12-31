@@ -13,10 +13,14 @@ public sealed class DiscoveryProfile : Profile
     }
 
     public static DiscoveryServiceResponse Complete(DiscoveryServiceResponse response,
-        SmartLiving.Domain.Entities.ServiceProvider provider, ServiceCategory category, double latitude, double longitude) =>
-        response with { ProviderName = provider.BusinessName, Phone = provider.Phone, Address = provider.Address,
-            CategoryName = category.Name, Latitude = latitude, Longitude = longitude,
+        SmartLiving.Domain.Entities.ServiceProvider provider, IEnumerable<ServiceCategory> categories, double latitude, double longitude) =>
+        response with { ProviderName = provider.BusinessName, Phone = provider.Phone, Address = Address(response.Address, provider),
+            CategoryName = string.Join(", ", categories.OrderBy(c => c.SortOrder).ThenBy(c => c.Name, StringComparer.Ordinal).Select(c => c.Name)), Latitude = latitude, Longitude = longitude,
             OpeningHours = response.OpeningHours ?? provider.OperatingHours };
+
+    /// <summary>The service's own address, or the one stored on the provider profile for older services.</summary>
+    public static string Address(string? own, SmartLiving.Domain.Entities.ServiceProvider provider) =>
+        string.IsNullOrWhiteSpace(own) ? provider.Address : own;
 
     public static (double Latitude, double Longitude)? Location(LocalService listing, SmartLiving.Domain.Entities.ServiceProvider provider)
     {

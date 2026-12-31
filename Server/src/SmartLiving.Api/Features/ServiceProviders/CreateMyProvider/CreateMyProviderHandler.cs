@@ -29,7 +29,7 @@ public sealed class CreateMyProviderHandler(
                 throw ServiceProviderRules.Invalid("invitationCode", "Mã mời không đúng, đã được dùng hoặc đã hết hạn.");
         }
         var entity = new ServiceProvider(Guid.NewGuid(), userId, request.BusinessName.Trim(), request.Phone.Trim(),
-            request.Address.Trim(), request.Latitude, request.Longitude, now);
+            request.Address?.Trim() ?? string.Empty, request.Latitude, request.Longitude, now);
         ServiceProviderRules.Apply(entity, request, now);
         if (invitation is not null)
         {

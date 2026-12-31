@@ -40,7 +40,7 @@ export function BusinessLocationPicker(props: Props) {
     if (current.current.disabled || current.current.readOnly) return;
     cancelPending();
     const value = current.current.value;
-    current.current.onChange(placeProviderPin({ ...value, address: address ?? (current.current.purpose === "service" ? "" : value.address) }, point));
+    current.current.onChange(placeProviderPin({ ...value, address: address ?? value.address }, point));
     setFeedback(current.current.purpose === "service" ? t("Đã chọn vị trí dịch vụ. Kiểm tra ghim trước khi lưu.") : t("Đã chọn vị trí. Kiểm tra địa chỉ chi tiết và ghim trước khi lưu hồ sơ."));
   }
   async function lookup() {
@@ -74,7 +74,7 @@ export function BusinessLocationPicker(props: Props) {
   }
 
   return <section aria-label={service ? title : props.readOnly ? t("Vị trí doanh nghiệp") : t("Địa chỉ và vị trí doanh nghiệp")} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-    <div><h3 className="font-bold">{title}</h3><p className="mt-1 text-sm text-slate-600">{service ? t("Điểm trên bản đồ dùng để cư dân tìm dịch vụ quanh khu vực này.") : props.readOnly ? t("Vị trí đã lưu của doanh nghiệp trên bản đồ.") : t("Tìm địa chỉ, sau đó đặt ghim đúng cửa hàng để khách hàng tìm thấy bạn.")}</p></div>
+    <div><h3 className="font-bold">{title}</h3><p className="mt-1 text-sm text-slate-600">{service ? t("Điểm trên bản đồ dùng để cư dân tìm dịch vụ quanh khu vực này.") : props.readOnly ? t("Vị trí đã lưu của doanh nghiệp trên bản đồ.") : t("Tìm địa chỉ, sau đó đặt ghim đúng cửa hàng. Dịch vụ bạn tạo sau này sẽ tự dùng vị trí này, không phải chọn lại.")}</p></div>
     {!props.readOnly && <>
       <label className="block text-sm font-medium" htmlFor={service ? "service-location-query" : "provider-location-query"}>{service ? t("Tìm địa điểm dịch vụ") : t("Tìm vị trí doanh nghiệp")}</label>
       <div className="flex flex-wrap gap-2">
@@ -86,15 +86,14 @@ export function BusinessLocationPicker(props: Props) {
       {!!results.length && <ul aria-label={t("Kết quả tìm địa chỉ")} className="overflow-hidden rounded-xl border bg-white">{results.map(result => <li key={result.id} className="border-b last:border-0">
         <button type="button" disabled={locked} onClick={() => pick(result, result.label.slice(0, 300))} className="w-full px-4 py-3 text-left text-sm hover:bg-emerald-50"><span className="block font-semibold text-brand-700">{result.label}</span><span className="mt-1 block text-xs text-slate-500">{t("Chọn địa chỉ này và hiển thị trên bản đồ")}</span></button>
       </li>)}</ul>}
-      {!service && <label className="block text-sm font-medium" htmlFor="address">{t("Địa chỉ chi tiết *")}
+      <label className="block text-sm font-medium" htmlFor="address">{t("Địa chỉ chi tiết *")}
         <input id="address" name="address" required maxLength={300} disabled={locked} value={props.value.address} aria-invalid={props.invalid} placeholder={t("Số nhà, tên đường, phường/xã, tỉnh/thành")}
-          onChange={event => { cancelPending(); setFeedback(""); props.onChange(changeProviderAddress(props.value, event.target.value)); }} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5" />
-      </label>}
-      {service && props.value.address && <p className="text-sm text-slate-600">{t("Địa điểm vừa chọn:")} {props.value.address}</p>}
+          onChange={event => { cancelPending(); setFeedback(""); props.onChange(service ? { ...props.value, address: event.target.value } : changeProviderAddress(props.value, event.target.value)); }} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5" />
+      </label>
     </>}
     <p role="status" className={`text-sm ${point ? "text-brand-700" : "text-amber-800"}`}>{point ? t("Đã có ghim vị trí trên bản đồ") : t("Chưa chọn vị trí trên bản đồ")}</p>
     <ProviderPinMap point={point} readOnly={locked} onPick={pick} service={service} />
-    {!props.readOnly && <p className="text-xs leading-relaxed text-slate-600">{service ? t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Tên địa điểm chỉ hỗ trợ chọn ghim; địa chỉ liên hệ vẫn theo hồ sơ nhà cung cấp.") : t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Thao tác này không tự đổi địa chỉ chi tiết. Khi sửa địa chỉ, hãy chọn lại ghim. Có thể lưu nháp khi chưa chọn vị trí; cần chọn vị trí trước khi gửi duyệt.")}</p>}
+    {!props.readOnly && <p className="text-xs leading-relaxed text-slate-600">{service ? t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Cư dân sẽ thấy địa chỉ chi tiết và ghim này, hãy kiểm tra hai phần khớp nhau.") : t("Bấm bản đồ hoặc kéo ghim để chỉnh vị trí. Thao tác này không tự đổi địa chỉ chi tiết. Khi sửa địa chỉ, hãy chọn lại ghim. Có thể lưu nháp khi chưa chọn vị trí; cần chọn vị trí trước khi gửi duyệt.")}</p>}
     {feedback && <p role="status" className="rounded-xl border border-slate-300 bg-white p-3 text-sm">{feedback}</p>}
   </section>;
 }

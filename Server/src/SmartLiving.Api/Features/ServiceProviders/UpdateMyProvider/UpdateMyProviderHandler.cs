@@ -12,8 +12,6 @@ public sealed class UpdateMyProviderHandler(ServiceProviderAccessService access,
         var entity = await access.GetMineAsync(userId, cancellationToken);
         if (entity.Status is ProviderStatus.Pending or ProviderStatus.Suspended)
             throw ServiceProviderRules.Conflict("Không thể sửa hồ sơ đang chờ duyệt hoặc đã ngừng hoạt động.");
-        if (entity.Status == ProviderStatus.Approved && (!request.Latitude.HasValue || !request.Longitude.HasValue))
-            throw ServiceProviderRules.Invalid("latitude", "Hồ sơ đã duyệt phải giữ đầy đủ tọa độ.");
         ServiceProviderRules.Apply(entity, request, clock.GetUtcNow().UtcDateTime);
         if (entity.Status == ProviderStatus.Pending)
         {

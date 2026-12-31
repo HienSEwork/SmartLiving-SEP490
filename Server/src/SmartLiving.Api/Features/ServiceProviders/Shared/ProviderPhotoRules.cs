@@ -2,30 +2,15 @@ using SmartLiving.Domain.Entities;
 
 namespace SmartLiving.Api.Features.ServiceProviders;
 
-/// <summary>Photo limits of FE-17: enough pictures for an administrator to confirm the place exists and for a resident to find it.</summary>
+/// <summary>Limits of the optional shop photos of older FE-17 profiles; places are now shown by the photos of each service.</summary>
 internal static class ProviderPhotoRules
 {
-    public const int MinStorefront = 1;
     public const int MaxStorefront = 2;
-    public const int MinCloseup = 2;
     public const int MaxCloseup = 4;
     public const long MaxBytes = 5 * 1024 * 1024;
 
-    public const string Missing = "Cần ít nhất 1 ảnh mặt tiền và 2 ảnh cận cảnh (biển hiệu, quầy hàng hoặc sản phẩm) trước khi gửi duyệt.";
-
     public static int Max(string kind) => kind == ProviderPhotoKind.Storefront ? MaxStorefront : MaxCloseup;
     public static bool IsKind(string? kind) => kind is ProviderPhotoKind.Storefront or ProviderPhotoKind.Closeup;
-
-    public static bool Complete(IEnumerable<ProviderPhoto> photos)
-    {
-        var storefront = 0; var closeup = 0;
-        foreach (var photo in photos)
-        {
-            if (photo.Kind == ProviderPhotoKind.Storefront) storefront++;
-            else if (photo.Kind == ProviderPhotoKind.Closeup) closeup++;
-        }
-        return storefront >= MinStorefront && closeup >= MinCloseup;
-    }
 }
 
 /// <summary>An uploaded photo; <see cref="DetectedType"/> comes from the file content, never from the name or content type the client sent.</summary>

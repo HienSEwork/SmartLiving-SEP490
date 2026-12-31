@@ -5,11 +5,15 @@ export interface LocalService {
   priceFrom: number | null; priceTo: number | null; priceNote: string | null; openingHours: string | null;
   imageUrl: string | null; publishStatus: ListingStatus; rejectReason: string | null;
   reviewedBy: string | null; reviewedAt: string | null; latitude: number | null; longitude: number | null;
+  /** Own address of the service; null when it uses the one stored on an older provider profile. */
+  address: string | null;
   createdAt: string; updatedAt: string;
   /** Owner who confirmed this version of the listing, for providers invited by an owner. */
   sponsorConfirmedBy?: string | null; sponsorConfirmedAt?: string | null;
+  /** Every category of the service, the main one (categoryId) first. */
+  categoryIds: string[];
 }
-export type LocalServiceInput = Pick<LocalService, "categoryId" | "name" | "description" | "priceFrom" | "priceTo" | "priceNote" | "openingHours" | "imageUrl" | "latitude" | "longitude"> & {
+export type LocalServiceInput = Pick<LocalService, "categoryIds" | "name" | "description" | "priceFrom" | "priceTo" | "priceNote" | "openingHours" | "imageUrl" | "latitude" | "longitude" | "address"> & {
   /** The full ordered list of the service's photos; leaving it out keeps the current ones. */
   photoIds?: string[];
 };

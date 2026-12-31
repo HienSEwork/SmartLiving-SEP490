@@ -6,6 +6,7 @@ export interface BusinessProfile {
   id: string;
   businessName: string;
   phone: string;
+  /** Older profiles only: their services without an own location use it. New profiles leave these empty. */
   address: string;
   latitude: number | null;
   longitude: number | null;
@@ -21,15 +22,8 @@ export interface BusinessProfile {
   createdAt: string;
   updatedAt: string;
 }
-export type BusinessProfileInput = Pick<BusinessProfile, "businessName" | "phone" | "address" | "latitude" | "longitude" | "description" | "operatingHours">;
+export type BusinessProfileInput = Pick<BusinessProfile, "businessName" | "phone" | "description">;
 
-/** Storefront = shop front with its sign; Closeup = sign, counter or products up close. */
-export type ProviderPhotoKind = "Storefront" | "Closeup";
-export interface ProviderPhoto { id: string; kind: ProviderPhotoKind; createdAt: string }
-/** A profile needs this many photos of each kind before it can be submitted. */
-export const PHOTO_RULES: Record<ProviderPhotoKind, { min: number; max: number }> = { Storefront: { min: 1, max: 2 }, Closeup: { min: 2, max: 4 } };
-export const photosComplete = (photos: ProviderPhoto[]) =>
-  (Object.keys(PHOTO_RULES) as ProviderPhotoKind[]).every(kind => photos.filter(p => p.kind === kind).length >= PHOTO_RULES[kind].min);
 export class BusinessProfileError extends Error {
   constructor(message: string, public field?: string) { super(message); }
 }

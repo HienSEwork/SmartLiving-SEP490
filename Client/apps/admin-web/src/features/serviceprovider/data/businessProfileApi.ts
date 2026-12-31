@@ -1,5 +1,5 @@
 import { GATEWAY_API_URL } from "../../../shared/api/gateway";
-import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice, type ProviderPhoto, type ProviderPhotoKind } from "../domain/businessProfile";
+import { BusinessProfileError, type BusinessProfile, type BusinessProfileInput, type ProviderNotice } from "../domain/businessProfile";
 import type { ProviderAddressChoice } from "../domain/providerLocation";
 import { t } from "../../../shared/i18n/language";
 
@@ -23,23 +23,6 @@ export function createBusinessProfileApi(authFetch: (input: string, init?: Reque
     mine: (signal?: AbortSignal) => request<BusinessProfile | null>("/me", "GET", undefined, signal),
     create: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "POST", input),
     update: (input: BusinessProfileInput) => request<BusinessProfile>("/me", "PUT", input),
-    photos: (signal?: AbortSignal) => request<ProviderPhoto[]>("/me/photos", "GET", undefined, signal),
-    photosOf: (id: string, signal?: AbortSignal) => request<ProviderPhoto[]>(`/${encodeURIComponent(id)}/photos`, "GET", undefined, signal),
-    /** The new photos replace the earlier photos of the same kind. */
-    uploadPhotos: async (kind: ProviderPhotoKind, files: File[]) => {
-      const data = new FormData(); data.append("kind", kind);
-      for (const file of files) data.append("images", file, file.name);
-      const response = await authFetch(`${GATEWAY_API_URL}/providers/me/photos`, { method: "POST", body: data });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload?.success) throw new BusinessProfileError(payload?.message ?? t("Không tải được ảnh. Vui lòng thử lại."), payload?.field);
-      return payload.data as ProviderPhoto[];
-    },
-    /** A photo needs the sign-in header, so it is fetched and shown through an object URL. */
-    photoUrl: async (id: string, signal?: AbortSignal) => {
-      const response = await authFetch(`${GATEWAY_API_URL}/providers/photos/${encodeURIComponent(id)}`, { signal });
-      if (!response.ok) throw new BusinessProfileError(t("Không mở được ảnh."));
-      return URL.createObjectURL(await response.blob());
-    },
     submit: () => request<BusinessProfile>("/me/submit", "POST"),
     deactivate: () => request<BusinessProfile>("/me/deactivate", "POST"),
     resume: () => request<BusinessProfile>("/me/resume", "POST"),

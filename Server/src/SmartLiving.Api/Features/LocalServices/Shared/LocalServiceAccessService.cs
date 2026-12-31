@@ -52,6 +52,7 @@ public sealed class LocalServiceAccessService(
         if (clean(request.Description)?.Length > 2000) throw LocalServiceRules.Invalid("description", "Mô tả tối đa 2000 ký tự.");
         if (clean(request.PriceNote)?.Length > 80) throw LocalServiceRules.Invalid("priceNote", "Ghi chú giá tối đa 80 ký tự.");
         if (clean(request.OpeningHours)?.Length > 80) throw LocalServiceRules.Invalid("openingHours", "Giờ hoạt động tối đa 80 ký tự.");
+        if (clean(request.Address)?.Length > 300) throw LocalServiceRules.Invalid("address", "Địa chỉ tối đa 300 ký tự.");
         var image = clean(request.ImageUrl);
         if (image is not null && (image.Length > 500 || !Uri.TryCreate(image, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")))
             throw LocalServiceRules.Invalid("imageUrl", "Đường dẫn ảnh phải là URL http/https, tối đa 500 ký tự.");
@@ -65,7 +66,11 @@ public sealed class LocalServiceAccessService(
             throw LocalServiceRules.Invalid("latitude", "Vĩ độ từ -90 đến 90, tối đa 6 chữ số thập phân.");
         if (request.Longitude is < -180 or > 180 || request.Longitude.HasValue && decimal.Round(request.Longitude.Value, 6) != request.Longitude)
             throw LocalServiceRules.Invalid("longitude", "Kinh độ từ -180 đến 180, tối đa 6 chữ số thập phân.");
-        if (!await categories.AnyAsync(c => c.Id == request.CategoryId && c.IsActive, cancellationToken)) throw LocalServiceRules.Invalid("categoryId", "Chọn một danh mục đang hoạt động.");
+        var chosen = LocalServiceRules.Categories(request);
+        if (chosen.Count == 0) throw LocalServiceRules.Invalid("categoryId", "Chọn ít nhất một danh mục.");
+        var active = (await categories.FindAsync(c => c.IsActive, cancellationToken)).Select(c => c.Id).ToHashSet();
+        if (chosen.Distinct().Count() != chosen.Count || !chosen.All(active.Contains))
+            throw LocalServiceRules.Invalid("categoryId", "Chỉ chọn các danh mục đang hoạt động, không trùng nhau.");
         var name = request.Name.Trim().ToUpperInvariant();
         var others = await localServiceRepository.FindAsync(s => s.ProviderId == providerId && s.Id != id, cancellationToken);
         if (others.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)))
@@ -77,6 +82,11 @@ public sealed class LocalServiceAccessService(
     /// <summary>Puts a listing in the administrators' review queue. Notifications are committed by the caller.</summary>
     public async Task SendToReviewAsync(LocalService entity, DateTime now, CancellationToken cancellationToken)
     {
+        // Residents must be told where to go: the service's own place, or the one an older provider profile still has.
+        if (entity.Latitude.HasValue && entity.Address is null)
+            throw LocalServiceRules.Invalid("address", "Hãy nhập địa chỉ của dịch vụ trước khi gửi duyệt.");
+        if (!entity.Latitude.HasValue && (await providerRepository.GetByIdAsync(entity.ProviderId, cancellationToken))?.Latitude is null)
+            throw LocalServiceRules.Invalid("latitude", "Hãy chọn vị trí dịch vụ trên bản đồ trước khi gửi duyệt.");
         if (entity.PublishStatus != PublishStatus.Pending) entity.Submit(now);
         await NotifyAdminsAsync(entity, cancellationToken);
     }

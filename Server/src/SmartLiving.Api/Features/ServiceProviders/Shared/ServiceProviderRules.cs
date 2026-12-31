@@ -16,16 +16,16 @@ internal static class ServiceProviderRules
         entity.Latitude, entity.Longitude, entity.Description, entity.OperatingHours);
 
     public static void Apply(ServiceProvider entity, SaveProviderProfileRequest request, DateTime now) =>
-        entity.UpdateProfile(request.BusinessName.Trim(), request.Phone.Trim(), request.Address.Trim(),
-            request.Latitude, request.Longitude, string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
-            string.IsNullOrWhiteSpace(request.OperatingHours) ? null : request.OperatingHours.Trim(), now);
+        entity.UpdateProfile(request.BusinessName.Trim(), request.Phone.Trim(), request.Address?.Trim() ?? entity.Address,
+            request.Latitude ?? entity.Latitude, request.Longitude ?? entity.Longitude, string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            request.OperatingHours is null ? entity.OperatingHours : string.IsNullOrWhiteSpace(request.OperatingHours) ? null : request.OperatingHours.Trim(), now);
 
     public static void Validate(SaveProviderProfileRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.BusinessName) || request.BusinessName.Trim().Length > 150)
             throw Invalid("businessName", "Tên doanh nghiệp bắt buộc, tối đa 150 ký tự.");
-        if (string.IsNullOrWhiteSpace(request.Address) || request.Address.Trim().Length > 300)
-            throw Invalid("address", "Địa chỉ bắt buộc, tối đa 300 ký tự.");
+        if (request.Address?.Trim().Length > 300)
+            throw Invalid("address", "Địa chỉ tối đa 300 ký tự.");
         if (string.IsNullOrWhiteSpace(request.Phone) || request.Phone.Trim().Length is < 8 or > 20
             || request.Phone.Trim().Any(c => !char.IsAsciiDigit(c) && c != '+' && c != ' ' && c != '-' && c != '(' && c != ')')
             || request.Phone.Count(char.IsAsciiDigit) < 8)

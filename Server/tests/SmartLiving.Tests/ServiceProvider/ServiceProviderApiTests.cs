@@ -33,7 +33,6 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token = null, object? body = null)
     {
-        if (method == HttpMethod.Post && path == "providers/me/submit") await ProviderPhotoTestHelper.EnsureAsync(factory.Services, _client, token);
         // Creating a profile needs a one-time invitation code; these tests get a fresh one from the administrator.
         if (method == HttpMethod.Post && path == "providers/me" && body is not null)
         {
@@ -182,12 +181,28 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task DraftMayOmitCoordinatesButSubmissionRequiresThem()
+    public async Task NamePhoneAndDescriptionAreEnoughToBeApproved()
+    {
+        var token = await Provider(); var admin = await Login("admin@smartliving.local");
+        var created = await Send(HttpMethod.Post, "providers/me", token, new { businessName = "Co Lan", phone = _phone });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await Data(created)).GetProperty("id").GetGuid();
+        // The administrator needs to know what the account offers.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "providers/me", token, new { businessName = "Co Lan", phone = _phone, description = "Rice and laundry" })).StatusCode);
+        Assert.Equal("Pending", (await Data(await Send(HttpMethod.Post, "providers/me/submit", token))).GetProperty("status").GetString());
+        Assert.Equal("Approved", (await Data(await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true }))).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task EditingAnOlderProfileKeepsTheLocationItsServicesStillUse()
     {
         var token = await Provider();
-        Assert.Equal(HttpStatusCode.Created, (await Send(HttpMethod.Post, "providers/me", token, Profile(null, null))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
-        Assert.Equal("Draft", (await Data(await Send(HttpMethod.Get, "providers/me", token))).GetProperty("status").GetString());
+        await Send(HttpMethod.Post, "providers/me", token, Profile());
+        var updated = await Data(await Send(HttpMethod.Put, "providers/me", token, new { businessName = "Renamed", phone = _phone, description = "Test business" }));
+        Assert.Equal(16.05m, updated.GetProperty("latitude").GetDecimal());
+        Assert.Equal("48 Tran Hung Dao", updated.GetProperty("address").GetString());
+        Assert.Equal("08:00–20:00", updated.GetProperty("operatingHours").GetString());
     }
 
     [Theory]
@@ -386,17 +401,14 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task SubmitNeedsStorefrontAndCloseupPhotosWhichResidentsSeeOnceApproved()
+    public async Task PhotosOfOlderProfilesStayPrivateUntilApproved()
     {
         var token = await Provider(); var admin = await Login("admin@smartliving.local");
         var saved = await Send(HttpMethod.Post, "providers/me", token, Profile());
         Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
         var id = (await Data(saved)).GetProperty("id").GetGuid();
-        // Nothing, then a storefront alone, then one close-up is still not enough.
-        Assert.Equal(HttpStatusCode.BadRequest, (await SendRaw(token)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await UploadPhotos(token, "Storefront", Png)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await UploadPhotos(token, "Closeup", Png)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await SendRaw(token)).StatusCode);
         // Limits and content checks.
         Assert.Equal(HttpStatusCode.BadRequest, (await UploadPhotos(token, "Closeup", Png, Png, Png, Png, Png)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await UploadPhotos(token, "Closeup", "not an image"u8.ToArray())).StatusCode);
@@ -404,7 +416,7 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
         var photos = await Data(await UploadPhotos(token, "Closeup", Png, Png));
         Assert.Equal(3, photos.GetArrayLength());
         Assert.Equal("Storefront", photos[0].GetProperty("kind").GetString());
-        Assert.Equal(HttpStatusCode.OK, (await SendRaw(token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "providers/me/submit", token)).StatusCode);
         // While pending the photos cannot be changed, and a resident cannot see them yet.
         Assert.Equal(HttpStatusCode.Conflict, (await UploadPhotos(token, "Closeup", Png, Png)).StatusCode);
         var photoId = photos[0].GetProperty("id").GetGuid();
@@ -416,12 +428,5 @@ public sealed class ServiceProviderApiTests(AuthApiFactory factory) : IClassFixt
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"providers/photos/{photoId}", admin)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"providers/{id}/review", admin, new { approved = true })).StatusCode);
         Assert.Equal(3, (await Data(await Send(HttpMethod.Get, $"providers/{id}/photos", resident))).GetArrayLength());
-    }
-
-    private Task<HttpResponseMessage> SendRaw(string token)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/providers/me/submit");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return _client.SendAsync(request);
     }
 }

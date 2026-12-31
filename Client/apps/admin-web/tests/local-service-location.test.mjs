@@ -52,15 +52,16 @@ test("provider inheritance previews a read-only map without manual coordinates",
   assert.doesNotMatch(html, /10\.0305|105\.7679|type="number"|Dùng vị trí hiện tại/);
 });
 
-test("custom location offers lookup, GPS and a map without a required address or nested form", () => {
+test("custom location offers lookup, GPS and a map with a required address and no nested form", () => {
   const html = render({ ...props, useStation: false });
   for (const label of ["Tìm địa điểm dịch vụ", "Tìm địa điểm", "Dùng vị trí hiện tại", "Bản đồ vị trí dịch vụ", "Bấm bản đồ hoặc kéo ghim"]) assert.ok(html.includes(label));
-  assert.doesNotMatch(html, /type="number"|name="address"|required=""|<form|Vĩ độ|Kinh độ/);
-  assert.match(html, /địa chỉ liên hệ vẫn theo hồ sơ nhà cung cấp/);
+  assert.doesNotMatch(html, /type="number"|<form|Vĩ độ|Kinh độ/);
+  assert.match(html, /name="address" required=""/);
 });
 
-test("missing business location is explicit and custom/read-only controls respect locking", () => {
-  assert.match(render({ ...props, station: null }), /Chưa có vị trí cơ sở/);
+test("a provider without a stored location places the service directly; custom/read-only controls respect locking", () => {
+  const direct = render({ ...props, station: null });
+  assert.match(direct, /service-location-query/); assert.match(direct, /name="address"/); assert.doesNotMatch(direct, /type="radio"/);
   const disabled = render({ ...props, useStation: false, disabled: true });
   assert.match(disabled, /<fieldset disabled=""/);
   assert.match(disabled, /id="service-location-query"[^>]*disabled=""/);
@@ -69,16 +70,18 @@ test("missing business location is explicit and custom/read-only controls respec
 });
 
 test("provider payload clears any previous override rather than copying provider coordinates", () => {
-  assert.deepEqual(serviceLocationPayload({ ...empty, latitude: "10", longitude: "105" }, true), { latitude: null, longitude: null });
+  assert.deepEqual(serviceLocationPayload({ ...empty, latitude: "10", longitude: "105" }, true), { address: null, latitude: null, longitude: null });
 });
 
 test("map/GPS points keep six-decimal precision and custom mode rejects a missing or invalid pin", () => {
-  const point = placeProviderPin(empty, { latitude: 10.011801234, longitude: 105.758301234 });
-  assert.deepEqual(serviceLocationPayload(point, false), { latitude: 10.011801, longitude: 105.758301 });
-  assert.deepEqual(serviceLocationPayload({ ...empty, latitude: "0", longitude: "0" }, false), { latitude: 0, longitude: 0 });
+  const placed = { ...empty, address: " 1 Ninh Kiều " };
+  const point = placeProviderPin(placed, { latitude: 10.011801234, longitude: 105.758301234 });
+  assert.deepEqual(serviceLocationPayload(point, false), { address: "1 Ninh Kiều", latitude: 10.011801, longitude: 105.758301 });
+  assert.deepEqual(serviceLocationPayload({ ...placed, latitude: "0", longitude: "0" }, false), { address: "1 Ninh Kiều", latitude: 0, longitude: 0 });
   for (const value of [empty, { ...empty, latitude: "10" }, { ...empty, latitude: "91", longitude: "105" }, { ...empty, latitude: "10", longitude: "181" }, { ...empty, latitude: "NaN", longitude: "105" }]) {
     assert.throws(() => serviceLocationPayload(value, false), error => error.field === "latitude");
   }
+  assert.throws(() => serviceLocationPayload({ ...empty, latitude: "10", longitude: "105" }, false), error => error.field === "address");
 });
 
 test("create and update retain the Gateway request contract for custom and inherited locations", async () => {
@@ -88,7 +91,7 @@ test("create and update retain the Gateway request contract for custom and inher
     return new Response(JSON.stringify({ success: true, data: { id: "listing-id" } }));
   });
   const draft = { categoryId: "category", name: "Demo", description: null, priceFrom: null, priceTo: null, priceNote: null, openingHours: null, imageUrl: null };
-  await api.create({ ...draft, ...serviceLocationPayload({ ...empty, latitude: "10.011801", longitude: "105.758301" }, false) });
+  await api.create({ ...draft, ...serviceLocationPayload({ ...empty, address: "1 Ninh Kiều", latitude: "10.011801", longitude: "105.758301" }, false) });
   await api.update("listing-id", { ...draft, ...serviceLocationPayload(empty, true) });
   assert.equal(calls[0].url.origin, "http://localhost:8088");
   assert.equal(calls[0].url.pathname, "/api/v1/local-services");
@@ -99,7 +102,8 @@ test("create and update retain the Gateway request contract for custom and inher
   assert.equal(calls[1].method, "PUT");
   assert.equal(calls[1].body.latitude, null);
   assert.equal(calls[1].body.longitude, null);
-  assert.ok(!("address" in calls[0].body));
+  assert.equal(calls[0].body.address, "1 Ninh Kiều");
+  assert.equal(calls[1].body.address, null);
 });
 
 test("business profile picker keeps its existing required address and labels", () => {

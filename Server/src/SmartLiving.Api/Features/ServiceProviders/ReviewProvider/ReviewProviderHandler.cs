@@ -25,8 +25,6 @@ public sealed class ReviewProviderHandler(
         if (request.Approved)
         {
             ServiceProviderRules.Validate(ServiceProviderRules.Current(entity));
-            if (!entity.Latitude.HasValue || !entity.Longitude.HasValue)
-                throw ServiceProviderRules.Invalid("latitude", "Không thể duyệt hồ sơ chưa có đầy đủ tọa độ.");
             // Another profile with the same phone may have been approved while this one waited.
             await access.EnsurePhoneNotTakenAsync(entity, cancellationToken);
         }

@@ -2,7 +2,7 @@ export interface DiscoveryService {
   id: string; placeId: string; name: string; description: string | null; categoryId: string; categoryName: string;
   providerId: string; providerName: string; phone: string; address: string;
   priceFrom: number | null; priceTo: number | null; priceNote: string | null; openingHours: string | null;
-  imageUrl: string | null; photos?: Array<{ id: string; kind: string }>; servicePhotoIds?: string[]; latitude: number; longitude: number; distanceMeters: number | null; source: "SmartLiving";
+  imageUrl: string | null; servicePhotoIds?: string[]; latitude: number; longitude: number; distanceMeters: number | null; source: "SmartLiving";
 }
 export interface NearbySearchParams { latitude: number; longitude: number; radiusMeters: number; keyword: string; categoryId: string }
 export interface DiscoveryCategory { id: string; name: string; isActive: boolean; sortOrder: number }

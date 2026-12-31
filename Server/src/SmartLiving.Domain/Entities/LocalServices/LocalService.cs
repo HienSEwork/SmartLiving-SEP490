@@ -16,7 +16,11 @@ public sealed class LocalService
 {
     public Guid Id { get; private set; }
     public Guid ProviderId { get; private set; }
+    /// <summary>The main category; <see cref="CategoryIds"/> has all of them.</summary>
     public Guid CategoryId { get; private set; }
+    private readonly List<LocalServiceCategory> _otherCategories = [];
+    public IReadOnlyCollection<LocalServiceCategory> OtherCategories => _otherCategories;
+    public IReadOnlyList<Guid> CategoryIds => [CategoryId, .. _otherCategories.Select(c => c.CategoryId)];
     public string Name { get; private set; } = string.Empty;
     public string? Description { get; private set; }
     public decimal? PriceFrom { get; private set; }
@@ -32,6 +36,8 @@ public sealed class LocalService
     public string? RejectReason { get; private set; }
     public Guid? ReviewedBy { get; private set; }
     public DateTime? ReviewedAt { get; private set; }
+    /// <summary>Address of this service; null when it uses the one stored on the provider profile.</summary>
+    public string? Address { get; private set; }
     public decimal? Latitude { get; private set; }
     public decimal? Longitude { get; private set; }
     /// <summary>Owner who vouched for this version of the listing, when the provider was invited by an owner.</summary>
@@ -42,15 +48,27 @@ public sealed class LocalService
 
     public void UpdateDetails(Guid categoryId, string name, string? description, decimal? priceFrom,
         decimal? priceTo, string? priceNote, string? openingHours, string? imageUrl,
-        decimal? latitude, decimal? longitude, DateTime now)
+        decimal? latitude, decimal? longitude, DateTime now, string? address = null)
     {
         var changed = CategoryId != categoryId || Name != name || Description != description
             || PriceFrom != priceFrom || PriceTo != priceTo || PriceNote != priceNote
-            || OpeningHours != openingHours || ImageUrl != imageUrl || Latitude != latitude || Longitude != longitude;
+            || OpeningHours != openingHours || ImageUrl != imageUrl || Latitude != latitude || Longitude != longitude || Address != address;
         CategoryId = categoryId; Name = name; Description = description; PriceFrom = priceFrom;
         PriceTo = priceTo; PriceNote = priceNote; OpeningHours = openingHours; ImageUrl = imageUrl;
-        Latitude = latitude; Longitude = longitude;
+        Latitude = latitude; Longitude = longitude; Address = address;
         if (changed && PublishStatus is Entities.PublishStatus.Published or Entities.PublishStatus.Unpublished)
+            PublishStatus = Entities.PublishStatus.Pending;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Makes <paramref name="categoryIds"/> (at least one) the categories of the listing; a real change needs a new review.</summary>
+    public void SetCategories(IReadOnlyList<Guid> categoryIds, DateTime now)
+    {
+        if (CategoryIds.ToHashSet().SetEquals(categoryIds)) return;
+        if (!categoryIds.Contains(CategoryId)) CategoryId = categoryIds[0];
+        _otherCategories.RemoveAll(c => c.CategoryId == CategoryId || !categoryIds.Contains(c.CategoryId));
+        foreach (var id in categoryIds.Where(id => !CategoryIds.Contains(id)).ToList()) _otherCategories.Add(new LocalServiceCategory(id));
+        if (PublishStatus is Entities.PublishStatus.Published or Entities.PublishStatus.Unpublished)
             PublishStatus = Entities.PublishStatus.Pending;
         UpdatedAt = now;
     }

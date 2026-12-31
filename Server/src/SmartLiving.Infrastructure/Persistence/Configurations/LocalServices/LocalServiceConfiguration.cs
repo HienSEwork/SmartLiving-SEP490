@@ -24,6 +24,7 @@ public sealed class LocalServiceConfiguration : IEntityTypeConfiguration<LocalSe
         builder.Property(x => x.OpeningHours).HasMaxLength(80);
         builder.Property(x => x.ImageUrl).HasMaxLength(500);
         builder.Property(x => x.RejectReason).HasMaxLength(300);
+        builder.Property(x => x.Address).HasMaxLength(300);
         builder.Property(x => x.Latitude).HasPrecision(9, 6);
         builder.Property(x => x.Longitude).HasPrecision(9, 6);
         builder.Property(x => x.PublishStatus).HasMaxLength(20).IsRequired();
@@ -31,6 +32,16 @@ public sealed class LocalServiceConfiguration : IEntityTypeConfiguration<LocalSe
         builder.HasIndex(x => new { x.CategoryId, x.PublishStatus });
         builder.HasOne<ServiceProvider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ServiceCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        builder.Ignore(x => x.CategoryIds);
+        // Owned, so the categories are always loaded together with their service.
+        builder.OwnsMany(x => x.OtherCategories, other =>
+        {
+            other.ToTable("LocalServiceCategories");
+            other.WithOwner().HasForeignKey("ServiceId");
+            other.HasKey("ServiceId", nameof(LocalServiceCategory.CategoryId));
+            other.HasOne<ServiceCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Navigation(x => x.OtherCategories).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.SponsorConfirmedBy).OnDelete(DeleteBehavior.Restrict);
     }
 }

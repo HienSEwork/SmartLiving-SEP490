@@ -332,8 +332,28 @@
   "en": "At most {0} settings can be sent."
  },
  {
-  "vi": "Chọn một danh mục đang hoạt động.",
-  "en": "Choose an active category."
+  "vi": "Địa chỉ tối đa 300 ký tự.",
+  "en": "The address can have at most 300 characters."
+ },
+ {
+  "vi": "Hãy nhập địa chỉ của dịch vụ trước khi gửi duyệt.",
+  "en": "Enter the address of the service before submitting it."
+ },
+ {
+  "vi": "Hãy chọn vị trí dịch vụ trên bản đồ trước khi gửi duyệt.",
+  "en": "Choose the location of the service on the map before submitting it."
+ },
+ {
+  "vi": "Hãy giới thiệu ngắn bạn cung cấp dịch vụ gì trước khi gửi duyệt.",
+  "en": "Briefly describe what services you offer before submitting."
+ },
+ {
+  "vi": "Chọn ít nhất một danh mục.",
+  "en": "Choose at least one category."
+ },
+ {
+  "vi": "Chỉ chọn các danh mục đang hoạt động, không trùng nhau.",
+  "en": "Choose only active categories, each one once."
  },
  {
   "vi": "Chụp lại tình trạng thiết bị và tạo yêu cầu sửa chữa để kỹ thuật viên kiểm tra.",
@@ -760,6 +780,10 @@
   "en": "Business profile deactivated"
  },
  {
+  "vi": "Hồ sơ nhà cung cấp phải được duyệt trước khi tạo dịch vụ.",
+  "en": "The provider profile must be approved before services are created."
+ },
+ {
   "vi": "Hồ sơ doanh nghiệp phải được duyệt trước khi duyệt dịch vụ.",
   "en": "The business profile must be approved before services are approved."
  },
@@ -838,10 +862,6 @@
  {
   "vi": "Hồ sơ đang bị quản trị viên đình chỉ.",
   "en": "The profile is suspended by an administrator."
- },
- {
-  "vi": "Hồ sơ đã duyệt phải giữ đầy đủ tọa độ.",
-  "en": "An approved profile must keep its full coordinates."
  },
  {
   "vi": "Hồ sơ đã ngừng hoạt động.",
@@ -954,10 +974,6 @@
  {
   "vi": "Không thể chỉ định đại diện cho phòng khi trạng thái lưu trú là '{0}'. Chỉ áp dụng cho cư dân đang ở ('Active' hoặc 'Assigned').",
   "en": "Cannot set a representative while the stay status is '{0}'. Only for residents living there ('Active' or 'Assigned')."
- },
- {
-  "vi": "Không thể duyệt hồ sơ chưa có đầy đủ tọa độ.",
-  "en": "Cannot approve a profile without full coordinates."
  },
  {
   "vi": "Không thể khoá tài khoản quản trị viên đang hoạt động cuối cùng.",
@@ -1844,10 +1860,6 @@
   "en": "Role must be RESIDENT, OWNER, TECHNICIAN, PROVIDER or ADMIN."
  },
  {
-  "vi": "Vui lòng bổ sung vĩ độ và kinh độ trước khi gửi duyệt.",
-  "en": "Please add latitude and longitude before submitting for review."
- },
- {
   "vi": "Vui lòng chọn kỳ hóa đơn.",
   "en": "Please choose a billing period."
  },
@@ -2582,10 +2594,6 @@
  {
   "vi": "Địa chỉ bắt buộc và tối đa 300 ký tự.",
   "en": "Address is required and at most 300 characters."
- },
- {
-  "vi": "Địa chỉ bắt buộc, tối đa 300 ký tự.",
-  "en": "Address is required, at most 300 characters."
  },
  {
   "vi": "Địa chỉ thường trú chứa ký tự không được phép.",
