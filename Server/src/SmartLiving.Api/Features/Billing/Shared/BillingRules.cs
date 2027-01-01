@@ -14,8 +14,7 @@ public static class BillingRules
     /// <summary>Sanity limits in VND per kWh / m³ (a typo such as an extra zero is refused, BR-28).</summary>
     public const decimal MaxElectricityPrice = 20_000m;
     public const decimal MaxWaterPrice = 200_000m;
-    /// <summary>A new rate can start up to this many months back (readings not billed yet) or ahead.</summary>
-    public const int MaxRateMonthsAround = 12;
+    public const int MaxRateMonthsAhead = 12;
 
     public static readonly string[] UtilityTypes = [UtilityType.Electricity, UtilityType.Water];
 

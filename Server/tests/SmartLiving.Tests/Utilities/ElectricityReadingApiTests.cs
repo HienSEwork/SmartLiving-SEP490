@@ -138,7 +138,9 @@ public sealed class ElectricityReadingApiTests(BillingApiFactory factory) : ICla
     [Fact]
     public async Task ElectricityFeedsConfiguredRateAndBillLocksReadingUntilVoided()
     {
-        var t = await factory.NewTenancyAsync();
+        var t = await factory.NewTenancyAsync(withRates: false);
+        var today = VietnamTime.DateOf(DateTime.UtcNow);
+        await factory.AddRateAsync(t.HouseId, UtilityType.Water, 15_000m, new DateOnly(today.Year, today.Month, 1).AddMonths(-6));
         var row = await Data(await Record(t.RoomId));
         await factory.AddReadingAsync(t.RoomId, UtilityType.Water, Period, 0, 0);
         var rates = await Send(HttpMethod.Put, "/api/v1/tariffs", new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 4200, effectiveFrom = Period });

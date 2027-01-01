@@ -281,7 +281,7 @@ public sealed class BillingApiTests(BillingApiFactory factory) : IClassFixture<B
         var t = await factory.NewTenancyAsync(withRates: false);
         async Task<HttpResponseMessage> Put(object body, string email = Owner) => await Send(HttpMethod.Put, "/api/v1/tariffs", email, body);
 
-        var set = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 3_800, effectiveFrom = Month(-1) });
+        var set = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 3_800, effectiveFrom = Period });
         var next = await Put(new { miniHouseId = t.HouseId, utilityType = "electricity", unitPrice = 4_000, effectiveFrom = Month(1) });
         var corrected = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 4_100, effectiveFrom = Month(1) });
 
@@ -300,6 +300,100 @@ public sealed class BillingApiTests(BillingApiFactory factory) : IClassFixture<B
             .Single(r => r.GetProperty("miniHouseId").GetGuid() == t.HouseId && r.GetProperty("utilityType").GetString() == "Water");
         Assert.Equal(JsonValueKind.Null, water.GetProperty("currentPrice").ValueKind);
         Assert.Equal("m³", water.GetProperty("unit").GetString());
+    }
+
+    [Fact]
+    public async Task ARateChosenForAFutureMonthByMistakeCanBeMovedBack()
+    {
+        var t = await factory.NewTenancyAsync(electricityFrom: ThisMonth);
+        async Task<HttpResponseMessage> Put(object body) => await Send(HttpMethod.Put, "/api/v1/tariffs", Owner, body);
+
+        var mistake = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 4_000, effectiveFrom = Month(10) });
+        var later = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 4_000, effectiveFrom = Month(12) });
+        var moved = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 4_000, effectiveFrom = Month(1) });
+
+        Assert.Equal(HttpStatusCode.OK, mistake.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, later.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        var rates = await factory.RatesAsync(t.HouseId, UtilityType.Electricity);
+        Assert.Equal(2, rates.Count);
+        Assert.Equal(ThisMonth.AddMonths(1), rates[1].EffectiveFrom);
+        Assert.Null(rates[1].EffectiveTo);
+        Assert.Equal(ThisMonth.AddMonths(1).AddDays(-1), rates[0].EffectiveTo);
+        var row = (await Data(moved)).EnumerateArray()
+            .Single(r => r.GetProperty("miniHouseId").GetGuid() == t.HouseId && r.GetProperty("utilityType").GetString() == "Electricity");
+        Assert.Equal(Month(1), row.GetProperty("upcomingFrom").GetString());
+    }
+
+    [Fact]
+    public async Task OnlyOneUpcomingRateIsKeptWhenTheMonthIsMovedLaterOrEarlier()
+    {
+        var t = await factory.NewTenancyAsync(electricityFrom: ThisMonth);
+        async Task<HttpResponseMessage> Put(object body) => await Send(HttpMethod.Put, "/api/v1/tariffs", Owner, body);
+        async Task<JsonElement> Water(HttpResponseMessage response) => (await Data(response)).EnumerateArray()
+            .Single(r => r.GetProperty("miniHouseId").GetGuid() == t.HouseId && r.GetProperty("utilityType").GetString() == "Water");
+
+        await Put(new { miniHouseId = t.HouseId, utilityType = "Water", unitPrice = 16_000, effectiveFrom = Month(1) });
+        var later = await Water(await Put(new { miniHouseId = t.HouseId, utilityType = "Water", unitPrice = 16_000, effectiveFrom = Month(5) }));
+        var earlier = await Water(await Put(new { miniHouseId = t.HouseId, utilityType = "Water", unitPrice = 17_000, effectiveFrom = Month(3) }));
+
+        Assert.Equal(Month(5), later.GetProperty("upcomingFrom").GetString());
+        Assert.Equal(Month(3), earlier.GetProperty("upcomingFrom").GetString());
+        Assert.Equal(17_000m, earlier.GetProperty("upcomingPrice").GetDecimal());
+        var rates = await factory.RatesAsync(t.HouseId, UtilityType.Water);
+        Assert.Equal(2, rates.Count);
+        Assert.Equal(ThisMonth.AddMonths(3), rates[1].EffectiveFrom);
+        Assert.Null(rates[1].EffectiveTo);
+        Assert.Equal(ThisMonth.AddMonths(3).AddDays(-1), rates[0].EffectiveTo);
+    }
+
+    [Fact]
+    public async Task TheCurrentMonthKeepsTheOldRateAndANewRateStartsNextMonth()
+    {
+        var t = await factory.NewTenancyAsync(electricityFrom: ThisMonth);
+        async Task<HttpResponseMessage> Put(object body) => await Send(HttpMethod.Put, "/api/v1/tariffs", Owner, body);
+
+        var thisMonth = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 3_600, effectiveFrom = Period });
+        var nextMonth = await Put(new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 3_600, effectiveFrom = Month(1) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, thisMonth.StatusCode);
+        Assert.Equal("effectiveFrom", (await Error(thisMonth)).Field);
+        Assert.Equal(HttpStatusCode.OK, nextMonth.StatusCode);
+        var rates = await factory.RatesAsync(t.HouseId, UtilityType.Electricity);
+        Assert.Equal(2, rates.Count);
+        Assert.Equal(ThisMonth, rates[0].EffectiveFrom);
+        Assert.Equal(ThisMonth.AddMonths(1).AddDays(-1), rates[0].EffectiveTo);
+        Assert.Equal(3_600m, rates[1].UnitPrice);
+    }
+
+    [Fact]
+    public async Task AFirstRateMayStartThisMonthButNotEarlier()
+    {
+        var t = await factory.NewTenancyAsync(withRates: false);
+        async Task<HttpResponseMessage> Put(object body) => await Send(HttpMethod.Put, "/api/v1/tariffs", Owner, body);
+
+        var earlier = await Put(new { miniHouseId = t.HouseId, utilityType = "Water", unitPrice = 15_000, effectiveFrom = Month(-1) });
+        var first = await Put(new { miniHouseId = t.HouseId, utilityType = "Water", unitPrice = 15_000, effectiveFrom = Period });
+
+        Assert.Equal(HttpStatusCode.BadRequest, earlier.StatusCode);
+        Assert.Equal("effectiveFrom", (await Error(earlier)).Field);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(ThisMonth, Assert.Single(await factory.RatesAsync(t.HouseId, UtilityType.Water)).EffectiveFrom);
+    }
+
+    [Fact]
+    public async Task ARateThatHasStartedStillCannotBeMovedEarlier()
+    {
+        var t = await factory.NewTenancyAsync(electricityFrom: ThisMonth);
+        await Send(HttpMethod.Put, "/api/v1/tariffs", Owner,
+            new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 4_000, effectiveFrom = Month(2) });
+
+        var response = await Send(HttpMethod.Put, "/api/v1/tariffs", Owner,
+            new { miniHouseId = t.HouseId, utilityType = "Electricity", unitPrice = 3_000, effectiveFrom = Month(-1) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("effectiveFrom", (await Error(response)).Field);
+        Assert.Equal(2, (await factory.RatesAsync(t.HouseId, UtilityType.Electricity)).Count);
     }
 
     [Theory]
