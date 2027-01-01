@@ -180,19 +180,19 @@ export function RateDialog({ authFetch, rate, onClose, onSaved, onError }: {
 }) {
   const type = rate.utilityType;
   const thisMonth = currentPeriod();
-  // A new rate cannot start before the latest one (earlier months may already be billed with it).
   const latest = rate.upcomingFrom ?? rate.currentFrom;
-  const floor = shiftPeriod(thisMonth, -RATE_RULES.monthsAround);
-  const first = latest && latest > floor ? latest : floor;
-  const months = Array.from({ length: 2 * RATE_RULES.monthsAround + 1 }, (_, i) => shiftPeriod(first, i))
-    .filter((m) => m <= shiftPeriod(thisMonth, RATE_RULES.monthsAround));
+  const started = !!rate.currentFrom;
+  const first = started ? shiftPeriod(thisMonth, 1) : thisMonth;
+  const last = shiftPeriod(thisMonth, RATE_RULES.monthsAhead);
+  const months = Array.from({ length: RATE_RULES.monthsAhead + 1 }, (_, i) => shiftPeriod(first, i)).filter((m) => m <= last);
   const [price, setPrice] = useState(String(rate.upcomingPrice ?? rate.currentPrice ?? ""));
-  const [from, setFrom] = useState(months.includes(thisMonth) ? thisMonth : months[0]);
+  const [from, setFrom] = useState(months[0]);
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState<{ field: string | null; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const priceError = touched ? ratePriceError(price, type) : null;
   const correcting = from === latest;
+  const replacing = !!rate.upcomingFrom && from !== rate.upcomingFrom;
 
   const save = async () => {
     setTouched(true);
@@ -218,13 +218,17 @@ export function RateDialog({ authFetch, rate, onClose, onSaved, onError }: {
             onBlur={() => setTouched(true)} aria-invalid={!!priceError} />
         </Field>
         <Field label={t("Áp dụng từ tháng *")} error={serverError?.field === "effectiveFrom" ? serverError.text : null}
-          hint={correcting ? t("Cùng tháng với đơn giá đang có: đơn giá đó sẽ được sửa lại.") : t("Đơn giá trước đó dùng đến hết tháng liền trước.")}>
+          hint={replacing
+            ? t("Đơn giá từ tháng {0} chưa áp dụng sẽ được thay bằng đơn giá này.", formatPeriod(rate.upcomingFrom!))
+            : correcting ? t("Cùng tháng với đơn giá đang có: đơn giá đó sẽ được sửa lại.") : t("Đơn giá trước đó dùng đến hết tháng liền trước.")}>
           <select className={field} value={from} onChange={(e) => { setFrom(e.target.value); setServerError(null); }}>
             {months.map((m) => <option key={m} value={m}>{t("Tháng")} {formatPeriod(m)}{m === thisMonth ? t(" (tháng này)") : ""}</option>)}
           </select>
         </Field>
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
-          {t("Hóa đơn đã tạo giữ nguyên giá cũ. Các kỳ từ tháng")} {formatPeriod(from)} {t("chưa tạo hóa đơn sẽ tính theo giá mới.")}
+          {started
+            ? t("Tháng này vẫn tính theo đơn giá cũ đã báo cho cư dân. Đơn giá mới áp dụng từ tháng {0}; hóa đơn đã tạo giữ nguyên giá cũ.", formatPeriod(from))
+            : <>{t("Hóa đơn đã tạo giữ nguyên giá cũ. Các kỳ từ tháng")} {formatPeriod(from)} {t("chưa tạo hóa đơn sẽ tính theo giá mới.")}</>}
         </p>
         <div className="flex justify-end gap-3">
           <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{t("Hủy")}</button>

@@ -805,6 +805,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Đơn giá (đ/{0}) *": "Rate (VND/{0}) *",
   "Đơn giá phải là số tiền nguyên (đồng), ví dụ 3500.": "The rate must be a whole amount (VND), for example 3500.",
   "Đơn giá trước đó dùng đến hết tháng liền trước.": "The previous rate applies until the end of the month before.",
+  "Đơn giá từ tháng {0} chưa áp dụng sẽ được thay bằng đơn giá này.": "The upcoming rate from {0} has not started yet and will be replaced by this one.",
+  "Tháng này vẫn tính theo đơn giá cũ đã báo cho cư dân. Đơn giá mới áp dụng từ tháng {0}; hóa đơn đã tạo giữ nguyên giá cũ.": "This month is still charged at the old rate the residents were told. The new rate applies from {0}; bills already issued keep the old rate.",
   "Đơn giá và hoá đơn theo phòng, theo kỳ.": "Rates and bills by room and period.",
   "Đơn giá {0} phải lớn hơn 0 và không quá {1} đ/{2}.": "The {0} rate must be greater than 0 and at most {1} VND/{2}.",
   "Đơn giá {0} · {1}": "{0} rate · {1}",

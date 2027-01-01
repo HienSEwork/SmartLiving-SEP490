@@ -33,4 +33,6 @@ public sealed class UtilityTariff
 
     /// <summary>A newer tariff takes over from the day after <paramref name="lastDay"/>.</summary>
     public void EndOn(DateOnly lastDay) => EffectiveTo = lastDay;
+
+    public void Reopen() => EffectiveTo = null;
 }
